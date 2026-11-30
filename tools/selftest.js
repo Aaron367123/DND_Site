@@ -30560,6 +30560,50 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { T._d = keepTd; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); save(); }
     }
 
+    // -- Round 640: Thrown Weapon Fighting's +2 damage on a throw — a javelin thrown 20 ft (2024 feat, 2014 fighting style), not swung at a creature beside the fighter, not without the style --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat, BM = panelDefs.battlemap, tk0 = BM._tokens;
+      const grid0 = { gt: BM._gridType, fpc: BM._ftPerCell, dr: BM._diagRule };
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R14 = await sktRulesLoad('2014'), R = await sktRulesLoad('2024');
+        window.sktD = n => (n === 20 ? 15 : 3);
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const setup = (ed, more, near) => {
+          const b = Object.assign(sktBlankBuild(ed), { name: 'r640', cls: 'fighter', level: 5, allBooks: true, abilities: { method: 'manual', base: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 10 } } }, more);
+          const pc = sktComputeCharacter(b, ed === '2014' ? R14 : R); pc.id = 'r640'; pc.name = 'r640'; pc.build = b;
+          pc.sheet = Object.assign({}, pc.sheet, { attacks: [{ name: 'Javelin', atkBonus: '+6', damage: '1d6+3 piercing', range: '30/120', props: ['T'], str: true }].concat((pc.sheet.attacks || []).filter(a => a.name !== 'Javelin')) });
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r640', name: 'r640', isPC: true, hp: 80, hpMax: 80, ac: 16, initiative: 20, conditions: [] }];
+          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 999; m.hpMax = 999; m.ac = 1; m.name = 'Ogre r640'; m.id = 'og640';
+          state.combatRound = 2; state.activeCombatantId = 'r640'; save();
+          BM._gridType = 'square'; BM._ftPerCell = 5; BM._diagRule = 'five';
+          BM._tokens = [{ id: 'tk_p640', cid: 'r640', x: 0, y: 0, size: 1 }]; T._mapCache = null; const cs = T._cs(), at = (x, y) => ({ x: (x + 0.5) * cs, y: (y + 0.5) * cs });
+          BM._tokens = [Object.assign({ id: 'tk_p640', cid: 'r640', size: 1, isPC: true }, at(2, 2)), Object.assign({ id: 'tk_o640', cid: 'og640', size: 1 }, near ? at(3, 2) : at(6, 2))]; T._mapCache = null;
+          return pc;
+        };
+        const dmg = () => { const c = state.combatants[0], A = T._attacksFor(c), ai = A.findIndex(a => a && a.name === 'Javelin'); const o = state.combatants.find(x => x.id === 'og640'), h0 = o.hp;
+          T._rollAttack(ai, { attacker: c, target: o, mode: 0 }); return h0 - state.combatants.find(x => x.id === 'og640').hp; };
+        openPanel('turnview'); await sleep(200);
+        let pc = setup('2024', { extraFeats: ['Thrown Weapon Fighting'] }, false);
+        const has = (pc.sheet.featureList || []).some(f => f.name === 'Thrown Weapon Fighting');
+        let d = dmg();
+        ok('a 2024 fighter with Thrown Weapon Fighting throws a javelin 20 ft: 6 + 2', has && d === 8, JSON.stringify([has, d]));
+        setup('2024', { extraFeats: ['Thrown Weapon Fighting'] }, true);
+        d = dmg();
+        ok('…stabs the ogre beside it: 6', d === 6, JSON.stringify(d));
+        setup('2024', {}, false);
+        d = dmg();
+        ok('…a fighter without the style throws: 6', d === 6, JSON.stringify(d));
+        pc = setup('2014', { optional: { 'Fighting Style': ['Thrown Weapon Fighting'] } }, false);
+        d = dmg();
+        ok('a 2014 fighter with the fighting style throws: 6 + 2', (pc.sheet.featureList || []).some(f => f.name === 'Thrown Weapon Fighting') && d === 8, JSON.stringify([(pc.sheet.featureList || []).filter(f => /Fighting/.test(f.name)).map(f => f.name), d]));
+      } catch(e){ ok('round 640 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; BM._tokens = tk0; BM._gridType = grid0.gt; BM._ftPerCell = grid0.fpc; BM._diagRule = grid0.dr; T._mapCache = null;
+        state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {

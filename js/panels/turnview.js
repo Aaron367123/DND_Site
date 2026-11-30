@@ -4332,6 +4332,12 @@ registerPanel('turnview', {
       // the curse is on — right against the cursed creature, taken off
       // against any other.
       if (hexOff && parts.length){ const pb = +((pp && pp.sheet) || {}).profBonus || 2; parts[0].amt = Math.max(0, parts[0].amt - pb); detail += ' − ' + pb + ' (Hexblade’s Curse is on ' + hexOff + ')'; }
+      // Thrown Weapon Fighting: +2 damage on a ranged attack with a thrown
+      // weapon — a melee weapon thrown past its reach, or a dart. The sheet
+      // only said so.
+      const twf = pp && a.pc && !a.spell && !a.save && (a.props || []).includes('T') && (a.ranged || this._thrownAt(c, t, a))
+        && (((pp.sheet || {}).featureList) || []).some(f => f && f.name === 'Thrown Weapon Fighting' && !f.info);
+      if (twf && parts.length){ parts[0].amt += 2; detail += ' + 2 (Thrown Weapon Fighting)'; }
       if (rsF && parts.length){
         const r2 = typeof sktDamageRoll === 'function' ? sktDamageRoll('1d8', crit) : this._roll(crit ? '2d8' : '1d8');
         parts.push({ amt: r2.total, type: 'radiant' }); detail += ' + ' + rsF.name + ' ' + r2.detail;
