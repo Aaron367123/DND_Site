@@ -30730,6 +30730,20 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
 
+    // -- Round 644: Durable Magic — a 10th-level War Magic wizard concentrating on a spell has +2 AC and +2 to every save; not when it isn't concentrating, nor a 9th-level one --
+    if (!PLAYER){
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R14 = await sktRulesLoad('2014');
+        const calc = (lv, conc) => { const b = Object.assign(sktBlankBuild('2014'), { name: 'r644', cls: 'wizard', subclass: 'War Magic', level: lv, allBooks: true, abilities: { method: 'manual', base: { str: 10, dex: 14, con: 14, int: 18, wis: 12, cha: 10 } } });
+          return sktComputeCharacter(b, R14, conc ? { concentration: 'Haste' } : {}); };
+        const off = calc(10, false), on = calc(10, true);
+        ok('a 10th-level War Magic wizard concentrating: +2 AC, +2 to every save', on.ac === off.ac + 2 && ['str', 'dex', 'con', 'int', 'wis', 'cha'].every(k => on.sheet.saves[k] === off.sheet.saves[k] + 2), JSON.stringify([off.ac, on.ac, off.sheet.saves, on.sheet.saves]));
+        const n9 = calc(9, false), c9 = calc(9, true);
+        ok('…a 9th-level one: no change', c9.ac === n9.ac && c9.sheet.saves.con === n9.sheet.saves.con, JSON.stringify([n9.ac, c9.ac]));
+      } catch(e){ ok('round 644 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {

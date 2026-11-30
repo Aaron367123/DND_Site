@@ -2978,6 +2978,13 @@ function sktComputeCharacter(build, R, prior){
       if (x) x.dice = String(x.dice).replace(/^\d+d\d+/, m[2]);
     }
   });
+  // Durable Magic (a 2014 War Magic wizard's 10th level): +2 AC and +2 to
+  // every save while concentrating on a spell. The sheet only said so; it is
+  // worked out again as concentration starts and ends (sktStateSig).
+  if (prior.concentration && features.some(f => f && !f.info && f.name === 'Durable Magic')){
+    ctx.acBonus.push({ label: 'Durable Magic', value: 2 });
+    ctx.saveBonusAll += 2;
+  }
   // Primal Champion and the like raise a score after everything else.
   SKT_ABS.forEach(k => {
     if (!ctx.abilityBonus[k]) return;
