@@ -30693,6 +30693,43 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; T._d = keepTd; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
 
+    // -- Round 643: Precise Hunter — a 17th-level 2024 ranger attacks the creature its Hunter's Mark is on with advantage, not another, not without the feature, not once the mark's concentration is gone --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        window.sktD = n => (n === 20 ? 15 : 3);
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const setup = lv => {
+          const b = Object.assign(sktBlankBuild('2024'), { name: 'r643', cls: 'ranger', subclass: 'Hunter', level: lv, abilities: { method: 'manual', base: { str: 14, dex: 16, con: 14, int: 10, wis: 14, cha: 10 } } });
+          const pc = sktComputeCharacter(b, R); pc.id = 'r643'; pc.name = 'r643'; pc.build = b; pc.concentration = 'Hunter’s Mark';
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r643', name: 'r643', isPC: true, hp: 80, hpMax: 80, ac: 16, initiative: 20, conditions: [] }];
+          C.addMonster(ogre); C.addMonster(ogre);
+          state.combatants.slice(1).forEach((m, k) => { m.hp = 999; m.hpMax = 999; m.ac = 1; m.name = 'Ogre r643 ' + k; m.id = 'og643' + k; });
+          state.combatants[0].marks = { hm: { tgt: 'og6430', name: 'Ogre r643 0', round: 1 } };
+          state.combatRound = 2; state.activeCombatantId = 'r643'; save();
+        };
+        const atk = k => { const c = state.combatants[0], A = T._attacksFor(c), ai = A.findIndex(a => a && a.pc && !a.spell && !a.save && a.dmgText && !/unarmed/i.test(a.name)); T._lastPcHit = null; c.actionUsed = false; c.attacksLeft = undefined;
+          T._rollAttack(ai, { attacker: c, target: state.combatants.find(x => x.id === 'og643' + k), mode: 0 }); return String(T._result || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); };
+        openPanel('turnview'); await sleep(200);
+        setup(17);
+        let r = atk(0);
+        ok('a 17th-level 2024 Hunter: advantage on the marked ogre (Precise Hunter)', /Precise Hunter/.test(r) && /adv/.test(r), r.slice(0, 200));
+        r = atk(1);
+        ok('…not on the other ogre', !/Precise Hunter/.test(r), r.slice(0, 200));
+        state.party.find(p => p.id === 'r643').concentration = null;
+        r = atk(0);
+        ok('…not once it’s stopped concentrating on the mark', !/Precise Hunter/.test(r), r.slice(0, 200));
+        setup(16);
+        r = atk(0);
+        ok('…a 16th-level one: no', !/Precise Hunter/.test(r), r.slice(0, 200));
+      } catch(e){ ok('round 643 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {

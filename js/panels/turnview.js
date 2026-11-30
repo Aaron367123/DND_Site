@@ -4180,6 +4180,13 @@ registerPanel('turnview', {
     if (c.vex && c.vex.tgt === t.id){ advWhy.push('Vex'); c.vex = undefined; }
     // Vow of Enmity: advantage on attacks against the vowed creature, for a
     // minute.
+    // Precise Hunter (a 2024 ranger's 17th level): advantage on attacks
+    // against the creature its Hunter's Mark is on, while it concentrates.
+    const hmk = (c.marks || {}).hm;
+    if (hmk && hmk.tgt === t.id && c.isPC){
+      const hp0 = this._partyOf(c);
+      if (hp0 && /Hunter.s Mark/i.test(String(hp0.concentration || '')) && (((hp0.sheet || {}).featureList) || []).some(f => f && f.name === 'Precise Hunter' && !f.info)) advWhy.push('Precise Hunter');
+    }
     const vow = (c.marks || {}).vow;
     if (vow && vow.tgt === t.id && (state.combatRound || 1) - (vow.round || 1) < 10) advWhy.push('Vow of Enmity');
     // Distracting Strike: the next attack on it by someone other than the fighter.
