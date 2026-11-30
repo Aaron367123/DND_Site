@@ -1728,6 +1728,8 @@ registerPanel('combat',{
     c.reactionUsed = false;
     // Sap lasts "before the start of your next turn": the sapper's turn begins.
     (state.combatants || []).forEach(x => { if (x.zealous && x.zealous.by === id) x.zealous = undefined; });
+    // Ancestral Protectors lasts until the start of the guardian's next turn.
+    (state.combatants || []).forEach(x => { if (x.ancestral && x.ancestral.by === id) x.ancestral = undefined; });
     (state.combatants || []).forEach(x => { if (x.sapped && x.sapped.by === id) x.sapped = undefined; if (x.slowed && x.slowed.by === id) x.slowed = undefined; if (x.distracted && x.distracted.by === id) x.distracted = undefined; });
     c.actionUsed = false;
     c.bonusUsed = false;
@@ -2256,14 +2258,14 @@ registerPanel('combat',{
           if (has(partySlot?.immunities) || has(ws?.immunities)){
             remaining = 0;
             typeSuffix = ` (${dmgType} — immune${ws ? ' [beast]' : ''})` + cav(partySlot?.immunities, ws?.immunities);
-          } else if (has(partySlot?.resistances) || has(ws?.resistances) || ragingBPS || petri || auraRes){
+          } else if (has(partySlot?.resistances) || has(ws?.resistances) || ragingBPS || petri || auraRes || c._resistOnce){
             // ceil, NOT floor, and that is deliberate: `remaining` here is a
             // NEGATIVE delta, so rounding the DAMAGE down means rounding this
             // number toward zero. 21 damage resisted is Math.ceil(-21/2) = -10.
             // party.js works with a positive amount and correctly uses floor —
             // the two look inconsistent and are not.
             remaining = Math.ceil(remaining / 2);
-            typeSuffix = ` (${dmgType} — ${ragingBPS ? 'rage resist' : has(ws?.resistances) ? 'beast resist' : has(partySlot?.resistances) ? 'resisted' : auraRes ? 'Aura of Warding (' + auraRes + ')' : 'petrified resist'}, ½)` + cav(partySlot?.resistances, ws?.resistances);
+            typeSuffix = ` (${dmgType} — ${ragingBPS ? 'rage resist' : has(ws?.resistances) ? 'beast resist' : has(partySlot?.resistances) ? 'resisted' : auraRes ? 'Aura of Warding (' + auraRes + ')' : c._resistOnce ? c._resistOnce : 'petrified resist'}, ½)` + cav(partySlot?.resistances, ws?.resistances);
           } else if (has(partySlot?.vulnerabilities) || has(ws?.vulnerabilities)){
             remaining = remaining * 2;
             typeSuffix = ` (${dmgType} — vulnerable, ×2${has(ws?.vulnerabilities) ? ' [beast]' : ''})` + cav(partySlot?.vulnerabilities, ws?.vulnerabilities);
@@ -2292,14 +2294,14 @@ registerPanel('combat',{
           if (has(src._immune)){
             remaining = 0;
             typeSuffix = ` (${dmgType} — immune)` + cav(src._immune);
-          } else if (has(src._resist) || petri){
+          } else if (has(src._resist) || petri || c._resistOnce){
             // ceil, NOT floor, and that is deliberate: `remaining` here is a
             // NEGATIVE delta, so rounding the DAMAGE down means rounding this
             // number toward zero. 21 damage resisted is Math.ceil(-21/2) = -10.
             // party.js works with a positive amount and correctly uses floor —
             // the two look inconsistent and are not.
             remaining = Math.ceil(remaining / 2);
-            typeSuffix = ` (${dmgType} — ${has(src._resist) ? 'resisted' : 'petrified resist'}, ½)` + cav(src._resist);
+            typeSuffix = ` (${dmgType} — ${has(src._resist) ? 'resisted' : c._resistOnce ? c._resistOnce : 'petrified resist'}, ½)` + cav(src._resist);
           } else if (has(src._vulnerable)){
             remaining = remaining * 2;
             typeSuffix = ` (${dmgType} — vulnerable, ×2)` + cav(src._vulnerable);

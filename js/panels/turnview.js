@@ -1875,6 +1875,13 @@ registerPanel('turnview', {
   // Was `c.isPC ? party : foe`, which made a sheet-backed enemy provoke
   // opportunity attacks from its own allies and none from the party.
   _sideOf(c){ return sktSideOf(c); },
+  // The guardian whose Ancestral Protectors mark `c`, while it still rages
+  // and stands: { id, name }, or null.
+  _ancestralOn(c){
+    const m = c && c.ancestral; if (!m) return null;
+    const g = this._order().find(x => x.id === m.by), gp = g ? this._partyOf(g) : null;
+    return g && gp && gp.rage && (g.hp || 0) > 0 ? { id: g.id, name: g.name } : null;
+  },
 
   // ─── Who can react to this ────────────────────────────────────────────────
   _gatherReactions(o){
@@ -3666,7 +3673,7 @@ registerPanel('turnview', {
         // (a Life Drain's lowered maximum, and a condition's timer)
         hpMax:c.hpMax, hpMaxNormal:c.hpMaxNormal, hpMaxNote:c.hpMaxNote,
         condTimers: c.condTimers ? JSON.parse(JSON.stringify(c.condTimers)) : undefined,
-        distracted:c.distracted ? {...c.distracted} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
+        ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
         deathSaves: c.deathSaves ? {...c.deathSaves} : c.deathSaves,
         rechargeSpent: (c.rechargeSpent || []).slice(),
         usesSpent: c.usesSpent ? {...c.usesSpent} : undefined, usesRound: c.usesRound ? {...c.usesRound} : undefined, slotsUsed: c.slotsUsed ? {...c.slotsUsed} : undefined,
@@ -3982,7 +3989,11 @@ registerPanel('turnview', {
         if (i < 0 || !p.amt) return;
         C._lastDamageNote = '';
         C._lastDamageTaken = 0;
-        C._applyHpDelta(i, -p.amt, p.type || null);
+        // A resistance this blow alone gives (Ancestral Protectors): the
+        // damage step's own, so it doesn't stack with one the target has.
+        const tgt0 = this._order()[i];
+        if (p.resistOnce && tgt0) tgt0._resistOnce = p.resistOnce;
+        try { C._applyHpDelta(i, -p.amt, p.type || null); } finally { if (tgt0) delete tgt0._resistOnce; }
         // Only the notes that explain a CHANGED number. A plain
         // "(slashing)" says nothing the line does not already say.
         this._lastDmgTaken += (C._lastDamageTaken || 0);
@@ -4178,6 +4189,10 @@ registerPanel('turnview', {
     // Fighting Spirit: "advantage on weapon attack rolls until the end of the current turn".
     if (c.fspirit && c.fspirit === this._turnKey() && a.pc && !a.spell && !a.save) advWhy.push('Fighting Spirit');
     if (c.zealous) advWhy.push('Zealous Presence');
+    // Ancestral Protectors: the creature the raging guardian marked has
+    // disadvantage on attacks against anyone else.
+    const anc = this._ancestralOn(c);
+    if (anc && t.id !== anc.id) disWhy.push('Ancestral Protectors (' + anc.name + ')');
     // Assassinate: advantage on a creature that hasn't taken a turn yet.
     if (a.pc && c.isPC && this._notYetActed(t) && (((this._partyOf(c) || {}).sheet || {}).featureList || []).some(f => f && f.name === 'Assassinate' && !f.info)) advWhy.push('Assassinate: ' + t.name + ' hasn’t acted');
     if (c.sapped){ disWhy.push('sapped'); c.sapped = undefined; }
@@ -4369,6 +4384,21 @@ registerPanel('turnview', {
         detail += (detail ? ' · ' : '') + which[0].toLowerCase() + ' ' + r.detail;
         hitNote = (hitNote ? hitNote + ' · ' : '') + which[0].toLowerCase() + ' +' + r.total + (ally && !(which[0] === 'Sneak Attack' && mode > 0) ? ' (' + ally.name + ' beside it)' : '');
         c.extraDmgTurn = this._turnKey();
+      }
+    }
+    // …and anyone else it hits resists the damage.
+    if (hit && anc && t.id !== anc.id && parts.length){
+      parts = parts.map(x => Object.assign({}, x, { resistOnce: 'Ancestral Protectors' }));
+      hitNote = (hitNote ? hitNote + ' · ' : '') + t.name + ' resists it (Ancestral Protectors)';
+    }
+    // A raging Ancestral Guardian's first hit on its turn marks the target
+    // until the start of its next turn.
+    if (hit && a.pc && c.isPC && state.activeCombatantId === c.id && (c.onceTurn || {})['Ancestral Protectors'] !== this._turnKey()){
+      const gp = this._partyOf(c);
+      if (gp && gp.rage && (((gp.sheet || {}).featureList) || []).some(f => f && f.name === 'Ancestral Protectors' && !f.info)){
+        c.onceTurn = Object.assign({}, c.onceTurn, { 'Ancestral Protectors': this._turnKey() });
+        t.ancestral = { by: c.id, name: c.name };
+        hitNote = (hitNote ? hitNote + ' · ' : '') + 'Ancestral Protectors: ' + t.name + ' hindered until ' + c.name + '’s next turn';
       }
     }
     const dmg = parts.reduce((s, x) => s + x.amt, 0);

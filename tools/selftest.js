@@ -30651,6 +30651,48 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
 
+    // -- Round 642: Ancestral Protectors — a raging Ancestral Guardian's first hit on its turn marks the creature: its attacks on anyone else have disadvantage and what it hits resists the damage, until the guardian's next turn; not once the rage ends --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepTd = T._d;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        window.sktD = n => (n === 20 ? 15 : 3); T._d = window.sktD;
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const mk = (cls, sub, id) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, cls, subclass: sub, level: 5, abilities: { method: 'manual', base: { str: 16, dex: 14, con: 14, int: 10, wis: 10, cha: 10 } } });
+          const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; return pc; };
+        const g = mk('barbarian', 'Path of the Ancestral Guardian', 'r642g'); g.rage = true;
+        state.party = JSON.parse(keepP).concat([g, mk('fighter', '', 'r642f')]);
+        state.combatants = [{ id: 'r642g', name: 'Guardian', isPC: true, hp: 60, hpMax: 60, ac: 1, initiative: 20, conditions: [] },
+                            { id: 'r642f', name: 'Fighter', isPC: true, hp: 60, hpMax: 60, ac: 1, initiative: 15, conditions: [] }];
+        C.addMonster(ogre); const og = state.combatants[2]; og.hp = 999; og.hpMax = 999; og.ac = 1; og.name = 'Ogre r642';
+        state.combatRound = 1; state.activeCombatantId = 'r642g'; save();
+        openPanel('turnview'); await sleep(200);
+        const who = id => state.combatants.find(x => x.id === id);
+        // the guardian's hit
+        const A = T._attacksFor(who('r642g')), ai = A.findIndex(a => a && a.pc && !a.spell && !a.save && a.dmgText && !/unarmed/i.test(a.name));
+        T._rollAttack(ai, { attacker: who('r642g'), target: og, mode: 0 }); await sleep(20);
+        ok('a raging Ancestral Guardian’s hit marks the ogre', !!(og.ancestral && og.ancestral.by === 'r642g'), JSON.stringify(og.ancestral));
+        // the ogre's turn
+        state.activeCombatantId = og.id; og.actionUsed = false;
+        const swing = (tid) => { const OA = T._attacksFor(og), oi = OA.findIndex(a => a && /greatclub/i.test(a.name)); og.actionUsed = false;
+          const t = who(tid), h0 = t.hp; T._rollAttack(oi, { attacker: og, target: t, mode: 0 });
+          const r = String(T._result || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); return { lost: h0 - who(tid).hp, r }; };
+        let s = swing('r642f');
+        ok('…its greatclub at the fighter: disadvantage, and 10 halved to 5', /dis/.test(s.r) && /Ancestral Protectors/.test(s.r) && s.lost === 5, JSON.stringify(s).slice(0, 260));
+        s = swing('r642g');
+        ok('…at the guardian itself: no disadvantage', !/Ancestral Protectors/.test(s.r), s.r.slice(0, 200));
+        state.party.find(p => p.id === 'r642g').rage = false;
+        s = swing('r642f');
+        ok('…the rage over: neither', !/Ancestral Protectors/.test(s.r) && s.lost === 10, JSON.stringify(s).slice(0, 200));
+        state.party.find(p => p.id === 'r642g').rage = true;
+        C._refreshTurnEconomy('r642g');
+        ok('…the guardian’s next turn: the mark is gone', !og.ancestral, JSON.stringify(og.ancestral));
+      } catch(e){ ok('round 642 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {
