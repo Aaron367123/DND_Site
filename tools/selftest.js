@@ -30500,6 +30500,45 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { T._d = keepTd; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
 
+    // -- Round 638: a character's concentration save rolled by the DM is the sheet's own kind of roll — War Caster's advantage, Bladesong's Intelligence to it, said — not a bare CON save; an ordinary CON save gets neither --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepD = window.sktD;
+      const C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        window.sktD = n => 8;
+        const mk = (more, active) => { const b = Object.assign(sktBlankBuild('2024'), { name: 'r638', cls: 'wizard', level: 6, abilities: { method: 'manual', base: { str: 10, dex: 14, con: 12, int: 18, wis: 10, cha: 10 } } }, more);
+          const pc = sktComputeCharacter(b, R, active ? { active } : {}); pc.id = 'r638'; pc.name = 'r638'; pc.build = b; if (active) pc.active = active;
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r638', name: 'r638', isPC: true, hp: 30, hpMax: 30, ac: 12, initiative: 20, conditions: [] }]; save();
+          return state.combatants[0]; };
+        // Bladesong on: +4 (INT 18) to concentration
+        let c = mk({ subclass: 'Bladesinger' }, { Bladesong: true });
+        const con = C.saveBonus(c, 'con');
+        let s = C.rollSave(c, 'con', 30, { conc: true });
+        ok('a bladesinger in Bladesong: its concentration save adds INT (+4), said', s.total === 8 + con + 4 && /concentration \+4/.test(s.detail), JSON.stringify([s.total, con, s.detail]));
+        s = C.rollSave(c, 'con', 30, {});
+        ok('…an ordinary CON save doesn’t', s.total === 8 + con && !/concentration/.test(s.detail), JSON.stringify([s.total, s.detail]));
+        // War Caster: advantage on concentration saves
+        c = mk({ extraFeats: ['War Caster'] });
+        s = C.rollSave(c, 'con', 30, { conc: true });
+        ok('War Caster: its concentration save has advantage', /advantage: [^;]*War Caster/.test(s.detail), s.detail);
+        s = C.rollSave(c, 'con', 30, {});
+        ok('…its ordinary CON save doesn’t', !/War Caster/.test(s.detail), s.detail);
+        // the DM's card for it: Roll uses the same
+        state.party.find(p => p.id === 'r638').concentration = 'Bless';
+        state.party.find(p => p.id === 'r638').concCheck = { id: 'cc638', dc: 10 };
+        C._condSaves = [];
+        C._queueConcSave(c, 10, 'Bless', 'cc638');
+        const card = (C._condSaves || []).find(p => p.conc === 'Bless');
+        let logged = ''; const keepLog = C._log; C._log = m => { logged += m + '\n'; };
+        try { if (card) C._answerConcSave(card, c, 'roll'); } finally { C._log = keepLog; }
+        ok('…the concentration card’s Roll has it too', !!card && /War Caster/.test(logged), logged.slice(0, 200));
+      } catch(e){ ok('round 638 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; C._condSaves = []; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {

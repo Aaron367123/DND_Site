@@ -2670,11 +2670,14 @@ registerPanel('combat',{
     const bonus = this.saveBonus(c, ab);
     const conds = ((c && c.conditions) || []).map(x => String(x).toLowerCase());
     const has = n => conds.some(x => x === n || x.startsWith(n + ' '));
-    const adv = [], dis = []; let extra = 0, auto = '';
+    const adv = [], dis = []; let extra = 0, auto = '', concB = 0;
     const p = c && c.isPC ? state.party.find(x => x.id === c.id) : null;
     if (p && typeof csRollEffects === 'function'){
-      const fx = csRollEffects(p, 'save:' + ab);
-      adv.push(...fx.adv); dis.push(...fx.dis); extra = fx.bonus || 0; auto = fx.autoFail || '';
+      // A concentration save (opts.conc) is the sheet's own kind of roll: War
+      // Caster's and Eldritch Mind's advantage, Bladesong's and an item's
+      // bonus to it. Rolled as a plain CON save here, it had none of them.
+      const fx = csRollEffects(p, opts && opts.conc ? 'conc' : 'save:' + ab);
+      adv.push(...fx.adv); dis.push(...fx.dis); extra = fx.bonus || 0; concB = opts && opts.conc ? +((p.sheet || {}).concBonus) || 0 : 0; auto = fx.autoFail || '';
     } else {
       if (sktRuleOn('condRolls')){
         if (ab === 'str' || ab === 'dex') auto = ['paralyzed', 'stunned', 'unconscious', 'petrified'].find(has) || '';
@@ -2704,9 +2707,9 @@ registerPanel('combat',{
       .map(x => ({ label: x.label, n: sktD(+x.die || 4) }))) : [];
     const sd = sdice.reduce((s, x) => s + x.n, 0);
     const aura = this._auraOfProtection(c);
-    const total = nat + bonus + extra + cov + sd + (aura ? aura.n : 0);
+    const total = nat + bonus + extra + cov + sd + (aura ? aura.n : 0) + concB;
     const why = [adv.length ? 'advantage: ' + adv.join(', ') : '', dis.length ? 'disadvantage: ' + dis.join(', ') : '', extra ? 'exhaustion ' + extra : '',
-      aura ? aura.label : '', luck.join(', ')].filter(Boolean).join('; ');
+      aura ? aura.label : '', concB ? 'concentration ' + (concB > 0 ? '+' : '') + concB : '', luck.join(', ')].filter(Boolean).join('; ');
     return { total, nat, passed: total >= dc, auto: '',
       detail: 'd20 ' + (b == null ? a : a + '/' + b) + (bonus ? (bonus > 0 ? ' + ' : ' − ') + Math.abs(bonus) : '') + (extra ? ' ' + extra : '') + (cov ? ' + ' + cov + ' (' + (cov >= 5 ? '¾' : '½') + ' cover)' : '') + sdice.map(x => ' + ' + x.n + ' ' + x.label).join('') + (why ? ' (' + why + ')' : '') };
   },
@@ -3297,7 +3300,7 @@ registerPanel('combat',{
     if (!c){ this._renderCondSaves(); return; }
     let kept = how === 'pass', line = '';
     if (how === 'roll'){
-      const sv = this.rollSave(c, 'con', p.dc, {});
+      const sv = this.rollSave(c, 'con', p.dc, { conc: true });
       kept = sv.passed; line = sv.auto ? sv.detail : sv.total + ' vs DC ' + p.dc + ' (' + sv.detail + ')';
     }
     if (c.isPC){
