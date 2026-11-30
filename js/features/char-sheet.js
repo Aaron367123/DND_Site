@@ -2243,7 +2243,8 @@ function csSpellsHtml(pc){
           + csCastUses(pc, n).map(({ a, r }) => '<button class="btn small" data-cs-cast="' + csE(n) + ':use"' + (r && (+r.current || 0) >= (a.amount || 1) ? '' : ' disabled')
             + ' title="Without a slot: ' + csE(sktResLabel(pc, a.resource)) + (r ? ', ' + (+r.current || 0) + ' left' : '') + '">' + csE(sktResLabel(pc, a.resource)) + '</button>').join('')
           + (arcLv[n] ? '<button class="btn small" data-cs-cast="' + csE(n) + ':arcanum"' + (((pc.resources || []).find(r => r.name === 'Mystic Arcanum (' + arcLv[n] + 'th)') || {}).current > 0 ? '' : ' disabled') + ' title="Mystic Arcanum: once per long rest">Arcanum</button>' : '')
-          + (s && s.ritual ? '<button class="btn small" data-cs-cast="' + csE(n) + ':ritual" title="As a ritual: 10 minutes longer, no slot">Ritual</button>' : '');
+          + (s && s.ritual ? '<button class="btn small" data-cs-cast="' + csE(n) + ':ritual" title="As a ritual: 10 minutes longer, no slot">Ritual</button>' : '')
+          + (l && csConcOnSpell(pc, n) && csRepeatOf(s) ? '<button class="btn small primary" data-cs-cast="' + csE(n) + ':again" title="' + csE(csRepeatOf(s).text) + '">Again</button>' : '');
       const sv = s && (s.savingThrow || [])[0] ? String(s.savingThrow[0]).slice(0, 3).toUpperCase() + ' save DC ' + (sh.spellSaveDc || '?') : '';
       const cantripAtk = !l ? (sh.attacks || []).find(a => a.name === n) : null;
       // A cantrip that's a spell attack (Starry Wisp, Fire Bolt) had its
@@ -2512,7 +2513,20 @@ function csSpellsClick(e, t, d, pc){
         if (!u) return;
         u.r.current = (+u.r.current || 0) - (u.a.amount || 1); used = u.a;
       }
+      if (how === 'again'){
+        // Its effect again (Call Lightning's next bolt): no slot, the
+        // concentration going on, at the level it was cast with.
+        const rep = csRepeatOf(s);
+        if (!rep || !csConcOnSpell(p, name)) return;
+        const lv = +((p.concLvl || {})[name]) || (s && s.level) || 1;
+        const rq = !rep.dice && typeof csSaveRequest === 'function' ? csSaveRequest(p, s, lv) : null;
+        if (rq) p.castReq = (p.castReq || []).slice(-2).concat([rq]);
+        used = rep;
+        if (CS.embed && typeof paMarkEcon === 'function' && typeof paActKind === 'function') paMarkEcon(paActKind(rep.act === 'Bonus Action' ? 'bonus' : 'action'));
+        return;
+      }
       csCastEffects(p, name);
+      if (s && s.concentration) p.concLvl = Object.assign({}, p.concLvl, { [name]: /^\d+$/.test(how) && +how > 0 ? +how : (s.level || 0) });
       // A spell its targets save against, cast in a fight: the DM's Turn
       // View offers the saves, filled in (csSaveRequest).
       const rq = typeof csSaveRequest === 'function' ? csSaveRequest(p, s, /^\d+$/.test(how) && +how > 0 ? +how : (s && s.level)) : null;
@@ -2520,6 +2534,12 @@ function csSpellsClick(e, t, d, pc){
       const t = s && [].concat(s.time || [])[0];
       if (CS.embed && t && how !== 'ritual' && typeof paMarkEcon === 'function' && typeof paActKind === 'function') paMarkEcon(paActKind(t.unit));
     });
+    if (how === 'again'){
+      // (its own dice — Witch Bolt's 1d12 — rolled for the DM to apply)
+      if (used && used.dice && typeof csRollDamage === 'function') csRollDamage(name + ' again', used.dice + (used.type ? ' ' + used.type : ''), false);
+      if (typeof showToast === 'function') showToast(used ? name + ' again — ' + (used.act === 'Bonus Action' ? 'a Bonus Action' : 'an action') + ', no slot' : 'Not concentrating on ' + name);
+      return true;
+    }
     if (s && typeof csOfferSummon === 'function') csOfferSummon(pc, s, /^\d+$/.test(how) ? +how : null);
     if (typeof showToast === 'function') showToast('Cast ' + name + (/^\d+$/.test(how) && +how > 0 ? ' (' + CS_ORD[+how] + ' slot)' : how === 'ritual' ? ' as a ritual' : how === 'free' ? ' (free use)' : how === 'arcanum' ? ' (Mystic Arcanum)' : how === 'use' && used ? ' (' + sktResLabel(pc, used.resource) + ')' : ''));
     return true;
@@ -2606,6 +2626,21 @@ function csConcOn(was, spell){
   }
   return String(was).split(' + ').includes(spell) ? was : was + ' + ' + spell;
 }
+// A concentration spell whose effect comes again on later turns for an
+// action and no slot (Call Lightning, Heat Metal, Witch Bolt, Sunbeam,
+// Vampiric Touch): the sentence that says so, the action it takes, and the
+// dice when the repeat names its own (Witch Bolt's 1d12). Null otherwise —
+// and for one whose later action only moves it (Cloud of Daggers).
+function csRepeatOf(s){
+  if (!s || !s.concentration || !(s.level > 0) || typeof sktRulesText !== 'function') return null;
+  const sents = String(sktRulesText(s.entries || [])).replace(/\{@\w+ ([^|}]+)[^}]*\}/g, '$1').replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/);
+  const x = sents.find(z => /\b(until the spell ends|subsequent turns|later turns|each of your turns|for the duration)\b/i.test(z)
+    && /\b(bonus action|magic action|action)\b/i.test(z) && /\b(again|repeat|make the attack|to deal|to automatically deal)\b/i.test(z));
+  if (!x) return null;
+  const d = /\b(?:deal|takes?)\s+(\d+d\d+)\s+([a-z]+)\s+damage/i.exec(x);
+  return { act: /bonus action/i.test(x) ? 'Bonus Action' : 'Action', dice: d ? d[1] : '', type: d ? d[2].toLowerCase() : '', text: x };
+}
+function csConcOnSpell(p, name){ return String((p && p.concentration) || '').split(' + ').includes(name); }
 function csCastEffects(p, name){
   const s = csSpell(name);
   if (s && s.concentration) p.concentration = csConcOn(p.concentration, name);

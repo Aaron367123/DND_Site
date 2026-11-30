@@ -34,7 +34,7 @@
  */
 'use strict';
 
-const BUILD = '0085471b14';
+const BUILD = '631d087a3e';
 const PRECACHE = [
   'skt-workspace.html',
   'styles/main.css?v=9da031fdee',
@@ -96,7 +96,7 @@ const PRECACHE = [
   'js/ui/command-palette.js?v=fd1d3547c2',
   'js/features/char-rules.js?v=bb34d19445',
   'js/features/char-effects.js?v=8054cb45b7',
-  'js/features/char-sheet.js?v=7d7c32385d',
+  'js/features/char-sheet.js?v=31d1512e64',
   'js/features/char-print.js?v=9097b1b076',
   'js/features/char-builder.js?v=ce007b486d',
   'js/features/pdf-import.js?v=95d9f5740f',

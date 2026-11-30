@@ -30744,6 +30744,63 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 644 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
     }
 
+    // -- Round 645: a concentration spell's effect again on a later turn, without another slot — Call Lightning's next bolt at the level it was cast (its save for the DM), Witch Bolt's 1d12; the button only while concentrating on it --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepToast = window.showToast;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        window.showToast = () => {};
+        const open = async (cls, spells, id) => {
+          const b = Object.assign(sktBlankBuild('2024'), { name: id, cls, level: 7, spells, abilities: { method: 'manual', base: { str: 10, dex: 14, con: 14, int: 16, wis: 16, cha: 16 } } });
+          const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b;
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id, name: id, isPC: true, hp: 40, hpMax: 40, ac: 14, initiative: 20, conditions: [] }]; save();
+          openCharSheet(id, { tab: 'spells' }); for (let k = 0; k < 80 && !(CS && CS.R); k++) await sleep(100); await sleep(150);
+          CS.tab = 'spells'; csRender(); await sleep(30);
+          return () => state.party.find(p => p.id === id);
+        };
+        const btn = sel => document.querySelector('#cs-root [data-cs-cast="' + sel + '"]');
+        let me = await open('druid', ['Call Lightning', 'Heat Metal'], 'r645d');
+        CS.castLvl = { 'Call Lightning': 4 }; csRender(); await sleep(20);
+        ok('(no Again before it’s cast)', !btn('Call Lightning:again'), '');
+        btn('Call Lightning:4').click(); await sleep(40);
+        const s4 = () => { const x = me().sheet.spellSlots[4]; return x.total - (x.expended || 0); };
+        const left = s4();
+        ok('Call Lightning cast with a 4th-level slot: concentrating, the level kept', /Call Lightning/.test(me().concentration || '') && (me().concLvl || {})['Call Lightning'] === 4, JSON.stringify([me().concentration, me().concLvl]));
+        csRender(); await sleep(20);
+        const again = btn('Call Lightning:again');
+        ok('…its row offers Again; Heat Metal’s, not concentrated on, doesn’t', !!again && !btn('Heat Metal:again'), JSON.stringify([!!again, !!btn('Heat Metal:again')]));
+        const rq0 = (me().castReq || []).length;
+        if (again) again.click(); await sleep(40);
+        const rq = (me().castReq || []).slice(-1)[0] || {};
+        ok('…Again: no slot spent, its save for the DM at 4th level (4d10), concentration kept', s4() === left && (me().castReq || []).length === rq0 + 1 && rq.lvl === 4 && /4d10/.test(rq.dice || '') && /Call Lightning/.test(me().concentration || ''), JSON.stringify([left, s4(), rq.lvl, rq.dice]));
+        csClose();
+        me = await open('sorcerer', ['Witch Bolt'], 'r645s');
+        btn('Witch Bolt:1').click(); await sleep(40); csRender(); await sleep(20);
+        const rq1 = (me().castReq || []).length;
+        const wb = btn('Witch Bolt:again'); if (wb) wb.click(); await sleep(40);
+        const r = (me().rolls || [])[0] || {};
+        ok('Witch Bolt again: its own 1d12 lightning rolled, no save request', !!wb && /Witch Bolt again/.test(r.label || '') && /lightning/i.test(r.type || r.text || '') && r.total >= 1 && r.total <= 12 && (me().castReq || []).length === rq1, JSON.stringify([!!wb, r]));
+        csClose();
+        // Enervation: a save when cast, its later 2d8 automatic — no save asked again
+        { const b = Object.assign(sktBlankBuild('2024'), { name: 'r645e', cls: 'sorcerer', level: 9, spells: ['Enervation'], abilities: { method: 'manual', base: { str: 10, dex: 14, con: 14, int: 10, wis: 10, cha: 16 } } });
+          const pc = sktComputeCharacter(b, R); pc.id = 'r645e'; pc.name = 'r645e'; pc.build = b;
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r645e', name: 'r645e', isPC: true, hp: 40, hpMax: 40, ac: 14, initiative: 20, conditions: [] }]; save();
+          openCharSheet('r645e', { tab: 'spells' }); for (let k = 0; k < 80 && !(CS && CS.R); k++) await sleep(100); await sleep(150);
+          CS.tab = 'spells'; csRender(); await sleep(30);
+          const e = () => state.party.find(p => p.id === 'r645e');
+          btn('Enervation:5').click(); await sleep(40); csRender(); await sleep(20);
+          const n0 = (e().castReq || []).length;
+          const ag = btn('Enervation:again'); if (ag) ag.click(); await sleep(40);
+          const r2 = (e().rolls || [])[0] || {};
+          ok('Enervation again: its 2d8 necrotic, and no save asked again', n0 >= 1 && !!ag && (e().castReq || []).length === n0 && /Enervation again/.test(r2.label || ''), JSON.stringify([n0, !!ag, (e().castReq || []).length, r2.label]));
+          csClose(); }
+      } catch(e){ ok('round 645 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.showToast = keepToast; try { csClose(); } catch(e){} state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {
