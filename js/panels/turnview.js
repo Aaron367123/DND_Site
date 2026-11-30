@@ -4991,8 +4991,12 @@ registerPanel('turnview', {
       save(); panelDefs.combat?._render?.(); panelDefs.party?._render?.(); this._render();
       return;
     }
+    // What it can't have (a stat block's or a sheet's immunity, a paladin's
+    // aura): not put on. A hit's condition took no notice of either.
+    const C0 = panelDefs.combat;
+    const immune = fail && C0 && typeof C0._condImmune === 'function' ? [x.cond].concat(x.also ? [x.also] : []).filter(n => C0._condImmune(t, n)) : [];
     if (fail){
-      const add = [x.cond].concat(x.also ? [x.also] : []);
+      const add = [x.cond].concat(x.also ? [x.also] : []).filter(n => !immune.includes(n));
       t.conditions = [...new Set([...(t.conditions || []), ...add])];
       // Who holds it: a grapple ends with them, and (2024) the grappled
       // creature's attacks on anyone else are at disadvantage.
@@ -5002,10 +5006,12 @@ registerPanel('turnview', {
       // Its duration and its repeat save, on the tracker's own condition
       // timer: the save comes up at the end of each of the target's turns.
       const C = panelDefs.combat, ti = state.combatants.indexOf(t);
-      if ((x.dur || x.repeat) && C && typeof C._setCondTimer === 'function' && ti >= 0)
+      if ((x.dur || x.repeat) && C && typeof C._setCondTimer === 'function' && ti >= 0 && add.includes(x.cond))
         C._setCondTimer(ti, x.cond, Object.assign({}, x.dur || {}, x.repeat ? { save: { ab: x.ability.toLowerCase(), dc: x.dc } } : {}));
     }
-    const txt = `<strong>${esc(t.name)}</strong> ${fail ? 'is ' + esc(x.cond.toLowerCase()) + (x.also ? ' and ' + esc(x.also.toLowerCase()) : '') : 'resists — not ' + esc(x.cond.toLowerCase()) + (x.onSave ? ', but ' + esc(x.onSave) : '')}`
+    const got = [x.cond].concat(x.also ? [x.also] : []).filter(n => !immune.includes(n));
+    const txt = `<strong>${esc(t.name)}</strong> ${fail && immune.length ? (got.length ? 'is ' + esc(got.join(' and ').toLowerCase()) + ' but ' : '') + 'can’t be ' + esc(immune.join(' or ').toLowerCase()) + (C0._condImmune(t, immune[0]) !== 'immune' ? ' (' + esc(C0._condImmune(t, immune[0])) + ')' : '')
+      : fail ? 'is ' + esc(x.cond.toLowerCase()) + (x.also ? ' and ' + esc(x.also.toLowerCase()) : '') : 'resists — not ' + esc(x.cond.toLowerCase()) + (x.onSave ? ', but ' + esc(x.onSave) : '')}`
       + (why ? ` <span class="dim">(${esc(why)})</span>` : '') + ` <span class="dim">· ${esc(x.name)}</span>`;
     this._setResult(txt, true);
     this._log.unshift(txt);

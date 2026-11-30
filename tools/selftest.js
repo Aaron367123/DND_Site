@@ -30365,6 +30365,58 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
 
+    // -- Round 635: what a paladin's auras grant reaches the creatures in them, and a character's own condition immunity counts — Aura of Courage (can't be frightened) for the paladin and an ally within 10 ft, not one farther off; Aura of Devotion (charmed); 2024's Aura of Warding halves necrotic for an ally in it --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId;
+      const C = panelDefs.combat, T = panelDefs.turnview, BM = panelDefs.battlemap, tk0 = BM._tokens;
+      const grid0 = { gt: BM._gridType, fpc: BM._ftPerCell, dr: BM._diagRule };
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const mk = (cls, sub, lv, id) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, cls, subclass: sub, level: lv, abilities: { method: 'manual', base: { str: 14, dex: 10, con: 14, int: 10, wis: 10, cha: 16 } } });
+          const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; return pc; };
+        const setup = (sub, lv, fx) => {
+          state.party = JSON.parse(keepP).concat([mk('paladin', sub, lv, 'r635p'), mk('fighter', '', 5, 'r635f')]);
+          state.combatants = [{ id: 'r635p', name: 'Pally', isPC: true, hp: 60, hpMax: 60, ac: 18, initiative: 20, conditions: [] },
+                              { id: 'r635f', name: 'Fighter', isPC: true, hp: 60, hpMax: 60, ac: 16, initiative: 15, conditions: [] }];
+          state.activeCombatantId = 'r635p'; save();
+          BM._gridType = 'square'; BM._ftPerCell = 5; BM._diagRule = 'five';
+          BM._tokens = [{ id: 'tk_p635', cid: 'r635p', x: 0, y: 0, size: 1 }]; T._mapCache = null; const cs = T._cs(), at = (x, y) => ({ x: (x + 0.5) * cs, y: (y + 0.5) * cs });
+          BM._tokens = [Object.assign({ id: 'tk_p635', cid: 'r635p', size: 1, isPC: true }, at(2, 2)), Object.assign({ id: 'tk_f635', cid: 'r635f', size: 1, isPC: true }, at(2 + fx, 2))]; T._mapCache = null;
+        };
+        const who = id => state.combatants.find(x => x.id === id);
+        setup('Oath of Devotion', 10, 1);
+        ok('a 10th-level paladin can’t be frightened (its own Aura of Courage)', C._inflictCond(who('r635p'), { cond: 'Frightened' }, 15, 'wis') === 'immune' && !(who('r635p').conditions || []).length, JSON.stringify(who('r635p').conditions));
+        ok('…nor the fighter beside it', C._inflictCond(who('r635f'), { cond: 'Frightened' }, 15, 'wis') === 'immune', JSON.stringify(who('r635f').conditions));
+        ok('…nor charmed, in its Aura of Devotion', C._inflictCond(who('r635f'), { cond: 'Charmed' }, 15, 'wis') === 'immune', JSON.stringify(who('r635f').conditions));
+        setup('Oath of Devotion', 10, 4);
+        ok('…the fighter 20 ft off: frightened', C._inflictCond(who('r635f'), { cond: 'Frightened' }, 15, 'wis') === 'applied', JSON.stringify(who('r635f').conditions));
+        setup('Oath of the Ancients', 7, 1);
+        T._applyDamage(who('r635f'), [{ amt: 10, type: 'necrotic' }], false, false); await sleep(20);
+        ok('a 7th-level Ancients paladin’s Aura of Warding: 10 necrotic to the fighter beside it is 5', who('r635f').hp === 55, JSON.stringify(who('r635f').hp));
+        T._applyDamage(who('r635f'), [{ amt: 10, type: 'slashing' }], false, false); await sleep(20);
+        ok('…slashing isn’t halved', who('r635f').hp === 45, JSON.stringify(who('r635f').hp));
+        // a hit's condition (a ghoul's claws) on a character immune to it
+        { const ghoul = _5eData.find(r => r.cat === 'monster' && r.name === 'Ghoul' && r._source === 'MM');
+          const run = async imm => {
+            setup('Oath of Devotion', 3, 8);
+            state.party.find(p => p.id === 'r635f').immunities = imm ? ['paralyzed'] : [];
+            C.addMonster(ghoul); const g = state.combatants[state.combatants.length - 1]; state.activeCombatantId = g.id; T._onHits = [];
+            const keepD = window.sktD; window.sktD = n => (n === 20 ? 18 : 3);
+            try { const ai = T._attacksFor(g).findIndex(a => /claw/i.test(a.name)); T._rollAttack(ai, { attacker: g, target: who('r635f'), mode: 0 }); } finally { window.sktD = keepD; }
+            const i = (T._onHits || []).findIndex(x => /paralyzed/i.test(x.cond || ''));
+            if (i >= 0) T._onHitAct('fail', i); await sleep(20);
+            return { i, conds: who('r635f').conditions || [], res: String(T._result || '').replace(/<[^>]+>/g, '') };
+          };
+          let r = await run(true);
+          ok('a ghoul’s claws on a fighter immune to paralysis: not paralyzed, and said', r.i >= 0 && !r.conds.some(x => /paraly/i.test(x)) && /can’t be paralyzed/.test(r.res), JSON.stringify(r));
+          r = await run(false);
+          ok('…on one who isn’t: paralyzed', r.i >= 0 && r.conds.some(x => /paraly/i.test(x)), JSON.stringify(r)); }
+      } catch(e){ ok('round 635 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { BM._tokens = tk0; BM._gridType = grid0.gt; BM._ftPerCell = grid0.fpc; BM._diagRule = grid0.dr; T._mapCache = null;
+        state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {

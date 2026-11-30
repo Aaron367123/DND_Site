@@ -2248,20 +2248,22 @@ registerPanel('combat',{
           return '';
         };
         const ragingBPS = partySlot?.rage && (t === 'bludgeoning' || t === 'piercing' || t === 'slashing');
+        // Inside a 2024 paladin's Aura of Warding: necrotic, psychic, radiant.
+        const auraRes = c.isPC ? this._auraGrants(c).resist[t] : null;
         // Petrified: "resistance to all damage".
         const petri = (c.conditions || []).some(x => /^petrified\b/i.test(String(x)));
         if (c.isPC){
           if (has(partySlot?.immunities) || has(ws?.immunities)){
             remaining = 0;
             typeSuffix = ` (${dmgType} — immune${ws ? ' [beast]' : ''})` + cav(partySlot?.immunities, ws?.immunities);
-          } else if (has(partySlot?.resistances) || has(ws?.resistances) || ragingBPS || petri){
+          } else if (has(partySlot?.resistances) || has(ws?.resistances) || ragingBPS || petri || auraRes){
             // ceil, NOT floor, and that is deliberate: `remaining` here is a
             // NEGATIVE delta, so rounding the DAMAGE down means rounding this
             // number toward zero. 21 damage resisted is Math.ceil(-21/2) = -10.
             // party.js works with a positive amount and correctly uses floor —
             // the two look inconsistent and are not.
             remaining = Math.ceil(remaining / 2);
-            typeSuffix = ` (${dmgType} — ${ragingBPS ? 'rage resist' : has(ws?.resistances) ? 'beast resist' : has(partySlot?.resistances) ? 'resisted' : 'petrified resist'}, ½)` + cav(partySlot?.resistances, ws?.resistances);
+            typeSuffix = ` (${dmgType} — ${ragingBPS ? 'rage resist' : has(ws?.resistances) ? 'beast resist' : has(partySlot?.resistances) ? 'resisted' : auraRes ? 'Aura of Warding (' + auraRes + ')' : 'petrified resist'}, ½)` + cav(partySlot?.resistances, ws?.resistances);
           } else if (has(partySlot?.vulnerabilities) || has(ws?.vulnerabilities)){
             remaining = remaining * 2;
             typeSuffix = ` (${dmgType} — vulnerable, ×2${has(ws?.vulnerabilities) ? ' [beast]' : ''})` + cav(partySlot?.vulnerabilities, ws?.vulnerabilities);
@@ -2713,26 +2715,49 @@ registerPanel('combat',{
   // own saves had it (its sheet) — an ally beside it rolled without. The
   // best aura only (they don't stack); none without the map to measure.
   // → { n, label } or null.
-  _auraOfProtection(c){
+  _auraOf(p){
+    if (!p || !(((p.sheet || {}).featureList) || []).some(f => f && f.name === 'Aura of Protection' && !f.info)) return null;
+    const cha = Math.floor((((p.abilities || {}).cha) || 10) / 2) - 5;
+    const lv = ((((p.sheet || {}).classLevels) || []).find(x => x && x.cls === 'paladin') || {}).level || +p.level || 1;
+    const has = n => (((p.sheet || {}).featureList) || []).some(f => f && f.name === n && !f.info);
+    return { n: Math.max(1, cha), range: lv >= 18 ? 30 : 10, ed: (p.build && p.build.edition) || p.rules || '2024',
+             courage: has('Aura of Courage'), devotion: has('Aura of Devotion'), warding: has('Aura of Warding') };
+  },
+  // The other paladins whose aura covers `c`: up, not incapacitated, on its
+  // side, within range on the map. [{ o (combatant), a (_auraOf) }].
+  _aurasOver(c){
     const T = panelDefs.turnview;
-    if (!c || !T || typeof T._ftBetween !== 'function' || typeof sktSideOf !== 'function') return null;
-    const ownOf = p => {
-      if (!p || !(((p.sheet || {}).featureList) || []).some(f => f && f.name === 'Aura of Protection' && !f.info)) return null;
-      const cha = Math.floor((((p.abilities || {}).cha) || 10) / 2) - 5;
-      const lv = ((((p.sheet || {}).classLevels) || []).find(x => x && x.cls === 'paladin') || {}).level || +p.level || 1;
-      return { n: Math.max(1, cha), range: lv >= 18 ? 30 : 10 };
-    };
-    const me = c.isPC ? state.party.find(x => x.id === c.id) : null, mine = ownOf(me);
+    if (!c || !T || typeof T._ftBetween !== 'function' || typeof sktSideOf !== 'function') return [];
     const INCAP = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
-    let best = null;
+    const out = [];
     (state.combatants || []).forEach(o => {
       if (!o || o.id === c.id || !o.isPC || (o.hp || 0) <= 0 || o.dead) return;
       if (((o.conditions || []).map(x => String(x).toLowerCase())).some(x => INCAP.some(n => x === n || x.startsWith(n + ' ')))) return;
-      const a = ownOf(state.party.find(x => x.id === o.id)); if (!a) return;
+      const a = this._auraOf(state.party.find(x => x.id === o.id)); if (!a) return;
       if (sktSideOf(o) !== sktSideOf(c)) return;
       const ft = T._ftBetween(o, c); if (ft == null || ft > a.range) return;
-      if (!best || a.n > best.n) best = { n: a.n, name: o.name };
+      out.push({ o, a });
     });
+    return out;
+  },
+  // Inside a paladin's aura, what it grants beyond the save bonus: Aura of
+  // Courage (can't be frightened), Aura of Devotion (charmed), 2024's Aura of
+  // Warding (resistance to necrotic, psychic and radiant). 2014's Warding is
+  // against spells' damage, which the damage here can't tell. { immune: {cond:
+  // paladin's name}, resist: {type: name} }.
+  _auraGrants(c){
+    const g = { immune: {}, resist: {} };
+    this._aurasOver(c).forEach(({ o, a }) => {
+      if (a.courage) g.immune.frightened = o.name;
+      if (a.devotion) g.immune.charmed = o.name;
+      if (a.warding && a.ed !== '2014') ['necrotic', 'psychic', 'radiant'].forEach(t => { g.resist[t] = o.name; });
+    });
+    return g;
+  },
+  _auraOfProtection(c){
+    const mine = this._auraOf(c && c.isPC ? state.party.find(x => x.id === c.id) : null);
+    let best = null;
+    this._aurasOver(c).forEach(({ o, a }) => { if (!best || a.n > best.n) best = { n: a.n, name: o.name }; });
     if (!best) return null;
     const n = best.n - (mine ? mine.n : 0);
     return n > 0 ? { n, label: 'Aura of Protection (' + best.name + ') +' + n } : null;
@@ -2885,13 +2910,26 @@ registerPanel('combat',{
   // put on combatant `c` with its duration and its repeat save. `src`, the
   // creature whose turns time "until the end of the dragon's next turn".
   // 'immune', 'had' (already has it) or 'applied'.
-  _inflictCond(c, x, dc, ability, src){
-    if (!c || !x || !x.cond) return '';
-    const low = x.cond.toLowerCase();
+  // Whether `c` can't have the condition: a monster's stat block, a
+  // character's sheet (Aura of Courage, a raging Berserker's Mindless Rage —
+  // only a monster's were read, and the paladin was frightened), or a
+  // paladin's Aura of Courage or of Devotion it stands in. The reason, or ''.
+  _condImmune(c, cond){
+    const low = String(cond || '').toLowerCase(); if (!c || !low) return '';
     if (!c.isPC){
       const e = this.statBlockFor(c), raw = e && (e._raw || e);
       if (JSON.stringify((raw && raw.condition_immunities) || '').toLowerCase().includes(low)) return 'immune';
+    } else {
+      const p = state.party.find(x => x.id === c.id);
+      if (p && (p.immunities || []).some(k => String(k).toLowerCase() === low)) return 'immune';
     }
+    const by = this._auraGrants(c).immune[low];
+    return by ? 'in ' + by + '’s aura' : '';
+  },
+  _inflictCond(c, x, dc, ability, src){
+    if (!c || !x || !x.cond) return '';
+    const low = x.cond.toLowerCase();
+    if (this._condImmune(c, low)) return 'immune';
     if ((c.conditions || []).some(k => String(k).toLowerCase() === low)) return 'had';
     const i = state.combatants.indexOf(c); if (i < 0) return '';
     let dur = x.dur ? Object.assign({}, x.dur) : null;
