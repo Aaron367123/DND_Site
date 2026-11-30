@@ -30801,7 +30801,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.showToast = keepToast; try { csClose(); } catch(e){} state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); save(); }
     }
 
-    // -- Round 646: what a spell's failed save does, in full — Hypnotic Pattern charms and incapacitates, and damage ends both; Tasha's Hideous Laughter knocks prone and incapacitates, damage asks a new save, and saving ends both; Blindness/Deafness blinds, saved against each turn; 2024 Sleep's ends on damage --
+    // -- Round 646: what a spell's failed save does, in full — Hypnotic Pattern charms and incapacitates, and damage ends both; Tasha's Hideous Laughter knocks prone and incapacitates, damage asks a new save, and saving ends both; Blindness/Deafness stays the caster's choice; 2024 Sleep's ends on damage --
     if (!PLAYER){
       const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId;
       const C = panelDefs.combat, T = panelDefs.turnview;
@@ -30832,7 +30832,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('…saving ends both', !(og().conditions || []).some(x => /Prone|Incapacitated/.test(x)), JSON.stringify(og().conditions));
         // Blindness/Deafness
         fresh(); cast(R14, 'Blindness/Deafness');
-        ok('Blindness/Deafness: blinded, saved against each turn', (og().conditions || []).includes('Blinded') && !!((og().condTimers || {}).Blinded || {}).save, JSON.stringify([og().conditions, og().condTimers]));
+        ok('Blindness/Deafness: no condition guessed (the caster’s choice)', !(og().conditions || []).length, JSON.stringify([og().conditions, og().condTimers]));
         // 2024 Sleep
         fresh('Sleep'); cast(R, 'Sleep');
         const slept = (og().conditions || []).includes('Incapacitated');
