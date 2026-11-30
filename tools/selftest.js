@@ -30315,6 +30315,56 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.showToast = keepToast; state.party = JSON.parse(keepP); save(); }
     }
 
+    // -- Round 634: a paladin's Aura of Protection on its allies' saves — an ally within 10 ft adds the paladin's Charisma modifier; one farther off, a foe beside it, or any ally while the paladin is unconscious doesn't; the paladin's own isn't counted twice --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepD = window.sktD;
+      const C = panelDefs.combat, T = panelDefs.turnview, BM = panelDefs.battlemap, tk0 = BM._tokens;
+      const grid0 = { gt: BM._gridType, fpc: BM._ftPerCell, dr: BM._diagRule };
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        window.sktD = n => 10;
+        const mk = (cls, id, cha) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, cls, level: 6, abilities: { method: 'manual', base: { str: 14, dex: 10, con: 14, int: 10, wis: 10, cha } } });
+          const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; return pc; };
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        state.party = JSON.parse(keepP).concat([mk('paladin', 'r634p', 16), mk('fighter', 'r634f', 10)]);
+        state.combatants = [{ id: 'r634p', name: 'Pally', isPC: true, hp: 50, hpMax: 50, ac: 18, initiative: 20, conditions: [] },
+                            { id: 'r634f', name: 'Fighter', isPC: true, hp: 50, hpMax: 50, ac: 16, initiative: 15, conditions: [] }];
+        C.addMonster(ogre); const og = state.combatants[2]; og.name = 'Ogre r634';
+        state.activeCombatantId = 'r634p'; save();
+        BM._gridType = 'square'; BM._ftPerCell = 5; BM._diagRule = 'five';
+        const place = (fx, ox) => { BM._tokens = [{ id: 'tk_p634', cid: 'r634p', x: 0, y: 0, size: 1 }]; T._mapCache = null; const cs = T._cs(), at = (x, y) => ({ x: (x + 0.5) * cs, y: (y + 0.5) * cs });
+          BM._tokens = [Object.assign({ id: 'tk_p634', cid: 'r634p', size: 1, isPC: true }, at(2, 2)), Object.assign({ id: 'tk_f634', cid: 'r634f', size: 1, isPC: true }, at(2 + fx, 2)),
+                        Object.assign({ id: 'tk_o634', cid: og.id, size: 2 }, at(2 + ox, 4))]; T._mapCache = null; };
+        const f = () => state.combatants.find(x => x.id === 'r634f');
+        const base = C.saveBonus(f(), 'wis');
+        place(1, 8);
+        let s = C.rollSave(f(), 'wis', 30);
+        ok('a fighter 5 ft from a paladin (CHA 16): +3 on its save, said', s.total === 10 + base + 3 && /Aura of Protection \(Pally\) \+3/.test(s.detail), JSON.stringify([s.total, base, s.detail]));
+        place(4, 8);
+        s = C.rollSave(f(), 'wis', 30);
+        ok('…20 ft off: none', s.total === 10 + base && !/Aura/.test(s.detail), JSON.stringify([s.total, s.detail]));
+        place(1, 0);
+        s = C.rollSave(og, 'wis', 30);
+        ok('…an ogre beside the paladin: none (a foe)', !/Aura/.test(s.detail), s.detail);
+        state.combatants[0].conditions = ['unconscious'];
+        s = C.rollSave(f(), 'wis', 30);
+        ok('…the paladin unconscious: none', !/Aura/.test(s.detail), s.detail);
+        state.combatants[0].conditions = [];
+        const pb = C.saveBonus(state.combatants[0], 'wis');
+        s = C.rollSave(state.combatants[0], 'wis', 30);
+        ok('…the paladin’s own save: its sheet’s bonus, not counted twice', s.total === 10 + pb && !/Aura/.test(s.detail), JSON.stringify([s.total, pb, s.detail]));
+        // a second paladin (CHA 12, its own aura +1) beside the first (+3): the better, less its own
+        state.party = state.party.filter(p => p.id !== 'r634f').concat([Object.assign(mk('paladin', 'r634f', 12), { id: 'r634f', name: 'r634f' })]);
+        place(1, 8);
+        const p2 = C.saveBonus(f(), 'wis');
+        s = C.rollSave(f(), 'wis', 30);
+        ok('…a second paladin (its own aura +1) beside it: +2 more, the better aura only', s.total === 10 + p2 + 2 && /\+2/.test(s.detail), JSON.stringify([s.total, p2, s.detail]));
+      } catch(e){ ok('round 634 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; BM._tokens = tk0; BM._gridType = grid0.gt; BM._ftPerCell = grid0.fpc; BM._diagRule = grid0.dr; T._mapCache = null;
+        state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {

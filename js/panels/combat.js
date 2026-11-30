@@ -2700,10 +2700,42 @@ registerPanel('combat',{
     const sdice = p ? ((((p.sheet || {}).rollDice) || []).filter(x => x && (x.on || []).some(t => t === 'save' || t === 'save:' + ab))
       .map(x => ({ label: x.label, n: sktD(+x.die || 4) }))) : [];
     const sd = sdice.reduce((s, x) => s + x.n, 0);
-    const total = nat + bonus + extra + cov + sd;
-    const why = [adv.length ? 'advantage: ' + adv.join(', ') : '', dis.length ? 'disadvantage: ' + dis.join(', ') : '', extra ? 'exhaustion ' + extra : ''].filter(Boolean).join('; ');
+    const aura = this._auraOfProtection(c);
+    const total = nat + bonus + extra + cov + sd + (aura ? aura.n : 0);
+    const why = [adv.length ? 'advantage: ' + adv.join(', ') : '', dis.length ? 'disadvantage: ' + dis.join(', ') : '', extra ? 'exhaustion ' + extra : '',
+      aura ? aura.label : ''].filter(Boolean).join('; ');
     return { total, nat, passed: total >= dc, auto: '',
       detail: 'd20 ' + (b == null ? a : a + '/' + b) + (bonus ? (bonus > 0 ? ' + ' : ' − ') + Math.abs(bonus) : '') + (extra ? ' ' + extra : '') + (cov ? ' + ' + cov + ' (' + (cov >= 5 ? '¾' : '½') + ' cover)' : '') + sdice.map(x => ' + ' + x.n + ' ' + x.label).join('') + (why ? ' (' + why + ')' : '') };
+  },
+  // A paladin's Aura of Protection: allies within 10 ft (30 from the
+  // paladin's 18th level) add its Charisma modifier (at least +1) to their
+  // saves, while the paladin is up and not incapacitated. Only the paladin's
+  // own saves had it (its sheet) — an ally beside it rolled without. The
+  // best aura only (they don't stack); none without the map to measure.
+  // → { n, label } or null.
+  _auraOfProtection(c){
+    const T = panelDefs.turnview;
+    if (!c || !T || typeof T._ftBetween !== 'function' || typeof sktSideOf !== 'function') return null;
+    const ownOf = p => {
+      if (!p || !(((p.sheet || {}).featureList) || []).some(f => f && f.name === 'Aura of Protection' && !f.info)) return null;
+      const cha = Math.floor((((p.abilities || {}).cha) || 10) / 2) - 5;
+      const lv = ((((p.sheet || {}).classLevels) || []).find(x => x && x.cls === 'paladin') || {}).level || +p.level || 1;
+      return { n: Math.max(1, cha), range: lv >= 18 ? 30 : 10 };
+    };
+    const me = c.isPC ? state.party.find(x => x.id === c.id) : null, mine = ownOf(me);
+    const INCAP = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
+    let best = null;
+    (state.combatants || []).forEach(o => {
+      if (!o || o.id === c.id || !o.isPC || (o.hp || 0) <= 0 || o.dead) return;
+      if (((o.conditions || []).map(x => String(x).toLowerCase())).some(x => INCAP.some(n => x === n || x.startsWith(n + ' ')))) return;
+      const a = ownOf(state.party.find(x => x.id === o.id)); if (!a) return;
+      if (sktSideOf(o) !== sktSideOf(c)) return;
+      const ft = T._ftBetween(o, c); if (ft == null || ft > a.range) return;
+      if (!best || a.n > best.n) best = { n: a.n, name: o.name };
+    });
+    if (!best) return null;
+    const n = best.n - (mine ? mine.n : 0);
+    return n > 0 ? { n, label: 'Aura of Protection (' + best.name + ') +' + n } : null;
   },
   // What gives a creature advantage on a save against a condition, read off
   // its own features or traits: "advantage on saving throws to avoid or end
