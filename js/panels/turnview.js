@@ -5599,8 +5599,14 @@ registerPanel('turnview', {
     const mode = fx.adv.length && !fx.dis.length ? 1 : fx.dis.length && !fx.adv.length ? -1 : 0;
     const a = sktD20Lucky(c, n => this._d(n)), b = mode ? sktD20Lucky(c, n => this._d(n)) : null;
     const rolled = b == null ? a : mode > 0 ? Math.max(a, b) : Math.min(a, b), nat = this._reliable(c, skill, rolled);
-    return { total: nat + bonus + (fx.bonus || 0),
+    // Dice the sheet adds to this check (Hunter's Intuition's d4 to
+    // Perception): the sheet's own roll added them, one here didn't.
+    const tags = typeof csRollTags === 'function' ? csRollTags('check:' + skill) : [];
+    const dice = p ? ((((p.sheet || {}).rollDice) || []).filter(x => x && (x.on || []).some(t => tags.includes(t))).map(x => ({ label: x.label, n: this._d(+x.die || 4) }))) : [];
+    const dsum = dice.reduce((s, x) => s + x.n, 0);
+    return { total: nat + bonus + (fx.bonus || 0) + dsum,
       detail: 'd20 ' + (b == null ? a : a + '/' + b) + (nat !== rolled ? ' → 10 (Reliable Talent)' : '') + ' ' + sg(bonus) + (fx.bonus ? ' ' + sg(fx.bonus) : '')
+        + dice.map(x => ' + ' + x.n + ' (' + x.label + ')').join('')
         + (mode ? ' (' + (mode > 0 ? 'advantage: ' + fx.adv.join(', ') : 'disadvantage: ' + fx.dis.join(', ')) + ')' : '') };
   },
 

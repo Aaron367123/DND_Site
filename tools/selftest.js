@@ -30539,6 +30539,27 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; C._condSaves = []; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); save(); }
     }
 
+    // -- Round 639: dice a character's sheet adds to a check (Hunter's Intuition's d4 to Perception) are added to Turn View's checks too, said; not to a check they aren't for --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants);
+      const T = panelDefs.turnview, keepTd = T._d;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2014');
+        T._d = n => 3;
+        const b = Object.assign(sktBlankBuild('2014'), { name: 'r639', cls: 'ranger', level: 3, species: 'Human', subspecies: 'Variant; Mark of Finding', allBooks: true });
+        const pc = sktComputeCharacter(b, R); pc.id = 'r639'; pc.name = 'r639'; pc.build = b;
+        state.party = JSON.parse(keepP).concat([pc]);
+        state.combatants = [{ id: 'r639', name: 'r639', isPC: true, hp: 30, hpMax: 30, ac: 14, initiative: 20, conditions: [] }]; save();
+        const has = ((pc.sheet || {}).rollDice || []).some(x => x.label === 'Hunter’s Intuition');
+        let r = T._rollCheck(state.combatants[0], 'perception', 0);
+        ok('a Mark of Finding human’s Perception check: + its d4 (Hunter’s Intuition), said', has && r.total === 6 && /Hunter’s Intuition/.test(r.detail), JSON.stringify([has, r]));
+        r = T._rollCheck(state.combatants[0], 'athletics', 0);
+        ok('…not on Athletics', r.total === 3 && !/Hunter/.test(r.detail), JSON.stringify(r));
+      } catch(e){ ok('round 639 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { T._d = keepTd; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {
