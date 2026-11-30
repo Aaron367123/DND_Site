@@ -4825,9 +4825,9 @@ registerPanel('turnview', {
         : { adv: [], dis: ['poisoned', 'frightened'].filter(n => this._hasCond(c, n)), bonus: 0 };
       const mode = fx.adv.length && !fx.dis.length ? 1 : fx.dis.length && !fx.adv.length ? -1 : 0;
       const a = sktD20Lucky(c, n => this._d(n)), b = mode ? sktD20Lucky(c, n => this._d(n)) : null;
-      const nat = b == null ? a : mode > 0 ? Math.max(a, b) : Math.min(a, b);
+      const rolled = b == null ? a : mode > 0 ? Math.max(a, b) : Math.min(a, b), nat = this._reliable(c, 'stealth', rolled);
       total = nat + bonus + (fx.bonus || 0);
-      detail = 'd20 ' + (b == null ? a : a + '/' + b) + ' ' + sg(bonus) + (fx.bonus ? ' ' + sg(fx.bonus) : '')
+      detail = 'd20 ' + (b == null ? a : a + '/' + b) + (nat !== rolled ? ' → 10 (Reliable Talent)' : '') + ' ' + sg(bonus) + (fx.bonus ? ' ' + sg(fx.bonus) : '')
         + (mode ? ' (' + (mode > 0 ? 'advantage: ' + fx.adv.join(', ') : 'disadvantage: ' + fx.dis.join(', ')) + ')' : '');
     }
     const made = dc == null || total >= dc;
@@ -5582,6 +5582,14 @@ registerPanel('turnview', {
   // One ability check, rolled here with what applies to it: a character's
   // sheet effects (poisoned, exhaustion, Rage…), a monster's poisoned or
   // frightened. → { total, detail }
+  // Reliable Talent (a rogue's): a check with a skill it's proficient in
+  // treats a d20 under 10 as a 10. The sheet's roller did; a grapple contest,
+  // a Hide or a check rolled here didn't.
+  _reliable(c, skill, nat){
+    const p = c && c.isPC ? this._partyOf(c) : null, sh = (p && p.sheet) || {};
+    if (nat >= 10 || !skill || !(sh.featureList || []).some(f => f && f.name === 'Reliable Talent' && !f.info)) return nat;
+    return typeof csSkillProf === 'function' && csSkillProf(sh, String(skill).toLowerCase().replace(/\s+/g, '_')) ? 10 : nat;
+  },
   _rollCheck(c, skill, bonus){
     const p = c.isPC ? this._partyOf(c) : null;
     const sg = n => (n < 0 ? '−' : '+') + Math.abs(n);
@@ -5590,9 +5598,9 @@ registerPanel('turnview', {
       : { adv: [], dis: ['poisoned', 'frightened'].filter(n => this._hasCond(c, n)).concat(ex.dis ? ['exhaustion'] : []), bonus: ex.bonus };
     const mode = fx.adv.length && !fx.dis.length ? 1 : fx.dis.length && !fx.adv.length ? -1 : 0;
     const a = sktD20Lucky(c, n => this._d(n)), b = mode ? sktD20Lucky(c, n => this._d(n)) : null;
-    const nat = b == null ? a : mode > 0 ? Math.max(a, b) : Math.min(a, b);
+    const rolled = b == null ? a : mode > 0 ? Math.max(a, b) : Math.min(a, b), nat = this._reliable(c, skill, rolled);
     return { total: nat + bonus + (fx.bonus || 0),
-      detail: 'd20 ' + (b == null ? a : a + '/' + b) + ' ' + sg(bonus) + (fx.bonus ? ' ' + sg(fx.bonus) : '')
+      detail: 'd20 ' + (b == null ? a : a + '/' + b) + (nat !== rolled ? ' → 10 (Reliable Talent)' : '') + ' ' + sg(bonus) + (fx.bonus ? ' ' + sg(fx.bonus) : '')
         + (mode ? ' (' + (mode > 0 ? 'advantage: ' + fx.adv.join(', ') : 'disadvantage: ' + fx.dis.join(', ')) + ')' : '') };
   },
 

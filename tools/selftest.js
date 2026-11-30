@@ -30465,6 +30465,41 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; T._d = keepTd; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
 
+    // -- Round 637: Reliable Talent in Turn View's own checks — a rogue's proficient skill treats a d20 under 10 as 10 (a grapple contest, a Hide, a check rolled here), not an unproficient one, and not anyone without it --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId;
+      const T = panelDefs.turnview, keepTd = T._d;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        T._d = n => 3;
+        const setup = cls => {
+          const b = Object.assign(sktBlankBuild('2024'), { name: 'r637', cls, level: 11, skills: ['stealth', 'athletics'] });
+          const pc = sktComputeCharacter(b, R); pc.id = 'r637'; pc.name = 'r637'; pc.build = b;
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r637', name: 'r637', isPC: true, hp: 50, hpMax: 50, ac: 15, initiative: 20, conditions: [] }];
+          state.activeCombatantId = 'r637'; save();
+          return { c: state.combatants[0], sh: pc.sheet };
+        };
+        let { c, sh } = setup('rogue');
+        const prof = 'stealth', notProf = 'religion';
+        ok('(the rogue is proficient in stealth, not religion)', csSkillProf(sh, 'stealth') > 0 && !csSkillProf(sh, 'religion'), JSON.stringify(sh.skillProf));
+        let r = T._rollCheck(c, prof, 0);
+        ok('an 11th-level rogue’s proficient check (' + prof + '): a 3 counts as 10, said', r.total === 10 && /Reliable Talent/.test(r.detail), JSON.stringify([prof, r]));
+        r = T._rollCheck(c, notProf, 0);
+        ok('…an unproficient one (' + notProf + '): 3', r.total === 3, JSON.stringify([notProf, r]));
+        // the Hide action, rolled here
+        await T._hide(c, 'roll'); await sleep(20);
+        const hr = String(T._result || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+        ok('…its Hide: the 3 counts as 10 too', /Reliable Talent/.test(hr), hr.slice(0, 200));
+        ({ c, sh } = setup('fighter'));
+        const fp = 'athletics';
+        r = T._rollCheck(c, fp, 0);
+        ok('…a fighter’s proficient check: 3', r.total === 3, JSON.stringify([fp, r]));
+      } catch(e){ ok('round 637 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { T._d = keepTd; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {
