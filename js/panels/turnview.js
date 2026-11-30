@@ -2231,6 +2231,11 @@ registerPanel('turnview', {
         // Crossbow Expert: no disadvantage for being close (2014: any ranged
         // weapon; 2024: a crossbow — the line drawn here is "a weapon").
         row.closeOk = !row.spell && ((p.sheet.featureList || []).some(f => /^Crossbow Expert$/i.test(f && f.name)) || (p.feats || []).some(f => /crossbow expert/i.test(String(f && (f.name || f)))));
+        // Sharpshooter: no disadvantage at long range with a ranged weapon,
+        // and (2024) none for an enemy beside you. The cover it ignores was
+        // read; these two weren't.
+        row.sharp = !row.spell && !!row.ranged && (p.sheet.featureList || []).some(f => f && f.name === 'Sharpshooter' && !f.info);
+        if (row.sharp && ((p.build && p.build.edition) || p.rules || '2024') !== '2014') row.closeOk = true;
         // A cantrip the target saves against (Vicious Mockery: "DC 15 WIS")
         // read as "+15 to hit". It's a save: the target fails or makes it.
         const dc = /^DC\s*(\d+)\s*([A-Za-z]{3})?/.exec(String(a.atkBonus || ''));
@@ -4179,7 +4184,7 @@ registerPanel('turnview', {
     // Long range: disadvantage. Past its reach or range: rolled anyway (the
     // tokens may be loosely placed), and said.
     const rc = this._rangeCheck(c, t, a);
-    if (rc && rc.dis) disWhy.push(rc.dis);
+    if (rc && rc.dis && !a.sharp) disWhy.push(rc.dis);
     // (thrown or shot, not swung: the 5 ft rule is for a ranged attack)
     if ((a.ranged || (rc && rc.dis) || this._thrownAt(c, t, a)) && !a.closeOk){ const foe = this._rangedThreat(c); if (foe) disWhy.push('ranged, ' + foe.name + ' within 5 ft'); }
     // Blood Frenzy (a sahuagin, a quipper): "advantage on melee attack rolls

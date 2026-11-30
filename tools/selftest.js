@@ -30604,6 +30604,53 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
 
+    // -- Round 641: Sharpshooter in Turn View — a longbow at long range rolls straight (it took disadvantage), and in 2024 an enemy beside the archer doesn't impose it either (2014's does); without the feat both still do --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat, BM = panelDefs.battlemap, tk0 = BM._tokens;
+      const grid0 = { gt: BM._gridType, fpc: BM._ftPerCell, dr: BM._diagRule };
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R14 = await sktRulesLoad('2014'), R = await sktRulesLoad('2024');
+        window.sktD = n => (n === 20 ? 15 : 3);
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const setup = (ed, feats, far, near) => {
+          const b = Object.assign(sktBlankBuild(ed), { name: 'r641', cls: 'ranger', level: 5, allBooks: true, extraFeats: feats, abilities: { method: 'manual', base: { str: 12, dex: 16, con: 14, int: 10, wis: 14, cha: 10 } } });
+          const pc = sktComputeCharacter(b, ed === '2014' ? R14 : R); pc.id = 'r641'; pc.name = 'r641'; pc.build = b;
+          pc.sheet = Object.assign({}, pc.sheet, { attacks: [{ name: 'Longbow', atkBonus: '+6', damage: '1d8+3 piercing', range: '150/600', props: ['A', 'H', '2H'] }].concat((pc.sheet.attacks || []).filter(a => a.name !== 'Longbow')) });
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r641', name: 'r641', isPC: true, hp: 80, hpMax: 80, ac: 16, initiative: 20, conditions: [] }];
+          C.addMonster(ogre); C.addMonster(ogre);
+          state.combatants.slice(1).forEach((m, k) => { m.hp = 999; m.hpMax = 999; m.ac = 1; m.name = 'Ogre r641 ' + k; m.id = 'og641' + k; });
+          state.combatRound = 2; state.activeCombatantId = 'r641'; save();
+          BM._gridType = 'square'; BM._ftPerCell = 5; BM._diagRule = 'five';
+          BM._tokens = [{ id: 'tk_p641', cid: 'r641', x: 0, y: 0, size: 1 }]; T._mapCache = null; const cs = T._cs(), at = (x, y) => ({ x: (x + 0.5) * cs, y: (y + 0.5) * cs });
+          BM._tokens = [Object.assign({ id: 'tk_p641', cid: 'r641', size: 1, isPC: true }, at(2, 2)), Object.assign({ id: 'tk_o0', cid: 'og6410', size: 1 }, at(2 + far, 2)),
+                        Object.assign({ id: 'tk_o1', cid: 'og6411', size: 1 }, near ? at(2, 3) : at(2, 60))]; T._mapCache = null;
+        };
+        const shoot = () => { const c = state.combatants[0], A = T._attacksFor(c), ai = A.findIndex(a => a && a.name === 'Longbow'); T._lastPcHit = null;
+          T._rollAttack(ai, { attacker: c, target: state.combatants.find(x => x.id === 'og6410'), mode: 0 }); return { mode: (T._lastPcHit || {}).mode, txt: String(T._result || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ') }; };
+        openPanel('turnview'); await sleep(200);
+        setup('2024', [], 40, false);
+        let r = shoot();
+        ok('a longbow at 200 ft (long range): disadvantage, without Sharpshooter', r.mode === -1 && /long range/.test(r.txt), JSON.stringify(r).slice(0, 200));
+        setup('2024', ['Sharpshooter'], 40, false);
+        r = shoot();
+        ok('…with Sharpshooter: a straight roll', r.mode === 0, JSON.stringify(r).slice(0, 200));
+        setup('2024', ['Sharpshooter'], 8, true);
+        r = shoot();
+        ok('…a 2024 sharpshooter with an ogre beside: still straight', r.mode === 0, JSON.stringify(r).slice(0, 200));
+        setup('2024', [], 8, true);
+        r = shoot();
+        ok('…without it: disadvantage (ranged, an ogre within 5 ft)', r.mode === -1, JSON.stringify(r).slice(0, 200));
+        setup('2014', ['Sharpshooter'], 8, true);
+        r = shoot();
+        ok('…a 2014 sharpshooter with an ogre beside: disadvantage (that’s Crossbow Expert’s)', r.mode === -1, JSON.stringify(r).slice(0, 200));
+      } catch(e){ ok('round 641 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; BM._tokens = tk0; BM._gridType = grid0.gt; BM._ftPerCell = grid0.fpc; BM._diagRule = grid0.dr; T._mapCache = null;
+        state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {
