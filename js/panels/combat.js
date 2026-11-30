@@ -2500,6 +2500,9 @@ registerPanel('combat',{
         // on when it was missed.
         if (!document.body.classList.contains('player-app')) this._queueConcSave(c, dc, conc, c.isPC && partySlot ? partySlot.concCheck.id : null);
       }
+      // A condition that damage ends (Hypnotic Pattern, Sleep) or asks a new
+      // save of (Tasha's Hideous Laughter).
+      if (damageForConc > 0) this._condsOnDamage(c);
       // Rage ends on falling unconscious too, for the same reason and with the
       // same consequence if missed: the B/P/S resistance would go on halving
       // hits against a downed barbarian.
@@ -2932,6 +2935,22 @@ registerPanel('combat',{
     const by = this._auraGrants(c).immune[low];
     return by ? 'in ' + by + '’s aura' : '';
   },
+  _condsOnDamage(c){
+    const T = c && c.condTimers; if (!T) return;
+    const end = [];
+    Object.keys(T).forEach(k => {
+      const t = T[k] || {}; if (!(c.conditions || []).includes(k)) return;
+      if (t.endsOnDamage && !t.with) end.push(k);
+      else if (t.dmgSave && sktRuleOn('condSaves')) this._queueCondSave(c, k, t.dmgSave);
+    });
+    if (!end.length) return;
+    const all = [...new Set(end.concat(Object.keys(T).filter(k => T[k] && end.includes(T[k].with))))];
+    c.conditions = (c.conditions || []).filter(x => !all.includes(x));
+    const t2 = Object.assign({}, T); all.forEach(k => delete t2[k]);
+    c.condTimers = Object.keys(t2).length ? t2 : undefined;
+    this._condSaves = (this._condSaves || []).filter(p => !(p.cid === c.id && all.includes(p.cond)));
+    this._log(c.name + ' takes damage — ' + all.join(', ') + ' ends');
+  },
   _inflictCond(c, x, dc, ability, src){
     if (!c || !x || !x.cond) return '';
     const low = x.cond.toLowerCase();
@@ -2944,9 +2963,17 @@ registerPanel('combat',{
     const conc = x.concSpell && src ? { conc: { id: src.id, spell: x.concSpell } } : {};
     // (the caster is concentrating on it from the moment it lands)
     if (conc.conc){ const by = state.combatants.find(y => y.id === src.id); if (by && !by.isPC && by.concentration !== x.concSpell) by.concentration = x.concSpell; }
-    const timer = (dur || x.repeat || conc.conc) ? Object.assign({}, dur || {}, x.repeat && dc ? { save: { ab: String(ability || '').slice(0, 3).toLowerCase(), dc } } : {}, conc) : null;
+    const ab = String(ability || '').slice(0, 3).toLowerCase();
+    // (and what damage does to it: ends it — Hypnotic Pattern — or asks a new
+    // save — Tasha's Hideous Laughter)
+    const onDmg = Object.assign({}, x.endsOnDamage ? { endsOnDamage: true } : {}, x.saveOnDamage && dc ? { dmgSave: { ab, dc } } : {});
+    const timer = (dur || x.repeat || conc.conc || Object.keys(onDmg).length) ? Object.assign({}, dur || {}, x.repeat && dc ? { save: { ab, dc } } : {}, conc, onDmg) : null;
     if (timer) this._setCondTimer(i, x.cond, timer);
     else state.combatants[i] = { ...c, conditions: [...(c.conditions || []), x.cond] };
+    // A second condition that comes with it (the pattern's, the laughter's
+    // Incapacitated): its duration and concentration, and it ends with it.
+    if (x.also && !this._condImmune(state.combatants[i], x.also) && !(state.combatants[i].conditions || []).includes(x.also))
+      this._setCondTimer(i, x.also, Object.assign({}, dur || {}, conc, { with: x.cond }, x.endsOnDamage ? { endsOnDamage: true } : {}));
     // Who charmed it: "can't attack the charmer or target it with harmful abilities".
     if (low === 'charmed' && src) state.combatants[i] = { ...state.combatants[i], charmedBy: { id: src.id, name: src.name } };
     // …and what frightened it: it can't willingly move closer.
@@ -3288,7 +3315,9 @@ registerPanel('combat',{
     }
     this._condSaves = this._condSaves.filter(x => x.k !== k);
     if (passed && c){
-      state.combatants[i] = { ...c, conditions: (c.conditions || []).filter(x => x !== p.cond), condTimers: this._withoutTimer(c, p.cond) };
+      const linked = Object.keys(c.condTimers || {}).filter(k => (c.condTimers[k] || {}).with === p.cond);
+      let tm = this._withoutTimer(c, p.cond); linked.forEach(k => { if (tm){ tm = Object.assign({}, tm); delete tm[k]; if (!Object.keys(tm).length) tm = undefined; } });
+      state.combatants[i] = { ...c, conditions: (c.conditions || []).filter(x => x !== p.cond && !linked.includes(x)), condTimers: tm };
       save(); this._render();
       if (c.isPC) panelDefs.party?._render?.();
     }

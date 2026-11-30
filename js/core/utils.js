@@ -3228,12 +3228,28 @@ function sktMoveKey(){
 // spell's duration when its text says "for the duration", held by the
 // caster's concentration when the spell is. Null for none. A monster's spell
 // and a character's cast read it the same way.
+// Spells whose failed save does more than one sentence says: Hypnotic
+// Pattern's charmed creature is incapacitated too and wakes when hurt;
+// Tasha's Hideous Laughter's prone one is incapacitated and saves again when
+// hurt; Blindness/Deafness's choice (blinded, the usual) saved against each
+// turn; Sleep's ends on damage. Read from the text, the pattern's creatures
+// went on acting, the laughter only knocked them down, and Blindness did
+// nothing.
+const SKT_SPELL_CONDS = {
+  'Hypnotic Pattern': { cond: 'Charmed', also: 'Incapacitated', endsOnDamage: true },
+  "Tasha's Hideous Laughter": { cond: 'Prone', also: 'Incapacitated', repeat: true, saveOnDamage: true },
+  'Hideous Laughter': { cond: 'Prone', also: 'Incapacitated', repeat: true, saveOnDamage: true },
+  'Blindness/Deafness': { cond: 'Blinded', repeat: true },
+};
 function sktSpellSaveCond(s){
   if (!s || !(s.savingThrow || []).length || typeof sktSaveCondition !== 'function') return null;
   const plain = (s.entries || []).map(e => typeof e === 'string' ? e : JSON.stringify(e)).join(' ').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1');
   // (from the sentence with the save: Web's comes after four about the webs)
   const at = plain.search(/saving throw/i);
-  const cond = sktSaveCondition(plain, at < 0 ? 0 : plain.lastIndexOf('.', at) + 1);
+  const fixed = SKT_SPELL_CONDS[s.name];
+  const cond = fixed ? Object.assign({}, fixed) : sktSaveCondition(plain, at < 0 ? 0 : plain.lastIndexOf('.', at) + 1);
+  // Sleep (2024): "The spell ends on a target if it takes damage".
+  if (cond && !fixed && /\bends (?:on|for) (?:a|an affected|the) (?:target|creature) if it takes (?:any )?damage\b/i.test(plain)) cond.endsOnDamage = true;
   const d = (s.duration || [])[0];
   if (cond && !cond.dur && d && d.type === 'timed' && d.duration){
     const amt = +d.duration.amount || 1, u = d.duration.type;

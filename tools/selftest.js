@@ -30801,6 +30801,51 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.showToast = keepToast; try { csClose(); } catch(e){} state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); save(); }
     }
 
+    // -- Round 646: what a spell's failed save does, in full — Hypnotic Pattern charms and incapacitates, and damage ends both; Tasha's Hideous Laughter knocks prone and incapacitates, damage asks a new save, and saving ends both; Blindness/Deafness blinds, saved against each turn; 2024 Sleep's ends on damage --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId;
+      const C = panelDefs.combat, T = panelDefs.turnview;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R14 = await sktRulesLoad('2014'), R = await sktRulesLoad('2024');
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const fresh = spell => {
+          state.party = JSON.parse(keepP).concat([{ id: 'r646b', name: 'Bard', concentration: spell || null, sheet: {} }]);
+          state.combatants = [{ id: 'r646b', name: 'Bard', isPC: true, hp: 30, hpMax: 30, ac: 14, initiative: 20, conditions: [] }];
+          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 59; m.hpMax = 59; m.name = 'Ogre r646'; C._condSaves = [];
+          state.activeCombatantId = 'r646b'; save(); return m; };
+        const og = () => state.combatants.find(x => x.name === 'Ogre r646');
+        const bard = () => state.combatants[0];
+        const cast = (R0, n, dc) => C._inflictCond(og(), sktSpellSaveCond(sktRulesSpell(R0, n)), dc || 15, 'wis', bard());
+        // Hypnotic Pattern
+        fresh('Hypnotic Pattern'); cast(R, 'Hypnotic Pattern');
+        ok('Hypnotic Pattern: charmed and incapacitated', ['Charmed', 'Incapacitated'].every(x => (og().conditions || []).includes(x)), JSON.stringify(og().conditions));
+        T._applyDamage(og(), [{ amt: 5, type: 'piercing' }], false, false); await sleep(10);
+        ok('…damage ends both', !(og().conditions || []).some(x => /Charmed|Incapacitated/.test(x)), JSON.stringify(og().conditions));
+        // Tasha's Hideous Laughter
+        fresh("Tasha's Hideous Laughter"); cast(R, "Tasha's Hideous Laughter");
+        ok('Tasha’s Hideous Laughter: prone and incapacitated, a save at the end of each turn', ['Prone', 'Incapacitated'].every(x => (og().conditions || []).includes(x)) && !!((og().condTimers || {}).Prone || {}).save, JSON.stringify([og().conditions, og().condTimers]));
+        T._applyDamage(og(), [{ amt: 5, type: 'piercing' }], false, false); await sleep(10);
+        const card = (C._condSaves || []).find(p => p.cid === og().id && p.cond === 'Prone');
+        ok('…damage asks a new save, and the laughter goes on meanwhile', !!card && (og().conditions || []).includes('Incapacitated'), JSON.stringify([C._condSaves, og().conditions]));
+        if (card) C._answerCondSave(card.k, 'pass'); await sleep(10);
+        ok('…saving ends both', !(og().conditions || []).some(x => /Prone|Incapacitated/.test(x)), JSON.stringify(og().conditions));
+        // Blindness/Deafness
+        fresh(); cast(R14, 'Blindness/Deafness');
+        ok('Blindness/Deafness: blinded, saved against each turn', (og().conditions || []).includes('Blinded') && !!((og().condTimers || {}).Blinded || {}).save, JSON.stringify([og().conditions, og().condTimers]));
+        // 2024 Sleep
+        fresh('Sleep'); cast(R, 'Sleep');
+        const slept = (og().conditions || []).includes('Incapacitated');
+        T._applyDamage(og(), [{ amt: 5, type: 'piercing' }], false, false); await sleep(10);
+        ok('2024 Sleep: incapacitated, and damage ends it', slept && !(og().conditions || []).includes('Incapacitated'), JSON.stringify([slept, og().conditions]));
+        // Hold Person: damage doesn't end it
+        fresh('Hold Person'); cast(R, 'Hold Person');
+        T._applyDamage(og(), [{ amt: 5, type: 'piercing' }], false, false); await sleep(10);
+        ok('…Hold Person: damage doesn’t end it', (og().conditions || []).includes('Paralyzed'), JSON.stringify(og().conditions));
+      } catch(e){ ok('round 646 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { C._condSaves = []; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {
