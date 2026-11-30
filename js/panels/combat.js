@@ -2692,7 +2692,8 @@ registerPanel('combat',{
     const ca = opts && opts.cond ? this._condSaveAdv(c, p, opts.cond) : '';
     if (ca) adv.push(ca);
     const mode = adv.length && !dis.length ? 1 : dis.length && !adv.length ? -1 : 0;
-    const a = sktD(20), b = mode ? sktD(20) : null;
+    const luck = [];
+    const a = sktD20Lucky(c, sktD, luck), b = mode ? sktD20Lucky(c, sktD, luck) : null;
     const nat = b == null ? a : mode > 0 ? Math.max(a, b) : Math.min(a, b);
     // Cover: +2 (half) or +5 (three-quarters) to a Dexterity save — the
     // caller knows the geometry, this only adds it.
@@ -2705,7 +2706,7 @@ registerPanel('combat',{
     const aura = this._auraOfProtection(c);
     const total = nat + bonus + extra + cov + sd + (aura ? aura.n : 0);
     const why = [adv.length ? 'advantage: ' + adv.join(', ') : '', dis.length ? 'disadvantage: ' + dis.join(', ') : '', extra ? 'exhaustion ' + extra : '',
-      aura ? aura.label : ''].filter(Boolean).join('; ');
+      aura ? aura.label : '', luck.join(', ')].filter(Boolean).join('; ');
     return { total, nat, passed: total >= dc, auto: '',
       detail: 'd20 ' + (b == null ? a : a + '/' + b) + (bonus ? (bonus > 0 ? ' + ' : ' − ') + Math.abs(bonus) : '') + (extra ? ' ' + extra : '') + (cov ? ' + ' + cov + ' (' + (cov >= 5 ? '¾' : '½') + ' cover)' : '') + sdice.map(x => ' + ' + x.n + ' ' + x.label).join('') + (why ? ' (' + why + ')' : '') };
   },

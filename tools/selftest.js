@@ -30417,6 +30417,54 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
 
+    // -- Round 636: a halfling's Luck rerolls a 1 in Turn View and the combat panel too — an attack, a save, a skill check, a death save — not only on the sheet; a human's 1 stays --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepTd = T._d;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        let seq = [];
+        const die = n => (n === 20 ? (seq.length ? seq.shift() : 10) : 3);
+        window.sktD = die; T._d = die;
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const setup = (sp, hp) => {
+          const b = Object.assign(sktBlankBuild('2024'), { name: 'r636', cls: 'fighter', species: sp, level: 3, allBooks: true });
+          const pc = sktComputeCharacter(b, R); pc.id = 'r636'; pc.name = 'r636'; pc.build = b;
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r636', name: 'r636', isPC: true, hp: hp == null ? 30 : hp, hpMax: 30, ac: 15, initiative: 20, conditions: hp === 0 ? ['Unconscious'] : [] }];
+          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 999; m.hpMax = 999; m.ac = 14; m.name = 'Ogre r636';
+          state.activeCombatantId = 'r636'; state.combatRound = 2; save();
+          return state.combatants[0];
+        };
+        openPanel('turnview'); await sleep(200);
+        const atk = c => { const A = T._attacksFor(c), ai = A.findIndex(a => a && a.pc && !a.spell && !a.save && a.dmgText && !/unarmed/i.test(a.name)); T._lastPcHit = null;
+          T._rollAttack(ai, { attacker: c, target: state.combatants.find(x => x.name === 'Ogre r636'), mode: 0 }); return String(T._result || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); };
+        let c = setup('Halfling'); seq = [1, 15];
+        let r = atk(c);
+        ok('a halfling’s attack: a 1 rolled again (15) — a hit, and said', !!T._lastPcHit && /Luck: a 1 rolled again \(15\)/.test(r), r.slice(0, 220));
+        c = setup('Human'); seq = [1, 15];
+        r = atk(c);
+        ok('…a human’s 1 stays a miss', !T._lastPcHit && !/Luck/.test(r), r.slice(0, 160));
+        // the Lucky feat is Luck Points, not a halfling's reroll
+        c = setup('Human'); { const p = state.party.find(x => x.id === 'r636'), b = Object.assign({}, p.build, { extraFeats: ['Lucky'] }); Object.assign(p, sktComputeCharacter(b, R), { id: 'r636', name: 'r636', build: b }); }
+        seq = [1, 15];
+        r = atk(c);
+        ok('…nor a human’s with the Lucky feat (that’s Luck Points)', !T._lastPcHit && !/Luck:/.test(r) && (state.party.find(x => x.id === 'r636').sheet.featureList || []).some(f => f.name === 'Lucky'), r.slice(0, 160));
+        c = setup('Halfling'); seq = [1, 12];
+        const s = C.rollSave(c, 'con', 10);
+        ok('a halfling’s save: the 1 rolled again (12)', s.nat === 12 && /Luck/.test(s.detail), JSON.stringify([s.nat, s.detail]));
+        seq = [1, 12];
+        const k = T._rollCheck(c, 'perception', 0);
+        ok('…a skill check likewise', k && k.total === 12, JSON.stringify(k));
+        c = setup('Halfling', 0); seq = [1, 12];
+        T._rollDeathSave(); await sleep(20);
+        const ds = state.combatants[0].deathSaves || {};
+        ok('…a death save: the 1 rolled again (12) — a success, not two failures', (ds.success || 0) === 1 && !(ds.fail || 0), JSON.stringify(ds));
+      } catch(e){ ok('round 636 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {

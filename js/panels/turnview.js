@@ -4222,7 +4222,8 @@ registerPanel('turnview', {
       this._setResult(`<strong>${esc(t.name)}</strong> has total cover from <strong>${esc(c.name)}</strong> — it can&rsquo;t be targeted directly. <span class="dim">(Change it under the targets.)</span>`, true);
       this._render(); return;
     }
-    let nat = this._d(20);
+    const luck = [];
+    let nat = sktD20Lucky(c, n => this._d(n), luck);
     // Say which reasons applied, and say when they cancelled — a DM watching
     // a straight roll on a prone, restrained target needs to know the panel
     // saw both and did not simply miss them.
@@ -4234,12 +4235,13 @@ registerPanel('turnview', {
       hitNote = whyTxt(adv ? advWhy : disWhy);
     }
     if (mode){
-      const n2 = this._d(20);
+      const n2 = sktD20Lucky(c, n => this._d(n), luck);
       const keep = mode > 0 ? Math.max(nat, n2) : Math.min(nat, n2);
       hitNote = `${nat}/${n2} → ${keep} ${mode > 0 ? 'adv' : 'dis'}`
         + (hitNote ? ` (${hitNote})` : '');
       nat = keep;
     }
+    if (luck.length) hitNote = (hitNote ? hitNote + ' · ' : '') + luck.join(', ');
     if (brutalNote) hitNote = (hitNote ? hitNote + ' · ' : '') + brutalNote;
     if (a.recharge) this._markRechargeSpent(c, a.name);
     this._markUsed(c, a);
@@ -4822,7 +4824,7 @@ registerPanel('turnview', {
       const fx = p && typeof csRollEffects === 'function' ? csRollEffects(p, 'check:stealth')
         : { adv: [], dis: ['poisoned', 'frightened'].filter(n => this._hasCond(c, n)), bonus: 0 };
       const mode = fx.adv.length && !fx.dis.length ? 1 : fx.dis.length && !fx.adv.length ? -1 : 0;
-      const a = this._d(20), b = mode ? this._d(20) : null;
+      const a = sktD20Lucky(c, n => this._d(n)), b = mode ? sktD20Lucky(c, n => this._d(n)) : null;
       const nat = b == null ? a : mode > 0 ? Math.max(a, b) : Math.min(a, b);
       total = nat + bonus + (fx.bonus || 0);
       detail = 'd20 ' + (b == null ? a : a + '/' + b) + ' ' + sg(bonus) + (fx.bonus ? ' ' + sg(fx.bonus) : '')
@@ -5587,7 +5589,7 @@ registerPanel('turnview', {
     const fx = p && typeof csRollEffects === 'function' ? csRollEffects(p, 'check:' + skill)
       : { adv: [], dis: ['poisoned', 'frightened'].filter(n => this._hasCond(c, n)).concat(ex.dis ? ['exhaustion'] : []), bonus: ex.bonus };
     const mode = fx.adv.length && !fx.dis.length ? 1 : fx.dis.length && !fx.adv.length ? -1 : 0;
-    const a = this._d(20), b = mode ? this._d(20) : null;
+    const a = sktD20Lucky(c, n => this._d(n)), b = mode ? sktD20Lucky(c, n => this._d(n)) : null;
     const nat = b == null ? a : mode > 0 ? Math.max(a, b) : Math.min(a, b);
     return { total: nat + bonus + (fx.bonus || 0),
       detail: 'd20 ' + (b == null ? a : a + '/' + b) + ' ' + sg(bonus) + (fx.bonus ? ' ' + sg(fx.bonus) : '')
@@ -5862,7 +5864,7 @@ registerPanel('turnview', {
     const box = this._body && this._body.querySelector('[data-tvds="die"]');
     const typed = box && box.value !== '' ? Math.round(+box.value) : null;
     const theirs = typed >= 1 && typed <= 20;
-    const d1 = theirs ? typed : this._d(20), d2 = !theirs && by.length ? this._d(20) : null;
+    const d1 = theirs ? typed : sktD20Lucky(c, n => this._d(n)), d2 = !theirs && by.length ? sktD20Lucky(c, n => this._d(n)) : null;
     const nat = d2 == null ? d1 : Math.max(d1, d2);
     const advNote = (d2 == null ? '' : ` (advantage, ${by.join(', ')}: ${d1} / ${d2})`) + (theirs ? ' (rolled at the table)' : '');
     const C = panelDefs.combat;

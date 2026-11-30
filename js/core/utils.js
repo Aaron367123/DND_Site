@@ -2832,6 +2832,22 @@ function sktGrantBardic(bardId, targetId){
 }
 // Ask who should get it, then grant. `from` is the bard; `to` is optional
 // (a party card already knows the recipient, and then it asks which bard).
+// A halfling's Luck (2014: Lucky): a 1 on the d20 of an attack, an ability
+// check or a save is rolled again, the new roll kept. The sheet's own roller
+// did it; the Turn View's attacks, checks and death saves and the combat
+// panel's saves rolled a bare d20. `roll` is the die to use (n => 1..n);
+// `notes`, if given, is told when it happened.
+function sktHalflingLucky(c){
+  const p = c && c.isPC && (state.party || []).find(x => x.id === c.id);
+  return !!p && (((p.sheet || {}).featureList) || []).some(f => f && (f.name === 'Lucky' || f.name === 'Luck') && f.from === 'species');
+}
+function sktD20Lucky(c, roll, notes){
+  const x = roll(20);
+  if (x !== 1 || !sktHalflingLucky(c)) return x;
+  const y = roll(20);
+  if (notes) notes.push('Luck: a 1 rolled again (' + y + ')');
+  return y;
+}
 function sktAskBardic(opts){
   opts = opts || {};
   const say = m => { if (typeof showToast === 'function') showToast(m); };
