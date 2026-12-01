@@ -31068,6 +31068,53 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
 
+    // -- Round 652: reactions on someone else's attack roll read from their text — Protection's disadvantage for a creature beside (not for oneself), Bend Luck's d4 off it, Chronal Shift's reroll, Divination Adept's disadvantage; each turns the ogre's 21 against AC 19 (21 with a creature's half cover) into a miss --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepTd = T._d;
+      T._d = n => window.sktD(n);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R14 = await sktRulesLoad('2014'), R = await sktRulesLoad('2024');
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const mk = (ed, more, id) => { const b = Object.assign(sktBlankBuild(ed), { name: id, level: 8, allBooks: true }, more);
+          const pc = sktComputeCharacter(b, ed === '2014' ? R14 : R); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const setup = pcs => {
+          state.party = JSON.parse(keepP).concat(pcs);
+          state.combatants = pcs.map((p, i) => ({ id: p.id, name: p.id, isPC: true, hp: 60, hpMax: 60, ac: 19, initiative: 20 - i, conditions: [] }));
+          C.addMonster(ogre); const m = state.combatants[state.combatants.length - 1];
+          state.activeCombatantId = m.id; T._pending = null; save(); return m; };
+        const get = id => state.combatants.find(c => c.id === id);
+        let seq = [];
+        const swing = (m, tid) => { seq = [15]; window.sktD = n => (n === 20 ? (seq.length ? seq.shift() : 1) : 3); T._pending = null;
+          const ai = T._attacksFor(m).findIndex(a => /Greatclub/.test(a.name)); T._rollAttack(ai, { attacker: m, target: get(tid), mode: 0 }); };
+        const offer = (n, wid) => T._pending ? T._gatherReactions(T._pending).find(x => x.r.name === n && x.who.id === wid) : null;
+        const names = () => JSON.stringify(T._pending ? T._gatherReactions(T._pending).map(x => x.who.id + ':' + x.r.name) : 'no hit');
+        const tryIt = (n, wid, tid) => { const x = offer(n, wid); if (x) T._useReaction(wid, n); return { offered: !!x, hp: get(tid).hp }; };
+        openPanel('turnview'); await sleep(200);
+        let m = setup([mk('2024', { cls: 'wizard' }, 'r652w'), mk('2024', { cls: 'fighter', extraFeats: ['Protection'] }, 'r652f')]);
+        swing(m, 'r652w');
+        let r = tryIt('Protection', 'r652f', 'r652w'); await sleep(20);
+        ok('the ogre hits the wizard: the fighter’s Protection — disadvantage, the second d20 a 1, a miss', r.offered && r.hp === 60, JSON.stringify([r, names()]));
+        m = setup([mk('2024', { cls: 'fighter', extraFeats: ['Protection'] }, 'r652f')]);
+        swing(m, 'r652f');
+        ok('…but not for the fighter itself', !offer('Protection', 'r652f'), names());
+        m = setup([mk('2014', { cls: 'wizard' }, 'r652w'), mk('2014', { cls: 'sorcerer', subclass: 'Wild Magic' }, 'r652s')]);
+        swing(m, 'r652w');
+        r = tryIt('Bend Luck', 'r652s', 'r652w'); await sleep(20);
+        ok('a wild sorcerer’s Bend Luck: −3 (the d4), 18 misses', r.offered && r.hp === 60, JSON.stringify([r, names()]));
+        m = setup([mk('2014', { cls: 'wizard' }, 'r652w'), mk('2014', { cls: 'wizard', subclass: 'Chronurgy Magic' }, 'r652c')]);
+        swing(m, 'r652w');
+        r = tryIt('Chronal Shift', 'r652c', 'r652w'); await sleep(20);
+        ok('a chronurgist’s Chronal Shift: the reroll a 1, a miss', r.offered && r.hp === 60, JSON.stringify([r, names()]));
+        m = setup([mk('2024', { cls: 'wizard' }, 'r652w'), mk('2024', { cls: 'wizard', extraFeats: ['Divination Adept'] }, 'r652d')]);
+        swing(m, 'r652w');
+        r = tryIt('Divination Adept', 'r652d', 'r652w'); await sleep(20);
+        ok('Divination Adept: disadvantage on the ogre’s roll, a miss', r.offered && r.hp === 60, JSON.stringify([r, names()]));
+      } catch(e){ ok('round 652 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {

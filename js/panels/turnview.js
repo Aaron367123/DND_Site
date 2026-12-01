@@ -280,6 +280,11 @@ registerPanel('turnview', {
     const t = String(r.note || '');
     // ("you or another creature": the one reacting as well as others)
     const where = { scope: /\byou or (?:another|a) creature\b/i.test(t) ? 'both' : this._scopeOf(t), range: this._rangeOf(t) };
+    // ("attacks a target within 5 ft of you": someone else, that close —
+    // Protection; "a creature … within 60 feet … makes a D20 Test": anyone)
+    const near = /\b(?:attacks|hits) (?:a target|another creature) (?:other than you )?(?:that is )?within (\d+) (?:feet|ft)\b/i.exec(t);
+    if (near){ where.scope = 'ally'; where.range = +near[1]; }
+    else if (/\ba creature you can see within \d+ feet of (?:you|yourself) makes\b/i.test(t)) where.scope = 'both';
     // (only against the damage types it names: "when you take acid, cold, fire, lightning, or poison damage")
     const tl = /\b(?:take|takes|taking)\s+((?:(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)(?:,\s*(?:or\s+)?|\s+or\s+))*(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder))\s+damage/i.exec(t);
     if (tl) where.onlyTypes = tl[1].toLowerCase().split(/,\s*(?:or\s+)?|\s+or\s+/).filter(Boolean);
@@ -293,7 +298,12 @@ registerPanel('turnview', {
     const am = /\bbonus to (?:the target's|its|your|the creature's) AC (?:equal to|[^.]*\.\s*The bonus equals) your (strength|dexterity|constitution|intelligence|wisdom|charisma) modifier/i.exec(t);
     if (am){ const sc = ((p && p.abilities) || {})[AB[am[1].toLowerCase()]] || 10; return Object.assign({ when: 'tohit', ac: Math.max(1, Math.floor(sc / 2) - 5) }, where); }
     if (/\bbonus to (?:the target's|its|your|the creature's) AC equal to your proficiency bonus/i.test(t)) return Object.assign({ when: 'tohit', ac: +(((p || {}).sheet || {}).profBonus) || 2 }, where);
-    if (/\bforce the attacker to reroll the d20\b/i.test(t)) return Object.assign({ when: 'tohit', reroll: true }, where);
+    if (/\bforce (?:the|that) (?:attacker|creature) to reroll\b/i.test(t)) return Object.assign({ when: 'tohit', reroll: true }, where);
+    // Disadvantage on the attack (Protection, Greater Mark of Warding,
+    // Divination Adept), or a die off it (Bend Luck's d4).
+    if (/\bimpose disadvantage on (?:that|the) (?:attack|roll)|\bimpose disadvantage on (?:that|the) attack roll|\bgive that creature advantage or disadvantage\b/i.test(t)) return Object.assign({ when: 'tohit', disadv: true }, where);
+    const pd = /\broll (?:a |one )?1?d(\d+) and apply the number rolled as a (?:bonus or (?:a )?)?penalty\b/i.exec(t);
+    if (pd) return Object.assign({ when: 'tohit', die: +pd[1] }, where);
     const mo = /\broll a d(\d+)\. On a (\d+) or higher, the attack (?:instead )?misses\b/i.exec(t);
     if (mo) return Object.assign({ when: 'tohit', missDie: +mo[1], missOn: +mo[2] }, where);
     if (/\bthe attack automatically misses\b|\binterpose the illusory duplicate between the attacker and yourself\b/i.test(t)) return Object.assign({ when: 'tohit', autoMiss: true }, where);
