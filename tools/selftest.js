@@ -30967,6 +30967,51 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
 
+    // -- Round 650: a character's own damage reactions read from their text — Spectral Defense halves the hit, Interception takes its 1d10 + PB off an ally's, Reactive Resistance only against the types it names --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepTd = T._d;
+      T._d = n => window.sktD(n);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R14 = await sktRulesLoad('2014'), R = await sktRulesLoad('2024');
+        const mon = n => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === 'MM');
+        const mk = (ed, more, id) => { const b = Object.assign(sktBlankBuild(ed), { name: id, level: 8, allBooks: true }, more);
+          const pc = sktComputeCharacter(b, ed === '2014' ? R14 : R); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const setup = (pcs, foe) => {
+          state.party = JSON.parse(keepP).concat(pcs);
+          state.combatants = pcs.map((p, i) => ({ id: p.id, name: p.id, isPC: true, hp: 60, hpMax: 60, ac: 1, initiative: 20 - i, conditions: [] }));
+          C.addMonster(mon(foe || 'Ogre')); const m = state.combatants[state.combatants.length - 1];
+          state.activeCombatantId = m.id; T._pending = null; save(); return m;
+        };
+        const get = id => state.combatants.find(c => c.id === id);
+        const swing = (m, re, tid) => { window.sktD = n => (n === 20 ? 15 : 8); T._pending = null; const ai = T._attacksFor(m).findIndex(a => re.test(a.name)); T._rollAttack(ai, { attacker: m, target: get(tid), mode: 0 }); };
+        const offer = (n, wid) => T._pending ? T._gatherReactions(T._pending).find(x => x.r.name === n && x.who.id === wid) : null;
+        openPanel('turnview'); await sleep(200);
+        // Spectral Defense
+        let m = setup([mk('2014', { cls: 'ranger', subclass: 'Horizon Walker', level: 15 }, 'r650h')]);
+        swing(m, /Greatclub/, 'r650h');
+        ok('a Horizon Walker hit for 20: Spectral Defense offered, to halve it', !!(offer('Spectral Defense', 'r650h') || {}).r && offer('Spectral Defense', 'r650h').r.halve, JSON.stringify(T._pending ? T._gatherReactions(T._pending).map(x => x.r.name) : 'no hit'));
+        T._useReaction('r650h', 'Spectral Defense'); await sleep(20);
+        ok('…used: 10 taken', get('r650h').hp === 50, JSON.stringify(get('r650h').hp));
+        // Interception, for the creature beside
+        m = setup([mk('2024', { cls: 'wizard' }, 'r650w'), mk('2024', { cls: 'fighter', extraFeats: ['Interception'] }, 'r650f')]);
+        swing(m, /Greatclub/, 'r650w');
+        const ic = offer('Interception', 'r650f');
+        ok('…the ogre hits the wizard: the fighter’s Interception offered (−1d10+3)', !!ic && ic.r.ownDice && ic.r.dice === '1d10+3', JSON.stringify(T._pending ? T._gatherReactions(T._pending).map(x => x.who.id + ':' + x.r.name) : 'no hit'));
+        T._useReaction('r650f', 'Interception'); await sleep(20);
+        ok('…used: 8 + 3 off the 20, the wizard takes 9', get('r650w').hp === 51, JSON.stringify(get('r650w').hp));
+        // Reactive Resistance: only acid, cold, fire, lightning or poison
+        m = setup([mk('2014', { cls: 'fighter', extraFeats: ['Gift of the Chromatic Dragon'] }, 'r650c')]);
+        swing(m, /Greatclub/, 'r650c');
+        ok('Reactive Resistance: not against a greatclub', !offer('Reactive Resistance', 'r650c'), JSON.stringify(T._pending ? T._gatherReactions(T._pending).map(x => x.r.name) : 'no hit'));
+        m = setup([mk('2014', { cls: 'fighter', extraFeats: ['Gift of the Chromatic Dragon'] }, 'r650c')], 'Fire Elemental');
+        swing(m, /Touch/, 'r650c');
+        ok('…against a fire elemental’s fire: offered, to halve it', !!offer('Reactive Resistance', 'r650c'), JSON.stringify(T._pending ? T._gatherReactions(T._pending).map(x => x.r.name) : 'no hit'));
+      } catch(e){ ok('round 650 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {

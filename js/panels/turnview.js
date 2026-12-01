@@ -270,6 +270,22 @@ registerPanel('turnview', {
   // A monster's Parry says how much it adds in its own text — "adds 2 to its
   // AC", "adds 3". Read rather than assumed, so a Bandit Captain and a
   // Githyanki Knight get their own numbers.
+  // A character's own reaction with no entry above, read from its text: one
+  // that gives resistance to the damage (Spectral Defense, Superior Hunter's
+  // Defense, Elemental Rebuke) halves it; one that reduces the damage by its
+  // dice (Interception, Soothe Pain) rolls them — for itself or for the
+  // creature its text names. Offered, they did nothing to the hit.
+  _featureMech(r){
+    if (!r || r.from !== 'feature') return null;
+    const t = String(r.note || '');
+    const where = { scope: this._scopeOf(t), range: this._rangeOf(t) };
+    // (only against the damage types it names: "when you take acid, cold, fire, lightning, or poison damage")
+    const tl = /\b(?:take|takes|taking)\s+((?:(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)(?:,\s*(?:or\s+)?|\s+or\s+))*(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder))\s+damage/i.exec(t);
+    if (tl) where.onlyTypes = tl[1].toLowerCase().split(/,\s*(?:or\s+)?|\s+or\s+/).filter(Boolean);
+    if (/\b(?:resistance to (?:that|the|this|all of that attack's) (?:damage|instance)|halve the attack's damage)\b/i.test(t)) return Object.assign({ when: 'damage', halve: true }, where);
+    if (r.dice && /\breduc(?:e|es|ing) (?:that |the |this )?damage\b[^.]*?\bby\b|\bdamage (?:you take |taken )?is reduced by\b/i.test(t)) return Object.assign({ when: 'damage', ownDice: true }, where);
+    return null;
+  },
   _statBlockMech(r){
     const m = /adds? (\d+) to its AC/i.exec(String(r.note || ''));
     if (m) return { when:'tohit', ac: parseInt(m[1], 10) };
@@ -407,7 +423,7 @@ registerPanel('turnview', {
     const energy = p && (((p.sheet || {}).featureList) || []).some(f => f && f.name === 'Deflect Energy' && !f.info);
     return out.filter(r => !seen.has(r.name) && seen.add(r.name))
               .map(r => { const m = this.MECH[r.name] && !(this.MECH[r.name].pcOnly && r.from !== 'feature') ? this.MECH[r.name] : null;
-                const x = { ...r, key: r.name, ...(m || this._statBlockMech(r) || {}) };
+                const x = { ...r, key: r.name, ...(m || this._statBlockMech(r) || this._featureMech(r) || {}) };
                 if (energy && r.name === 'Deflect Attacks') delete x.onlyTypes;
                 return x; });
   },
