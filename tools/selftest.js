@@ -30910,7 +30910,9 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
     // -- Round 649: damage-cutting reactions that did nothing — a goliath's Stone's Endurance (its die + CON, a use spent), a Battle Master's Parry (a superiority die + DEX); and a 2024 monk's Deflect Energy lets Deflect Attacks take fire --
     if (!PLAYER){
       const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepD = window.sktD;
-      const T = panelDefs.turnview, C = panelDefs.combat;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepTd = T._d;
+      // (Turn View's own die follows the stubbed one: an earlier round can leave it fixed)
+      T._d = n => window.sktD(n);
       try {
         for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
         const R14 = await sktRulesLoad('2014'), R = await sktRulesLoad('2024');
@@ -30962,7 +30964,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           const kp = T._pending ? T._gatherReactions(T._pending).find(x => x.r.name === 'Parry' && x.who.id === kn.id) : null;
           ok('…a knight’s Parry: still +AC from its stat block, not a superiority die', !!kp && kp.r.ac >= 2 && !kp.r.parry, JSON.stringify(kp && kp.r)); }
       } catch(e){ ok('round 649 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
-      finally { window.sktD = keepD; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+      finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
 
     // -- Class features: represented, not just text ------------------------
