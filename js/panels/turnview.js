@@ -289,6 +289,14 @@ registerPanel('turnview', {
     const near = /\b(?:attacks|hits) (?:a target|another creature) (?:other than you )?(?:that is )?within (\d+) (?:feet|ft)\b/i.exec(t);
     if (near){ where.scope = 'ally'; where.range = +near[1]; }
     else if (/\ba creature you can see within \d+ feet of (?:you|yourself) makes\b/i.test(t)) where.scope = 'both';
+    // Taking a nearby creature's damage instead (Aura of the Guardian, Divine
+    // Allegiance): "a creature within 10 feet of you" is someone else.
+    if (/\bmagically take that damage, instead of that creature taking it\b|\bsubstitute your own health for that of the target creature\b/i.test(t))
+      return Object.assign({}, where, { when: 'damage', takeInstead: true, scope: 'ally', range: this._rangeOf(t) || 5 });
+    // Invisible once the damage is taken: Misty Escape (to the start of its
+    // next turn), Fade Away (to the end).
+    const iv = /\b(?:turn|become) invisible\b[^.]*?\buntil the (start|end) of your next turn\b|\bYou remain invisible until the (start|end) of your next turn\b/i.exec(t);
+    if (iv && /\b(?:when|after) you take damage\b/i.test(t)) return Object.assign({ when: 'damage', invisible: (iv[1] || iv[2]).toLowerCase() }, where);
     // (only against the damage types it names: "when you take acid, cold, fire, lightning, or poison damage")
     const tl = /\b(?:take|takes|taking)\s+((?:(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)(?:,\s*(?:or\s+)?|\s+or\s+))*(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder))\s+damage/i.exec(t);
     if (tl) where.onlyTypes = tl[1].toLowerCase().split(/,\s*(?:or\s+)?|\s+or\s+/).filter(Boolean);
@@ -4204,6 +4212,23 @@ registerPanel('turnview', {
       const txt = `<strong>${esc(who.name)}</strong> — ${esc(r.name)}: <strong>${esc(atk.name)}</strong> ${svTxt}${what}`;
       this._setResultAppend(' ' + txt); this._log.unshift(txt);
       save(); panelDefs.combat?._render?.(); this._render();
+      return;
+    }
+    if (r.when === 'damage' && r.takeInstead){
+      // "This damage to you can't be reduced or prevented in any way": taken
+      // whole, untyped. What else the hit does stays with the target.
+      const amt = o.dmg || 0;
+      if (amt > 0) this._applyDamage(who, [{ amt, type: null }], false, false);
+      this._scaleParts(o, () => 0);
+      this._commit(o, `${by} — ${who.name} takes the ${amt} instead`);
+      save(); panelDefs.combat?._render?.(); this._render();
+      return;
+    }
+    if (r.when === 'damage' && r.invisible){
+      this._commit(o, `${by} — invisible until the ${r.invisible} of ${who.name}’s next turn`);
+      const C = panelDefs.combat, i = state.combatants.findIndex(x => x.id === who.id);
+      if (C && i >= 0 && (state.combatants[i].hp || 0) > 0) C._setCondTimer(i, 'Invisible', { kind: r.invisible + '-next' });
+      save(); C?._render?.(); this._render();
       return;
     }
     if (r.when === 'damage'){

@@ -31476,6 +31476,54 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 659 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; C._condSaves = keepCS; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); save(); }
     }
+    // -- Round 660: reactions read from their text — taking a nearby creature's damage instead (Aura of the Guardian, Divine Allegiance: whole, past the paladin's own resistance; the hit's target takes none), and invisible once the damage is taken (Misty Escape to the start of its next turn, Fade Away to the end). Offered, they only spent the reaction --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepTd = T._d;
+      T._d = n => window.sktD(n);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const Rs = { '2014': await sktRulesLoad('2014'), '2024': await sktRulesLoad('2024') };
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const setup = (ed, extra) => {
+          const b = Object.assign(sktBlankBuild(ed), { name: 'r660', allBooks: true, abilities: { method: 'manual', base: { str: 14, dex: 12, con: 14, int: 10, wis: 10, cha: 14 } } }, extra);
+          const pc = sktComputeCharacter(b, Rs[ed]); pc.id = 'r660'; pc.name = 'r660'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r660', name: 'r660', isPC: true, hp: 100, hpMax: 100, ac: 1, initiative: 20, conditions: [] },
+                              { id: 'r660b', name: 'r660b', isPC: true, hp: 100, hpMax: 100, ac: 1, initiative: 19, conditions: [] }];
+          C.addMonster(ogre); const m = state.combatants[2]; m.hp = 59; m.hpMax = 59; m.name = 'Ogre r660';
+          state.activeCombatantId = m.id; T._pending = null; save(); return () => state.party.find(x => x.id === 'r660');
+        };
+        const cb = id => state.combatants.find(c => c.id === id), og = () => state.combatants.find(c => c.name === 'Ogre r660');
+        const swing = tid => { window.sktD = n => (n === 20 ? 15 : 3); T._pending = null; cb('r660').reactionUsed = false; const ai = T._attacksFor(og()).findIndex(a => /Greatclub/.test(a.name)); T._rollAttack(ai, { attacker: og(), target: cb(tid), mode: 0 }); };
+        const offer = name => T._pending ? T._gatherReactions(T._pending).find(x => x.r.name === name && x.who.id === 'r660') : null;
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(-170);
+        openPanel('turnview'); await sleep(200);
+        // the ogre's greatclub at 3s: 10 bludgeoning
+        for (const [sub, name] of [['Oath of Redemption', 'Aura of the Guardian'], ['Oath of the Crown', 'Divine Allegiance']]){
+          const pc = setup('2014', { cls: 'paladin', subclass: sub, level: 7 });
+          pc().resistances = ['bludgeoning'];
+          swing('r660');
+          ok(name + ': not when the paladin itself is hit', !offer(name), '');
+          // (nothing to offer it: that hit landed, halved by its resistance — 5)
+          ok(name + ': (its own hit, resisted: 5)', cb('r660').hp === 95, String(cb('r660').hp));
+          cb('r660').hp = 100;
+          swing('r660b');
+          const o = offer(name);
+          if (o) T._useReaction('r660', name); await sleep(20);
+          ok(name + ': the paladin takes the ally’s 10 instead, whole past its own resistance; the ally none', !!o && cb('r660b').hp === 100 && cb('r660').hp === 90 && cb('r660').reactionUsed === true, JSON.stringify([!!o, cb('r660b').hp, cb('r660').hp, res()]));
+        }
+        for (const [ed, extra, name, kind] of [['2014', { cls: 'warlock', subclass: 'The Archfey', level: 6 }, 'Misty Escape', 'start-next'], ['2014', { cls: 'fighter', level: 8, extraFeats: ['Fade Away'] }, 'Fade Away', 'end-next']]){
+          setup(ed, extra);
+          swing('r660');
+          const o = offer(name);
+          if (o) T._useReaction('r660', name); await sleep(20);
+          const tm = (cb('r660').condTimers || {}).Invisible || {};
+          ok(name + ': the 10 taken, then invisible (' + kind + ')', !!o && cb('r660').hp === 90 && (cb('r660').conditions || []).includes('Invisible') && tm.kind === kind, JSON.stringify([!!o, cb('r660').hp, cb('r660').conditions, tm, res()]));
+        }
+      } catch(e){ ok('round 660 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
