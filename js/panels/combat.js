@@ -2237,6 +2237,8 @@ registerPanel('combat',{
         // hand is gone, so at rest this is empty and the attack reads as plain.
         const atk = this._lastAtkProp ? { [this._lastAtkProp]: true } : {};
         const has = (arr) => sktAnyResistApplies(arr, t, atk);
+        // (a resistance the blow ignores — Pyromancer's Fury's fire; immunity still holds)
+        const hasR = (arr) => c._ignoreRes !== t && has(arr);
         // Some stat blocks gate a resistance on something this code cannot
         // evaluate — the lighting, the attacker's alignment, a named weapon.
         // Those are applied in full (dropping a monster's defence silently
@@ -2266,7 +2268,7 @@ registerPanel('combat',{
           if (has(partySlot?.immunities) || has(ws?.immunities)){
             remaining = 0;
             typeSuffix = ` (${dmgType} — immune${ws ? ' [beast]' : ''})` + cav(partySlot?.immunities, ws?.immunities);
-          } else if (has(partySlot?.resistances) || has(ws?.resistances) || ragingBPS || petri || auraRes || c._resistOnce){
+          } else if (hasR(partySlot?.resistances) || hasR(ws?.resistances) || ragingBPS || petri || auraRes || c._resistOnce){
             // ceil, NOT floor, and that is deliberate: `remaining` here is a
             // NEGATIVE delta, so rounding the DAMAGE down means rounding this
             // number toward zero. 21 damage resisted is Math.ceil(-21/2) = -10.
@@ -2303,7 +2305,7 @@ registerPanel('combat',{
           if (has(src._immune)){
             remaining = 0;
             typeSuffix = ` (${dmgType} — immune)` + cav(src._immune);
-          } else if (has(src._resist) || petri || c._resistOnce){
+          } else if (hasR(src._resist) || petri || c._resistOnce){
             // ceil, NOT floor, and that is deliberate: `remaining` here is a
             // NEGATIVE delta, so rounding the DAMAGE down means rounding this
             // number toward zero. 21 damage resisted is Math.ceil(-21/2) = -10.

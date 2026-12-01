@@ -292,13 +292,24 @@ registerPanel('turnview', {
     // (only against the damage types it names: "when you take acid, cold, fire, lightning, or poison damage")
     const tl = /\b(?:take|takes|taking)\s+((?:(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)(?:,\s*(?:or\s+)?|\s+or\s+))*(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder))\s+damage/i.exec(t);
     if (tl) where.onlyTypes = tl[1].toLowerCase().split(/,\s*(?:or\s+)?|\s+or\s+/).filter(Boolean);
-    if (/\b(?:resistance to (?:that|the|this|all of that attack's) (?:damage|instance)|halve the attack's damage)\b/i.test(t)) return Object.assign({ when: 'damage', halve: true }, where);
+    if (/\b(?:resistance to (?:that|the|this|all of that attack's) (?:damage|instance)|resistance to the creature against that instance|halve the attack's damage)\b/i.test(t)) return Object.assign({ when: 'damage', halve: true }, where);
     if (r.dice && /\breduc(?:e|es|ing) (?:that |the |this )?damage\b[^.]*?\bby\b|\bdamage (?:you take |taken )?is reduced by\b/i.test(t)) return Object.assign({ when: 'damage', ownDice: true }, where);
     // Against the attack roll: a bonus to the target's AC (Glorious Defense's
     // Charisma, minimum +1; a metallic dragon's wings, the proficiency bonus),
     // a reroll forced (Runic Shield), the attack made to miss (Illusory Self;
     // Armor of Hexes on a d6 of 4 or more).
     const AB = { strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha' };
+    // Back at the attacker: a save against dice, half on a success (Wrath of
+    // the Storm); damage equal to a class level (Storm's Fury, Pyromancer's
+    // Fury, which ignores fire resistance); a condition on a failed save
+    // (Chilling Retribution). Offered, they only spent the reaction.
+    const meleeOnly = /\bhit by a melee attack\b/i.test(t);
+    const rs = /\b(?:cause|force) the creature to make an? (strength|dexterity|constitution|intelligence|wisdom|charisma) saving throw\. The creature takes (\d+)d(\d+) ([a-z]+)(?: or [a-z]+)? damage[^.]*?on a failed saving throw, and half as much/i.exec(t);
+    if (rs) return Object.assign({ when: 'damage', meleeOnly, rebuke: { dice: +rs[2], die: +rs[3], type: rs[4].toLowerCase(), ab: AB[rs[1].toLowerCase()], per: 0 } }, where);
+    const rf = /\bdeal ([a-z]+) damage to the attacker\. The damage equals your ([a-z]+) level(, and ignores resistance)?/i.exec(t);
+    if (rf) return Object.assign({ when: 'damage', meleeOnly, rebuke: { flat: rf[2].toLowerCase(), type: rf[1].toLowerCase(), ignoreRes: !!rf[3] } }, where);
+    const rc = /\bforce the creature to make an? (strength|dexterity|constitution|intelligence|wisdom|charisma) saving throw against your spell save DC\. On a failed save, the target has the ([A-Za-z]+) condition until the end of your next turn\b/i.exec(t);
+    if (rc) return Object.assign({ when: 'damage', meleeOnly, rebuke: { ab: AB[rc[1].toLowerCase()], cond: rc[2][0].toUpperCase() + rc[2].slice(1).toLowerCase() } }, where);
     const am = /\bbonus to (?:the target's|its|your|the creature's) AC (?:equal to|[^.]*\.\s*The bonus equals) your (strength|dexterity|constitution|intelligence|wisdom|charisma) modifier/i.exec(t);
     if (am){ const sc = ((p && p.abilities) || {})[AB[am[1].toLowerCase()]] || 10; return Object.assign({ when: 'tohit', ac: Math.max(1, Math.floor(sc / 2) - 5) }, where); }
     if (/\bbonus to (?:the target's|its|your|the creature's) AC equal to your proficiency bonus/i.test(t)) return Object.assign({ when: 'tohit', ac: +(((p || {}).sheet || {}).profBonus) || 2 }, where);
@@ -1985,6 +1996,7 @@ registerPanel('turnview', {
         if (!ok) return;
         if (r.when === 'damage' && !o.hit) return;          // nothing to reduce
         if (r.rangedOnly && !o.ranged) return;
+        if (r.meleeOnly && o.ranged) return;
         // A saving throw is not an attack roll, so nothing that modifies one
         // can answer it. Absorb Elements still can, because it triggers on
         // taking the damage.
@@ -4074,7 +4086,9 @@ registerPanel('turnview', {
         // damage step's own, so it doesn't stack with one the target has.
         const tgt0 = this._order()[i];
         if (p.resistOnce && tgt0) tgt0._resistOnce = p.resistOnce;
-        try { C._applyHpDelta(i, -p.amt, p.type || null); } finally { if (tgt0) delete tgt0._resistOnce; }
+        // (Pyromancer's Fury: "ignores resistance to fire damage")
+        if (p.ignoreRes && tgt0) tgt0._ignoreRes = String(p.type || '').toLowerCase();
+        try { C._applyHpDelta(i, -p.amt, p.type || null); } finally { if (tgt0){ delete tgt0._resistOnce; delete tgt0._ignoreRes; } }
         // Only the notes that explain a CHANGED number. A plain
         // "(slashing)" says nothing the line does not already say.
         this._lastDmgTaken += (C._lastDamageTaken || 0);
@@ -4143,15 +4157,23 @@ registerPanel('turnview', {
       const atk = this._order().find(x => x.id === o.attackerId), C = panelDefs.combat, rp = this._partyOf(who);
       if (!atk || !C) return;
       const lvl = +((/\bL(\d)/.exec(spent || '') || [])[1]) || 1, k = r.rebuke;
-      const n = k.dice + Math.max(0, lvl - 1) * (k.per || 0);
+      const n = k.dice ? k.dice + Math.max(0, lvl - 1) * (k.per || 0) : 0;
       let dmg = 0, det = []; for (let i = 0; i < n; i++){ const d = this._d(k.die); dmg += d; det.push(d); }
+      // (damage equal to a class level: the class's own, or the character's)
+      if (k.flat){ const cl = ((((rp || {}).sheet || {}).classLevels) || []).find(x => x && x.cls === k.flat); dmg = cl ? +cl.level || 0 : (+(rp || {}).level || 1); det = [k.flat + ' level ' + dmg]; }
       // (a species' free cast: its own ability's DC — a tiefling fighter has no spell DC)
       const rsh = ((rp || {}).sheet || {}), spAb = /^free/.test(spent || '') && rsh.speciesSpells && rsh.speciesSpells.ability;
       const dc = spAb ? 8 + (+rsh.profBonus || 2) + Math.floor(((((rp || {}).abilities || {})[spAb]) || 10) / 2) - 5 : (parseInt(rsh.spellSaveDc, 10) || 13);
-      const sv = C.rollSave(atk, k.ab, dc, { spell: true });
-      const took = sv.passed ? Math.floor(dmg / 2) : dmg;
-      if (took) this._applyDamage(atk, [{ amt: took, type: k.type }], true, false);
-      const txt = `<strong>${esc(who.name)}</strong> — ${esc(r.name)}: <strong>${esc(atk.name)}</strong> ${String(k.ab).toUpperCase()} ${sv.auto ? sv.detail : sv.total + ' vs DC ' + dc} — ${sv.passed ? 'saves, ' : ''}<strong>${took} ${esc(k.type)}</strong> <span class="dim">(${n}d${k.die}: ${det.join('+')}${sv.passed ? ', halved' : ''})</span>`;
+      const sv = k.ab ? C.rollSave(atk, k.ab, dc, { spell: true }) : null;
+      const took = k.cond ? 0 : sv && sv.passed ? Math.floor(dmg / 2) : dmg;
+      if (took) this._applyDamage(atk, [Object.assign({ amt: took, type: k.type }, k.ignoreRes ? { ignoreRes: true } : {})], true, false);
+      const svTxt = sv ? `${String(k.ab).toUpperCase()} ${sv.auto ? sv.detail : sv.total + ' vs DC ' + dc} — ` : '';
+      let what;
+      if (k.cond){
+        const got = sv.passed ? '' : C._inflictCond(this._order().find(x => x.id === atk.id) || atk, { cond: k.cond, dur: { kind: 'end-next', src: true } }, dc, k.ab, who);
+        what = sv.passed ? 'saves' : got === 'immune' ? 'immune to ' + k.cond.toLowerCase() : got === 'had' ? 'already ' + k.cond.toLowerCase() : '<strong>' + esc(k.cond.toLowerCase()) + '</strong> until the end of ' + esc(who.name) + '’s next turn';
+      } else what = `${sv && sv.passed ? 'saves, ' : ''}<strong>${took} ${esc(k.type)}</strong> <span class="dim">(${k.flat ? det.join('') + (k.ignoreRes ? ', ignores resistance' : '') : n + 'd' + k.die + ': ' + det.join('+')}${sv && sv.passed ? ', halved' : ''})</span>`;
+      const txt = `<strong>${esc(who.name)}</strong> — ${esc(r.name)}: <strong>${esc(atk.name)}</strong> ${svTxt}${what}`;
       this._setResultAppend(' ' + txt); this._log.unshift(txt);
       save(); panelDefs.combat?._render?.(); this._render();
       return;

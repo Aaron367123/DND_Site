@@ -31288,6 +31288,69 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
 
+    // -- Round 657: reactions that hit back at the attacker, read from their text — Wrath of the Storm (DEX save, 2d8, half), Storm's Fury (the sorcerer level, melee only), Pyromancer's Fury (ignores fire resistance), Chilling Retribution (WIS save or stunned); Dampen Elements' resistance. Offered, they only spent the reaction --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepTd = T._d;
+      T._d = n => window.sktD(n);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const Rs = { '2014': await sktRulesLoad('2014'), '2024': await sktRulesLoad('2024') };
+        const mon = n => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === 'MM');
+        const setup = (ed, cls, subclass, level, monName) => {
+          const b = Object.assign(sktBlankBuild(ed), { name: 'r657', cls, subclass, level, allBooks: true, abilities: { method: 'manual', base: { str: 14, dex: 12, con: 14, int: 10, wis: 16, cha: 16 } } });
+          const pc = sktComputeCharacter(b, Rs[ed]); pc.id = 'r657'; pc.name = 'r657'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r657', name: 'r657', isPC: true, hp: 200, hpMax: 200, ac: 1, initiative: 20, conditions: [] }];
+          C.addMonster(mon(monName)); const m = state.combatants[1]; m.hp = 59; m.hpMax = 59; m.name = 'Foe r657';
+          state.activeCombatantId = m.id; T._pending = null; save(); return pc;
+        };
+        const get = () => state.combatants.find(c => c.id === 'r657'), foe = () => state.combatants.find(c => c.name === 'Foe r657');
+        const swing = re => { window.sktD = n => (n === 20 ? 15 : 3); T._pending = null; get().reactionUsed = false; const ai = T._attacksFor(foe()).findIndex(a => re.test(a.name)); T._rollAttack(ai, { attacker: foe(), target: get(), mode: 0 }); };
+        const offer = name => T._pending ? T._gatherReactions(T._pending).find(x => x.r.name === name && x.who.id === 'r657') : null;
+        const use = (name, d20, die) => { window.sktD = n => (n === 20 ? d20 : die); if (offer(name)) T._useReaction('r657', name); };
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').slice(-200);
+        openPanel('turnview'); await sleep(200);
+        // Wrath of the Storm: a 2014 Tempest cleric (DC 8 + 3 + WIS 3 = 14); the ogre's DEX save, 2d8
+        setup('2014', 'cleric', 'Tempest Domain', 6, 'Ogre');
+        swing(/Greatclub/);
+        const w = offer('Wrath of the Storm');
+        use('Wrath of the Storm', 2, 5); await sleep(20);
+        ok('Wrath of the Storm: the ogre fails its DEX save — 2d8 = 10 lightning', !!w && !w.problem && foe().hp === 49 && get().reactionUsed === true, JSON.stringify([!!w, w && w.problem, foe().hp, res()]));
+        swing(/Greatclub/);
+        use('Wrath of the Storm', 19, 5); await sleep(20);
+        ok('…saved: half, 5', foe().hp === 44, JSON.stringify([foe().hp, res()]));
+        // Storm's Fury: a level-14 Storm sorcerer — 14 lightning, no save to halve it; a ranged hit doesn't call it up
+        setup('2014', 'sorcerer', 'Storm Sorcery', 14, 'Ogre');
+        swing(/Greatclub/);
+        const sf = offer('Storm’s Fury') || offer("Storm's Fury");
+        const sfName = sf ? sf.r.name : "Storm's Fury";
+        use(sfName, 2, 5); await sleep(20);
+        ok('Storm’s Fury: 14 lightning, the sorcerer’s level', !!sf && foe().hp === 45, JSON.stringify([!!sf, foe().hp, res()]));
+        swing(/Greatclub/);
+        if (T._pending) T._pending.ranged = true;
+        ok('…not against a ranged attack', !offer(sfName), '');
+        // Pyromancer's Fury against a ghost, which resists fire: the full 14
+        const py = setup('2014', 'sorcerer', 'Pyromancer (PSK)', 14, 'Ghost');
+        swing(/Withering/);
+        const pf = offer('Pyromancer’s Fury') || offer("Pyromancer's Fury");
+        if (pf) use(pf.r.name, 2, 5); await sleep(20);
+        ok('Pyromancer’s Fury: 14 fire through the ghost’s fire resistance', !!pf && foe().hp === 45, JSON.stringify([!!pf, py.subclass, foe().hp, res()]));
+        // Chilling Retribution (2024 Winter Walker): the ogre's WIS save against DC 8 + 6 + 3 = 17, or stunned
+        setup('2024', 'ranger', 'Winter Walker', 20, 'Ogre');
+        swing(/Greatclub/);
+        const cr = offer('Chilling Retribution');
+        use('Chilling Retribution', 5, 5); await sleep(20);
+        const tm = (foe().condTimers || {}).Stunned || {};
+        ok('Chilling Retribution: the ogre fails — stunned until the end of the ranger’s next turn, no damage', !!cr && (foe().conditions || []).includes('Stunned') && tm.kind === 'end-next' && tm.by === 'r657' && foe().hp === 59, JSON.stringify([!!cr, foe().conditions, tm, foe().hp, res()]));
+        // Dampen Elements: resistance, for itself or anyone within 30 ft, against those five types only
+        const ne = setup('2014', 'cleric', 'Nature Domain', 6, 'Ogre');
+        const de = (ne.sheet.activations || []).find(a => a.name === 'Dampen Elements');
+        const dm = de && T._featureMech({ name: de.name, note: de.desc, from: 'feature' }, ne);
+        ok('Dampen Elements: resistance to that damage, you or another within 30 ft, acid/cold/fire/lightning/thunder', !!dm && dm.halve === true && dm.scope === 'both' && dm.range === 30 && JSON.stringify(dm.onlyTypes) === '["acid","cold","fire","lightning","thunder"]', JSON.stringify(dm));
+      } catch(e){ ok('round 657 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
