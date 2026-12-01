@@ -548,7 +548,9 @@ registerPanel('turnview', {
     const p = this._partyOf(c);
     if (k.needs === 'raging' && p && !p.rage) return 'not raging';
     if (k.res){ const pool = this._pool(c, k.res); if (pool && pool.current < (k.n || 1)) return 'no ' + k.res.toLowerCase(); }
-    if (k.slot && p && (this._hasAnySlotTracking(p)) && !this._slot(c, k.slot)) return 'no spell slot';
+    if (k.slot && p && (this._hasAnySlotTracking(p)) && !this._slot(c, k.slot) && !this._freeCast(c, r.name)) return 'no spell slot';
+    // (no slots at all, only a species' or feat's free cast — and it's used)
+    if (k.slot && p && !this._hasAnySlotTracking(p) && (p.freeUsed || {})[r.name]) return 'its free cast is used until a long rest';
     return null;
   },
   _hasAnySlotTracking(p){
@@ -1421,8 +1423,23 @@ registerPanel('turnview', {
   // What a reaction costs: the table's, or the button's own pool (Stone's
   // Endurance's uses).
   _costOf(r){ return this.COST[r.name] || (r.res ? { res: r.res, n: r.resN || 1 } : null); },
+  // A spell its species or a feat lets it cast once without a slot (a
+  // tiefling's Hellish Rebuke), not yet used: { lvl } — the level the trait
+  // gives ("as a 2nd-level spell"), else the spell's own. Or null.
+  _freeCast(c, name){
+    const p = this._partyOf(c), sh = (p && p.sheet) || {};
+    const daily = [].concat(((sh.speciesSpells || {}).daily) || [], ...((sh.featSpells || []).map(g => (g && g.daily) || [])));
+    if (!daily.includes(name) || (p.freeUsed || {})[name]) return null;
+    const en = String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp('\\b' + en + '\\b[^.]*?\\bas a (\\d)(?:st|nd|rd|th)[- ]level spell', 'i');
+    const f = (sh.featureList || []).find(x => x && re.test(String(x.text || '')));
+    return { lvl: f ? +re.exec(String(f.text))[1] : 1 };
+  },
   _payCost(c, r){
     const k = this._costOf(r); if (!k) return '';
+    // (a free cast first, where the species or a feat gives one)
+    const fc = k.slot ? this._freeCast(c, r.name) : null;
+    if (fc){ const p = this._partyOf(c); p.freeUsed = Object.assign({}, p.freeUsed, { [r.name]: 1 }); panelDefs.party?._render?.(); return 'free cast, L' + fc.lvl; }
     let spent = '';
     if (k.res){
       const pool = this._pool(c, k.res);
@@ -4125,10 +4142,12 @@ registerPanel('turnview', {
       this._commit(o, by);
       const atk = this._order().find(x => x.id === o.attackerId), C = panelDefs.combat, rp = this._partyOf(who);
       if (!atk || !C) return;
-      const lvl = +((/slot L(\d)/.exec(spent || '') || [])[1]) || 1, k = r.rebuke;
+      const lvl = +((/\bL(\d)/.exec(spent || '') || [])[1]) || 1, k = r.rebuke;
       const n = k.dice + Math.max(0, lvl - 1) * (k.per || 0);
       let dmg = 0, det = []; for (let i = 0; i < n; i++){ const d = this._d(k.die); dmg += d; det.push(d); }
-      const dc = parseInt(((rp || {}).sheet || {}).spellSaveDc, 10) || 13;
+      // (a species' free cast: its own ability's DC — a tiefling fighter has no spell DC)
+      const rsh = ((rp || {}).sheet || {}), spAb = /^free/.test(spent || '') && rsh.speciesSpells && rsh.speciesSpells.ability;
+      const dc = spAb ? 8 + (+rsh.profBonus || 2) + Math.floor(((((rp || {}).abilities || {})[spAb]) || 10) / 2) - 5 : (parseInt(rsh.spellSaveDc, 10) || 13);
       const sv = C.rollSave(atk, k.ab, dc, { spell: true });
       const took = sv.passed ? Math.floor(dmg / 2) : dmg;
       if (took) this._applyDamage(atk, [{ amt: took, type: k.type }], true, false);

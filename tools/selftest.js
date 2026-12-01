@@ -31245,6 +31245,49 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
 
+    // -- Round 656: a tiefling's Hellish Rebuke — its free cast (Infernal Legacy: once a long rest, as a 2nd-level spell, its CHA DC), used before any slot and then gone; a tiefling fighter has no slot to fall back on --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepTd = T._d;
+      T._d = n => window.sktD(n);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R14 = await sktRulesLoad('2014');
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const setup = cls => {
+          const b = Object.assign(sktBlankBuild('2014'), { name: 'r656', cls, species: 'Tiefling', level: 5, allBooks: true, spells: cls === 'warlock' ? ['Hellish Rebuke'] : [], abilities: { method: 'manual', base: { str: 14, dex: 12, con: 14, int: 10, wis: 10, cha: 14 } } });
+          const pc = sktComputeCharacter(b, R14); pc.id = 'r656'; pc.name = 'r656'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r656', name: 'r656', isPC: true, hp: 60, hpMax: 60, ac: 1, initiative: 20, conditions: [] }];
+          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 59; m.hpMax = 59; m.name = 'Ogre r656';
+          state.activeCombatantId = m.id; T._pending = null; save(); return () => state.party.find(p => p.id === 'r656');
+        };
+        const get = () => state.combatants.find(c => c.id === 'r656'), og = () => state.combatants.find(c => c.name === 'Ogre r656');
+        const swing = () => { window.sktD = n => (n === 20 ? 15 : 3); T._pending = null; get().reactionUsed = false; const ai = T._attacksFor(og()).findIndex(a => /Greatclub/.test(a.name)); T._rollAttack(ai, { attacker: og(), target: get(), mode: 0 }); };
+        const offer = () => T._pending ? T._gatherReactions(T._pending).find(x => x.r.name === 'Hellish Rebuke' && x.who.id === 'r656') : null;
+        openPanel('turnview'); await sleep(200);
+        let pc = setup('fighter');
+        ok('(a 2014 tiefling fighter: Hellish Rebuke once a long rest, no slots)', ((pc().sheet.speciesSpells || {}).daily || []).includes('Hellish Rebuke') && !Object.keys(pc().sheet.spellSlots || {}).length, JSON.stringify(pc().sheet.speciesSpells));
+        swing();
+        const o1 = offer();
+        // (a 14: the ogre's 13 — under its own DC 14, over a DC 13 a fighter's sheet would fall back to)
+        window.sktD = n => (n === 20 ? 14 : 5);
+        if (o1) T._useReaction('r656', 'Hellish Rebuke'); await sleep(20);
+        ok('…hit: its free rebuke at 2nd level — the ogre fails DC 14 (CHA 14 +2, PB 3), 3d10 = 15', !!o1 && og().hp === 44 && !!(pc().freeUsed || {})['Hellish Rebuke'], JSON.stringify([!!o1, og().hp, pc().freeUsed, String(T._result || '').replace(/<[^>]+>/g, '').slice(-160)]));
+        swing();
+        const o2 = offer();
+        ok('…hit again: no rebuke left to cast', !o2 || !!o2.problem, JSON.stringify(o2 && [o2.problem]));
+        pc = setup('warlock');
+        const slots = () => { const sl = pc().sheet.spellSlots || {}; return Object.keys(sl).map(l => l + ':' + (sl[l].total - (sl[l].expended || 0))).join(','); };
+        const sl0 = slots();
+        swing();
+        window.sktD = n => (n === 20 ? 10 : 5);
+        if (offer()) T._useReaction('r656', 'Hellish Rebuke'); await sleep(20);
+        ok('a tiefling warlock: the free cast first, its pact slots kept', slots() === sl0 && !!(pc().freeUsed || {})['Hellish Rebuke'], JSON.stringify([sl0, slots(), pc().freeUsed]));
+      } catch(e){ ok('round 656 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {
