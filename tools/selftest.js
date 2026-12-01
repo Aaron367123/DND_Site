@@ -31351,6 +31351,71 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 657 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
+    // -- Round 658: reactions read from their text — a die or the PB on AC against the hit (Form of the Beast's tail, Warding Maneuver, Gathered Whispers), and a cut to the damage from their own roll (Hadozee Dodge, Vampire Hunter on necrotic, Protective Field's Psionic die + INT, Song of Defense's five per slot level). Offered, they only spent the reaction --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepTd = T._d;
+      T._d = n => window.sktD(n);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const Rs = { '2014': await sktRulesLoad('2014'), '2024': await sktRulesLoad('2024') };
+        const mon = n => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === 'MM');
+        const setup = (ed, extra, ac, monName) => {
+          const b = Object.assign(sktBlankBuild(ed), { name: 'r658', allBooks: true, abilities: { method: 'manual', base: { str: 14, dex: 12, con: 14, int: 14, wis: 10, cha: 10 } } }, extra);
+          const pc = sktComputeCharacter(b, Rs[ed]); pc.id = 'r658'; pc.name = 'r658'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r658', name: 'r658', isPC: true, hp: 200, hpMax: 200, ac, initiative: 20, conditions: [] }];
+          C.addMonster(mon(monName || 'Ogre')); const m = state.combatants[1]; m.hp = 59; m.hpMax = 59; m.name = 'Foe r658';
+          state.activeCombatantId = m.id; T._pending = null; save(); return () => state.party.find(x => x.id === 'r658');
+        };
+        const get = () => state.combatants.find(c => c.id === 'r658'), foe = () => state.combatants.find(c => c.name === 'Foe r658');
+        const swing = (re, d20) => { window.sktD = n => (n === 20 ? d20 : 3); T._pending = null; get().reactionUsed = false; const ai = T._attacksFor(foe()).findIndex(a => re.test(a.name)); T._rollAttack(ai, { attacker: foe(), target: get(), mode: 0 }); };
+        const offer = name => T._pending ? T._gatherReactions(T._pending).find(x => x.r.name === name && x.who.id === 'r658') : null;
+        const use = (name, fn) => { window.sktD = fn; const x = offer(name); if (x && !x.problem) T._useReaction('r658', name); return x; };
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(-170);
+        openPanel('turnview'); await sleep(200);
+        // the ogre's 10 + 6 = 16 against AC 14: a hit, until the AC rises
+        setup('2014', { cls: 'barbarian', subclass: 'Path of the Beast', level: 6 }, 14);
+        swing(/Greatclub/, 10);
+        const fb = use('Form of the Beast', n => (n === 8 ? 5 : 3)); await sleep(20);
+        ok('Form of the Beast: the tail’s d8 (5) on AC — 16 misses AC 19', !!fb && get().hp === 200 && get().reactionUsed === true, JSON.stringify([!!fb, get().hp, res()]));
+        let pc = setup('2014', { cls: 'fighter', subclass: 'Cavalier', level: 7 }, 14);
+        pc().bardicInspiration = true;
+        swing(/Greatclub/, 10);
+        const wm = use('Warding Maneuver', n => (n === 8 ? 5 : 3)); await sleep(20);
+        ok('Warding Maneuver: 1d8 (5) on its own AC — a miss; a Bardic Inspiration it holds is kept', !!wm && get().hp === 200 && pc().bardicInspiration === true, JSON.stringify([!!wm, wm && wm.r.scope, get().hp, pc().bardicInspiration, res()]));
+        setup('2024', { cls: 'fighter', level: 8, extraFeats: ['Gathered Whispers'] }, 14);
+        swing(/Greatclub/, 10);
+        const gw = use('Gathered Whispers', n => 3); await sleep(20);
+        ok('Gathered Whispers: its PB (3) on AC — 16 misses AC 17', !!gw && get().hp === 200, JSON.stringify([!!gw, get().hp, res()]));
+        // the ogre's 2d8 + 4 at 3s: 10
+        setup('2014', { cls: 'fighter', level: 5, species: 'Hadozee' }, 1);
+        swing(/Greatclub/, 15);
+        const hd = use('Hadozee Dodge', n => (n === 6 ? 4 : 3)); await sleep(20);
+        ok('Hadozee Dodge: d6 (4) + PB 3 off the 10 — 3 taken', !!hd && get().hp === 197, JSON.stringify([!!hd, get().hp, res()]));
+        setup('2024', { cls: 'fighter', level: 8, extraFeats: ['Vampire Hunter'] }, 1, 'Ghost');
+        swing(/Withering/, 15);
+        const n0 = T._pending ? T._pending.dmg : 0;
+        const vh = use('Vampire Hunter', n => (n === 6 ? 2 : 3)); await sleep(20);
+        ok('Vampire Hunter: PB 3 d6s (2 each) off a ghost’s necrotic touch', !!vh && n0 > 6 && get().hp === 200 - (n0 - 6), JSON.stringify([!!vh, n0, get().hp, res()]));
+        setup('2024', { cls: 'fighter', level: 8, extraFeats: ['Vampire Hunter'] }, 1);
+        swing(/Greatclub/, 15);
+        ok('…not offered against bludgeoning', !offer('Vampire Hunter'), '');
+        pc = setup('2014', { cls: 'fighter', subclass: 'Psi Warrior', level: 3 }, 1);
+        const pool = () => (pc().resources || []).find(x => /^Psionic Energy/.test(x.name)) || {};
+        const p0 = pool().current;
+        swing(/Greatclub/, 15);
+        const pf = use('Protective Field', n => (n === 6 ? 4 : 3)); await sleep(20);
+        ok('Protective Field: the Psionic die (d6, 4) + INT 2 off the 10 — 4 taken, a die spent', !!pf && get().hp === 196 && pool().current === p0 - 1, JSON.stringify([!!pf, pf && pf.problem, get().hp, p0, pool().current, pool().die, res()]));
+        pc = setup('2014', { cls: 'wizard', subclass: 'Bladesinging', level: 10 }, 1);
+        const sl = l => { const x = (pc().sheet.spellSlots || {})[l] || {}; return (x.total || 0) - (x.expended || 0); };
+        const s1 = sl(1), s2 = sl(2);
+        swing(/Greatclub/, 15);
+        const sd = use('Song of Defense', n => 3); await sleep(20);
+        ok('Song of Defense: a 2nd-level slot for the 10 (the lowest that stops it) — none taken', !!sd && get().hp === 200 && sl(2) === s2 - 1 && sl(1) === s1, JSON.stringify([!!sd, sd && sd.problem, get().hp, s1, sl(1), s2, sl(2), res()]));
+      } catch(e){ ok('round 658 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

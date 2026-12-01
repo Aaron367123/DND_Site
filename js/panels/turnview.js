@@ -293,6 +293,27 @@ registerPanel('turnview', {
     const tl = /\b(?:take|takes|taking)\s+((?:(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)(?:,\s*(?:or\s+)?|\s+or\s+))*(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder))\s+damage/i.exec(t);
     if (tl) where.onlyTypes = tl[1].toLowerCase().split(/,\s*(?:or\s+)?|\s+or\s+/).filter(Boolean);
     if (/\b(?:resistance to (?:that|the|this|all of that attack's) (?:damage|instance)|resistance to the creature against that instance|halve the attack's damage)\b/i.test(t)) return Object.assign({ when: 'damage', halve: true }, where);
+    // A die added to AC against the attack: Form of the Beast's tail (d8),
+    // Warding Maneuver (1d8, for itself or someone within 5 ft).
+    if (/\bAC equal to the number rolled\b|\bnumber rolled to the target's AC\b/i.test(t)){
+      const dm = /\broll (?:a |1)d(\d+)\b/i.exec(t);
+      if (dm) return Object.assign({ when: 'tohit', acDie: +dm[1] }, where);
+    }
+    // A cut to the damage from its own roll: Hadozee Dodge (d6 + PB), Vampire
+    // Hunter (PB d6s, necrotic), Protective Field (a Psionic Energy die + INT,
+    // at least 1), Song of Defense (five times the slot's level).
+    const cAB = { strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha' };
+    let cm = /\broll a d(\d+)\. Add your proficiency bonus to the number rolled, and reduce the damage\b/i.exec(t);
+    if (cm) return Object.assign({ when: 'damage', cut: { n: 1, die: +cm[1], pb: true } }, where);
+    cm = /\bRoll a number of d(\d+)s equal to your Proficiency Bonus, and add them together\b/i.exec(t);
+    if (cm && /\bmitigate the damage\b/i.test(t)) return Object.assign({ when: 'damage', cut: { nPb: true, die: +cm[1] } }, where);
+    cm = /\bexpend one ([A-Za-z' ]+?) die, roll the die, and reduce the damage taken by the number rolled plus your (strength|dexterity|constitution|intelligence|wisdom|charisma) modifier(?: \(minimum reduction of (\d+)\))?/i.exec(t);
+    if (cm){
+      const want = cm[1].toLowerCase(), pool = (((p || {}).resources) || []).find(x => x && String(x.name || '').toLowerCase().startsWith(want));
+      return Object.assign({ when: 'damage', cut: { pool: pool ? pool.name : cm[1], ab: cAB[cm[2].toLowerCase()], min: +cm[3] || 0 }, res: pool ? pool.name : undefined, resN: 1 }, where);
+    }
+    cm = /\bexpend one spell slot and reduce that damage to you by an amount equal to (five|\d+) times the spell's slot level\b/i.exec(t);
+    if (cm) return Object.assign({ when: 'damage', cut: { slotX: /five/i.test(cm[1]) ? 5 : +cm[1] }, slotCost: 1 }, where);
     if (r.dice && /\breduc(?:e|es|ing) (?:that |the |this )?damage\b[^.]*?\bby\b|\bdamage (?:you take |taken )?is reduced by\b/i.test(t)) return Object.assign({ when: 'damage', ownDice: true }, where);
     // Against the attack roll: a bonus to the target's AC (Glorious Defense's
     // Charisma, minimum +1; a metallic dragon's wings, the proficiency bonus),
@@ -312,7 +333,7 @@ registerPanel('turnview', {
     if (rc) return Object.assign({ when: 'damage', meleeOnly, rebuke: { ab: AB[rc[1].toLowerCase()], cond: rc[2][0].toUpperCase() + rc[2].slice(1).toLowerCase() } }, where);
     const am = /\bbonus to (?:the target's|its|your|the creature's) AC (?:equal to|[^.]*\.\s*The bonus equals) your (strength|dexterity|constitution|intelligence|wisdom|charisma) modifier/i.exec(t);
     if (am){ const sc = ((p && p.abilities) || {})[AB[am[1].toLowerCase()]] || 10; return Object.assign({ when: 'tohit', ac: Math.max(1, Math.floor(sc / 2) - 5) }, where); }
-    if (/\bbonus to (?:the target's|its|your|the creature's) AC equal to your proficiency bonus/i.test(t)) return Object.assign({ when: 'tohit', ac: +(((p || {}).sheet || {}).profBonus) || 2 }, where);
+    if (/\bbonus to (?:the target's|its|your|the creature's) AC equal to your proficiency bonus|\badd your proficiency bonus to your AC against that attack\b/i.test(t)) return Object.assign({ when: 'tohit', ac: +(((p || {}).sheet || {}).profBonus) || 2 }, where);
     if (/\bforce (?:the|that) (?:attacker|creature) to reroll\b/i.test(t)) return Object.assign({ when: 'tohit', reroll: true }, where);
     // Disadvantage on the attack (Protection, Greater Mark of Warding,
     // Divination Adept), or a die off it (Bend Luck's d4).
@@ -1433,7 +1454,7 @@ registerPanel('turnview', {
   // own array, then repaints that panel and saves.
   // What a reaction costs: the table's, or the button's own pool (Stone's
   // Endurance's uses).
-  _costOf(r){ return this.COST[r.name] || (r.res ? { res: r.res, n: r.resN || 1 } : null); },
+  _costOf(r){ return this.COST[r.name] || (r.res ? { res: r.res, n: r.resN || 1 } : r.slotCost ? { slot: r.slotCost } : null); },
   // A spell its species or a feat lets it cast once without a slot (a
   // tiefling's Hellish Rebuke), not yet used: { lvl } — the level the trait
   // gives ("as a 2nd-level spell"), else the spell's own. Or null.
@@ -4143,8 +4164,15 @@ registerPanel('turnview', {
   _useReaction(whoId, key){
     const o = this._pending; if (!o || o.kind !== 'hit') return;
     const who = this._order().find(c => c.id === whoId);
-    const r = who && this._reactionsFor(who).find(x => x.key === key);
+    let r = who && this._reactionsFor(who).find(x => x.key === key);
     if (!r) return;
+    // (five times the slot's level: the lowest slot that stops it all, else the biggest left)
+    if (r.cut && r.cut.slotX){
+      const want = Math.max(1, Math.min(9, Math.ceil((o.dmg || 0) / r.cut.slotX)));
+      let got = this._slot(who, want);
+      for (let l = want - 1; !got && l >= 1; l--) got = this._slot(who, l);
+      r = Object.assign({}, r, { slotCost: got ? got.lvl : 1 });
+    }
     const problem = this._costProblem(who, r);
     if (problem){ this._setResult(`<span class="dim">${esc(who.name)} can't — ${esc(problem)}.</span>`, true); this._render(); return; }
     if (!r.noReaction) who.reactionUsed = true;
@@ -4197,6 +4225,21 @@ registerPanel('turnview', {
         const die = parseInt(String((pool && pool.die) || 'd8').replace(/^\d*d/, ''), 10) || 8, d = this._d(die);
         this._reduceParts(o, d + mod); tail = ` (d${die} ${d} ${mod >= 0 ? '+' : '−'} ${Math.abs(mod)})`;
       }
+      if (r.cut){
+        const hp = this._partyOf(who) || {}, k = r.cut, pb = +((hp.sheet || {}).profBonus) || this._pb(hp.level);
+        let n = 0, det = [];
+        if (k.slotX){ const L = +((/\bL(\d)/.exec(spent || '') || [])[1]) || 0; n = k.slotX * L; det.push(k.slotX + ' × L' + L); }
+        else {
+          let die = k.die;
+          if (k.pool){ const pool = this._pool(who, k.pool); die = parseInt(String((pool && pool.die) || 'd6').replace(/^\d*d/, ''), 10) || 6; }
+          const cnt = k.nPb ? pb : (k.n || 1);
+          for (let i = 0; i < cnt; i++){ const d = this._d(die); n += d; det.push('d' + die + ' ' + d); }
+          if (k.pb){ n += pb; det.push(pb + ' PB'); }
+          if (k.ab){ const m = Math.floor((((hp.abilities || {})[k.ab]) || 10) / 2) - 5; n += m; det.push(m + ' ' + k.ab.toUpperCase()); }
+          if (k.min) n = Math.max(k.min, n);
+        }
+        this._reduceParts(o, Math.max(0, n)); tail = ` (−${Math.max(0, n)}: ${det.join(' + ')})`;
+      }
       if (r.deflect){
         const n = this._deflectRoll(who);
         this._reduceParts(o, n.total);
@@ -4220,7 +4263,7 @@ registerPanel('turnview', {
       if (r.acDie){
         const n = this._d(r.acDie), hp = this._partyOf(who);
         o.acBonus = (o.acBonus || 0) + n; desc = `${by}, AC +${n} (d${r.acDie})`;
-        if (hp){ hp.bardicInspiration = false; hp.bardicFrom = null; }
+        if (hp && r.from === 'bardic'){ hp.bardicInspiration = false; hp.bardicFrom = null; }
       } else if (r.ac != null){
         o.acBonus = (o.acBonus || 0) + r.ac; desc = `${by}, AC +${r.ac}`;
       } else if (r.disadv || r.reroll){
