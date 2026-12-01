@@ -5458,6 +5458,33 @@ registerPanel('turnview', {
       out.push({ key: 'luck', label: 'Luck Point', dice: 'd20', ok: true, why: 'roll another d20 and keep the higher (' + luck.current + ' left)' });
     if (p.inspiration && ed !== '2014')
       out.push({ key: 'hero', label: 'Heroic Inspiration', dice: 'd20', ok: true, why: 'reroll the d20 — the new roll stands' });
+    // A reaction that adds to the roll, the attacker's own or an ally's in the
+    // fight: Guided Strike and War God's Blessing (+10, a Channel Divinity),
+    // Oketra's Blessing (+10), Bend Luck (a d4, two Sorcery Points). Each
+    // spends its Reaction and its cost. Only the missing character's own dice
+    // were offered.
+    this._order().forEach(w => {
+      if (!w || !w.isPC || (w.hp || 0) <= 0 || this._incap(w)) return;
+      const wp = this._partyOf(w); if (!wp) return;
+      // (a reaction; or the attacker's own free use on its own roll — a 2014
+      // War cleric's Guided Strike, "when you make an attack roll")
+      (((wp.sheet || {}).activations) || []).filter(a => a && (a.action === 'Reaction' ? !w.reactionUsed
+          : w.id === c.id && /\bwhen you make an attack roll\b/i.test(String(a.desc || '')))).forEach(a => {
+        const d = String(a.desc || ''), react = a.action === 'Reaction';
+        const plus = /\+10 bonus\b/i.test(d) && /\b(?:attack roll|the roll|that roll)\b/i.test(d) ? 10 : 0;
+        const bd = /\broll (?:a |one )?1?d(\d+) and apply the number rolled as a (?:bonus or (?:a )?)?penalty\b/i.exec(d);
+        if (!plus && !bd) return;
+        // (one's own miss only where the text says "you or …")
+        if (react && w.id === c.id && !/\byou or\b/i.test(d)) return;
+        const pool = a.resource ? (wp.resources || []).find(r => r.name === a.resource) : null;
+        if (a.resource && !(pool && (+pool.current || 0) >= (+a.amount || 1))) return;
+        const die = bd ? +bd[1] : 0, top = plus || die;
+        out.push({ key: 'ally:' + w.id + ':' + a.name, label: a.name + (w.id === c.id ? '' : ' (' + w.name + ')'), dice: plus ? '+' + plus : 'd' + die,
+          ok: o.nat !== 1 && need <= top, ally: { wid: w.id, act: a, plus, die, react },
+          why: o.nat === 1 ? 'a natural 1 misses whatever is added' : need > top ? 'it needs ' + need + ' — more than ' + (plus ? '+' + plus : 'a d' + die) + ' gives'
+            : (plus ? '+' + plus : 'd' + die) + ' to the roll' + (react ? ', ' + (w.id === c.id ? 'its' : w.name + '’s') + ' Reaction' : '') + (pool ? (react ? ' and ' : ', ') + (+a.amount || 1) + ' ' + a.resource : '') });
+      });
+    });
     // Graze (a weapon mastery): a miss still deals the ability modifier.
     if (String(o.mastery || '').toLowerCase() === 'graze' && (o.masteryMod || 0) > 0)
       out.push({ key: 'graze', label: 'Graze', dice: String(o.masteryMod) + (o.type ? ' ' + o.type : ''), ok: true, why: 'a miss with this weapon still deals ' + o.masteryMod + ' damage' });
@@ -5495,6 +5522,13 @@ registerPanel('turnview', {
       const n = this._d(+x.dice.slice(1) || 6);
       o.total += n; desc = `Bardic Inspiration +${n}`;
       p.bardicInspiration = false; p.bardicFrom = null;
+    } else if (x.ally){
+      const w = this._order().find(y => y.id === x.ally.wid), wp = w ? this._partyOf(w) : null;
+      const n = x.ally.plus || this._d(x.ally.die);
+      o.total += n; desc = `${x.label} +${n}`;
+      if (w && x.ally.react) w.reactionUsed = true;
+      const pool = wp && x.ally.act.resource ? (wp.resources || []).find(r => r.name === x.ally.act.resource) : null;
+      if (pool) pool.current = Math.max(0, (+pool.current || 0) - (+x.ally.act.amount || 1));
     } else {
       const n2 = this._d(20), keep = key === 'luck' ? Math.max(o.nat, n2) : n2;
       desc = `${x.label}: ${o.nat} → ${key === 'luck' ? o.nat + ' / ' + n2 + ', keeps ' + keep : n2}`;

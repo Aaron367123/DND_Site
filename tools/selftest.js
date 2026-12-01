@@ -31115,6 +31115,62 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
 
+    // -- Round 653: a character's miss turned by a reaction that adds to the roll — an ally War cleric's War God's Blessing (+10, its Reaction and a Channel Divinity), the cleric's own Guided Strike (2014: no Reaction), 2024's Guided Strike for an ally, Bend Luck's d4; a natural 1 isn't saved --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepTd = T._d;
+      T._d = n => window.sktD(n);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R14 = await sktRulesLoad('2014'), R = await sktRulesLoad('2024');
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const mk = (ed, more, id) => { const b = Object.assign(sktBlankBuild(ed), { name: id, level: 8, allBooks: true, abilities: { method: 'manual', base: { str: 16, dex: 12, con: 14, int: 10, wis: 16, cha: 16 } } }, more);
+          const pc = sktComputeCharacter(b, ed === '2014' ? R14 : R); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const setup = pcs => {
+          state.party = JSON.parse(keepP).concat(pcs);
+          state.combatants = pcs.map((p, i) => ({ id: p.id, name: p.id, isPC: true, hp: 60, hpMax: 60, ac: 15, initiative: 20 - i, conditions: [] }));
+          C.addMonster(ogre); const m = state.combatants[state.combatants.length - 1]; m.hp = 999; m.hpMax = 999; m.ac = 20; m.name = 'Ogre r653';
+          state.combatRound = 2; save(); return m; };
+        const get = id => state.combatants.find(c => c.id === id), pp = id => state.party.find(p => p.id === id);
+        const miss = (aid, m, d20) => { state.activeCombatantId = aid; T._lastPcMiss = null; T._lastPcHit = null; window.sktD = n => (n === 20 ? d20 : 3);
+          const A = T._attacksFor(get(aid)), ai = A.findIndex(a => a && a.pc && !a.spell && !a.save && a.dmgText && !/unarmed/i.test(a.name));
+          get(aid).actionUsed = false; T._rollAttack(ai, { attacker: get(aid), target: m, mode: 0 }); return T._lastPcMiss; };
+        const opts = () => T._lastPcMiss ? T._pcMissOptions(T._lastPcMiss) : [];
+        const cd = id => +(((pp(id).resources || []).find(r => r.name === 'Channel Divinity')) || {}).current;
+        openPanel('turnview'); await sleep(200);
+        // 2014: the fighter misses; the War cleric's War God's Blessing
+        let m = setup([mk('2014', { cls: 'fighter' }, 'r653f'), mk('2014', { cls: 'cleric', subclass: 'War Domain' }, 'r653c')]);
+        let mm = miss('r653f', m, 10);
+        let o = opts().find(x => /War God/.test(x.label));
+        ok('the fighter’s 10 misses the ogre’s AC 20: the War cleric’s War God’s Blessing (+10) offered', !!mm && !!o && o.ok && o.dice === '+10', JSON.stringify(opts().map(x => [x.label, x.ok, x.dice])));
+        const cd0 = cd('r653c'), hp0 = m.hp;
+        if (o) T._rescueMiss(o.key); await sleep(20);
+        ok('…used: a hit — the cleric’s Reaction and a Channel Divinity spent', state.combatants.find(x => x.name === 'Ogre r653').hp < hp0 && get('r653c').reactionUsed === true && cd('r653c') === cd0 - 1, JSON.stringify([state.combatants.find(x => x.name === 'Ogre r653').hp, get('r653c').reactionUsed, cd0, cd('r653c')]));
+        // the cleric's own miss: Guided Strike, no Reaction
+        m = setup([mk('2014', { cls: 'cleric', subclass: 'War Domain' }, 'r653c')]);
+        mm = miss('r653c', m, 10);
+        o = opts().find(x => x.label === 'Guided Strike');
+        if (o) T._rescueMiss(o.key); await sleep(20);
+        ok('a 2014 War cleric’s own miss: Guided Strike +10, its Reaction kept', !!o && !get('r653c').reactionUsed, JSON.stringify([opts().map(x => x.label), get('r653c').reactionUsed]));
+        // 2024 Guided Strike for an ally
+        m = setup([mk('2024', { cls: 'fighter' }, 'r653f'), mk('2024', { cls: 'cleric', subclass: 'War Domain' }, 'r653c')]);
+        mm = miss('r653f', m, 10);
+        ok('2024: the War cleric’s Guided Strike for the fighter’s miss', opts().some(x => /^Guided Strike \(r653c\)$/.test(x.label) && x.ok), JSON.stringify(opts().map(x => x.label)));
+        // Bend Luck
+        m = setup([mk('2014', { cls: 'fighter' }, 'r653f'), mk('2014', { cls: 'sorcerer', subclass: 'Wild Magic' }, 'r653s')]);
+        mm = miss('r653f', m, 12);
+        o = opts().find(x => /Bend Luck/.test(x.label));
+        ok('a wild sorcerer’s Bend Luck: a d4 for the fighter’s near miss', !!o && o.dice === 'd4', JSON.stringify(opts().map(x => [x.label, x.ok, x.dice])));
+        // a natural 1
+        m = setup([mk('2014', { cls: 'fighter' }, 'r653f'), mk('2014', { cls: 'cleric', subclass: 'War Domain' }, 'r653c')]);
+        m.ac = 12;   // (1 + 6 = 7: within +10 of it, so only the natural 1 stops it)
+        mm = miss('r653f', m, 1);
+        o = opts().find(x => /War God/.test(x.label));
+        ok('…a natural 1: not saved by it', !!o && !o.ok, JSON.stringify(o));
+      } catch(e){ ok('round 653 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._lastPcMiss = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {
