@@ -30877,6 +30877,36 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { C._condSaves = []; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
 
+    // -- Round 648: Heavy Armor Master in heavy armour cuts bludgeoning, piercing and slashing damage — by the proficiency bonus (2024), by 3 if nonmagical (2014); not fire, not without the feat --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants);
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R14 = await sktRulesLoad('2014'), R = await sktRulesLoad('2024');
+        const setup = (ed, feats, cls, lv) => {
+          const b = Object.assign(sktBlankBuild(ed), { name: 'r648', cls: cls || 'fighter', level: lv || 5, allBooks: true, extraFeats: feats, abilities: { method: 'manual', base: { str: 16, dex: 10, con: 14, int: 10, wis: 10, cha: 10 } } });
+          const pc = sktComputeCharacter(b, ed === '2014' ? R14 : R); pc.id = 'r648'; pc.name = 'r648'; pc.build = b; pc.hp = 50; pc.hpMax = 50;
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r648', name: 'r648', isPC: true, hp: 50, hpMax: 50, ac: 16, initiative: 20, conditions: [] }]; save();
+          return pc;
+        };
+        const hit = (type, magical) => { const c = state.combatants[0], h0 = c.hp; T._applyDamage(c, [{ amt: 10, type }], !!magical, false); return h0 - state.combatants[0].hp; };
+        let pc = setup('2024', ['Heavy Armor Master'], 'fighter', 9);
+        ok('(the 9th-level 2024 fighter is in heavy armour, with the feat: PB 4)', !!(pc.sheet.dmgReduce && pc.sheet.dmgReduce.amount === 4), JSON.stringify(pc.sheet.dmgReduce));
+        ok('2024 Heavy Armor Master: 10 bludgeoning is 6 (its proficiency bonus off)', hit('bludgeoning') === 6, '');
+        ok('…10 fire is 10', hit('fire') === 10, '');
+        setup('2024', []);
+        ok('…without the feat, 10 bludgeoning is 10', hit('bludgeoning') === 10, '');
+        setup('2024', ['Heavy Armor Master'], 'rogue');
+        ok('…with it but not in heavy armour (a rogue): 10', hit('bludgeoning') === 10, '');
+        setup('2014', ['Heavy Armor Master']);
+        ok('2014 Heavy Armor Master: 10 nonmagical slashing is 7', hit('slashing', false) === 7, '');
+        ok('…a magical blow’s 10 is 10', hit('slashing', true) === 10, '');
+      } catch(e){ ok('round 648 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {

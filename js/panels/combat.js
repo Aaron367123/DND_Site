@@ -2254,6 +2254,14 @@ registerPanel('combat',{
         const auraRes = c.isPC ? this._auraGrants(c).resist[t] : null;
         // Petrified: "resistance to all damage".
         const petri = (c.conditions || []).some(x => /^petrified\b/i.test(String(x)));
+        // A cut taken off before resistance (Heavy Armor Master): the rules
+        // apply other modifiers first, resistance after.
+        let cutNote = '';
+        const dr = c.isPC ? ((partySlot || {}).sheet || {}).dmgReduce : null;
+        if (dr && remaining < 0 && (dr.types || []).includes(t) && !(dr.nonmagical && this._lastAtkProp === 'magical')){
+          const cut = Math.min(-remaining, +dr.amount || 0);
+          if (cut){ remaining += cut; cutNote = ' · −' + cut + ' ' + dr.label; }
+        }
         if (c.isPC){
           if (has(partySlot?.immunities) || has(ws?.immunities)){
             remaining = 0;
@@ -2272,6 +2280,7 @@ registerPanel('combat',{
           } else {
             typeSuffix = ` (${dmgType})`;
           }
+          typeSuffix += cutNote;
         } else {
           // Monster path. BUG FIX (2026-07-28): this used to read
           // raw.immune / raw.resist / raw.vulnerable off `_raw`, but `_raw`

@@ -3120,6 +3120,11 @@ function sktComputeCharacter(build, R, prior){
     : typeof (species && species.speed) === 'number' ? species.speed
     : (species && species.speed && species.speed.walk) || 30;
   const heavy = armor && String(armor.type).split('|')[0] === 'HA';
+  // Heavy Armor Master, in heavy armour: bludgeoning, piercing and slashing
+  // damage cut by the proficiency bonus (2024, an attack's) or by 3 (2014,
+  // nonmagical). The sheet only said so; the damage taken in a fight reads it.
+  const dmgReduce = heavy && features.some(f => f && !f.info && f.name === 'Heavy Armor Master')
+    ? { amount: R.edition === '2014' ? 3 : pb, types: ['bludgeoning', 'piercing', 'slashing'], label: 'Heavy Armor Master', nonmagical: R.edition === '2014' } : null;
   let speed = baseSpeed + ctx.speedBonus + (heavy ? 0 : ctx.speedBonusUnlessHeavy) + (!armor && !shield ? ctx.speedBonusUnarmored : 0);
   const notSlowed = /speed is not reduced by wearing heavy armou?r/i.test(JSON.stringify([species && species.entries, subrace && subrace.entries]));
   if (heavy && armor.strength && abilities.str < +armor.strength && !notSlowed) speed -= 10;
@@ -3347,7 +3352,7 @@ function sktComputeCharacter(build, R, prior){
       states: states.map(x => ({ key: x.s.key, label: x.s.label, on: x.on, conc: x.conc, spell: x.s.spell || '', resource: x.s.resource || '',
         desc: typeof x.s.desc === 'function' ? x.s.desc(ctx, x.value) : (x.s.desc || ''), options: x.s.options && x.s.options(ctx).length ? x.s.options(ctx) : null, value: x.value })),
       schoolDamage: Object.keys(ctx.schoolDamage).length ? ctx.schoolDamage : undefined,
-      stateSig: sktStateSig(prior), saveMods: ctx.saveMods, rollAdv: ctx.rollAdv, rollDis: ctx.rollDis, rollDice: ctx.rollDice, extraDamage: ctx.extraDamage, concBonus: ctx.concBonus,
+      stateSig: sktStateSig(prior), dmgReduce: dmgReduce || undefined, saveMods: ctx.saveMods, rollAdv: ctx.rollAdv, rollDis: ctx.rollDis, rollDice: ctx.rollDice, extraDamage: ctx.extraDamage, concBonus: ctx.concBonus,
       // A half-orc's Savage Attacks adds a weapon die on a melee crit, as does Brutal Critical.
       critExtraDice: (ctx.critExtraDice || 0) + (features.some(f => f.from === 'species' && f.name === 'Savage Attacks') ? 1 : 0),
       greatWeaponFighting: !!ctx.gwf,
