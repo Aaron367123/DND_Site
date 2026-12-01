@@ -2837,15 +2837,31 @@ registerPanel('combat',{
     }
     const AB = { strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha' };
     ((p.sheet || {}).activations || []).forEach(a => {
-      const m = /when you fail an? (?:(strength|dexterity|constitution|intelligence|wisdom|charisma) )?saving throw/i.exec(a.desc || '');
-      if (!m || !a.dice || !/\badd\b/i.test(a.desc) || (m[1] && AB[m[1].toLowerCase()] !== ab)) return;
+      const d = String(a.desc || '');
+      const m = /when you fail an? (?:(strength|dexterity|constitution|intelligence|wisdom|charisma) )?saving throw(?: to avoid or end the ([A-Za-z]+) or ([A-Za-z]+) condition)?/i.exec(d);
+      if (!m || !/\badd\b/i.test(d) || (m[1] && AB[m[1].toLowerCase()] !== ab)) return;
+      // (only a save against the conditions it names: Survivor's charmed or frightened)
+      if (m[2] && !(row.cond && [m[2], m[3]].some(k => String(row.cond).toLowerCase().startsWith(k.toLowerCase())))) return;
+      // What it adds: its dice; a die its text names (Lucky Footwork's d4); a
+      // Hit Die spent (Symbiotic Being — the character's own, not a d12); the
+      // proficiency bonus (Survivor).
+      const hdUse = /\bexpend one of your Hit Dice\. Roll the die and add\b/i.test(d);
+      const hdp = hdUse && typeof sktHdPools === 'function' ? sktHdPools(p).filter(x => x.current > 0) : null;
+      if (hdUse && !(hdp && hdp.length)) return;
+      const dm = /\broll (?:a |1)?d(\d+) and add it to the save\b/i.exec(d);
+      const flat = /\bThe bonus is equal to your Proficiency Bonus\b/i.test(d) ? (+((p.sheet || {}).profBonus) || 2) : 0;
+      const dice = hdUse ? '1' + hdp[0].die.replace(/^1?d/, 'd') : a.dice || (dm ? '1d' + dm[1] : '');
+      if (!dice && !flat) return;
       const pool = a.resource ? res(a.resource) : null;
       if (a.resource && !(pool && (+pool.current || 0) >= (+a.amount || 1))) return;
       const react = /reaction/i.test(a.action || '');
-      const top = (/(\d*)d(\d+)/.exec(a.dice) || []).slice(1).reduce((n, x, i) => i ? n * (+x || 0) : (+x || 1), 0);
-      const ok = need <= top && !(react && c.reactionUsed);
-      out.push({ key: 'act:' + a.name, label: a.name, dice: a.dice, ok, act: a, react,
-        why: react && c.reactionUsed ? 'its Reaction is used' : need > top ? 'it needs ' + need + ' — more than ' + a.dice + ' can roll' : 'add ' + a.dice + (react ? ', as a Reaction' : '') + (pool ? ' (' + pool.current + ' left)' : '') });
+      const top = dice ? (/(\d*)d(\d+)/.exec(dice) || []).slice(1).reduce((n, x, i) => i ? n * (+x || 0) : (+x || 1), 0) : flat;
+      // ("You can't use this reaction if you're prone or your speed is 0")
+      const prone = /\bcan't use this reaction if you're prone\b/i.test(d) && (c.conditions || []).some(x => /^prone\b/i.test(String(x)));
+      const ok = need <= top && !(react && c.reactionUsed) && !prone;
+      const shown = dice || '+' + flat;
+      out.push({ key: 'act:' + a.name, label: a.name, dice: shown, ok, act: a, react, flat: dice ? 0 : flat, hd: hdUse ? hdp[0].die : null,
+        why: react && c.reactionUsed ? 'its Reaction is used' : prone ? 'it is prone' : need > top ? 'it needs ' + need + ' — more than ' + (dice ? dice + ' can roll' : '+' + flat + ' gives') : 'add ' + shown + (hdUse ? ' (a Hit Die, ' + hdp.reduce((n, x) => n + x.current, 0) + ' left)' : '') + (react ? ', as a Reaction' : '') + (pool ? ' (' + pool.current + ' left)' : '') });
     });
     // An ally's reaction that adds to the save (Flash of Genius: its
     // Intelligence; Bend Luck, Helpful Premonition: a d4) — its Reaction and
@@ -2893,7 +2909,7 @@ registerPanel('combat',{
       const n = x.ally.flat || (forced > 0 ? forced : sktD(x.ally.die));
       row.total += n; desc = x.label + ' +' + n;
     } else if (key === 'bi' || x.act){
-      const r = forced > 0 ? { total: forced } : sktRollDice(key === 'bi' ? '1' + x.dice : x.dice);
+      const r = x.flat ? { total: x.flat } : forced > 0 ? { total: forced } : sktRollDice(key === 'bi' ? '1' + x.dice : x.dice);
       row.total += r.total; desc = x.label + ' +' + r.total;
     } else {
       const n2 = forced > 0 ? forced : sktD(20), keep = key === 'luck' ? Math.max(typeof row.nat === 'number' ? row.nat : was - mod, n2) : n2;
@@ -2934,6 +2950,11 @@ registerPanel('combat',{
       else if (key.startsWith('act:')){
         const a = ((p.sheet || {}).activations || []).find(y => 'act:' + y.name === key);
         if (a && a.resource) dec(res(a.resource), +a.amount || 1);
+        // (a Hit Die spent: Symbiotic Being — the biggest left, the one it rolled)
+        if (a && /\bexpend one of your Hit Dice\. Roll the die and add\b/i.test(a.desc || '') && typeof sktHdPools === 'function'){
+          const pools = sktHdPools(p), hp0 = pools.find(x => x.current > 0);
+          if (hp0){ hp0.current -= 1; sktHdSetPools(p, pools); }
+        }
         if (a && /reaction/i.test(a.action || '')){ const live = state.combatants.find(y => y.id === c.id); if (live) live.reactionUsed = true; }
       }
     });
@@ -3356,7 +3377,7 @@ registerPanel('combat',{
       this._log(`${c.name} ${String(p.ab).toUpperCase()} save vs ${p.cond}: ${r.auto ? 'fails' : r.total} (${r.detail}) — ${passed ? 'saved' : 'failed'}`);
       if (typeof showToast === 'function') showToast(`${c.name}: ${String(p.ab).toUpperCase()} ${r.auto ? r.detail : r.total + ' vs DC ' + p.dc} — ${passed ? 'saved, ' + p.cond + ' ends' : 'failed'}`);
       // A character's failure with a die left to turn it: the card stays.
-      const row = { total: r.auto ? null : r.total, nat: r.nat, passed, detail: r.detail, used: [] };
+      const row = { total: r.auto ? null : r.total, nat: r.nat, passed, detail: r.detail, used: [], cond: p.cond };
       if (!passed && this._saveRescues(c, row, p.ab, p.dc).some(x => x.ok)){ p.rolled = row; this._renderCondSaves(); return; }
     } else if (c){
       this._log(`${c.name} — ${p.cond}: save ${passed ? 'passed' : 'failed'}`);

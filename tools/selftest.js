@@ -31416,6 +31416,66 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 658 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
+    // -- Round 659: a failed save turned by what its text says it adds — Lucky Footwork's d4 (a DEX save, not while prone), Survivor's proficiency bonus (only against charmed or frightened), Symbiotic Being's Hit Die (the character's own die, one spent, not a d12). Lucky Footwork and Survivor were never offered --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepD = window.sktD;
+      const C = panelDefs.combat, keepCS = C._condSaves;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const Rs = { '2014': await sktRulesLoad('2014'), '2024': await sktRulesLoad('2024') };
+        const setup = (ed, extra) => {
+          const b = Object.assign(sktBlankBuild(ed), { name: 'r659', allBooks: true, abilities: { method: 'manual', base: { str: 14, dex: 10, con: 14, int: 10, wis: 10, cha: 10 } } }, extra);
+          const pc = sktComputeCharacter(b, Rs[ed]); pc.id = 'r659'; pc.name = 'r659'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r659', name: 'r659', isPC: true, hp: 50, hpMax: 50, ac: 10, initiative: 20, conditions: [] }];
+          save(); return () => state.party.find(x => x.id === 'r659');
+        };
+        const get = () => state.combatants.find(c => c.id === 'r659');
+        const resc = (ab, dc, total, cond) => C._saveRescues(get(), { passed: false, total, used: [], cond }, ab, dc);
+        const find = (xs, n) => xs.find(x => x.label === n);
+        // Lucky Footwork (2014 harengon)
+        setup('2014', { cls: 'fighter', level: 5, species: 'Harengon' });
+        let lf = find(resc('dex', 14, 12), 'Lucky Footwork');
+        const row = { passed: false, total: 12, used: [] };
+        const line = lf ? C._rollRescue(get(), row, 'dex', 14, lf.key, 3) : '';
+        ok('Lucky Footwork: a d4 on a failed DEX save — 12 + 3 makes DC 14', !!lf && lf.ok && lf.dice === '1d4' && row.passed === true, JSON.stringify([lf, line]));
+        ok('…not on a WIS save', !find(resc('wis', 14, 12), 'Lucky Footwork'), '');
+        get().conditions = ['Prone'];
+        lf = find(resc('dex', 14, 12), 'Lucky Footwork');
+        ok('…not while prone', !!lf && !lf.ok && /prone/.test(lf.why), JSON.stringify(lf));
+        // Survivor (2024, PB 3)
+        let pc = setup('2024', { cls: 'fighter', level: 8, extraFeats: ['Survivor'] });
+        ok('Survivor: not on a save that isn’t against charmed or frightened', !find(resc('wis', 14, 12), 'Survivor') && !find(resc('wis', 14, 12, 'Poisoned'), 'Survivor'), '');
+        const sv = find(resc('wis', 14, 12, 'Frightened'), 'Survivor');
+        const svPool = () => ((pc().resources || []).find(r => r.name === 'Survivor') || {}).current;
+        const u0 = svPool();
+        const row2 = { passed: false, total: 12, used: [], cond: 'Frightened' };
+        if (sv) C._rollRescue(get(), row2, 'wis', 14, sv.key);
+        C._spendRescues(get(), row2);
+        ok('…against frightened: +3, its PB — 15 makes DC 14; its use and its Reaction spent', !!sv && sv.dice === '+3' && row2.total === 15 && row2.passed && svPool() === u0 - 1 && get().reactionUsed === true, JSON.stringify([sv, row2.total, u0, svPool(), get().reactionUsed]));
+        // …and the repeat save's card carries what the save is against
+        get().conditions = ['Frightened']; get().reactionUsed = false;
+        (pc().resources || []).forEach(r => { if (r.name === 'Survivor') r.current = r.max; });
+        C._condSaves = []; C._queueCondSave(get(), 'Frightened', { ab: 'wis', dc: 10 });
+        const k = C._condSaves[0].k;
+        window.sktD = n => 8;
+        C._answerCondSave(k, 'roll');
+        const card = (C._condSaves || []).find(x => x.k === k);
+        ok('…a frightened save failed on its card: Survivor is there to turn it', !!card && !!card.rolled && !!find(C._saveRescues(get(), card.rolled, 'wis', 10), 'Survivor'), JSON.stringify(card));
+        C._condSaves = [];
+        // Symbiotic Being: a fighter's d10 Hit Die, one spent
+        pc = setup('2024', { cls: 'fighter', level: 8, extraFeats: ['Symbiotic Being'] });
+        const hd0 = pc().hitDice.current;
+        const sb = find(resc('wis', 14, 12), 'Symbiotic Being');
+        const row3 = { passed: false, total: 12, used: [] };
+        if (sb) C._rollRescue(get(), row3, 'wis', 14, sb.key, 4);
+        C._spendRescues(get(), row3);
+        ok('Symbiotic Being: the fighter’s own Hit Die (d10), +4 — a Hit Die spent', !!sb && sb.dice === '1d10' && row3.passed && pc().hitDice.current === hd0 - 1, JSON.stringify([sb, row3.total, hd0, pc().hitDice]));
+        pc().hitDice = Object.assign({}, pc().hitDice, { current: 0 });
+        ok('…none left: not offered', !find(resc('wis', 14, 12), 'Symbiotic Being'), '');
+      } catch(e){ ok('round 659 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; C._condSaves = keepCS; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
