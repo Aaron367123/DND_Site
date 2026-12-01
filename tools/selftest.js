@@ -30907,6 +30907,64 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); save(); }
     }
 
+    // -- Round 649: damage-cutting reactions that did nothing — a goliath's Stone's Endurance (its die + CON, a use spent), a Battle Master's Parry (a superiority die + DEX); and a 2024 monk's Deflect Energy lets Deflect Attacks take fire --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R14 = await sktRulesLoad('2014'), R = await sktRulesLoad('2024');
+        const mon = n => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === 'MM');
+        const setup = (ed, more, foe) => {
+          const b = Object.assign(sktBlankBuild(ed), { name: 'r649', level: 5, allBooks: true, abilities: { method: 'manual', base: { str: 14, dex: 16, con: 14, int: 10, wis: 14, cha: 10 } } }, more);
+          const pc = sktComputeCharacter(b, ed === '2014' ? R14 : R); pc.id = 'r649'; pc.name = 'r649'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r649', name: 'r649', isPC: true, hp: 60, hpMax: 60, ac: 1, initiative: 20, conditions: [] }];
+          C.addMonster(mon(foe || 'Ogre')); const m = state.combatants[1];
+          state.activeCombatantId = m.id; T._pending = null; save();
+          return { pc: () => state.party.find(p => p.id === 'r649'), m };
+        };
+        const get = () => state.combatants.find(c => c.id === 'r649');
+        const swing = (m, re) => { window.sktD = n => (n === 20 ? 15 : 8); T._pending = null; const ai = T._attacksFor(m).findIndex(a => re.test(a.name)); T._rollAttack(ai, { attacker: m, target: get(), mode: 0 }); };
+        const offer = n => T._pending ? T._gatherReactions(T._pending).find(x => x.r.name === n && x.who.id === 'r649') : null;
+        openPanel('turnview'); await sleep(200);
+        // Stone's Endurance
+        let s = setup('2014', { cls: 'fighter', species: 'Goliath' });
+        swing(s.m, /Greatclub/);
+        const se = offer('Stone’s Endurance');
+        ok('a goliath hit by the ogre’s 20: Stone’s Endurance offered (−1d12+2)', !!se && se.r.ownDice && se.r.dice === '1d12+2', JSON.stringify(se && se.r));
+        const left0 = +((s.pc().resources || []).find(r => r.name === 'Stone’s Endurance') || {}).current;
+        window.sktD = n => 8;
+        T._useReaction('r649', 'Stone’s Endurance'); await sleep(20);
+        ok('…used: 8 + 2 off, 10 taken, a use spent', get().hp === 50 && +((s.pc().resources || []).find(r => r.name === 'Stone’s Endurance') || {}).current === left0 - 1, JSON.stringify([get().hp, left0, T._result && String(T._result).replace(/<[^>]+>/g, '').slice(0, 160)]));
+        // Deflect Energy
+        s = setup('2024', { cls: 'monk', level: 13 }, 'Fire Elemental');
+        swing(s.m, /Touch/);
+        ok('a 13th-level 2024 monk (Deflect Energy): Deflect Attacks offered against fire', !!offer('Deflect Attacks'), JSON.stringify(T._pending ? T._gatherReactions(T._pending).map(x => x.r.name) : 'no hit'));
+        s = setup('2024', { cls: 'monk', level: 5 }, 'Fire Elemental');
+        swing(s.m, /Touch/);
+        ok('…a 5th-level one: not against fire', !offer('Deflect Attacks'), JSON.stringify(T._pending ? T._gatherReactions(T._pending).map(x => x.r.name) : 'no hit'));
+        // Parry
+        s = setup('2014', { cls: 'fighter', subclass: 'Battle Master', optional: { Maneuvers: ['Parry', 'Riposte', 'Trip Attack'] } });
+        swing(s.m, /Greatclub/);
+        const pa = offer('Parry');
+        ok('a Battle Master who knows Parry: offered when hit', !!pa && pa.r.parry, JSON.stringify(T._pending ? T._gatherReactions(T._pending).map(x => x.r.name) : 'no hit'));
+        const sd0 = +((s.pc().resources || []).find(r => r.name === 'Superiority Dice') || {}).current;
+        window.sktD = n => 8;
+        if (pa) T._useReaction('r649', 'Parry'); await sleep(20);
+        ok('…used: d8 8 + 3 DEX off the 20, a superiority die spent', get().hp === 51 && +((s.pc().resources || []).find(r => r.name === 'Superiority Dice') || {}).current === sd0 - 1, JSON.stringify([get().hp, sd0, String(T._result || '').replace(/<[^>]+>/g, '').slice(0, 160)]));
+        // a monster's Parry is still its stat block's AC
+        { s = setup('2014', { cls: 'fighter' }, 'Knight'); const kn = s.m;
+          state.activeCombatantId = 'r649'; T._pending = null;
+          window.sktD = n => (n === 20 ? 10 : 3);
+          const A = T._attacksFor(get()), ai = A.findIndex(a => a && a.pc && !a.spell && !a.save && a.dmgText && !/unarmed/i.test(a.name));
+          kn.ac = 1; T._rollAttack(ai, { attacker: get(), target: kn, mode: 0 });
+          const kp = T._pending ? T._gatherReactions(T._pending).find(x => x.r.name === 'Parry' && x.who.id === kn.id) : null;
+          ok('…a knight’s Parry: still +AC from its stat block, not a superiority die', !!kp && kp.r.ac >= 2 && !kp.r.parry, JSON.stringify(kp && kp.r)); }
+      } catch(e){ ok('round 649 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {

@@ -259,6 +259,12 @@ registerPanel('turnview', {
     // "a creature you can see within 60 feet of yourself succeeds on an
     // attack roll": an ally's hit as much as your own.
     'Silvery Barbs':    { when:'tohit', reroll:true, scope:'both', range:60 },
+    // A goliath's Stone's Endurance: its own die and Constitution, off the
+    // damage. A Battle Master's Parry: a superiority die and Dexterity (2024:
+    // Strength or Dexterity). Offered, they did nothing to the hit.
+    'Stone’s Endurance':{ when:'damage', ownDice:true },
+    "Stone's Endurance":{ when:'damage', ownDice:true },
+    'Parry':            { when:'damage', parry:true, pcOnly:true },
     'Second Chance':    { when:'tohit', reroll:true },
   },
   // A monster's Parry says how much it adds in its own text — "adds 2 to its
@@ -297,6 +303,7 @@ registerPanel('turnview', {
     'Silvery Barbs':   { slot:1 },
     'Shield':          { slot:1 },
     'Spirit Shield':   { needs:'raging' },
+    'Parry':           { res:'Superiority Dice', n:1 },
     'Lucky':           { res:'Luck Points', n:1 },
   },
 
@@ -323,7 +330,8 @@ registerPanel('turnview', {
       // Missiles" and a 2024 rogue's Uncanny Dodge could be missed.
       const own = p.build && Array.isArray(sheet.activations)
         ? (typeof sktShownActivations === 'function' ? sktShownActivations(sheet.activations) : sheet.activations).filter(a => a && a.action === 'Reaction') : null;
-      if (own) own.forEach(a => out.push({ name: a.name, note: a.desc || '', from: 'feature', scope: 'self', range: null }));
+      if (own) own.forEach(a => out.push({ name: a.name, note: a.desc || '', from: 'feature', scope: 'self', range: null,
+        dice: a.dice || undefined, res: a.resource || undefined, resN: +a.amount || 1 }));
       if (!own) T.classes.forEach(r => {
         if (r.cls.toLowerCase() === cls && r.lvl <= lvl) out.push({ ...r, from:'class' });
       });
@@ -394,9 +402,14 @@ registerPanel('turnview', {
     (T.universal || []).forEach(r => out.push({ ...r, from:'always', scope:'self' }));
 
     const seen = new Set();
+    // (a monster's Parry is its stat block's AC, not a Battle Master's die;
+    // a 2024 monk's Deflect Energy takes any damage type, not only B/P/S)
+    const energy = p && (((p.sheet || {}).featureList) || []).some(f => f && f.name === 'Deflect Energy' && !f.info);
     return out.filter(r => !seen.has(r.name) && seen.add(r.name))
-              .map(r => ({ ...r, key: r.name,
-                           ...(this.MECH[r.name] || this._statBlockMech(r) || {}) }));
+              .map(r => { const m = this.MECH[r.name] && !(this.MECH[r.name].pcOnly && r.from !== 'feature') ? this.MECH[r.name] : null;
+                const x = { ...r, key: r.name, ...(m || this._statBlockMech(r) || {}) };
+                if (energy && r.name === 'Deflect Attacks') delete x.onlyTypes;
+                return x; });
   },
 
   // The loaded bestiary is the open5e-shaped normalisation, where a trait is
@@ -487,7 +500,7 @@ registerPanel('turnview', {
   // returning a problem for it would refuse a reaction the character really
   // has just because nobody has typed the pool in.
   _costProblem(c, r){
-    const k = this.COST[r.name]; if (!k) return null;
+    const k = this._costOf(r); if (!k) return null;
     const p = this._partyOf(c);
     if (k.needs === 'raging' && p && !p.rage) return 'not raging';
     if (k.res){ const pool = this._pool(c, k.res); if (pool && pool.current < (k.n || 1)) return 'no ' + k.res.toLowerCase(); }
@@ -498,7 +511,7 @@ registerPanel('turnview', {
     return !!(p.sheet && p.sheet.spellSlots && Object.keys(p.sheet.spellSlots).length);
   },
   _costLabel(c, r){
-    const k = this.COST[r.name]; if (!k) return '';
+    const k = this._costOf(r); if (!k) return '';
     if (k.res){ const pool = this._pool(c, k.res); return pool ? `${k.res} ${pool.current}/${pool.max}` : k.res + ' (untracked)'; }
     if (k.slot){ const s = this._slot(c, k.slot); return s ? 'slot L' + s.lvl : (this._partyOf(c) && this._hasAnySlotTracking(this._partyOf(c)) ? 'no slot' : 'slot (untracked)'); }
     if (k.needs) return k.needs;
@@ -1361,8 +1374,11 @@ registerPanel('turnview', {
   },
   // Spends for real: this writes to state.party, which is the party tracker's
   // own array, then repaints that panel and saves.
+  // What a reaction costs: the table's, or the button's own pool (Stone's
+  // Endurance's uses).
+  _costOf(r){ return this.COST[r.name] || (r.res ? { res: r.res, n: r.resN || 1 } : null); },
   _payCost(c, r){
-    const k = this.COST[r.name]; if (!k) return '';
+    const k = this._costOf(r); if (!k) return '';
     let spent = '';
     if (k.res){
       const pool = this._pool(c, k.res);
@@ -3597,6 +3613,8 @@ registerPanel('turnview', {
       let preview = '';
       if (r.when === 'damage' && r.halve) preview = ` → ${Math.floor(o.dmg / 2)}`;
       if (r.when === 'damage' && r.reduce) preview = ` −${r.reduce[0]}d${r.reduce[1]}`;
+      if (r.when === 'damage' && r.ownDice && r.dice) preview = ' −' + r.dice;
+      if (r.when === 'damage' && r.parry) preview = ' −superiority die';
       if (r.when === 'damage' && r.deflect) preview = ' −1d10+' + this._deflectBonus(who).n;
       if (r.when === 'tohit' && r.ac)     preview = ` AC +${r.ac}`;
       if (r.when === 'tohit' && r.acDie)  preview = ` AC +d${r.acDie}`;
@@ -3781,6 +3799,8 @@ registerPanel('turnview', {
         ft: who.id === o.target.id ? 0 : ft,
         preview: r.when === 'damage' && r.halve ? `${o.dmg} → ${Math.floor(o.dmg / 2)}`
                : r.when === 'damage' && r.reduce ? `−${r.reduce[0]}d${r.reduce[1]}`
+               : r.when === 'damage' && r.ownDice && r.dice ? '−' + r.dice
+               : r.when === 'damage' && r.parry ? '−superiority die'
                : r.when === 'damage' && r.deflect ? '−1d10+' + this._deflectBonus(who).n
                : r.when === 'tohit' && r.ac ? `AC +${r.ac}`
                : r.when === 'tohit' && r.acDie ? `AC +d${r.acDie}`
@@ -4064,6 +4084,17 @@ registerPanel('turnview', {
         this._reduceParts(o, n);
       }
       let tail = '';
+      if (r.ownDice && r.dice){
+        const n = this._roll(r.dice);
+        this._reduceParts(o, n.total); tail = ` (${r.dice}: ${n.detail})`;
+      }
+      if (r.parry){
+        const hp = this._partyOf(who), pool = this._pool(who, 'Superiority Dice');
+        const md = k => Math.floor((((hp || {}).abilities || {})[k] || 10) / 2) - 5;
+        const mod = this._edOf(who) === '2014' ? md('dex') : Math.max(md('str'), md('dex'));
+        const die = parseInt(String((pool && pool.die) || 'd8').replace(/^\d*d/, ''), 10) || 8, d = this._d(die);
+        this._reduceParts(o, d + mod); tail = ` (d${die} ${d} ${mod >= 0 ? '+' : '−'} ${Math.abs(mod)})`;
+      }
       if (r.deflect){
         const n = this._deflectRoll(who);
         this._reduceParts(o, n.total);
