@@ -2820,6 +2820,7 @@ registerPanel('combat',{
         why: need > top ? 'it needs ' + need + ' — more than a ' + die + ' can roll' : 'needs ' + need + ' or more on the ' + die + (p.bardicFrom ? ' (from ' + p.bardicFrom + ')' : '') });
     }
     const res = n => (p.resources || []).find(r => r.name === n);
+    const res0 = (q, n) => (q.resources || []).find(r => r.name === n);
     const luck = res('Luck Points');
     if (luck && (+luck.current || 0) >= 1)
       out.push({ key: 'luck', label: 'Luck Point', dice: 'd20', ok: true, why: 'roll another d20 and keep the higher (' + luck.current + ' left)' });
@@ -2844,6 +2845,32 @@ registerPanel('combat',{
       out.push({ key: 'act:' + a.name, label: a.name, dice: a.dice, ok, act: a, react,
         why: react && c.reactionUsed ? 'its Reaction is used' : need > top ? 'it needs ' + need + ' — more than ' + a.dice + ' can roll' : 'add ' + a.dice + (react ? ', as a Reaction' : '') + (pool ? ' (' + pool.current + ' left)' : '') });
     });
+    // An ally's reaction that adds to the save (Flash of Genius: its
+    // Intelligence; Bend Luck, Helpful Premonition: a d4) — its Reaction and
+    // its cost. Only the saving character's own were offered.
+    const INC = /^(incapacitated|paralyzed|petrified|stunned|unconscious)\b/;
+    (state.combatants || []).forEach(w => {
+      if (!w || !w.isPC || (w.hp || 0) <= 0 || w.reactionUsed) return;
+      if ((w.conditions || []).some(x => INC.test(String(x).toLowerCase()))) return;
+      const wp = state.party.find(x => x.id === w.id); if (!wp) return;
+      ((wp.sheet || {}).activations || []).filter(a => a && /reaction/i.test(a.action || '')).forEach(a => {
+        const d = String(a.desc || '');
+        if (!/\bsaving throw|\bsaves?\b/i.test(d) || !/\b(?:another creature|a creature|an ally)\b/i.test(d)) return;
+        if (w.id === c.id && !/\byou or (?:another|a) creature\b/i.test(d)) return;
+        if (out.some(x => x.key === 'act:' + a.name)) return;
+        const dm = /\broll (?:a |one )?1?d(\d+) and (?:add|apply)/i.exec(d);
+        const mm = /\b(?:equal to|add) your (strength|dexterity|constitution|intelligence|wisdom|charisma) modifier\b/i.exec(d);
+        const die = dm ? +dm[1] : 0;
+        const fx = /\badd \+(\d+) to (?:it|the roll)\b/i.exec(d);   // (a button that says the number: Flash of Genius)
+        const flat = die ? 0 : fx ? +fx[1] : mm ? Math.max(1, Math.floor((((wp.abilities || {})[AB[mm[1].toLowerCase()]]) || 10) / 2) - 5) : 0;
+        if (!die && !flat) return;
+        const pool = a.resource ? res0(wp, a.resource) : null;
+        if (a.resource && !(pool && (+pool.current || 0) >= (+a.amount || 1))) return;
+        const top = die || flat;
+        out.push({ key: 'ally:' + w.id + ':' + a.name, label: a.name + (w.id === c.id ? '' : ' (' + w.name + ')'), dice: die ? 'd' + die : '+' + flat, ok: need <= top, ally: { wid: w.id, act: a, die, flat },
+          why: need > top ? 'it needs ' + need + ' — more than ' + (die ? 'a d' + die : '+' + flat) + ' gives' : (die ? 'd' + die : '+' + flat) + ', ' + (w.id === c.id ? 'its' : w.name + '’s') + ' Reaction' + (pool ? ' and ' + (+a.amount || 1) + ' ' + a.resource : '') });
+      });
+    });
     return out.filter(x => !used.includes(x.key));
   },
   // Roll one of them onto the row: its total, d20 and result change; what it
@@ -2860,7 +2887,10 @@ registerPanel('combat',{
       row.detail = (row.detail ? row.detail + ' · ' : '') + 'Legendary Resistance';
       return 'Legendary Resistance: ' + was + ' vs DC ' + dc + ' — it succeeds instead';
     }
-    if (key === 'bi' || x.act){
+    if (x.ally){
+      const n = x.ally.flat || (forced > 0 ? forced : sktD(x.ally.die));
+      row.total += n; desc = x.label + ' +' + n;
+    } else if (key === 'bi' || x.act){
       const r = forced > 0 ? { total: forced } : sktRollDice(key === 'bi' ? '1' + x.dice : x.dice);
       row.total += r.total; desc = x.label + ' +' + r.total;
     } else {
@@ -2892,6 +2922,13 @@ registerPanel('combat',{
       else if (key === 'luck') dec(res('Luck Points'));
       else if (key === 'hero') p.inspiration = false;
       else if (key === 'indom') dec(res('Indomitable'));
+      else if (key.startsWith('ally:')){
+        const [, wid, ...rest] = key.split(':'), name = rest.join(':');
+        const wp = state.party.find(y => y.id === wid), a = wp && ((wp.sheet || {}).activations || []).find(y => y.name === name);
+        const r = a && a.resource ? (wp.resources || []).find(y => y.name === a.resource) : null;
+        if (r) dec(r, +a.amount || 1);
+        const live = state.combatants.find(y => y.id === wid); if (live) live.reactionUsed = true;
+      }
       else if (key.startsWith('act:')){
         const a = ((p.sheet || {}).activations || []).find(y => 'act:' + y.name === key);
         if (a && a.resource) dec(res(a.resource), +a.amount || 1);

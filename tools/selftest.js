@@ -31171,6 +31171,42 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; T._d = keepTd; T._lastPcMiss = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
 
+    // -- Round 654: a failed save turned by an ally's reaction that adds to it — an artificer's Flash of Genius (its INT, its Reaction and a use), for itself too; Bend Luck's d4; Arcane Omens' d4; not when it can't be enough --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepD = window.sktD;
+      const C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R14 = await sktRulesLoad('2014'), R = await sktRulesLoad('2024');
+        const mk = (ed, more, id) => { const b = Object.assign(sktBlankBuild(ed), { name: id, level: 8, allBooks: true, abilities: { method: 'manual', base: { str: 14, dex: 12, con: 14, int: 18, wis: 12, cha: 16 } } }, more);
+          const pc = sktComputeCharacter(b, ed === '2014' ? R14 : R); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const setup = pcs => { state.party = JSON.parse(keepP).concat(pcs);
+          state.combatants = pcs.map((p, i) => ({ id: p.id, name: p.id, isPC: true, hp: 60, hpMax: 60, ac: 15, initiative: 20 - i, conditions: [] })); save(); };
+        const get = id => state.combatants.find(c => c.id === id), pp = id => state.party.find(p => p.id === id);
+        const row = total => ({ total, nat: 8, passed: false, used: [] });
+        const fog = id => +(((pp(id).resources || []).find(r => r.name === 'Flash of Genius')) || {}).current;
+        setup([mk('2014', { cls: 'fighter' }, 'r654f'), mk('2014', { cls: 'artificer' }, 'r654a')]);
+        let rw = row(12);
+        let o = C._saveRescues(get('r654f'), rw, 'dex', 15).find(x => /Flash of Genius/.test(x.label));
+        ok('the fighter’s DEX save fails (12 vs 15): the artificer’s Flash of Genius offered, +4', !!o && o.ok && o.dice === '+4', JSON.stringify(C._saveRescues(get('r654f'), rw, 'dex', 15).map(x => [x.label, x.dice, x.ok])));
+        const f0 = fog('r654a');
+        if (o){ C._rollRescue(get('r654f'), rw, 'dex', 15, o.key); C._spendRescues(get('r654f'), rw); }
+        ok('…used: 16, a pass — the artificer’s Reaction and a use spent', rw.passed && rw.total === 16 && get('r654a').reactionUsed === true && fog('r654a') === f0 - 1, JSON.stringify([rw.total, rw.passed, get('r654a').reactionUsed, f0, fog('r654a')]));
+        get('r654a').reactionUsed = false;
+        o = C._saveRescues(get('r654a'), row(12), 'dex', 15).find(x => /Flash of Genius/.test(x.label));
+        ok('…the artificer’s own failed save: its Flash of Genius too ("you or another creature")', !!o && o.ok, JSON.stringify(o));
+        o = C._saveRescues(get('r654f'), row(5), 'dex', 15).find(x => /Flash of Genius/.test(x.label));
+        ok('…a 5 against 15: offered but not enough', !!o && !o.ok, JSON.stringify(o));
+        setup([mk('2014', { cls: 'fighter' }, 'r654f'), mk('2014', { cls: 'sorcerer', subclass: 'Wild Magic' }, 'r654s')]);
+        o = C._saveRescues(get('r654f'), row(13), 'wis', 15).find(x => /Bend Luck/.test(x.label));
+        ok('a wild sorcerer’s Bend Luck for the fighter’s save: a d4', !!o && o.dice === 'd4' && o.ok, JSON.stringify(o));
+        setup([mk('2024', { cls: 'fighter' }, 'r654f'), mk('2024', { cls: 'wizard', extraFeats: ['Arcane Omens'] }, 'r654o')]);
+        o = C._saveRescues(get('r654f'), row(13), 'wis', 15).find(x => /Arcane Omens/.test(x.label));
+        ok('Arcane Omens’ Helpful Premonition for the fighter’s save: a d4', !!o && o.dice === 'd4', JSON.stringify(C._saveRescues(get('r654f'), row(13), 'wis', 15).map(x => [x.label, x.dice])));
+      } catch(e){ ok('round 654 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {
