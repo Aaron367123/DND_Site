@@ -31207,6 +31207,44 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); save(); }
     }
 
+    // -- Round 655: Hellish Rebuke does what it says — hit by the ogre, the warlock's rebuke (its 3rd-level pact slot: 4d10 fire) burns the ogre on a failed DEX save, half on a success; the hit itself still lands; a slot spent --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepTd = T._d;
+      T._d = n => window.sktD(n);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R14 = await sktRulesLoad('2014');
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const setup = () => {
+          const b = Object.assign(sktBlankBuild('2014'), { name: 'r655', cls: 'warlock', level: 5, spells: ['Hellish Rebuke'], abilities: { method: 'manual', base: { str: 10, dex: 14, con: 14, int: 10, wis: 10, cha: 16 } } });
+          const pc = sktComputeCharacter(b, R14); pc.id = 'r655'; pc.name = 'r655'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r655', name: 'r655', isPC: true, hp: 60, hpMax: 60, ac: 1, initiative: 20, conditions: [] }];
+          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 59; m.hpMax = 59; m.name = 'Ogre r655';
+          state.activeCombatantId = m.id; T._pending = null; save(); return { pc: () => state.party.find(p => p.id === 'r655'), m };
+        };
+        const get = () => state.combatants.find(c => c.id === 'r655'), og = () => state.combatants.find(c => c.name === 'Ogre r655');
+        const swing = (d20save) => { window.sktD = n => (n === 20 ? 15 : 3); T._pending = null; const ai = T._attacksFor(og()).findIndex(a => /Greatclub/.test(a.name)); T._rollAttack(ai, { attacker: og(), target: get(), mode: 0 }); };
+        openPanel('turnview'); await sleep(200);
+        let s = setup();
+        const slots = () => { const sl = s.pc().sheet.spellSlots || {}; return Object.keys(sl).map(l => l + ':' + (sl[l].total - (sl[l].expended || 0))).join(','); };
+        const sl0 = slots();
+        swing();
+        const off = T._pending ? T._gatherReactions(T._pending).find(x => x.r.name === 'Hellish Rebuke' && x.who.id === 'r655') : null;
+        ok('the ogre hits the warlock: Hellish Rebuke offered', !!off && !!off.r.rebuke, JSON.stringify(T._pending ? T._gatherReactions(T._pending).map(x => x.r.name) : 'no hit'));
+        window.sktD = n => (n === 20 ? 10 : 5);
+        T._useReaction('r655', 'Hellish Rebuke'); await sleep(20);
+        ok('…the hit still lands (10 bludgeoning), the ogre fails its DEX save: 4d10 = 20 fire (59 → 39), a slot spent', get().hp === 50 && og().hp === 39 && slots() !== sl0, JSON.stringify([get().hp, og().hp, sl0, slots(), String(T._result || '').replace(/<[^>]+>/g, '').slice(-180)]));
+        s = setup();
+        swing();
+        window.sktD = n => (n === 20 ? 20 : 5);
+        T._useReaction('r655', 'Hellish Rebuke'); await sleep(20);
+        ok('…a saved one: half, 10', og().hp === 49, JSON.stringify(og().hp));
+      } catch(e){ ok('round 655 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {

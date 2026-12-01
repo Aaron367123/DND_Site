@@ -265,6 +265,10 @@ registerPanel('turnview', {
     'Stone’s Endurance':{ when:'damage', ownDice:true },
     "Stone's Endurance":{ when:'damage', ownDice:true },
     'Parry':            { when:'damage', parry:true, pcOnly:true },
+    // Hellish Rebuke: the hit lands, and the attacker makes a DEX save
+    // against the caster's spell DC — 2d10 fire, 1d10 more a slot level
+    // above 1st, half on a success. Offered, it only spent the reaction.
+    'Hellish Rebuke':   { when:'damage', rebuke:{ dice:2, die:10, type:'fire', ab:'dex', per:1 } },
     'Second Chance':    { when:'tohit', reroll:true },
   },
   // A monster's Parry says how much it adds in its own text — "adds 2 to its
@@ -343,6 +347,7 @@ registerPanel('turnview', {
     'Shield':          { slot:1 },
     'Spirit Shield':   { needs:'raging' },
     'Parry':           { res:'Superiority Dice', n:1 },
+    'Hellish Rebuke':  { slot:1 },
     'Lucky':           { res:'Luck Points', n:1 },
   },
 
@@ -4115,6 +4120,23 @@ registerPanel('turnview', {
     const spent = this._payCost(who, r);
     const by = (who.id === o.target.id ? r.name : `${who.name}'s ${r.name}`) + (spent ? ` · ${spent}` : '');
 
+    if (r.when === 'damage' && r.rebuke){
+      // the hit as it was, then the rebuke on the attacker
+      this._commit(o, by);
+      const atk = this._order().find(x => x.id === o.attackerId), C = panelDefs.combat, rp = this._partyOf(who);
+      if (!atk || !C) return;
+      const lvl = +((/slot L(\d)/.exec(spent || '') || [])[1]) || 1, k = r.rebuke;
+      const n = k.dice + Math.max(0, lvl - 1) * (k.per || 0);
+      let dmg = 0, det = []; for (let i = 0; i < n; i++){ const d = this._d(k.die); dmg += d; det.push(d); }
+      const dc = parseInt(((rp || {}).sheet || {}).spellSaveDc, 10) || 13;
+      const sv = C.rollSave(atk, k.ab, dc, { spell: true });
+      const took = sv.passed ? Math.floor(dmg / 2) : dmg;
+      if (took) this._applyDamage(atk, [{ amt: took, type: k.type }], true, false);
+      const txt = `<strong>${esc(who.name)}</strong> — ${esc(r.name)}: <strong>${esc(atk.name)}</strong> ${String(k.ab).toUpperCase()} ${sv.auto ? sv.detail : sv.total + ' vs DC ' + dc} — ${sv.passed ? 'saves, ' : ''}<strong>${took} ${esc(k.type)}</strong> <span class="dim">(${n}d${k.die}: ${det.join('+')}${sv.passed ? ', halved' : ''})</span>`;
+      this._setResultAppend(' ' + txt); this._log.unshift(txt);
+      save(); panelDefs.combat?._render?.(); this._render();
+      return;
+    }
     if (r.when === 'damage'){
       const was = o.dmg;
       if (r.halve) this._scaleParts(o, a => Math.floor(a / 2));
