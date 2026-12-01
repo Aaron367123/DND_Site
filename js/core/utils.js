@@ -3238,6 +3238,14 @@ const SKT_SPELL_CONDS = {
   'Hypnotic Pattern': { cond: 'Charmed', also: 'Incapacitated', endsOnDamage: true },
   "Tasha's Hideous Laughter": { cond: 'Prone', also: 'Incapacitated', repeat: true, saveOnDamage: true },
   'Hideous Laughter': { cond: 'Prone', also: 'Incapacitated', repeat: true, saveOnDamage: true },
+  // charmed until the spell ends, or until the caster or its allies harm it
+  'Charm Person': { cond: 'Charmed', endsOnDamage: true },
+  'Charm Monster': { cond: 'Charmed', endsOnDamage: true },
+  // away in a demiplane, incapacitated, for the spell's minute
+  'Banishment': { cond: 'Incapacitated' },
+  // (2014) "poisoned until the end of your next turn"
+  'Ray of Sickness': { cond: 'Poisoned', dur: { kind: 'end-next', src: true } },
+  'Snare': { cond: 'Restrained' },
 };
 function sktSpellSaveCond(s){
   if (!s || !(s.savingThrow || []).length || typeof sktSaveCondition !== 'function') return null;

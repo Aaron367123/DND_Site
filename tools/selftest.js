@@ -30846,6 +30846,37 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { C._condSaves = []; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
 
+    // -- Round 647: more spells' failed saves in full — Charm Person charms and harm ends it (2014's wasn't read at all), Banishment incapacitates for its minute, 2014 Ray of Sickness poisons until the caster's next turn, Snare restrains --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId;
+      const C = panelDefs.combat, T = panelDefs.turnview;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R14 = await sktRulesLoad('2014');
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const fresh = spell => {
+          state.party = JSON.parse(keepP).concat([{ id: 'r647c', name: 'Caster', concentration: spell || null, sheet: {} }]);
+          state.combatants = [{ id: 'r647c', name: 'Caster', isPC: true, hp: 30, hpMax: 30, ac: 14, initiative: 20, conditions: [] }];
+          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 59; m.hpMax = 59; m.name = 'Ogre r647'; C._condSaves = [];
+          state.activeCombatantId = 'r647c'; save(); };
+        const og = () => state.combatants.find(x => x.name === 'Ogre r647');
+        const cast = n => C._inflictCond(og(), sktSpellSaveCond(sktRulesSpell(R14, n)), 13, 'wis', state.combatants[0]);
+        fresh(); cast('Charm Person');
+        const ch = (og().conditions || []).includes('Charmed');
+        T._applyDamage(og(), [{ amt: 4, type: 'slashing' }], false, false); await sleep(10);
+        ok('2014 Charm Person: charmed, and harm ends it', ch && !(og().conditions || []).includes('Charmed'), JSON.stringify([ch, og().conditions]));
+        fresh('Banishment'); cast('Banishment');
+        const bt = (og().condTimers || {}).Incapacitated || {};
+        ok('Banishment: incapacitated for 10 rounds, held by concentration', (og().conditions || []).includes('Incapacitated') && bt.left === 10 && !!bt.conc, JSON.stringify([og().conditions, bt]));
+        fresh(); cast('Ray of Sickness');
+        const rt = (og().condTimers || {}).Poisoned || {};
+        ok('2014 Ray of Sickness: poisoned until the end of the caster’s next turn', (og().conditions || []).includes('Poisoned') && rt.kind === 'end-next' && rt.by === 'r647c', JSON.stringify([og().conditions, rt]));
+        fresh(); cast('Snare');
+        ok('Snare: restrained', (og().conditions || []).includes('Restrained'), JSON.stringify(og().conditions));
+      } catch(e){ ok('round 647 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { C._condSaves = []; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {
