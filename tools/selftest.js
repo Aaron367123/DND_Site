@@ -31012,6 +31012,62 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
 
+    // -- Round 651: reactions against an attack roll read from their text — Glorious Defense's +CHA to an ally's AC, Illusory Self's miss, Armor of Hexes' d6 (4 or more misses), Runic Shield's forced reroll; each turns the ogre's 21 against AC 20 into a miss --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepTd = T._d;
+      T._d = n => window.sktD(n);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R14 = await sktRulesLoad('2014');
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const mk = (more, id) => { const b = Object.assign(sktBlankBuild('2014'), { name: id, level: 15, allBooks: true, abilities: { method: 'manual', base: { str: 14, dex: 12, con: 14, int: 16, wis: 10, cha: 16 } } }, more);
+          const pc = sktComputeCharacter(b, R14); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const setup = pcs => {
+          state.party = JSON.parse(keepP).concat(pcs);
+          state.combatants = pcs.map((p, i) => ({ id: p.id, name: p.id, isPC: true, hp: 60, hpMax: 60, ac: 20, initiative: 20 - i, conditions: [] }));
+          C.addMonster(ogre); const m = state.combatants[state.combatants.length - 1];
+          state.activeCombatantId = m.id; T._pending = null; save(); return m; };
+        const get = id => state.combatants.find(c => c.id === id);
+        let seq = [];
+        const swing = (m, tid) => { seq = [15]; window.sktD = n => (n === 20 ? (seq.length ? seq.shift() : 1) : n === 6 ? 4 : 3); T._pending = null;
+          const ai = T._attacksFor(m).findIndex(a => /Greatclub/.test(a.name)); T._rollAttack(ai, { attacker: m, target: get(tid), mode: 0 }); };
+        const offer = (n, wid) => T._pending ? T._gatherReactions(T._pending).find(x => x.r.name === n && x.who.id === wid) : null;
+        const names = () => JSON.stringify(T._pending ? T._gatherReactions(T._pending).map(x => x.who.id + ':' + x.r.name) : 'no hit');
+        openPanel('turnview'); await sleep(200);
+        // Glorious Defense for the wizard beside the paladin
+        let m = setup([mk({ cls: 'wizard' }, 'r651w'), mk({ cls: 'paladin', subclass: 'Oath of Glory' }, 'r651p')]);
+        swing(m, 'r651w');
+        const gd = offer('Glorious Defense', 'r651p');
+        ok('the ogre’s 21 hits the wizard (AC 20): the paladin’s Glorious Defense offered, +3 AC (CHA 16)', !!gd && gd.r.ac === 3, names());
+        T._useReaction('r651p', 'Glorious Defense'); await sleep(20);
+        ok('…used: AC 23, a miss, the wizard unhurt', get('r651w').hp === 60 && !T._pending, JSON.stringify(get('r651w').hp));
+        // …and for the paladin itself ("you or another creature")
+        m = setup([mk({ cls: 'paladin', subclass: 'Oath of Glory' }, 'r651p')]);
+        swing(m, 'r651p');
+        ok('…the ogre hits the paladin: Glorious Defense for itself too', !!offer('Glorious Defense', 'r651p'), names());
+        // Illusory Self
+        m = setup([mk({ cls: 'wizard', subclass: 'School of Illusion' }, 'r651i')]);
+        swing(m, 'r651i');
+        ok('an illusionist hit: Illusory Self offered', !!offer('Illusory Self', 'r651i'), names());
+        T._useReaction('r651i', 'Illusory Self'); await sleep(20);
+        ok('…used: it misses', get('r651i').hp === 60, JSON.stringify(get('r651i').hp));
+        // Armor of Hexes (the d6 rolls a 4)
+        m = setup([mk({ cls: 'warlock', subclass: 'The Hexblade' }, 'r651x')]);
+        swing(m, 'r651x');
+        const ah = offer('Armor of Hexes', 'r651x');
+        if (ah) T._useReaction('r651x', 'Armor of Hexes'); await sleep(20);
+        ok('a hexblade’s Armor of Hexes: a 4 on the d6, the attack misses', !!ah && get('r651x').hp === 60, JSON.stringify([!!ah, get('r651x').hp]));
+        // Runic Shield: the reroll comes up 1
+        m = setup([mk({ cls: 'wizard' }, 'r651w'), mk({ cls: 'fighter', subclass: 'Rune Knight' }, 'r651r')]);
+        swing(m, 'r651w');
+        const rs = offer('Runic Shield', 'r651r');
+        if (rs) T._useReaction('r651r', 'Runic Shield'); await sleep(20);
+        ok('a rune knight’s Runic Shield for the wizard: the reroll (a 1) misses', !!rs && get('r651w').hp === 60, JSON.stringify([!!rs, get('r651w').hp, names()]));
+      } catch(e){ ok('round 651 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
+
     // -- Class features: represented, not just text ------------------------
     {
       try {

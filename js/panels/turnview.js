@@ -275,15 +275,28 @@ registerPanel('turnview', {
   // Defense, Elemental Rebuke) halves it; one that reduces the damage by its
   // dice (Interception, Soothe Pain) rolls them — for itself or for the
   // creature its text names. Offered, they did nothing to the hit.
-  _featureMech(r){
+  _featureMech(r, p){
     if (!r || r.from !== 'feature') return null;
     const t = String(r.note || '');
-    const where = { scope: this._scopeOf(t), range: this._rangeOf(t) };
+    // ("you or another creature": the one reacting as well as others)
+    const where = { scope: /\byou or (?:another|a) creature\b/i.test(t) ? 'both' : this._scopeOf(t), range: this._rangeOf(t) };
     // (only against the damage types it names: "when you take acid, cold, fire, lightning, or poison damage")
     const tl = /\b(?:take|takes|taking)\s+((?:(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)(?:,\s*(?:or\s+)?|\s+or\s+))*(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder))\s+damage/i.exec(t);
     if (tl) where.onlyTypes = tl[1].toLowerCase().split(/,\s*(?:or\s+)?|\s+or\s+/).filter(Boolean);
     if (/\b(?:resistance to (?:that|the|this|all of that attack's) (?:damage|instance)|halve the attack's damage)\b/i.test(t)) return Object.assign({ when: 'damage', halve: true }, where);
     if (r.dice && /\breduc(?:e|es|ing) (?:that |the |this )?damage\b[^.]*?\bby\b|\bdamage (?:you take |taken )?is reduced by\b/i.test(t)) return Object.assign({ when: 'damage', ownDice: true }, where);
+    // Against the attack roll: a bonus to the target's AC (Glorious Defense's
+    // Charisma, minimum +1; a metallic dragon's wings, the proficiency bonus),
+    // a reroll forced (Runic Shield), the attack made to miss (Illusory Self;
+    // Armor of Hexes on a d6 of 4 or more).
+    const AB = { strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha' };
+    const am = /\bbonus to (?:the target's|its|your|the creature's) AC (?:equal to|[^.]*\.\s*The bonus equals) your (strength|dexterity|constitution|intelligence|wisdom|charisma) modifier/i.exec(t);
+    if (am){ const sc = ((p && p.abilities) || {})[AB[am[1].toLowerCase()]] || 10; return Object.assign({ when: 'tohit', ac: Math.max(1, Math.floor(sc / 2) - 5) }, where); }
+    if (/\bbonus to (?:the target's|its|your|the creature's) AC equal to your proficiency bonus/i.test(t)) return Object.assign({ when: 'tohit', ac: +(((p || {}).sheet || {}).profBonus) || 2 }, where);
+    if (/\bforce the attacker to reroll the d20\b/i.test(t)) return Object.assign({ when: 'tohit', reroll: true }, where);
+    const mo = /\broll a d(\d+)\. On a (\d+) or higher, the attack (?:instead )?misses\b/i.exec(t);
+    if (mo) return Object.assign({ when: 'tohit', missDie: +mo[1], missOn: +mo[2] }, where);
+    if (/\bthe attack automatically misses\b|\binterpose the illusory duplicate between the attacker and yourself\b/i.test(t)) return Object.assign({ when: 'tohit', autoMiss: true }, where);
     return null;
   },
   _statBlockMech(r){
@@ -423,7 +436,7 @@ registerPanel('turnview', {
     const energy = p && (((p.sheet || {}).featureList) || []).some(f => f && f.name === 'Deflect Energy' && !f.info);
     return out.filter(r => !seen.has(r.name) && seen.add(r.name))
               .map(r => { const m = this.MECH[r.name] && !(this.MECH[r.name].pcOnly && r.from !== 'feature') ? this.MECH[r.name] : null;
-                const x = { ...r, key: r.name, ...(m || this._statBlockMech(r) || this._featureMech(r) || {}) };
+                const x = { ...r, key: r.name, ...(m || this._statBlockMech(r) || this._featureMech(r, p) || {}) };
                 if (energy && r.name === 'Deflect Attacks') delete x.onlyTypes;
                 return x; });
   },
@@ -4123,6 +4136,14 @@ registerPanel('turnview', {
       // A to-hit reaction can turn a hit into a miss, so the roll is always
       // re-tested against AC rather than assumed still to land.
       let desc;
+      // The attack made to miss: outright (Illusory Self), or on a die
+      // (Armor of Hexes' d6, 4 or higher).
+      if (r.autoMiss || r.missDie){
+        const n = r.missDie ? this._d(r.missDie) : 0, miss = r.autoMiss || n >= r.missOn;
+        if (miss){ o.hit = false; o.crit = false; }
+        this._commit(o, `${by}${r.missDie ? ', d' + r.missDie + ' ' + n : ''} — ${miss ? 'it misses' : 'it still hits'}`);
+        return;
+      }
       if (r.acDie){
         const n = this._d(r.acDie), hp = this._partyOf(who);
         o.acBonus = (o.acBonus || 0) + n; desc = `${by}, AC +${n} (d${r.acDie})`;
