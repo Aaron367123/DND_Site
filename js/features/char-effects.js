@@ -1078,6 +1078,11 @@
       ctx.acBonus.push({ label: 'Bladesong', value: b }); ctx.speedBonus += 10; ctx.concBonus += b;
       ctx.rollAdv.push({ on: ['skill:acrobatics'], label: 'Bladesong' });
     } });
+  // Superior Defense (a 2024 monk, 18th level): three Focus Points for a
+  // minute of resistance to all damage but force. It spent them and gave none.
+  st({ key: 'Superior Defense', label: 'Superior Defense', resource: 'Focus Points', edition: '2024', has: ctx => has(ctx, 'Superior Defense'),
+    desc: 'Resistance to all damage except force, for 1 minute (or until incapacitated).',
+    apply: ctx => DMG.filter(t => t !== 'force').forEach(t => ctx.resist.add(t)) });
   // Arms of the Astral Self (Way of the Astral Self): for its 10 minutes the
   // arms' unarmed strikes use Wisdom and deal force damage, with 5 ft more
   // reach on the monk's turn. Summoned, it spent a ki point and gave nothing.

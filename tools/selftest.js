@@ -32174,6 +32174,63 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 673 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTD; T._lastPcMiss = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 674: Superior Defense (a 2024 monk's three Focus Points) is a switch — on, resistance to all but force — and Mighty Impel (Path of the Giant) throws a Medium or smaller creature in reach while raging: an enemy's STR save first (8 + PB + STR), an ally willing. Each spent its cost and did nothing --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const gob = _5eData.find(r => r.cat === 'monster' && r.name === 'Goblin' && r._source === 'MM');
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const mk = (id, extra) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true, abilities: { method: 'manual', base: { str: 18, dex: 14, con: 14, int: 10, wis: 14, cha: 10 } } }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const cb = () => state.combatants.find(x => x.id === 'r674'), me = () => state.party.find(p => p.id === 'r674');
+        const use = async (name, typed) => { const a = T._activationsFor(cb()).find(x => x.name === name); if (a) await T._useActivation('r674', a.i, typed); return !!a; };
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        openPanel('turnview'); await sleep(200);
+        // Superior Defense: on — 10 slashing is 5, 10 force is 10; three Focus Points
+        state.party = JSON.parse(keepP).concat([mk('r674', { cls: 'monk', level: 18 })]);
+        state.combatants = [{ id: 'r674', name: 'r674', isPC: true, hp: 100, hpMax: 100, ac: 18, initiative: 20, conditions: [] }];
+        state.activeCombatantId = 'r674'; save();
+        const fp0 = me().resources.find(r => r.name === 'Focus Points').current;
+        let had = await use('Superior Defense');
+        const i0 = state.combatants.findIndex(x => x.id === 'r674');
+        C._applyHpDelta(i0, -10, 'slashing'); const h1 = cb().hp;
+        C._applyHpDelta(i0, -10, 'force'); const h2 = cb().hp;
+        ok('Superior Defense: on, three Focus Points — 10 slashing halved, force whole', had && !!(me().active || {})['Superior Defense'] && me().resources.find(r => r.name === 'Focus Points').current === fp0 - 3 && h1 === 95 && h2 === 85,
+          JSON.stringify([had, me().active, fp0, me().resources.find(r => r.name === 'Focus Points'), h1, h2]));
+        // Mighty Impel: not raging — refused
+        const setup = (foe, ally) => {
+          state.party = JSON.parse(keepP).concat([mk('r674', { cls: 'barbarian', subclass: 'Path of the Giant', level: 10 }), mk('r674a', { cls: 'fighter', level: 5 })]);
+          state.combatants = [{ id: 'r674', name: 'r674', isPC: true, hp: 100, hpMax: 100, ac: 16, initiative: 20, conditions: [] },
+                              { id: 'r674a', name: 'r674a', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 10, conditions: [] }];
+          C.addMonster(foe); const m = state.combatants[2]; m.id = 'f674'; m.name = 'Foe r674';
+          state.combatRound = 1; state.activeCombatantId = 'r674'; T._armed = ally ? 'r674a' : 'f674'; save();
+        };
+        setup(gob);
+        had = await use('Mighty Impel');
+        ok('Mighty Impel: not raging — it can’t, the Bonus Action kept', had && /only while raging/.test(res()) && !cb().bonusUsed, JSON.stringify([had, res(), cb().bonusUsed]));
+        // raging, a goblin: its save failed (a 2) — thrown
+        setup(gob); me().rage = true;
+        window.sktD = n => (n === 20 ? 2 : 1);
+        await use('Mighty Impel');
+        ok('…raging, a goblin: STR save vs DC 16 (8 + 4 + 4) failed — thrown, the Bonus Action spent', /vs DC 16/.test(res()) && /is thrown/.test(res()) && cb().bonusUsed === true, JSON.stringify([res(), cb().bonusUsed]));
+        // its save made (a 19): it stays
+        setup(gob); me().rage = true;
+        window.sktD = n => (n === 20 ? 19 : 1);
+        await use('Mighty Impel');
+        ok('…its save made: it stays put', /stays put/.test(res()), res());
+        // an ogre: too big
+        setup(ogre); me().rage = true;
+        await use('Mighty Impel');
+        ok('…an ogre: too big, nothing spent', /too big/.test(res()) && !cb().bonusUsed, JSON.stringify([res(), cb().bonusUsed]));
+        // an ally: willing — no save
+        setup(gob, true); me().rage = true;
+        await use('Mighty Impel');
+        ok('…an ally: thrown without a save', /r674a is thrown/.test(res()) && !/save/.test(res()), res());
+      } catch(e){ ok('round 674 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

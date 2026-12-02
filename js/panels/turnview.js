@@ -974,6 +974,45 @@ registerPanel('turnview', {
       save(); panelDefs.combat?._render?.(); this._render();
       return;
     }
+    // Mighty Impel (Path of the Giant, 10th level): "As a bonus action while
+    // raging, you can choose one Medium or smaller creature within your reach
+    // and move it to an unoccupied space you can see within 30 feet of
+    // yourself. An unwilling creature must succeed on a Strength saving throw
+    // (DC equals 8 + your proficiency bonus + your Strength modifier)" — the
+    // save (an ally on its side is willing), then the throw. It spent the
+    // Bonus Action raging or not, and threw nobody.
+    if (who.isPC && /\bmove it to an unoccupied space you can see within 30 feet of yourself\b/i.test(String(a.desc || '')) && typed !== 'applied'){
+      const p = this._partyOf(who) || {}, C = panelDefs.combat;
+      const no = m => { this._setResult(`<span class="dim">${m}</span>`, true); this._render(); };
+      if (!p.rage) return no(esc(who.name) + ' can’t — only while raging.');
+      if (who.bonusUsed && sktRuleOn('economy')) return no(esc(who.name) + ' has already used its Bonus Action this turn.');
+      const t = this._order().find(x => x.id === this._armed);
+      if (!t || t.id === who.id) return no('Pick the creature to throw on the right first.');
+      const big = (((p.sheet || {}).featureList) || []).some(f => f && f.name === 'Demiurgic Colossus' && !f.info);
+      if (typeof sktSizeRank === 'function' && sktSizeRank(t) > sktSizeRank({ size: big ? 'Large' : 'Medium' })) return no('<strong>' + esc(t.name) + '</strong> is too big to throw — ' + (big ? 'Large' : 'Medium') + ' or smaller.');
+      const ft = this._ftBetween(who, t), reach = this._reachOf(who);
+      if (ft != null && ft > reach) return no('<strong>' + esc(t.name) + '</strong> is ' + ft + ' ft away — out of ' + esc(who.name) + '’s reach (' + reach + ' ft).');
+      const md = k => Math.floor(((+((p.abilities || {})[k]) || 10) - 10) / 2), dc = 8 + (+((p.sheet || {}).profBonus) || 2) + md('str');
+      const willing = this._sideOf(t) === this._sideOf(who);
+      let line = '', moved = willing;
+      if (!willing){
+        let total = null, detail = '', passed = null;
+        if (t.isPC && typeof showConfirm === 'function'){
+          const v = await showConfirm(t.name + ' resists ' + who.name + '’s Mighty Impel: a Strength save, DC ' + dc + '.', { title: a.name, confirmLabel: 'Roll it', input: { label: 'Their save total (blank: roll it here)', min: -5, max: 40 } });
+          if (v === false) return;
+          if (typeof v === 'number'){ total = v; passed = v >= dc; detail = 'theirs'; }
+        }
+        if (passed == null){ const r = C.rollSave(t, 'str', dc, {}); total = r.total; detail = r.detail; passed = r.passed; }
+        line = `${esc(t.name)}’s STR save <strong>${total == null ? '—' : total}</strong>${detail ? ` <span class="dim">(${esc(detail)})</span>` : ''} vs DC ${dc} — `;
+        moved = !passed;
+      }
+      this._snapshot(`${who.name} · ${a.name} → ${t.name}`);
+      this._spend(who, 'bonusUsed');
+      const txt = `<strong>${esc(who.name)}</strong> — ${esc(a.name)}: ${line}${moved ? '<strong>' + esc(t.name) + '</strong> is thrown — move its token to a space within 30 ft of ' + esc(who.name) + ' (it falls prone if nothing holds it up)' : 'it stays put'}.`;
+      this._setResult(txt, true); this._log.unshift(txt);
+      save(); panelDefs.combat?._render?.(); this._render();
+      return;
+    }
     // And a feat's Bonus Action that is one of them (Arcane Infiltrator's and
     // Boon of Looming Shadows' Dodge, Boon of Speed's Disengage, Vampire's
     // Plaything's Dash or Disengage): only the Bonus Action and the use were
