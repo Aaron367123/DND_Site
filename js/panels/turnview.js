@@ -921,19 +921,32 @@ registerPanel('turnview', {
     // or Hide"): which one, taken as the Bonus Action. The button spent the
     // bonus action and did nothing — a rogue who used it to Disengage still
     // drew every opportunity attack, and a Dash didn't double her move.
+    // And a feat's Bonus Action that is one of them (Arcane Infiltrator's and
+    // Boon of Looming Shadows' Dodge, Boon of Speed's Disengage, Vampire's
+    // Plaything's Dash or Disengage): only the Bonus Action and the use were
+    // spent, and nobody was dodging.
+    const stdTxt = /^Bonus Action$/i.test(String(a.action || '')) && who.isPC
+      ? (/\btake the ((?:Dash|Disengage|Dodge|Hide)(?: action)?(?:,? (?:or|and) the (?:Dash|Disengage|Dodge|Hide))?) action as a Bonus Action\b/i.exec(String(a.desc || ''))
+        || /\bAs a Bonus Action, you can take the ((?:Dash|Disengage|Dodge|Hide)) action\b/i.exec(String(a.desc || ''))
+        || /\btake a Bonus Action to take the ((?:Dash|Disengage|Dodge|Hide) action(?: or the (?:Dash|Disengage|Dodge|Hide))?) action\b/i.exec(String(a.desc || ''))) : null;
     const stdOpts = /^(Cunning Action|Nimble Escape)$/i.test(a.name)
-      ? ['Dash', 'Disengage', 'Hide'].filter(n => new RegExp('\\b' + n + '\\b').test(String(a.desc || '')) || (/^Cunning Action$/i.test(a.name) && !a.desc)) : [];
+      ? ['Dash', 'Disengage', 'Hide'].filter(n => new RegExp('\\b' + n + '\\b').test(String(a.desc || '')) || (/^Cunning Action$/i.test(a.name) && !a.desc))
+      : stdTxt ? ['Dash', 'Disengage', 'Dodge', 'Hide'].filter(n => new RegExp('\\b' + n + '\\b').test(stdTxt[1])) : [];
     if (stdOpts.length && typed !== 'applied'){
       let pick = typeof typed === 'string' && stdOpts.includes(typed) ? typed : null;
-      if (!pick && typeof showModal === 'function'){
+      if (!pick && stdOpts.length > 1 && typeof showModal === 'function'){
         const r = await showModal(a.name, [{ id: 'what', label: 'Take which, as the Bonus Action?', type: 'select', value: stdOpts[0], options: stdOpts.map(n => ({ value: n, label: n })) }], 'Take it');
         if (!r) return;
         pick = stdOpts.includes(r.what) ? r.what : null;
       }
       if (!pick) pick = stdOpts[0];
       if (who.bonusUsed){ this._setResult(`<span class="dim">${esc(who.name)} has already used its Bonus Action this turn.</span>`, true); this._render(); return; }
+      const had = !!who.bonusUsed;
       this._forceBonus = true;
       try { await this._takeStandardAction(pick, who); } finally { this._forceBonus = false; }
+      // (its use, when it has them: taken, it's spent)
+      const live = state.combatants.find(x => x.id === who.id) || who;
+      if (a.pool && !had && live.bonusUsed){ a.pool.current = Math.max(0, (+a.pool.current || 0) - (a.amount || 1)); save(); panelDefs.party?._render?.(); this._render(); }
       return;
     }
     // Wild Shape: the party card's form picker, as the sheet's button opens.
@@ -1554,10 +1567,17 @@ registerPanel('turnview', {
     // weapon as a Bonus Action" — that attack, any of their weapons (an
     // Unarmed Strike too where it says so), a target to pick. Only the Bonus
     // Action and the use were spent before, and the attack went nowhere.
-    const wa = !ns && flag === 'bonusUsed' && who.isPC && /\bmake one (?:weapon attack|attack with a weapon)/i.test(String(a.desc || ''));
+    // Great Weapon Master ("make one attack with the same weapon as a Bonus
+    // Action", 2014's "one melee weapon attack as a bonus action"): a melee
+    // weapon's. Dual Wielder ("one extra attack as a Bonus Action … with a
+    // different weapon"): the off-hand one, its modifier off as the sheet has it.
+    const gwm = !ns && /\bmake one (?:attack with the same weapon|melee weapon attack) as a bonus action\b/i.test(String(a.desc || ''));
+    const dwa = !ns && /\bmake one extra attack as a Bonus Action later on the same turn with a different weapon\b/i.test(String(a.desc || ''));
+    const wa = !ns && flag === 'bonusUsed' && who.isPC && (gwm || dwa || /\bmake one (?:weapon attack|attack with a weapon)/i.test(String(a.desc || '')));
     if (wa){
       const wl = this._attacksFor(who), un = /Unarmed Strike/i.test(String(a.desc || ''));
-      const choice = wl.map((x, ai) => x && x.pc && !x.spell && !x.save && !x.offhand && !x.bonusAction && x.dmgText && (un || !/^Unarmed Strike/i.test(x.name)) ? ai : -1).filter(ai => ai >= 0);
+      let choice = wl.map((x, ai) => x && x.pc && !x.spell && !x.save && !x.offhand && !x.bonusAction && x.dmgText && (un || !/^Unarmed Strike/i.test(x.name)) && !(gwm && x.ranged) ? ai : -1).filter(ai => ai >= 0);
+      if (dwa){ const oh = wl.map((x, ai) => x && x.pc && x.offhand && !x.ranged ? ai : -1).filter(ai => ai >= 0); if (oh.length) choice = oh; }
       if (choice.length){
         this._queue = { srcId: who.id, name: who.name, items: [Object.assign({ ai: choice[0], name: wl[choice[0]].name }, choice.length > 1 ? { choice } : {})], i: 0, hits: 0, misses: 0, pc: true, bonus: true, label: a.name };
         this._setResultAppend(` <span class="dim">${esc(a.name)} — one attack: pick a target${choice.length > 1 ? ' (any of their weapons)' : ''}.</span>`);

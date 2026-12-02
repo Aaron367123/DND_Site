@@ -2888,6 +2888,16 @@ registerPanel('combat',{
       out.push({ key: 'act:' + a.name, label: a.name, dice: shown, ok, act: a, react, flat: dice ? 0 : flat, hd: hdUse ? hdp[0].die : null,
         why: react && c.reactionUsed ? 'its Reaction is used' : prone ? 'it is prone' : need > top ? 'it needs ' + need + ' — more than ' + (dice ? dice + ' can roll' : '+' + flat + ' gives') : 'add ' + shown + (hdUse ? ' (a Hit Die, ' + hdp.reduce((n, x) => n + x.current, 0) + ' left)' : '') + (react ? ', as a Reaction' : '') + (pool ? ' (' + pool.current + ' left)' : '') });
     });
+    // Mage Slayer's Guarded Mind (2024): "If you fail an Intelligence, a
+    // Wisdom, or a Charisma saving throw, you can cause yourself to succeed
+    // instead" — once a rest. It was a button that spent its use.
+    ((p.sheet || {}).activations || []).forEach(a => {
+      const gm = /\bIf you fail an? (Intelligence|Wisdom|Charisma)(?:, an? (Intelligence|Wisdom|Charisma))?,? or an? (Intelligence|Wisdom|Charisma) saving throw, you can cause yourself to succeed instead\b/i.exec(String(a.desc || ''));
+      if (!gm || ![gm[1], gm[2], gm[3]].filter(Boolean).some(x => AB[x.toLowerCase()] === ab)) return;
+      const pool = res(a.resource || a.name);
+      if (pool && !((+pool.current || 0) >= 1)) return;
+      out.push({ key: 'act:' + a.name, label: a.name, dice: '✓', ok: true, act: a, succeed: true, why: 'it succeeds instead' + (pool ? ' (' + pool.current + ' left)' : '') });
+    });
     // An ally's reaction that adds to the save (Flash of Genius: its
     // Intelligence; Bend Luck, Helpful Premonition: a d4) — its Reaction and
     // its cost. Only the saving character's own were offered.
@@ -2946,6 +2956,12 @@ registerPanel('combat',{
       (row.used = row.used || []).push(key); (row.spend = row.spend || []).push(key);
       row.detail = (row.detail ? row.detail + ' · ' : '') + 'Legendary Resistance';
       return 'Legendary Resistance: ' + was + ' vs DC ' + dc + ' — it succeeds instead';
+    }
+    if (x.succeed){
+      row.passed = true;
+      (row.used = row.used || []).push(key); (row.spend = row.spend || []).push(key);
+      row.detail = (row.detail ? row.detail + ' · ' : '') + x.label;
+      return x.label + ': ' + was + ' vs DC ' + dc + ' — it succeeds instead';
     }
     if (x.ally){
       const n = x.ally.flat || (forced > 0 ? forced : sktD(x.ally.die));

@@ -31945,6 +31945,74 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 669 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; C._condSaves = keepQ; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); C._renderCondSaves && C._renderCondSaves(); }
     }
+    // -- Round 670: feats' Bonus Actions do what they say — Arcane Infiltrator's Dodge (a use spent), Vampire's Plaything's Dash or Disengage, Great Weapon Master's attack with a melee weapon, Dual Wielder's with the off-hand one — and Mage Slayer's Guarded Mind turns a failed INT/WIS/CHA save into a success (once). Each spent its use or the Bonus Action and did nothing --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepSM = window.showModal;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepQ = C._condSaves, keepQueue = T._queue;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const ATK = [{ name: 'Greatsword', atkBonus: '+7', damage: '2d6+4 slashing', props: ['H', '2H'], str: true },
+                     { name: 'Longbow', atkBonus: '+5', damage: '1d8+2 piercing', range: '150/600', props: ['A', 'H', '2H'], ranged: true },
+                     { name: 'Shortsword', atkBonus: '+7', damage: '1d6+4 piercing', props: ['F', 'L'], str: true },
+                     { name: 'Shortsword (off-hand)', atkBonus: '+7', damage: '1d6 piercing', props: ['F', 'L'], str: true, offhand: true }];
+        const setup = feat => {
+          const b = Object.assign(sktBlankBuild('2024'), { name: 'r670', cls: 'fighter', level: 8, allBooks: true, extraFeats: [feat] });
+          const pc = sktComputeCharacter(b, R); pc.id = 'r670'; pc.name = 'r670'; pc.build = b; pc.rulesRev = SKT_RULES_REV;
+          pc.sheet = Object.assign({}, pc.sheet, { attacks: ATK }); pc.sheet.stateSig = sktStateSig(pc);
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r670', name: 'r670', isPC: true, hp: 60, hpMax: 60, ac: 16, initiative: 20, conditions: [] },
+                              { id: 'r670o', name: 'r670 Orc', isPC: false, hp: 15, hpMax: 15, ac: 13, initiative: 5, initBonus: 0, conditions: [] }];
+          state.combatRound = 1; state.activeCombatantId = 'r670'; T._queue = null; C._condSaves = []; save();
+        };
+        const me = () => state.party.find(p => p.id === 'r670'), cb = () => state.combatants[0];
+        const use = async (name, typed) => { const a = T._activationsFor(cb()).find(x => x.name === name); if (a) await T._useActivation('r670', a.i, typed); return !!a; };
+        openPanel('turnview'); await sleep(200);
+        // Arcane Infiltrator: the Dodge, as the Bonus Action — a use spent
+        setup('Arcane Infiltrator');
+        const pool = () => (me().resources || []).find(r => r.name === 'Arcane Infiltrator');
+        const p0 = pool() && pool().current;
+        let had = await use('Arcane Infiltrator');
+        ok('Arcane Infiltrator: dodging, for the Bonus Action and a use', had && cb().dodging === true && cb().bonusUsed === true && !cb().actionUsed && pool().current === p0 - 1,
+          JSON.stringify([had, cb().dodging, cb().bonusUsed, cb().actionUsed, p0, pool()]));
+        // Vampire's Plaything: Dash or Disengage — Disengage picked
+        setup("Vampire's Plaything");
+        window.showModal = async (t, f) => ({ what: 'Disengage' });
+        had = await use("Vampire's Plaything");
+        ok('Vampire’s Plaything: Disengage picked — disengaged', had && cb().disengaged === true && cb().bonusUsed === true, JSON.stringify([had, cb().disengaged, cb().bonusUsed]));
+        window.showModal = keepSM;
+        // Great Weapon Master: one attack, a melee weapon's
+        setup('Great Weapon Master');
+        had = await use('Great Weapon Master');
+        const q1 = T._queue, wl = T._attacksFor(cb());
+        const names = q1 ? (q1.items[0].choice || [q1.items[0].ai]).map(ai => wl[ai] && wl[ai].name) : [];
+        ok('Great Weapon Master: one attack, melee weapons only', had && q1 && q1.items.length === 1 && q1.bonus && names.length && !names.includes('Longbow') && names.includes('Greatsword') && !names.some(n => /off-hand/.test(n)),
+          JSON.stringify([had, q1 && q1.items, names]));
+        // Dual Wielder: the off-hand weapon
+        setup('Dual Wielder');
+        had = await use('Dual Wielder');
+        const q2 = T._queue, wl2 = T._attacksFor(cb());
+        const n2 = q2 ? (q2.items[0].choice || [q2.items[0].ai]).map(ai => wl2[ai] && wl2[ai].name) : [];
+        ok('Dual Wielder: the extra attack, off-hand', had && q2 && n2.length === 1 && /off-hand/.test(n2[0]), JSON.stringify([had, q2 && q2.items, n2]));
+        T._queue = null;
+        // Mage Slayer: a failed WIS save against Frightened, made a success — once
+        setup('Mage Slayer');
+        cb().conditions = ['Frightened'];
+        const ms = C._saveRescues(cb(), { total: 5, nat: 3, passed: false, used: [] }, 'wis', 15).find(x => x.key === 'act:Mage Slayer');
+        const msCon = C._saveRescues(cb(), { total: 5, nat: 3, passed: false, used: [] }, 'con', 15).some(x => x.key === 'act:Mage Slayer');
+        ok('Mage Slayer: offered on a failed WIS save, not a CON one', !!ms && ms.ok && !msCon, JSON.stringify([ms, msCon]));
+        window.sktD = n => (n === 20 ? 3 : 1);
+        C._queueCondSave(cb(), 'Frightened', { ab: 'wis', dc: 15 });
+        let q = C._condSaves[0]; C._answerCondSave(q.k, 'roll');
+        q = C._condSaves.find(x => x.cid === 'r670');
+        if (q) C._answerCondSave(q.k, 'rescue', 'act:Mage Slayer');
+        const msPool = (me().resources || []).find(r => r.name === 'Mage Slayer');
+        ok('…used: saved, no longer frightened, its use spent', !cb().conditions.includes('Frightened') && msPool && msPool.current === 0, JSON.stringify([cb().conditions, msPool]));
+        const again = C._saveRescues(cb(), { total: 5, nat: 3, passed: false, used: [] }, 'wis', 15).some(x => x.key === 'act:Mage Slayer');
+        ok('…spent: not offered again', !again, JSON.stringify(again));
+      } catch(e){ ok('round 670 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; window.showModal = keepSM; T._queue = keepQueue; C._condSaves = keepQ; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); C._renderCondSaves && C._renderCondSaves(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
