@@ -31797,6 +31797,48 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 666 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.showModal = keepSM; window.showConfirm = keepSC; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
+    // -- Round 667: 2014 Rage adds its damage to a melee weapon attack with Strength — a javelin thrown past its reach is a ranged attack, so not there (unless the Path of the Giant's Crushing Throw); swung, or in 2024, it is. A raging 2014 barbarian's throw hit for it --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat, BM = panelDefs.battlemap, tk0 = BM._tokens;
+      const grid0 = { gt: BM._gridType, fpc: BM._ftPerCell, dr: BM._diagRule };
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R14 = await sktRulesLoad('2014'), R = await sktRulesLoad('2024');
+        window.sktD = n => (n === 20 ? 15 : 3);
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const setup = (ed, more, near) => {
+          const b = Object.assign(sktBlankBuild(ed), { name: 'r667', cls: 'barbarian', level: 5, allBooks: true, abilities: { method: 'manual', base: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 10 } } }, more);
+          const pc = sktComputeCharacter(b, ed === '2014' ? R14 : R); pc.id = 'r667'; pc.name = 'r667'; pc.build = b; pc.rage = true;
+          pc.sheet = Object.assign({}, pc.sheet, { attacks: [{ name: 'Javelin', atkBonus: '+6', damage: '1d6+3 piercing', range: '30/120', props: ['T'], str: true }].concat((pc.sheet.attacks || []).filter(a => a.name !== 'Javelin')) }); pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r667', name: 'r667', isPC: true, hp: 80, hpMax: 80, ac: 16, initiative: 20, conditions: [] }];
+          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 999; m.hpMax = 999; m.ac = 1; m.name = 'Ogre r667'; m.id = 'og667';
+          state.combatRound = 2; state.activeCombatantId = 'r667'; save();
+          BM._gridType = 'square'; BM._ftPerCell = 5; BM._diagRule = 'five';
+          BM._tokens = [{ id: 'tk_p667', cid: 'r667', x: 0, y: 0, size: 1 }]; T._mapCache = null; const cs = T._cs(), at = (x, y) => ({ x: (x + 0.5) * cs, y: (y + 0.5) * cs });
+          BM._tokens = [Object.assign({ id: 'tk_p667', cid: 'r667', size: 1, isPC: true }, at(2, 2)), Object.assign({ id: 'tk_o667', cid: 'og667', size: 1 }, near ? at(3, 2) : at(6, 2))]; T._mapCache = null;
+          return pc;
+        };
+        const dmg = () => { const c = state.combatants[0], A = T._attacksFor(c), ai = A.findIndex(a => a && a.name === 'Javelin'); const o = state.combatants.find(x => x.id === 'og667'), h0 = o.hp;
+          T._rollAttack(ai, { attacker: c, target: o, mode: 0 }); return h0 - state.combatants.find(x => x.id === 'og667').hp; };
+        openPanel('turnview'); await sleep(200);
+        setup('2014', {}, false);
+        let d = dmg();
+        ok('a raging 2014 barbarian throws a javelin 20 ft: 3 + 3, no rage', d === 6, JSON.stringify(d));
+        setup('2014', {}, true);
+        d = dmg();
+        ok('…stabs the ogre beside it: 3 + 3 + 2 rage', d === 8, JSON.stringify(d));
+        const pc = setup('2014', { subclass: 'Path of the Giant' }, false);
+        d = dmg();
+        ok('…a Path of the Giant barbarian’s throw: Crushing Throw keeps the rage', (pc.sheet.featureList || []).some(f => /^Giant.s Havoc$/.test(f.name)) && d === 8, JSON.stringify([d, (pc.sheet.featureList || []).map(f => f.name)]));
+        setup('2024', {}, false);
+        d = dmg();
+        ok('…2024: an attack using Strength, thrown too: 3 + 3 + 2', d === 8, JSON.stringify(d));
+      } catch(e){ ok('round 667 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; BM._tokens = tk0; BM._gridType = grid0.gt; BM._ftPerCell = grid0.fpc; BM._diagRule = grid0.dr; T._mapCache = null;
+        state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

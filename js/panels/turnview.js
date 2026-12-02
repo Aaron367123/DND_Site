@@ -4717,6 +4717,16 @@ registerPanel('turnview', {
       // the curse is on — right against the cursed creature, taken off
       // against any other.
       if (hexOff && parts.length){ const pb = +((pp && pp.sheet) || {}).profBonus || 2; parts[0].amt = Math.max(0, parts[0].amt - pb); detail += ' − ' + pb + ' (Hexblade’s Curse is on ' + hexOff + ')'; }
+      // 2014 Rage: "a melee weapon attack using Strength" — a melee weapon
+      // thrown past its reach is a ranged attack, so no Rage Damage, unless
+      // the Path of the Giant's Crushing Throw (Giant's Havoc) adds it. The
+      // sheet's melee row carries it, and a thrown handaxe hit for it too.
+      if (pp && pp.rage && a.pc && !a.spell && !a.save && a.str && parts.length && this._edOf(c) === '2014' && this._thrownAt(c, t, a)
+          && !(((pp.sheet || {}).featureList) || []).some(f => f && /^Giant.s Havoc$/.test(f.name) && !f.info)){
+        const bl = ((((pp.sheet || {}).classLevels) || []).find(x => x && x.cls === 'barbarian') || {}).level || (/barbarian/i.test(String(pp.cls || '')) ? +pp.level || 1 : 0);
+        const rd = bl ? (bl >= 16 ? 4 : bl >= 9 ? 3 : 2) : 0;
+        if (rd){ parts[0].amt = Math.max(0, parts[0].amt - rd); detail += ' − ' + rd + ' rage (thrown: a ranged attack)'; }
+      }
       // Thrown Weapon Fighting: +2 damage on a ranged attack with a thrown
       // weapon — a melee weapon thrown past its reach, or a dart. The sheet
       // only said so.
