@@ -32013,6 +32013,53 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 670 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; window.showModal = keepSM; T._queue = keepQueue; C._condSaves = keepQ; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); C._renderCondSaves && C._renderCondSaves(); }
     }
+    // -- Round 671: Polearm Master's Bonus Action attack with the opposite end (a spear's: 1d4 bludgeoning, not its d6 piercing), Spell Resistant's 1d6 on a save that would fail, and Light Bringer's Hit Point Die healed — each spent its use or the Bonus Action and did nothing --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepSC = window.showConfirm;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepQueue = T._queue;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const ATK = [{ name: 'Spear', atkBonus: '+7', damage: '1d6+4 piercing', props: ['T', 'V'], range: '20/60', str: true },
+                     { name: 'Longbow', atkBonus: '+5', damage: '1d8+2 piercing', range: '150/600', props: ['A', 'H', '2H'], ranged: true }];
+        const setup = feat => {
+          const b = Object.assign(sktBlankBuild('2024'), { name: 'r671', cls: 'fighter', level: 8, allBooks: true, extraFeats: [feat] });
+          const pc = sktComputeCharacter(b, R); pc.id = 'r671'; pc.name = 'r671'; pc.build = b; pc.rulesRev = SKT_RULES_REV;
+          pc.sheet = Object.assign({}, pc.sheet, { attacks: ATK }); pc.sheet.stateSig = sktStateSig(pc); pc.hp = 20; pc.hpMax = 80;
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r671', name: 'r671', isPC: true, hp: 20, hpMax: 80, ac: 16, initiative: 20, conditions: [] }];
+          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 999; m.hpMax = 999; m.ac = 1; m.name = 'Ogre r671'; m.id = 'og671';
+          state.combatRound = 1; state.activeCombatantId = 'r671'; T._queue = null; T._armed = 'og671'; save();
+        };
+        const me = () => state.party.find(p => p.id === 'r671'), cb = () => state.combatants[0], og = () => state.combatants.find(x => x.id === 'og671');
+        const use = async (name, typed) => { const a = T._activationsFor(cb()).find(x => x.name === name); if (a) await T._useActivation('r671', a.i, typed); return !!a; };
+        openPanel('turnview'); await sleep(200);
+        // Polearm Master: the spear's other end — 1d4 bludgeoning (a d4 rolls 2, a d6 5): 2 + 4
+        setup('Polearm Master');
+        window.sktD = n => (n === 20 ? 15 : n === 4 ? 2 : 5);
+        let had = await use('Polearm Master');
+        const q = T._queue;
+        ok('Polearm Master: one attack queued — the spear’s opposite end, 1d4 bludgeoning', had && q && q.items.length === 1 && q.items[0].die === '1d4' && /^Spear/.test(q.items[0].name) && !q.items[0].choice && q.bonus,
+          JSON.stringify([had, q && q.items]));
+        const h0 = og().hp;
+        if (q) T._rollQueueStep('og671');
+        const dealt = h0 - og().hp, res = String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        ok('…hit: 2 + 4 = 6 bludgeoning (not the d6 piercing)', dealt === 6 && /bludgeoning/.test(res) && !/piercing/.test(res), JSON.stringify([dealt, res.slice(0, 200)]));
+        T._queue = null;
+        // Spell Resistant: a failed save — 1d6 offered
+        setup('Spell Resistant');
+        const sr = C._saveRescues(cb(), { total: 10, nat: 8, passed: false, used: [] }, 'wis', 13).find(x => /Spell Resistant/.test(x.label));
+        ok('Spell Resistant: on a failed save, its d6 offered', !!sr && /d6/.test(sr.dice) && sr.ok, JSON.stringify(sr));
+        // Light Bringer: a Hit Point Die spent and healed (their 6)
+        setup('Light Bringer');
+        const hd0 = me().hitDice && me().hitDice.current;
+        window.showConfirm = async () => 6;
+        had = await use('Light Bringer');
+        ok('Light Bringer: a Hit Point Die spent, its 6 healed', had && cb().hp === 26 && me().hitDice.current === hd0 - 1, JSON.stringify([had, cb().hp, hd0, me().hitDice, String(T._result || '').replace(/<[^>]+>/g, '').slice(0, 160)]));
+      } catch(e){ ok('round 671 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; window.showConfirm = keepSC; T._queue = keepQueue; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

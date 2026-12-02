@@ -1378,7 +1378,9 @@ registerPanel('turnview', {
     // Die and heals its roll. It spent the bonus action and nothing else —
     // no die gone, no hit points back.
     let speedy = null;
-    if (/^Speedy Recovery$/i.test(a.name) && who.isPC){
+    // (and Light Bringer's: "expend one of your Hit Point Dice, roll the die,
+    // and regain a number of Hit Points equal to the roll" — it healed nobody)
+    if ((/^Speedy Recovery$/i.test(a.name) || /\bexpend one of your Hit Point Dice, roll the die, and regain a number of Hit Points equal to the roll\b/i.test(String(a.desc || ''))) && who.isPC){
       const p = this._partyOf(who), pools = p && typeof sktHdPools === 'function' ? sktHdPools(p).filter(x => x.current > 0) : [];
       if (!pools.length){ this._setResult(`<span class="dim">${esc(who.name)} has no Hit Point Dice left to spend.</span>`, true); this._render(); return; }
       let n = typeof typed === 'number' ? typed : null;
@@ -1573,6 +1575,17 @@ registerPanel('turnview', {
     // different weapon"): the off-hand one, its modifier off as the sheet has it.
     const gwm = !ns && /\bmake one (?:attack with the same weapon|melee weapon attack) as a bonus action\b/i.test(String(a.desc || ''));
     const dwa = !ns && /\bmake one extra attack as a Bonus Action later on the same turn with a different weapon\b/i.test(String(a.desc || ''));
+    // Polearm Master: "a melee attack with the opposite end of the weapon" —
+    // a quarterstaff, a spear, a glaive, a halberd, a pike; a d4, bludgeoning.
+    const pam = !ns && flag === 'bonusUsed' && who.isPC && /\bmake a melee attack with the opposite end of the weapon\b/i.test(String(a.desc || ''));
+    if (pam){
+      const wl = this._attacksFor(who);
+      const ch = wl.map((x, ai) => x && x.pc && !x.spell && !x.ranged && !x.offhand && /\b(quarterstaff|spear|glaive|halberd|pike)\b/i.test(x.name) ? ai : -1).filter(ai => ai >= 0);
+      if (ch.length){
+        this._queue = { srcId: who.id, name: who.name, items: [Object.assign({ ai: ch[0], name: wl[ch[0]].name + ' (opposite end)', die: '1d4', dtype: 'bludgeoning' }, ch.length > 1 ? { choice: ch } : {})], i: 0, hits: 0, misses: 0, pc: true, bonus: true, label: a.name };
+        this._setResultAppend(` <span class="dim">${esc(a.name)} — the opposite end, 1d4 bludgeoning: pick a target.</span>`);
+      } else this._setResultAppend(` <span class="dim">${esc(a.name)} — only with a quarterstaff, a spear, or a heavy reach weapon.</span>`);
+    }
     const wa = !ns && flag === 'bonusUsed' && who.isPC && (gwm || dwa || /\bmake one (?:weapon attack|attack with a weapon)/i.test(String(a.desc || '')));
     if (wa){
       const wl = this._attacksFor(who), un = /Unarmed Strike/i.test(String(a.desc || ''));
@@ -4719,8 +4732,10 @@ registerPanel('turnview', {
       // Strike's 1 + Strength), which came out as 0 when only dice were read.
       const m = String(a.dmgText).match(/^\s*((?:\d*d\d+|\d+)(?:\s*[+-]\s*(?:\d*d\d+|\d+))*)\s*(.*)$/i);
       // Cleave's second swing: the weapon's damage without the ability modifier.
-      const dice = o.cleave ? String(m ? m[1] : a.dmgText).replace(/\+\s*\d+(?!\s*\d*d)/g, '') : (m ? m[1] : a.dmgText);
-      const type = (m && m[2] ? m[2] : '').trim().replace(/^damage\s*/i, ''), pp = this._partyOf(c);
+      // (a die of its own: Polearm Master's butt end, a d4 in place of the weapon's)
+      const dice0 = o.cleave ? String(m ? m[1] : a.dmgText).replace(/\+\s*\d+(?!\s*\d*d)/g, '') : (m ? m[1] : a.dmgText);
+      const dice = o.die ? String(dice0).replace(/^\s*\d*d\d+/, o.die) : dice0;
+      const type = o.dtype || (m && m[2] ? m[2] : '').trim().replace(/^damage\s*/i, ''), pp = this._partyOf(c);
       // The sheet's own roller and options, so a hit here lands what the sheet
       // would roll: Rage Damage, Great Weapon Fighting, a crit's extra dice.
       if (pp && typeof sktDamageRoll === 'function' && typeof csDamageOpts === 'function' && /\d/.test(dice)){
@@ -4880,7 +4895,7 @@ registerPanel('turnview', {
       return;
     }
     if (a && !a.toHit && (a.save || a.rays)){ this._queueSave(src, t, it.ai); return; }
-    this._rollAttack(it.ai, { attacker: src, target: t, queued: true });
+    this._rollAttack(it.ai, Object.assign({ attacker: src, target: t, queued: true }, it.die ? { die: it.die, dtype: it.dtype, label: it.name } : {}));
   },
   // A save-based step of a Multiattack ("uses Eye Rays three times", "uses
   // its Mind Thrust twice"): the target's save is rolled — with its

@@ -2863,7 +2863,7 @@ registerPanel('combat',{
     const AB = { strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha' };
     ((p.sheet || {}).activations || []).forEach(a => {
       const d = String(a.desc || '');
-      const m = /when you fail an? (?:(strength|dexterity|constitution|intelligence|wisdom|charisma) )?saving throw(?: to avoid or end the ([A-Za-z]+) or ([A-Za-z]+) condition)?/i.exec(d);
+      const m = /when you (?:would )?fail an? (?:(strength|dexterity|constitution|intelligence|wisdom|charisma) )?saving throw(?: to avoid or end the ([A-Za-z]+) or ([A-Za-z]+) condition)?/i.exec(d);
       if (!m || !/\badd\b/i.test(d) || (m[1] && AB[m[1].toLowerCase()] !== ab)) return;
       // (only a save against the conditions it names: Survivor's charmed or frightened)
       if (m[2] && !(row.cond && [m[2], m[3]].some(k => String(row.cond).toLowerCase().startsWith(k.toLowerCase())))) return;
