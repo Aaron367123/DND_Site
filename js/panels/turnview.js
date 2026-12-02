@@ -1302,6 +1302,58 @@ registerPanel('turnview', {
         temp = { p, n: Math.max(0, r.total + plus), detail: (r.detail || die + ' ' + r.total) + (plus ? ' + ' + plus : '') };
       } else if (flat != null) temp = { p, n: flat, detail: '' };
     }
+    // Elemental Cleaver's Bonus Action: "While raging and holding the infused
+    // weapon, you can use a bonus action to change the infused weapon's current
+    // damage type" — the type picked, for the Bonus Action. It spent the Bonus
+    // Action raging or not, and the weapon kept its type.
+    let cleave = null;
+    if (who.isPC && /\bchange the infused weapon's current damage type\b/i.test(String(a.desc || ''))){
+      const p = this._partyOf(who);
+      if (!p || !p.rage){ this._setResult(`<span class="dim">${esc(who.name)} can't — only while raging.</span>`, true); this._render(); return; }
+      const cur = (p.active || {})['Elemental Cleaver'] || '', opts = ['acid', 'cold', 'fire', 'lightning', 'thunder'].filter(t => t !== cur);
+      let v = opts.includes(typed) ? typed : null;
+      if (!v && typeof showModal === 'function'){
+        const r = await showModal(a.name, [{ id: 't', label: 'The infused weapon’s damage type' + (cur ? ' (now ' + cur + ')' : ''), type: 'select', value: opts[0], options: opts.map(t => ({ value: t, label: t })) }], 'Change');
+        if (!r) return;
+        if (opts.includes(r.t)) v = r.t;
+      }
+      if (!v) return;
+      cleave = { id: p.id, v };
+    }
+    // Psychic Whispers (Soulknife): "roll one Psionic Energy Die. For a number
+    // of hours equal to the number rolled, the chosen creatures can speak
+    // telepathically with you" — the die rolled (or theirs), and how long.
+    // It said only that it was used.
+    let whisper = null;
+    if (who.isPC && /\broll one Psionic Energy Die\. For a number of hours equal to the number rolled\b/i.test(String(a.desc || ''))){
+      const p = this._partyOf(who), pool = this._pool(who, 'Psionic Energy');
+      const fl = ((p && p.sheet) || {}).featureList || [], wf = fl.find(x => x && x.name === a.name) || fl.find(x => x && x.name === a.feature);
+      var whisperCosts = !!p && /\bAll other times you use the power, you expend the die\b/i.test(String((wf && wf.text) || '') + ' ' + String(a.desc || ''));
+      if (whisperCosts && (p.freeUsed || {})[a.name] && !(pool && pool.current > 0)){ this._setResult(`<span class="dim">${esc(who.name)} can't — its free use is spent until a long rest, and no Psionic Energy die is left.</span>`, true); this._render(); return; }
+      const die = '1' + String((pool && pool.die) || 'd6').replace(/^\d*/, '');
+      let n = typeof typed === 'number' ? typed : null;
+      if (n == null && typed !== 'roll' && typeof showConfirm === 'function'){
+        const v = await showConfirm(who.name + ' uses ' + a.name + ': ' + die + ' hours of telepathy.', { title: a.name, confirmLabel: 'Use',
+          input: { label: 'Their ' + die + ' roll (blank: roll it here)', min: 1, max: 12 } });
+        if (v === false) return;
+        if (typeof v === 'number') n = v;
+      }
+      const r = n != null ? { total: n, detail: die + ' ' + n + ' (theirs)' } : sktRollDice(die);
+      whisper = { n: r.total, detail: r.detail || die + ' ' + r.total, pb: +((p && p.sheet) || {}).profBonus || 2, cost: '' };
+      // (2014: "The first time you use this power after each long rest, you
+      // don't expend the Psionic Energy die. All other times you use the
+      // power, you expend the die.")
+      if (whisperCosts){
+        const free = !(p.freeUsed || {})[a.name];
+        afterSnap.push(() => {
+          const q = (state.party || []).find(x => x && x.id === p.id) || p;
+          if (free) q.freeUsed = Object.assign({}, q.freeUsed, { [a.name]: 1 });
+          else { const pl = (q.resources || []).find(x => x.name === 'Psionic Energy'); if (pl) pl.current = Math.max(0, (+pl.current || 0) - 1); }
+          panelDefs.party?._render?.();
+        });
+        whisper.cost = free ? ' — its free use until a long rest' : ' — a Psionic Energy die spent';
+      }
+    }
     // Speedy Recovery (2024 Durable): a Bonus Action that spends one Hit Point
     // Die and heals its roll. It spent the bonus action and nothing else —
     // no die gone, no hit points back.
@@ -1340,6 +1392,11 @@ registerPanel('turnview', {
     }
     // Action Surge: one more action this turn (2024: not the Magic action).
     let extra = '';
+    if (cleave){
+      const p = (state.party || []).find(x => x && x.id === cleave.id);
+      if (p){ p.active = Object.assign({}, p.active, { 'Elemental Cleaver': cleave.v }); extra += ' — the infused weapon now deals ' + esc(cleave.v) + ' damage'; }
+    }
+    if (whisper) extra += ' — up to ' + whisper.pb + ' creatures it can see can speak telepathically with it for <strong>' + whisper.n + '</strong> hour' + (whisper.n === 1 ? '' : 's') + ' (within 1 mile) <span class="dim">(' + esc(whisper.detail) + ')</span>' + whisper.cost;
     // Moonlight Step: "Advantage on the next attack roll you make before the
     // end of this turn"; Fighting Spirit: on every weapon attack this turn.
     // Only the use and the Bonus Action were spent.

@@ -31743,6 +31743,60 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 665 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { C._condSaves = keepQ; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); C._renderCondSaves && C._renderCondSaves(); }
     }
+    // -- Round 666: Elemental Cleaver's Bonus Action changes the infused weapon's type, and only while raging (it spent the Bonus Action raging or not, and the type stayed); Psychic Whispers rolls its Psionic Energy die for the hours of telepathy (theirs, or rolled here) — it only said it was used --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepSM = window.showModal, keepSC = window.showConfirm;
+      const T = panelDefs.turnview;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const mk = (id, extra) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true, level: 6 }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const setup = extra => {
+          state.party = JSON.parse(keepP).concat([mk('r666', extra)]);
+          state.combatants = [{ id: 'r666', name: 'r666', isPC: true, hp: 40, hpMax: 60, ac: 14, initiative: 20, conditions: [] }];
+          state.activeCombatantId = 'r666'; save();
+        };
+        const me = () => state.party.find(p => p.id === 'r666'), cb = () => state.combatants[0];
+        const use = async (name, typed) => { const a = T._activationsFor(cb()).find(x => x.name === name); if (a) await T._useActivation('r666', a.i, typed); return !!a; };
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        openPanel('turnview'); await sleep(200);
+        // Elemental Cleaver (Path of the Giant 6): not raging, it can't
+        setup({ cls: 'barbarian', subclass: 'Path of the Giant' });
+        let asked = null; window.showModal = async (t, f) => { asked = f; return { t: 'cold' }; };
+        let had = await use('Elemental Cleaver');
+        ok('Elemental Cleaver: not raging, it can’t — the Bonus Action kept', had && /only while raging/.test(res()) && !cb().bonusUsed && !asked, JSON.stringify([had, res(), cb().bonusUsed]));
+        me().rage = true; me().active = Object.assign({}, me().active, { 'Elemental Cleaver': 'fire' });
+        await use('Elemental Cleaver');
+        ok('…raging, on fire: changed to cold, for the Bonus Action', (me().active || {})['Elemental Cleaver'] === 'cold' && cb().bonusUsed === true && /now deals cold damage/.test(res())
+          && asked && !asked[0].options.some(o => o.value === 'fire'), JSON.stringify([me().active, cb().bonusUsed, res(), asked && asked[0].options]));
+        // Psychic Whispers (Soulknife 6: a d8): their 5 — 5 hours, up to 3 creatures
+        window.showModal = keepSM;
+        setup({ cls: 'rogue', subclass: 'Soulknife' });
+        const pe = () => (me().resources.find(r => r.name === 'Psionic Energy') || {}).current;
+        const pe0 = pe();
+        had = await use('Psychic Whispers', 5);
+        ok('Psychic Whispers: their 5 — 5 hours of telepathy, up to 3 creatures; no die spent', had && /up to 3 creatures .*for 5 hours/.test(res()) && /1d8 5 \(theirs\)/.test(res()) && pe() === pe0, JSON.stringify([had, res(), pe0, pe()]));
+        setup({ cls: 'rogue', subclass: 'Soulknife' });
+        asked = ''; window.showConfirm = async m => { asked = m; return 1; };
+        await use('Psychic Whispers');
+        ok('…asked for the d8: 1 hour', /1d8/.test(asked) && /for 1 hour \(/.test(res()), JSON.stringify([asked, res()]));
+        // 2014: the first use after a long rest is free, then a die each time; none left, it can't
+        const R14 = await sktRulesLoad('2014');
+        { const b = Object.assign(sktBlankBuild('2014'), { name: 'r666', allBooks: true, level: 6, cls: 'rogue', subclass: 'Soulknife' }); const pc = sktComputeCharacter(b, R14); pc.id = 'r666'; pc.name = 'r666'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
+          state.party = JSON.parse(keepP).concat([pc]); state.combatants[0].actionUsed = false; save(); }
+        const p1 = pe();
+        await use('Psychic Whispers', 4);
+        const free1 = !!(me().freeUsed || {})['Psychic Whispers'], p2 = pe();
+        state.combatants[0].actionUsed = false;
+        await use('Psychic Whispers', 3);
+        const p3 = pe();
+        ok('…2014: its first use free, the next a Psionic Energy die', free1 && p2 === p1 && p3 === p1 - 1 && /a Psionic Energy die spent/.test(res()), JSON.stringify([p1, p2, p3, me().freeUsed, res()]));
+        me().resources.find(r => r.name === 'Psionic Energy').current = 0; state.combatants[0].actionUsed = false;
+        await use('Psychic Whispers', 3);
+        ok('…no die left: it can’t', /no Psionic Energy die is left/.test(res()) && !state.combatants[0].actionUsed, JSON.stringify([res(), state.combatants[0].actionUsed]));
+      } catch(e){ ok('round 666 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.showModal = keepSM; window.showConfirm = keepSC; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
