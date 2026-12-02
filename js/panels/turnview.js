@@ -717,6 +717,13 @@ registerPanel('turnview', {
     if ((m = new RegExp('taking ' + T + ' damage equal to (\\d*d\\d+) plus your (\\w+) level', 'i').exec(block))){ dice = m[2] + '+' + lvlOf(m[3]); type = m[1]; }
     else if ((m = new RegExp('(?:taking|takes?|take) (\\d*d\\d+)(?: plus your (\\w+) level)? ' + T + ' damage', 'i').exec(block))){ dice = m[1] + (m[2] ? '+' + lvlOf(m[2]) : ''); type = m[3]; }
     else if ((m = /roll a number of d(\d+)s equal to your (\w+) modifier/i.exec(block)) && AB[m[2].toLowerCase()]) dice = Math.max(1, mod(AB[m[2].toLowerCase()])) + 'd' + m[1];
+    // ("take force damage equal to two rolls of your Martial Arts die": the
+    // Arms of the Astral Self's summoning)
+    else if ((m = new RegExp('take ' + T + ' damage equal to (one|two|three|four) rolls? of your Martial Arts die', 'i').exec(block))){
+      const ma = (sh.activations || []).find(x => /^Unarmed Strike \(Martial Arts\)/.test(x.name)), ml = lvlOf('monk'), e14 = this._edOf(c) === '2014';
+      const die = (((ma && /d\d+/.exec(String(ma.dice || ''))) || [])[0]) || (e14 ? ['d4', 'd6', 'd8', 'd10'] : ['d6', 'd8', 'd10', 'd12'])[ml >= 17 ? 3 : ml >= 11 ? 2 : ml >= 5 ? 1 : 0];
+      dice = { one: 1, two: 2, three: 3, four: 4 }[m[2].toLowerCase()] + die; type = m[1];
+    }
     // (the sheet's line: Divine Spark's "4d8 + 4 radiant or necrotic")
     else if ((m = new RegExp('(\\d*d\\d+)(?: ?\\+ ?(\\d+))? ' + T, 'i').exec(block))){ dice = m[1] + (m[2] ? '+' + m[2] : ''); type = m[3]; }
     if (dice && !type){ const ty = new RegExp(T + '(?: or ' + T + ')? damage', 'i').exec(block); if (ty) type = ty[1]; }
@@ -2075,7 +2082,7 @@ registerPanel('turnview', {
         if (f == null) return null;
         if (f === 0) reach = 5; else rng = [f, f];
       } else {
-        if (!a.ranged || props.includes('T')) reach = props.includes('R') ? 10 : 5;
+        if (!a.ranged || props.includes('T')) reach = a.reachFt || (props.includes('R') ? 10 : 5);
         rng = this._rangePair(a.rangeText);
         if (reach == null && !rng) return null;
       }
@@ -2492,6 +2499,8 @@ registerPanel('turnview', {
           // An attack the sheet names a Bonus Action (a Soulknife's second
           // psychic blade).
           bonusAction: /\(bonus action\)\s*$/i.test(String(a.name || '')),
+          // (a reach of its own: the Astral Arms' 10 ft)
+          reachFt: +a.reach || null,
         };
         row.ranged = this._pcRanged(row, a);
         // Its range as the sheet has it ("30/120"), and its own name — for a

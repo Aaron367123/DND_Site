@@ -1078,6 +1078,12 @@
       ctx.acBonus.push({ label: 'Bladesong', value: b }); ctx.speedBonus += 10; ctx.concBonus += b;
       ctx.rollAdv.push({ on: ['skill:acrobatics'], label: 'Bladesong' });
     } });
+  // Arms of the Astral Self (Way of the Astral Self): for its 10 minutes the
+  // arms' unarmed strikes use Wisdom and deal force damage, with 5 ft more
+  // reach on the monk's turn. Summoned, it spent a ki point and gave nothing.
+  st({ key: 'Arms of the Astral Self', label: 'Astral Arms', resource: 'Focus Points', has: ctx => has(ctx, 'Arms of the Astral Self'),
+    desc: 'Unarmed strikes with the arms use Wisdom for attack and damage, deal force damage, and reach 5 ft further on your turn; Wisdom in place of Strength for Strength checks and saves.',
+    apply: ctx => { ctx.astralArms = true; } });
   // A 2024 aasimar's Celestial Revelation: a minute transformed — and once
   // on each of its turns, the proficiency bonus in radiant damage (necrotic,
   // with the Shroud) to one target it damages. Its button spent the use.

@@ -31839,6 +31839,48 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; BM._tokens = tk0; BM._gridType = grid0.gt; BM._ftPerCell = grid0.fpc; BM._diagRule = grid0.dr; T._mapCache = null;
         state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 668: Arms of the Astral Self — summoned, the creatures near the monk make the Dexterity save against two rolls of its Martial Arts die in force (the area-save dialog), and it is on: the arms' unarmed strike uses Wisdom, deals force, and reaches 10 ft. It spent a ki point and gave nothing --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, BM = panelDefs.battlemap, tk0 = BM._tokens, keepAS = C.openAreaSave;
+      const grid0 = { gt: BM._gridType, fpc: BM._ftPerCell, dr: BM._diagRule };
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R14 = await sktRulesLoad('2014');
+        const b = Object.assign(sktBlankBuild('2014'), { name: 'r668', cls: 'monk', subclass: 'Way of the Astral Self', level: 6, allBooks: true, abilities: { method: 'manual', base: { str: 10, dex: 14, con: 12, int: 10, wis: 16, cha: 8 } } });
+        const pc = sktComputeCharacter(b, R14); pc.id = 'r668'; pc.name = 'r668'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
+        state.party = JSON.parse(keepP).concat([pc]);
+        state.combatants = [{ id: 'r668', name: 'r668', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 20, conditions: [] },
+                            { id: 'r668o', name: 'r668 Orc', isPC: false, hp: 15, hpMax: 15, ac: 13, initiative: 5, initBonus: 0, conditions: [] }];
+        state.combatRound = 1; state.activeCombatantId = 'r668'; save();
+        BM._gridType = 'square'; BM._ftPerCell = 5; BM._diagRule = 'five';
+        BM._tokens = [{ id: 'tk_p668', cid: 'r668', x: 0, y: 0, size: 1 }]; T._mapCache = null; const cs = T._cs(), at = (x, y) => ({ x: (x + 0.5) * cs, y: (y + 0.5) * cs });
+        BM._tokens = [Object.assign({ id: 'tk_p668', cid: 'r668', size: 1, isPC: true }, at(2, 2)), Object.assign({ id: 'tk_o668', cid: 'r668o', size: 1 }, at(4, 2))]; T._mapCache = null;
+        openPanel('turnview'); await sleep(200);
+        const me = () => state.party.find(p => p.id === 'r668'), cb = () => state.combatants[0], orc = () => state.combatants[1];
+        const arms = () => T._attacksFor(cb()).find(a => a && /Astral Arms/.test(a.name));
+        ok('Astral Arms: no arms’ strike before they are summoned', !arms(), JSON.stringify(T._attacksFor(cb()).map(a => a && a.name)));
+        // summoned: the save first
+        let got = null; C.openAreaSave = o => { got = o; };
+        const focus0 = me().resources.find(r => r.name === 'Focus Points').current;
+        const a = T._activationsFor(cb()).find(x => x.name === 'Arms of the Astral Self');
+        await T._useActivation('r668', a.i);
+        ok('…summoned: the Dexterity save, DC 14, 2d6 force on a failure (none on a success)', got && got.ab === 'DEX' && got.dc === 14 && got.parts[0].dice === '2d6' && got.parts[0].type === 'force' && !got.half,
+          JSON.stringify(got && { ab: got.ab, dc: got.dc, parts: got.parts, half: got.half }));
+        if (got && got.onApplied) await got.onApplied();
+        await sleep(40);
+        ok('…applied: on, a ki point and the Bonus Action spent', !!(me().active || {})['Arms of the Astral Self'] && me().resources.find(r => r.name === 'Focus Points').current === focus0 - 1 && cb().bonusUsed === true,
+          JSON.stringify([me().active, me().resources.find(r => r.name === 'Focus Points'), cb().bonusUsed]));
+        const x = arms();
+        ok('…the arms’ strike: Wisdom (+3 + 3), 1d6 + 3 force', x && x.bonus === 6 && /^1d6\+3 force$/.test(x.dmgText), JSON.stringify(x && { b: x.bonus, d: x.dmgText }));
+        // 10 ft away: the arms reach it, the plain unarmed strike doesn't
+        const plain = T._attacksFor(cb()).find(a => a && a.name === 'Unarmed Strike');
+        ok('…10 ft away: in the arms’ reach, not a plain unarmed strike’s', x && !T._rangeCheck(cb(), orc(), x) && plain && !!(T._rangeCheck(cb(), orc(), plain) || {}).out,
+          JSON.stringify([x && T._rangeCheck(cb(), orc(), x), plain && T._rangeCheck(cb(), orc(), plain)]));
+      } catch(e){ ok('round 668 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { C.openAreaSave = keepAS; BM._tokens = tk0; BM._gridType = grid0.gt; BM._ftPerCell = grid0.fpc; BM._diagRule = grid0.dr; T._mapCache = null;
+        state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

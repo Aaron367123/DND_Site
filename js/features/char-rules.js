@@ -3767,6 +3767,13 @@ function sktBuildAttacks(ctx, gear, sc){
   }
   out.push({ name: 'Unarmed Strike', atkBonus: sktSigned(uab + pb + uItem), str: uab === m.str, ...(ctx.kiEmpowered ? { magic: true } : {}),
              damage: (uDie ? uDie + sktSigned(uab + uflat) : String(Math.max(1, 1 + m.str + uflat))) + ' ' + (ctx.unarmedType || 'bludgeoning') });
+  // Arms of the Astral Self, summoned: the arms' unarmed strike — Wisdom in
+  // place of Strength or Dexterity, force damage, 10 ft reach on your turn.
+  if (ctx.astralArms){
+    const aab = Math.max(uab, m.wis), af = ctx.damageBonusAll + uItem;
+    out.push({ name: 'Unarmed Strike (Astral Arms)', atkBonus: sktSigned(aab + pb + uItem), str: false, reach: 10, ...(ctx.kiEmpowered ? { magic: true } : {}),
+               damage: (uDie ? uDie + sktSigned(aab + af) : String(Math.max(1, 1 + aab + af))) + ' force' });
+  }
   // A species' natural weapons, each an unarmed strike of its own.
   (ctx.naturalAttacks || []).forEach(n => { const k = n.ab || 'str';
     out.push({ name: n.name, atkBonus: sktSigned(m[n.hit || 'str'] + pb), str: (n.hit || 'str') === 'str',
