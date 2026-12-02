@@ -921,6 +921,59 @@ registerPanel('turnview', {
     // or Hide"): which one, taken as the Bonus Action. The button spent the
     // bonus action and did nothing — a rogue who used it to Disengage still
     // drew every opportunity attack, and a Dash didn't double her move.
+    // Shield Master (2014): "If you take the Attack action on your turn, you
+    // can use a bonus action to try to shove a creature within 5 feet of you
+    // with your shield" — the shove, prone or away, for the Bonus Action.
+    // Telekinetic: "telekinetically shove one creature you can see within 30
+    // feet" — its Strength save against 8 + the proficiency bonus + the
+    // feat's ability, or 5 ft toward or away. Each spent the Bonus Action and
+    // moved nobody.
+    const smShove = who.isPC && /\buse a bonus action to try to shove a creature within 5 feet of you with your shield\b/i.test(String(a.desc || ''));
+    const tkShove = who.isPC && /\btelekinetically shove one creature you can see within 30 feet\b/i.test(String(a.desc || ''));
+    if ((smShove || tkShove) && typed !== 'applied'){
+      if (who.bonusUsed && sktRuleOn('economy')){ this._setResult(`<span class="dim">${esc(who.name)} has already used its Bonus Action this turn.</span>`, true); this._render(); return; }
+      const opts = smShove ? ['prone', 'push'] : ['away', 'toward'];
+      let pick = opts.includes(typed) ? typed : null;
+      if (!pick && typeof showModal === 'function'){
+        const r = await showModal(a.name, [{ id: 'k', label: smShove ? 'Shove it…' : 'Move it 5 ft…', type: 'select', value: opts[0],
+          options: smShove ? [{ value: 'prone', label: 'Prone' }, { value: 'push', label: 'Away, 5 ft' }] : [{ value: 'away', label: 'Away from ' + who.name }, { value: 'toward', label: 'Toward ' + who.name }] }], smShove ? 'Shove' : 'Shove');
+        if (!r) return;
+        pick = opts.includes(r.k) ? r.k : null;
+      }
+      if (!pick) pick = opts[0];
+      if (smShove){
+        this._forceBonus = true;
+        try { await this._grapple(who, pick); } finally { this._forceBonus = false; }
+        return;
+      }
+      const t = this._order().find(x => x.id === this._armed);
+      if (!t || t.id === who.id){ this._setResult('<span class="dim">Pick the creature to shove on the right first.</span>', true); this._render(); return; }
+      const ft = this._ftBetween(who, t);
+      if (ft != null && ft > 30){ this._setResult(`<strong>${esc(t.name)}</strong> is ${ft} ft away &mdash; Telekinetic reaches 30 ft.`, true); this._render(); return; }
+      const p = this._partyOf(who) || {}, AB = p.abilities || {}, md = k => Math.floor(((+AB[k] || 10) - 10) / 2);
+      const inc = Object.keys(((((p.build || {}).featChoices) || {})[a.feature || a.name] || {}).inc || {}).find(k => ['int', 'wis', 'cha'].includes(k));
+      const ab = inc || ['int', 'wis', 'cha'].sort((x, y) => md(y) - md(x))[0];
+      const dc = 8 + (+((p.sheet || {}).profBonus) || 2) + md(ab), C = panelDefs.combat;
+      let total = null, detail = '', passed = null;
+      if (t.isPC && typeof showConfirm === 'function'){
+        const v = await showConfirm(t.name + ' resists ' + who.name + '’s Telekinetic shove: a Strength save, DC ' + dc + '.', { title: a.name, confirmLabel: 'Roll it', input: { label: 'Their save total (blank: roll it here)', min: -5, max: 40 } });
+        if (v === false) return;
+        if (typeof v === 'number'){ total = v; passed = v >= dc; detail = 'theirs'; }
+      }
+      if (passed == null){ const r = C.rollSave(t, 'str', dc, {}); total = r.total; detail = r.detail; passed = r.passed; }
+      this._snapshot(`${who.name} · ${a.name} → ${t.name}`);
+      this._spend(who, 'bonusUsed');
+      let out = 'it holds its place';
+      if (!passed){
+        const B = this._bm(), tt = this._tokenFor(t), ct = this._tokenFor(who);
+        const moved = B && B._body && tt && ct && typeof B.pushToken === 'function' ? B.pushToken(tt.id, { x: ct.x, y: ct.y }, pick === 'toward' ? -5 : 5) : 0;
+        out = (moved ? 'moved ' + moved + ' ft ' : 'moved 5 ft (move its token) ') + (pick === 'toward' ? 'toward ' : 'away from ') + esc(who.name);
+      }
+      const txt = `<strong>${esc(who.name)}</strong> — ${esc(a.name)}: <strong>${esc(t.name)}</strong>’s STR save <strong>${total == null ? '—' : total}</strong>${detail ? ` <span class="dim">(${esc(detail)})</span>` : ''} vs DC ${dc} &mdash; ${out}.`;
+      this._setResult(txt, true); this._log.unshift(txt);
+      save(); panelDefs.combat?._render?.(); this._render();
+      return;
+    }
     // And a feat's Bonus Action that is one of them (Arcane Infiltrator's and
     // Boon of Looming Shadows' Dodge, Boon of Speed's Disengage, Vampire's
     // Plaything's Dash or Disengage): only the Bonus Action and the use were
@@ -6171,7 +6224,8 @@ registerPanel('turnview', {
       line = `${esc(t.name)}&rsquo;s ${sab} save ${auto ? esc(detail) : `<strong>${total}</strong>${detail ? ` <span class="dim">(${esc(detail)})</span>` : ''}`} vs DC ${dc}`;
     }
     this._snapshot(`${c.name} · ${kind === 'grapple' ? 'Grapple' : 'Shove'} → ${t.name}`);
-    this._spend(c, 'actionUsed');
+    // (a Bonus Action's shove — Shield Master's — spends that instead)
+    this._spend(c, this._forceBonus ? 'bonusUsed' : 'actionUsed');
     let out = '';
     if (win){
       if (kind === 'push'){

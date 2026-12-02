@@ -32060,6 +32060,63 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 671 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; window.showConfirm = keepSC; T._queue = keepQueue; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 672: Telekinetic's shove — the creature picked within 30 ft makes a Strength save against 8 + PB + the feat's ability (its WIS 16, not the CHA 18: DC 14) or moves 5 ft away or toward, on the map — and Shield Master's (2014) Bonus Action shove, prone or away, spending the Bonus Action, not the Action. Each spent the Bonus Action and moved nobody --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepSM = window.showModal;
+      const T = panelDefs.turnview, C = panelDefs.combat, BM = panelDefs.battlemap, tk0 = BM._tokens, bmWasOpen = !!(BM._body && BM._body.isConnected);
+      const grid0 = { gt: BM._gridType, fpc: BM._ftPerCell, dr: BM._diagRule };
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const Rs = { '2014': await sktRulesLoad('2014'), '2024': await sktRulesLoad('2024') };
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const setup = (ed, feat, cells) => {
+          const b = Object.assign(sktBlankBuild(ed), { name: 'r672', cls: 'fighter', level: 8, allBooks: true, extraFeats: [feat], featChoices: { [feat]: { inc: { wis: 1 } } },
+            abilities: { method: 'manual', base: { str: 16, dex: 12, con: 14, int: 10, wis: 16, cha: 18 } } });
+          const pc = sktComputeCharacter(b, Rs[ed]); pc.id = 'r672'; pc.name = 'r672'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r672', name: 'r672', isPC: true, hp: 60, hpMax: 60, ac: 16, initiative: 20, conditions: [] }];
+          C.addMonster(ogre); const m = state.combatants[1]; m.name = 'Ogre r672'; m.id = 'og672';
+          state.combatRound = 1; state.activeCombatantId = 'r672'; T._armed = 'og672'; save();
+          BM._gridType = 'square'; BM._ftPerCell = 5; BM._diagRule = 'five';
+          BM._tokens = [{ id: 'tk_p672', cid: 'r672', x: 0, y: 0, size: 1 }]; T._mapCache = null; const cs = T._cs(), at = (x, y, s) => ({ x: (x + (s || 1) / 2) * cs, y: (y + (s || 1) / 2) * cs });
+          BM._tokens = [Object.assign({ id: 'tk_p672', cid: 'r672', size: 1, isPC: true }, at(2, 2)), Object.assign({ id: 'tk_o672', cid: 'og672', size: 1 }, at(2 + cells, 2))]; T._mapCache = null;
+          return pc;
+        };
+        const cb = () => state.combatants[0], og = () => state.combatants.find(x => x.id === 'og672');
+        const use = async (name, typed) => { const a = T._activationsFor(cb()).find(x => x.name === name); if (a) await T._useActivation('r672', a.i, typed); return !!a; };
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        openPanel('battlemap'); await sleep(300); openPanel('turnview'); await sleep(200);
+        // Telekinetic (2024): the ogre 15 ft off, a failed save (a 2) — away: 20 ft
+        setup('2024', 'Telekinetic', 3);
+        window.sktD = n => (n === 20 ? 2 : 1);
+        let had = await use('Telekinetic', 'away');
+        ok('Telekinetic: a failed STR save vs DC 14 — 5 ft away (15 → 20 ft), the Bonus Action spent', had && /vs DC 14/.test(res()) && T._ftBetween(cb(), og()) === 20 && cb().bonusUsed === true && !cb().actionUsed,
+          JSON.stringify([had, res(), T._ftBetween(cb(), og()), cb().bonusUsed, cb().actionUsed]));
+        // toward: 15 → 10
+        setup('2024', 'Telekinetic', 3);
+        await use('Telekinetic', 'toward');
+        ok('…toward: 15 → 10 ft', T._ftBetween(cb(), og()) === 10, JSON.stringify([res(), T._ftBetween(cb(), og())]));
+        // a save made (a 19): it stays
+        setup('2024', 'Telekinetic', 3);
+        window.sktD = n => (n === 20 ? 19 : 1);
+        await use('Telekinetic', 'away');
+        ok('…saved: it stays at 15 ft', T._ftBetween(cb(), og()) === 15 && /holds its place/.test(res()), JSON.stringify([res(), T._ftBetween(cb(), og())]));
+        // 35 ft: out of reach, nothing spent
+        setup('2024', 'Telekinetic', 7);
+        await use('Telekinetic', 'away');
+        ok('…35 ft away: it can’t, nothing spent', /reaches 30 ft/.test(res()) && !cb().bonusUsed, JSON.stringify([res(), cb().bonusUsed]));
+        // Shield Master (2014): the ogre beside it, shoved prone (its Athletics 20 against a 1) — the Bonus Action
+        setup('2014', 'Shield Master', 1);
+        cb().actionUsed = true;
+        let rolls = [20, 1]; window.sktD = n => (n === 20 && rolls.length ? rolls.shift() : 1);
+        window.showConfirm = async () => true;
+        had = await use('Shield Master', 'prone');
+        ok('Shield Master: shoved prone for the Bonus Action, after the Attack action', had && (og().conditions || []).some(x => /^prone/i.test(String(x))) && cb().bonusUsed === true,
+          JSON.stringify([had, res(), og().conditions, cb().bonusUsed]));
+      } catch(e){ ok('round 672 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; window.showModal = keepSM; if (!bmWasOpen && typeof closePanel === 'function') closePanel('battlemap'); BM._tokens = tk0; BM._gridType = grid0.gt; BM._ftPerCell = grid0.fpc; BM._diagRule = grid0.dr; T._mapCache = null;
+        state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
