@@ -1811,6 +1811,23 @@ registerPanel('combat',{
     if (c && c.vex){ c.vex.left = (c.vex.left || 1) - 1; if (c.vex.left <= 0) c.vex = undefined; }
     if (c) this._tickCondTimers(c, 'end');
     if (c) this._tickByTimers(c, 'end');
+    if (c && c.isPC) this._turnEndFeatures(c);
+  },
+  // What a character's features do as their turn ends, in a fight: Protective
+  // Spirit (Oath of Redemption) — "you regain hit points equal to 1d6 + half
+  // your paladin level if you end your turn in combat with fewer than half of
+  // your hit points remaining and you aren't incapacitated". A card beside the
+  // end-of-turn saves: rolled here, or the player's own d6. It was a note.
+  _turnEndFeatures(c){
+    const p = (state.party || []).find(x => x && x.id === c.id); if (!p || !p.sheet) return;
+    if (!(p.sheet.featureList || []).some(f => f && f.name === 'Protective Spirit' && !f.info)) return;
+    const hp = +c.hp || 0, max = +c.hpMax || 0;
+    const INC = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
+    if (!(hp > 0) || !(hp < max / 2) || (c.conditions || []).some(x => INC.includes(String(x).toLowerCase()))) return;
+    const lvl = ((p.sheet.classLevels || []).find(x => x && x.cls === 'paladin') || {}).level || +p.level || 1;
+    this._condSaves = (this._condSaves || []).filter(q => !(q.cid === c.id && q.heal));
+    this._condSaves.push({ k: (typeof uid === 'function' ? uid() : String(Date.now())), cid: c.id, cond: '__heal', heal: { name: 'Protective Spirit', die: '1d6', plus: Math.floor(lvl / 2) } });
+    setTimeout(() => this._renderCondSaves(), 0);
   },
 
   // ─── Regeneration ─────────────────────────────────────────────────────────
@@ -3292,6 +3309,7 @@ registerPanel('combat',{
   },
   _condSaveLive(p){
     const c = this._condSaveWho(p); if (!c) return false;
+    if (p.heal) return !c.dead;
     if (p.conc){
       if (!c.isPC) return c.concentration === p.conc;
       const pc = state.party.find(x => x.id === c.id);
@@ -3329,6 +3347,14 @@ registerPanel('combat',{
   _condSaveCards(){
     return (this._condSaves || []).filter(p => this._condSaveLive(p)).map(p => {
       const c = this._condSaveWho(p);
+      if (p.heal) return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="${esc(p.heal.name)}">
+        <div class="cond-save-what">✚ <b>${esc(c.name)}</b> — ends its turn under half its hit points: <b>${esc(p.heal.name)}</b>, ${esc(p.heal.die)} + ${p.heal.plus} back</div>
+        <div class="cond-save-btns">
+          <button class="btn small primary" data-csp="roll">🎲 Roll</button>
+          <input type="number" class="cs-their" min="1" max="6" placeholder="their ${esc(p.heal.die.replace(/^1/, ''))}" aria-label="Their roll" style="width:5.5em">
+          <button class="btn small" data-csp="their">Their roll</button>
+          <button class="btn small" data-csp="fail">Skip</button>
+        </div></div>`;
       const bonus = this.saveBonus(c, p.ab);
       if (p.conc) return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="Concentration save">
         <div class="cond-save-what">🌀 <b>${esc(c.name)}</b> — took damage: CON save DC ${p.dc} to keep <b>${esc(p.conc)}</b></div>
@@ -3360,6 +3386,29 @@ registerPanel('combat',{
     const i = state.combatants.findIndex(c => c.id === p.cid);
     const c = state.combatants[i];
     if (p.conc){ this._answerConcSave(p, this._condSaveWho(p), how); return; }
+    if (p.heal){
+      let n = null;
+      if (how === 'their'){
+        const inp = Array.from(document.querySelectorAll('.cond-save[data-k] .cs-their')).find(x => x.closest('[data-k]').dataset.k === k);
+        n = Math.floor(+(key != null && key !== '' ? key : inp && inp.value));
+        if (!(n >= 1)){ if (inp) inp.focus(); return; }
+      }
+      this._condSaves = this._condSaves.filter(x => x.k !== k);
+      if ((how === 'roll' || how === 'their') && c && i >= 0){
+        const r = n != null ? { total: n, detail: p.heal.die + ' ' + n + ' (theirs)' } : sktRollDice(p.heal.die);
+        const was = +c.hp || 0;
+        this._applyHpDelta(i, r.total + p.heal.plus, null);
+        const got = Math.max(0, ((state.combatants[i] || c).hp || 0) - was);
+        const line = `${p.heal.name}: +${got} hit points (${r.detail || p.heal.die + ' ' + r.total} + ${p.heal.plus})`;
+        this._log(`${c.name} — ${line}`);
+        const T = panelDefs.turnview;
+        if (T && Array.isArray(T._log)) T._log.unshift('<strong>' + esc(c.name) + '</strong> — ' + esc(line));
+        if (typeof showToast === 'function') showToast(c.name + ' — ' + line);
+        save(); this._render(); panelDefs.party?._render?.();
+      }
+      this._renderCondSaves();
+      return;
+    }
     let passed = how === 'pass';
     if (how === 'rescue'){
       if (!c || !p.rolled) return;

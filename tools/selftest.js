@@ -31696,6 +31696,53 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 664 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 665: Protective Spirit (Oath of Redemption) — a paladin ending its turn in a fight under half its hit points, and not incapacitated, regains 1d6 + half its paladin level: a card beside the end-of-turn saves, rolled there or the player's own d6. It was a note nobody applied --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepQ = C._condSaves;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2014');
+        const b = Object.assign(sktBlankBuild('2014'), { name: 'r665', allBooks: true, cls: 'paladin', subclass: 'Oath of Redemption', level: 15 });
+        const pc = sktComputeCharacter(b, R); pc.id = 'r665'; pc.name = 'r665'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
+        const setup = (hp, conds) => {
+          state.party = JSON.parse(keepP).concat([JSON.parse(JSON.stringify(pc))]);
+          state.combatants = [{ id: 'r665', name: 'r665', isPC: true, hp, hpMax: 120, ac: 18, initiative: 20, conditions: conds || [] },
+                              { id: 'r665o', name: 'r665 Orc', isPC: false, hp: 15, hpMax: 15, ac: 13, initiative: 5, initBonus: 0, conditions: [] }];
+          state.activeCombatantId = 'r665'; state.combatRound = 1; C._condSaves = []; save();
+        };
+        const cb = () => state.combatants.find(c => c.id === 'r665');
+        const card = () => (C._condSaves || []).find(q => q.cid === 'r665' && q.heal);
+        openPanel('turnview'); await sleep(200);
+        // under half: its card, answered with the player's 4 typed into it, in the Turn View
+        setup(20);
+        C._nextTurn(); await sleep(80); T._render(); await sleep(40);
+        const q = card();
+        ok('Protective Spirit: ending its turn under half, a card — 1d6 + 7', !!q && q.heal.die === '1d6' && q.heal.plus === 7 && /Protective Spirit/.test((T._body.querySelector('.tv-condsaves') || {}).textContent || ''), JSON.stringify([q, C._condSaves]));
+        const inp = T._body.querySelector('.tv-condsaves .cs-their'), btn = T._body.querySelector('.tv-condsaves [data-csp="their"]');
+        if (inp) inp.value = '4';
+        if (btn) btn.click();
+        await sleep(60);
+        ok('…the player’s 4 typed in: 4 + 7 back, the card gone', cb().hp === 31 && !card() && /Protective Spirit: \+11 hit points \(1d6 4 \(theirs\) \+ 7\)/.test(String(T._log[0] || '')), JSON.stringify([cb().hp, C._condSaves, T._log[0]]));
+        // rolled here
+        setup(20); C._nextTurn(); await sleep(40);
+        C._answerCondSave(card().k, 'roll');
+        ok('…rolled here: 8 to 13 back', cb().hp >= 28 && cb().hp <= 33 && !card(), String(cb().hp));
+        // skipped
+        setup(20); C._nextTurn(); await sleep(40);
+        C._answerCondSave(card().k, 'fail');
+        ok('…skipped: nothing', cb().hp === 20 && !card(), String(cb().hp));
+        // not under half, at 0, or stunned: no card
+        setup(60); C._nextTurn(); await sleep(40);
+        const a1 = !!card();
+        setup(0); C._nextTurn(); await sleep(40);
+        const a2 = !!card();
+        setup(20, ['Stunned']); C._nextTurn(); await sleep(40);
+        const a3 = !!card();
+        ok('…not at half or more, not at 0, not stunned', !a1 && !a2 && !a3, JSON.stringify([a1, a2, a3]));
+      } catch(e){ ok('round 665 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { C._condSaves = keepQ; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); C._renderCondSaves && C._renderCondSaves(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

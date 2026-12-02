@@ -555,7 +555,7 @@
         ? 'a spell with a casting time of an action can be cast as a Bonus Action; enemies in your aura have disadvantage on saves against your spells and Channel Divinity.'
         : 'a paladin spell with a casting time of 1 action can be cast as a bonus action; enemies within 10 feet have disadvantage on saves against your paladin spells and Channel Divinity.') });
   });
-  def('subclass:paladin:Protective Spirit', ctx => note(ctx, 'Protective Spirit: ending your turn in combat below half your hit points, regain 1d6+' + Math.floor(ctx.level / 2) + '.'));
+  def('subclass:paladin:Protective Spirit', ctx => note(ctx, 'Protective Spirit: ending your turn in combat below half your hit points (and not incapacitated), regain 1d6+' + Math.floor(ctx.level / 2) + '.'));
   def('subclass:paladin:Aura of Hate', ctx => note(ctx, 'Aura of Hate: you, and fiends and undead within ' + (ctx.level >= 18 ? 30 : 10) + ' ft, add ' + signed(abm(ctx, 'cha')) + ' to melee weapon damage.'));
   // Ranger
   def('subclass:ranger:Stalker\'s Flurry', ctx => note(ctx, new24(ctx)
