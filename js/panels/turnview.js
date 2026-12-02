@@ -1132,6 +1132,41 @@ registerPanel('turnview', {
         heal = { amt: r.total + lvl, detail: (r.detail || die + ' ' + r.total) + ' + ' + lvl, tgt: who };
       }
     }
+    // A heal from a touch, on the creature picked on the right (or the one
+    // using it): Healing Hands (an aasimar's d4s, as many as its proficiency
+    // bonus), the Healer feat (2014: 1d6 + 4 + the creature's Hit Dice; 2024's
+    // Battle Medic: a Hit Die the creature spends, rolled, + the healer's
+    // proficiency bonus). They spent the use and healed nobody.
+    if (!heal && !sd && !half && who.isPC){
+      const p = this._partyOf(who), sh = (p && p.sheet) || {}, fl = sh.featureList || [];
+      const f = fl.find(x => x && x.name === a.name) || fl.find(x => x && x.name === a.feature);
+      const ft = (String((f && f.text) || '') + ' ' + String(a.desc || '')).replace(/\s+/g, ' ');
+      const hh = /\broll a number of d(\d+)s equal to your proficiency bonus\. The creature regains a number of hit points equal to the total rolled\b/i.exec(ft);
+      const h14 = /\brestore 1d6 \+ 4 hit points to it, plus additional hit points equal to the creature's maximum number of Hit Dice\b/i.test(ft);
+      const h24 = /\bThat creature can expend one of its Hit Point Dice, and you then roll that die\. The creature regains a number of Hit Points equal to the roll plus your Proficiency Bonus\b/i.test(ft);
+      if (hh || h14 || h24){
+        const tgt = this._order().find(x => x.id === this._armed && !x.dead) || who;
+        const tp = tgt.isPC ? this._partyOf(tgt) : null, pb = +sh.profBonus || 2;
+        let die, plus = 0, det = '', spendHd = null;
+        if (hh) die = pb + 'd' + hh[1];
+        else if (h14){ const hdMax = tp ? (+((tp.hitDice || {}).max) || +tp.level || 1) : 0; die = '1d6'; plus = 4 + hdMax; det = ' + 4 + ' + hdMax + ' (its Hit Dice)'; }
+        else {
+          const pools = tp && typeof sktHdPools === 'function' ? sktHdPools(tp).filter(x => x.current > 0) : [];
+          if (!pools.length){ this._setResult(`<span class="dim">${esc(who.name)} can't — ${esc(tgt.name)} has no Hit Point Dice to spend.</span>`, true); this._render(); return; }
+          die = '1' + String(pools[0].die).replace(/^1?d/, 'd'); plus = pb; det = ' + ' + pb + ' (proficiency), a Hit Die of ' + tgt.name + '’s spent'; spendHd = pools[0].die;
+        }
+        let n = typeof typed === 'number' ? typed : null;
+        if (n == null && typed !== 'roll' && typeof showConfirm === 'function'){
+          const v = await showConfirm(who.name + ' uses ' + a.name + (tgt.id === who.id ? '' : ' on ' + tgt.name) + ': ' + die + (plus ? ' + ' + plus : '') + ' hit points.', { title: a.name, confirmLabel: 'Heal',
+            input: { label: 'Their ' + die + ' roll (blank: roll it here)', min: 1, max: 100 } });
+          if (v === false) return;
+          if (typeof v === 'number') n = v;
+        }
+        const r = n != null ? { total: n, detail: die + ' ' + n + ' (theirs)' } : sktRollDice(die);
+        if (spendHd){ const pools = sktHdPools(tp), x = pools.find(q => q.die === spendHd && q.current > 0); if (x){ x.current -= 1; sktHdSetPools(tp, pools); } }
+        heal = { amt: r.total + plus, detail: (r.detail || die + ' ' + r.total) + det, tgt };
+      }
+    }
     // A heal for several, from a feature: Fortifying Soul ("a number of
     // creatures equal to your Wisdom modifier… regains 1d10 plus your Ranger
     // level"), Group Recovery, Turn the Tide ("each creature of your

@@ -31557,6 +31557,53 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 661 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.showConfirm = keepSC; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
+    // -- Round 662: a heal from a touch, on the creature picked — Healing Hands (an aasimar: its PB in d4s), the Healer feat (2014: 1d6 + 4 + the creature's Hit Dice; 2024 Battle Medic: a Hit Die it spends + the healer's PB). They spent the use and healed nobody --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepSC = window.showConfirm;
+      const T = panelDefs.turnview, keepArm = T._armed;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const Rs = { '2014': await sktRulesLoad('2014'), '2024': await sktRulesLoad('2024') };
+        const mk = (ed, id, extra) => { const b = Object.assign(sktBlankBuild(ed), { name: id, allBooks: true }, extra); const pc = sktComputeCharacter(b, Rs[ed]); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const setup = (ed, extra) => {
+          state.party = JSON.parse(keepP).concat([mk(ed, 'r662', Object.assign({ cls: 'fighter', level: 8 }, extra)), mk(ed, 'r662b', { cls: 'fighter', level: 5 })]);
+          state.combatants = [{ id: 'r662', name: 'r662', isPC: true, hp: 60, hpMax: 60, ac: 12, initiative: 20, conditions: [] },
+                              { id: 'r662b', name: 'r662b', isPC: true, hp: 10, hpMax: 50, ac: 12, initiative: 19, conditions: [] }];
+          state.activeCombatantId = 'r662'; T._armed = 'r662b'; save();
+        };
+        const ally = () => state.combatants.find(c => c.id === 'r662b'), allyP = () => state.party.find(p => p.id === 'r662b');
+        const use = async (name, typed) => { const a = T._activationsFor(state.combatants[0]).find(x => x.name === name); if (a) await T._useActivation('r662', a.i, typed); return !!a; };
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(-170);
+        openPanel('turnview'); await sleep(200);
+        window.showConfirm = async () => true;
+        // Healing Hands (2024 aasimar, PB 3): 3d4, their 9
+        setup('2024', { species: 'Aasimar' });
+        let had = await use('Healing Hands', 9);
+        ok('Healing Hands: their 3d4 (9) on the creature picked', had && ally().hp === 19, JSON.stringify([had, ally().hp, res()]));
+        // …asked for: its dice said
+        setup('2024', { species: 'Aasimar' });
+        let asked = ''; window.showConfirm = async m => { asked = m; return 6; };
+        await use('Healing Hands');
+        ok('…asked for the roll: 3d4, their 6', /3d4/.test(asked) && ally().hp === 16, JSON.stringify([asked, ally().hp]));
+        window.showConfirm = async () => true;
+        // Healer (2014): 1d6 + 4 + the ally's 5 Hit Dice
+        setup('2014', { extraFeats: ['Healer'] });
+        had = await use('Healer', 3);
+        ok('Healer (2014): 1d6 (3) + 4 + its 5 Hit Dice = 12', had && ally().hp === 22, JSON.stringify([had, ally().hp, res()]));
+        // Healer (2024 Battle Medic): the ally's d10 Hit Die, their 6, + the healer's PB 3; a Hit Die spent
+        setup('2024', { extraFeats: ['Healer'] });
+        const hd0 = allyP().hitDice.current;
+        asked = ''; window.showConfirm = async m => { asked = m; return 6; };
+        had = await use('Healer');
+        ok('Healer (2024): the ally’s d10 Hit Die (6) + PB 3 = 9; that Hit Die spent', had && /1d10 \+ 3/.test(asked) && ally().hp === 19 && allyP().hitDice.current === hd0 - 1, JSON.stringify([had, asked, ally().hp, hd0, allyP().hitDice, res()]));
+        allyP().hitDice = Object.assign({}, allyP().hitDice, { current: 0 });
+        const hp1 = ally().hp;
+        state.combatants[0].actionUsed = false;
+        await use('Healer', 5);
+        ok('…no Hit Dice left: it can’t', ally().hp === hp1 && /no Hit Point Dice/.test(res()), JSON.stringify([ally().hp, res()]));
+      } catch(e){ ok('round 662 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.showConfirm = keepSC; T._armed = keepArm; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
