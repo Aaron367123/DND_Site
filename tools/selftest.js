@@ -31604,6 +31604,64 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 662 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.showConfirm = keepSC; T._armed = keepArm; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
+    // -- Round 663: Balm of the Summer Court (a pool of d6s, the druid level of them; up to half that a use, on the creature picked, + 1 temporary hit point a die) and Combat Wild Shape (2014 Moon: a slot for 1d8 a level, the beast's hit points, only in a form). No pool was kept and neither healed anybody; an undo gives back the slot and the Healer's Hit Die --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepSM = window.showModal, keepSC = window.showConfirm;
+      const T = panelDefs.turnview, keepArm = T._armed;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const Rs = { '2014': await sktRulesLoad('2014'), '2024': await sktRulesLoad('2024') };
+        const mk = (ed, id, extra) => { const b = Object.assign(sktBlankBuild(ed), { name: id, allBooks: true }, extra); const pc = sktComputeCharacter(b, Rs[ed]); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const setup = (ed, extra) => {
+          state.party = JSON.parse(keepP).concat([mk(ed, 'r663', extra), mk(ed, 'r663b', { cls: 'fighter', level: 5 })]);
+          state.combatants = [{ id: 'r663', name: 'r663', isPC: true, hp: 30, hpMax: 60, ac: 12, initiative: 20, conditions: [] },
+                              { id: 'r663b', name: 'r663b', isPC: true, hp: 10, hpMax: 50, ac: 12, initiative: 19, conditions: [] }];
+          state.activeCombatantId = 'r663'; T._armed = 'r663b'; save();
+        };
+        const me = () => state.party.find(p => p.id === 'r663'), ally = () => state.combatants.find(c => c.id === 'r663b'), allyP = () => state.party.find(p => p.id === 'r663b');
+        const use = async (name, typed) => { const a = T._activationsFor(state.combatants[0]).find(x => x.name === name); if (a) await T._useActivation('r663', a.i, typed); return !!a; };
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').slice(-170);
+        const undo = async () => { if (typeof sktUndo === 'function') sktUndo(); else T._undoLast(); await sleep(60); };
+        openPanel('turnview'); await sleep(200);
+        // Balm of the Summer Court (2014 Dreams, druid 6): six d6s, three a use
+        setup('2014', { cls: 'druid', subclass: 'Circle of Dreams', level: 6 });
+        const pool = () => (me().resources || []).find(r => r.name === 'Balm of the Summer Court');
+        ok('Balm of the Summer Court: a pool of 6 d6s', !!pool() && pool().max === 6 && pool().die === 'd6', JSON.stringify(me().resources));
+        let asked = null; window.showModal = async (t, f) => { asked = f; return { n: 5, roll: 11 }; };
+        let had = await use('Balm of the Summer Court');
+        ok('…their 11 on the creature picked, 3 dice spent (no more than half the druid level), 3 temporary hit points', had && ally().hp === 21 && pool().current === 3 && +allyP().tempHp === 3 && asked && asked[0].max === 3,
+          JSON.stringify([had, ally().hp, pool(), allyP().tempHp, asked && asked[0], res()]));
+        // the 2024 druid has it too
+        setup('2024', { cls: 'druid', subclass: 'Circle of Dreams', level: 6 });
+        window.showModal = async () => ({ n: 2, roll: 7 });
+        had = await use('Balm of the Summer Court');
+        ok('…2024 too: their 7, 2 temporary hit points', had && ally().hp === 17 && pool() && pool().current === 4 && +allyP().tempHp === 2, JSON.stringify([had, ally().hp, pool(), allyP().tempHp, res()]));
+        // Combat Wild Shape (2014 Moon, druid 6): not in a form, it can't
+        setup('2014', { cls: 'druid', subclass: 'Circle of the Moon', level: 6 });
+        const slots = () => me().sheet.spellSlots;
+        const ex3 = +slots()[2].expended || 0;
+        window.showModal = async () => ({ l: '3', roll: 12 });
+        had = await use('Combat Wild Shape');
+        ok('Combat Wild Shape: not in a Wild Shape form, it can’t', had && /only while in a Wild Shape form/.test(res()) && (+slots()[2].expended || 0) === ex3, JSON.stringify([had, res(), slots()[2]]));
+        me().wildshape = { name: 'Brown Bear', hp: 10, hpMax: 34, ac: 11 };
+        asked = null; window.showModal = async (t, f) => { asked = f; return { l: '2', roll: 9 }; };
+        had = await use('Combat Wild Shape');
+        ok('…in a form: a level 2 slot, their 2d8 (9), on the beast’s hit points', had && me().wildshape.hp === 19 && (+slots()[2].expended || 0) === ex3 + 1 && state.combatants[0].hp === 30 && /regains 9 hit points/.test(res()) && asked && asked[0].options.length >= 3,
+          JSON.stringify([me().wildshape, slots()[2], state.combatants[0].hp, res(), asked && asked[0].options]));
+        await undo();
+        ok('…an undo gives the slot back', (+slots()[2].expended || 0) === ex3 && me().wildshape.hp === 10, JSON.stringify([slots()[2], me().wildshape]));
+        // the Healer's Hit Die (2024) comes back with an undo too
+        window.showModal = keepSM;
+        setup('2024', { cls: 'fighter', level: 8, extraFeats: ['Healer'] });
+        window.showConfirm = async () => 5;
+        const hd0 = allyP().hitDice.current;
+        await use('Healer');
+        const hd1 = allyP().hitDice.current;
+        await undo();
+        ok('Healer (2024): the Hit Die it spent comes back with an undo', hd1 === hd0 - 1 && allyP().hitDice.current === hd0 && ally().hp === 10, JSON.stringify([hd0, hd1, allyP().hitDice, ally().hp]));
+      } catch(e){ ok('round 663 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.showModal = keepSM; window.showConfirm = keepSC; T._armed = keepArm; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

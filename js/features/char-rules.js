@@ -2531,6 +2531,9 @@ sktDefineEffect(['2024:subclass:druid:Natural Recovery'], ctx => {
 // (1d6) with the better of STR and DEX, and a second as a bonus action (1d4).
 sktDefineEffect(['subclass:Psychic Blades'], ctx => { ctx.psychicBlades = true; });
 sktDefineExtra(['subclass:warlock:Healing Light'], ctx => { _fxPool(ctx, 'Healing Light', 1 + (ctx.level || 1), 'long', { die: 'd6' }); });
+// Balm of the Summer Court: "a pool of fey energy represented by a number of
+// d6s equal to your druid level" — none was kept, so it spent nothing.
+sktDefineExtra(['subclass:druid:Balm of the Summer Court'], ctx => { _fxPool(ctx, 'Balm of the Summer Court', ctx.level || 1, 'long', { die: 'd6' }); });
 sktDefineExtra(['subclass:wizard:Greater Portent'], () => {});   // Portent's third die
 sktDefineExtra(['subclass:wizard:Portent'], ctx => { _fxPool(ctx, 'Portent', (ctx.level || 1) >= 14 ? 3 : 2, 'long', { die: 'd20' });
   _fxAction(ctx, { name: 'Portent', action: 'Special', resource: 'Portent', amount: 1, dice: '1d20', feature: 'Portent', auto: true,

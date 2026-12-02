@@ -621,15 +621,18 @@ registerPanel('turnview', {
     const p = this._partyOf(c);
     if (!p || typeof sktDeriveActivations !== 'function') return [];
     // In a beast's body the druid's own options are not available — the same
-    // reason _attacksFor swaps to the beast's attacks.
-    if (this._wsOf(c)) return [];
+    // reason _attacksFor swaps to the beast's attacks. Only those its text
+    // says are used in the form (Combat Wild Shape: "while you are
+    // transformed by Wild Shape … regain 1d8 hit points"), which a druid
+    // could otherwise never press: it was hidden whenever it could be used.
+    const inForm = !!this._wsOf(c);
     let acts = [];
     try { acts = (typeof sktActivationsOf === 'function' ? sktActivationsOf(p) : sktDeriveActivations((p.sheet && p.sheet.bio && p.sheet.bio.features) || '')) || []; }
     catch(e){ return []; }
     return acts.map((a, i) => {
       const res = a.resource || (this._pool(c, a.name) ? a.name : '');
       return { ...a, i, res, pool: res ? this._pool(c, res) : null };
-    });
+    }).filter(a => !inForm || /\bwhile you are transformed by Wild Shape\b/i.test(String(a.desc || '')));
   },
   // A feature that is used on a hit, from the hit's offers (_pcExtraOptions):
   // Stunning Strike, Hand of Harm, Divine Smite and Paladin's Smite, Fury of
@@ -1005,6 +1008,9 @@ registerPanel('turnview', {
     const sw = sw0 && [sw0[0], sw0[2].replace(/^d/, '1d'), sw0[3]];
     const refill = sw0 && sw0[1] ? this._pool(who, sw0[1].trim()) : null;
     let heal = null;
+    // What a heal spends, once the snapshot is taken (an undo gives it back):
+    // a Hit Die, a spell slot. And temporary hit points it gives beside.
+    const afterSnap = []; let healTemp = null;
     if (sw){
       let n = typeof typed === 'number' ? typed : null;
       if (n == null && typed !== 'roll' && typeof showConfirm === 'function'){
@@ -1047,7 +1053,7 @@ registerPanel('turnview', {
     // spent its use and healed nobody. The creature picked on the right, or
     // the one using it.
     let cost = a.amount || 1;
-    const ph = who.isPC && a.pool ? /^(Lay on Hands|Healing Light|Warrior of the Gods)$/i.exec(a.name) : null;
+    const ph = who.isPC && a.pool ? /^(Lay on Hands|Healing Light|Warrior of the Gods|Balm of the Summer Court)$/i.exec(a.name) : null;
     const wob = who.isPC && /^Wholeness of Body$/i.test(a.name);
     if (ph || wob){
       const p = this._partyOf(who), sh = (p && p.sheet) || {}, AB = (p && p.abilities) || {};
@@ -1074,7 +1080,11 @@ registerPanel('turnview', {
         heal = { amt: n, detail: cost + ' from the pool' + (cure ? ', 5 of them for the poison' : ''), tgt, curePoison: cure };
       } else if (ph){
         const die = String(a.pool.die || (/^Healing Light$/i.test(a.name) ? 'd6' : 'd12')).replace(/^\d*/, '');
-        const most = /^Healing Light$/i.test(a.name) ? Math.min(a.pool.current, Math.max(1, mod('cha'))) : a.pool.current;
+        // (Balm of the Summer Court: "a number of those dice equal to half your
+        // druid level or less", and 1 temporary hit point for each die spent)
+        const balm = /^Balm of the Summer Court$/i.test(a.name);
+        const dLvl = balm ? (((sh.classLevels || []).find(x => x && x.cls === 'druid') || {}).level || (p && p.level) || 1) : 0;
+        const most = /^Healing Light$/i.test(a.name) ? Math.min(a.pool.current, Math.max(1, mod('cha'))) : balm ? Math.min(a.pool.current, Math.max(1, Math.floor(dLvl / 2))) : a.pool.current;
         const avg = (+die.slice(1) + 1) / 2;
         let n = Math.min(most, Math.max(1, Math.ceil(missing / avg))), roll = typeof typed === 'number' ? typed : null;
         if (roll == null && typeof showModal === 'function'){
@@ -1088,6 +1098,7 @@ registerPanel('turnview', {
         cost = n;
         const r = roll != null ? { total: roll, detail: n + die + ' ' + roll + ' (theirs)' } : sktRollDice(n + die);
         heal = { amt: r.total, detail: r.detail || (n + die + ' ' + r.total), tgt };
+        if (balm) healTemp = { tgt, n, detail: '1 for each die spent' };
       } else if (this._edOf(who) === '2014'){
         const lvl = ((sh.classLevels || []).find(x => x.cls === 'monk') || {}).level || (p && p.level) || 1;
         heal = { amt: 3 * lvl, detail: '3 × monk level ' + lvl, tgt };
@@ -1106,6 +1117,29 @@ registerPanel('turnview', {
         const r = n != null ? { total: n, detail: die + ' ' + n + ' (theirs)' } : sktRollDice(die);
         heal = { amt: Math.max(1, r.total + wis), detail: (r.detail || die + ' ' + r.total) + (wis ? (wis > 0 ? ' + ' : ' − ') + Math.abs(wis) : ''), tgt };
       }
+    }
+    // Combat Wild Shape (2014 Circle of the Moon): "while you are transformed
+    // by Wild Shape, you can use a bonus action to expend one spell slot to
+    // regain 1d8 hit points per level of the spell slot expended" — the
+    // beast's hit points take it. It spent the Bonus Action and healed nothing.
+    const cws = !heal && who.isPC && /\bexpend one spell slot to regain 1d8 hit points per level of the spell slot expended\b/i.test(String(a.desc || ''));
+    if (cws){
+      const p = this._partyOf(who), sl = (p && p.sheet && p.sheet.spellSlots) || {};
+      if (!(p && p.wildshape && p.wildshape.name)){ this._setResult(`<span class="dim">${esc(who.name)} can't — only while in a Wild Shape form.</span>`, true); this._render(); return; }
+      const lv = Object.keys(sl).map(Number).filter(l => l >= 1 && (+sl[l].total || 0) - (+sl[l].expended || 0) > 0).sort((x, y) => x - y);
+      if (!lv.length){ this._setResult(`<span class="dim">${esc(who.name)} can't — no spell slot left to spend.</span>`, true); this._render(); return; }
+      let L = lv[lv.length - 1], roll = typeof typed === 'number' ? typed : null;
+      if (roll == null && typed !== 'roll' && typeof showModal === 'function'){
+        const r = await showModal(a.name, [
+          { id: 'l', label: 'Spend which spell slot?', type: 'select', value: String(L), options: lv.map(l => ({ value: String(l), label: 'Level ' + l + ' → ' + l + 'd8 hit points' })) },
+          { id: 'roll', label: 'Their roll, all the d8s together (blank: roll it here)', type: 'number', min: 0 }], 'Heal');
+        if (!r) return;
+        if (lv.includes(+r.l)) L = +r.l;
+        if (+r.roll > 0) roll = +r.roll;
+      }
+      const r = roll != null ? { total: roll, detail: L + 'd8 ' + roll + ' (theirs)' } : sktRollDice(L + 'd8');
+      afterSnap.push(() => { const s = sl[L]; if (s) s.expended = (+s.expended || 0) + 1; });
+      heal = { amt: r.total, detail: (r.detail || L + 'd8 ' + r.total) + ', a level ' + L + ' spell slot spent', tgt: who, beast: p.wildshape };
     }
     // A heal on oneself the text spells out: "regain hit points equal to 1d8
     // + your warlock level" (Indestructible Life), "equal to half your hit
@@ -1163,7 +1197,7 @@ registerPanel('turnview', {
           if (typeof v === 'number') n = v;
         }
         const r = n != null ? { total: n, detail: die + ' ' + n + ' (theirs)' } : sktRollDice(die);
-        if (spendHd){ const pools = sktHdPools(tp), x = pools.find(q => q.die === spendHd && q.current > 0); if (x){ x.current -= 1; sktHdSetPools(tp, pools); } }
+        if (spendHd) afterSnap.push(() => { const pools = sktHdPools(tp), x = pools.find(q => q.die === spendHd && q.current > 0); if (x){ x.current -= 1; sktHdSetPools(tp, pools); } });
         heal = { amt: r.total + plus, detail: (r.detail || die + ' ' + r.total) + det, tgt };
       }
     }
@@ -1288,6 +1322,7 @@ registerPanel('turnview', {
     // The snapshot before the use is spent: an undo gave back the action and
     // the hit points, and not the use — Second Wind's, a Focus Point, a Rage.
     this._snapshot(`${who.name} · ${a.name}`);
+    afterSnap.forEach(f => f());
     let spent = '';
     if (a.pool){
       a.pool.current = Math.max(0, a.pool.current - cost);
@@ -1392,10 +1427,11 @@ registerPanel('turnview', {
     }
     if (heal){
       const C = panelDefs.combat, tg = heal.tgt || who, i = state.combatants.findIndex(x => x.id === tg.id);
-      const before = (state.combatants[i] || tg).hp || 0;
+      const before = (state.combatants[i] || tg).hp || 0, bBefore = heal.beast ? (+heal.beast.hp || 0) : 0;
       if (C && i >= 0 && typeof C._applyHpDelta === 'function') C._applyHpDelta(i, heal.amt, null);
       let now = state.combatants[i] || tg;
-      extra = ' — ' + (tg.id === who.id ? '' : '<strong>' + esc(tg.name) + '</strong> ') + 'regains <strong>' + Math.max(0, (now.hp || 0) - before) + '</strong> hit points <span class="dim">(' + esc(heal.detail) + ')</span>'
+      const got = heal.beast ? Math.max(0, (+heal.beast.hp || 0) - bBefore) : Math.max(0, (now.hp || 0) - before);
+      extra = ' — ' + (tg.id === who.id ? '' : '<strong>' + esc(tg.name) + '</strong> ') + 'regains <strong>' + got + '</strong> hit points <span class="dim">(' + esc(heal.detail) + ')</span>'
         + (heal.refill ? ' and all its ' + esc(heal.refill) : '');
       if (heal.curePoison && C && i >= 0){
         const cond = ((state.combatants[i] || {}).conditions || []).find(x => /^poisoned$/i.test(String(x)));
@@ -1406,6 +1442,8 @@ registerPanel('turnview', {
         if (cond){ C._removeCond(i, cond); extra += ' and is no longer ' + esc(String(cond).toLowerCase()) + ' (Physician’s Touch)'; }
       }
     }
+    // (its record looked up after the heal: a heal can replace it)
+    if (!temp && healTemp){ const t = healTemp.tgt; temp = { p: (t.isPC ? this._partyOf(t) : null) || state.combatants.find(y => y.id === t.id), n: healTemp.n, detail: healTemp.detail }; }
     if (temp && temp.p){
       const had = +temp.p.tempHp || 0;
       if (temp.n > had) temp.p.tempHp = temp.n;
