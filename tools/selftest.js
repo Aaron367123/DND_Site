@@ -32063,7 +32063,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
     // -- Round 672: Telekinetic's shove — the creature picked within 30 ft makes a Strength save against 8 + PB + the feat's ability (its WIS 16, not the CHA 18: DC 14) or moves 5 ft away or toward, on the map — and Shield Master's (2014) Bonus Action shove, prone or away, spending the Bonus Action, not the Action. Each spent the Bonus Action and moved nobody --
     if (!PLAYER){
       const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepSM = window.showModal;
-      const T = panelDefs.turnview, C = panelDefs.combat, BM = panelDefs.battlemap, tk0 = BM._tokens, bmWasOpen = !!(BM._body && BM._body.isConnected);
+      const T = panelDefs.turnview, C = panelDefs.combat, BM = panelDefs.battlemap, tk0 = BM._tokens, bmWasOpen = !!(BM._body && BM._body.isConnected), keepTD = T._d;
       const grid0 = { gt: BM._gridType, fpc: BM._ftPerCell, dr: BM._diagRule };
       try {
         for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
@@ -32108,13 +32108,14 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         // Shield Master (2014): the ogre beside it, shoved prone (its Athletics 20 against a 1) — the Bonus Action
         setup('2014', 'Shield Master', 1);
         cb().actionUsed = true;
-        let rolls = [20, 1]; window.sktD = n => (n === 20 && rolls.length ? rolls.shift() : 1);
+        // (the contest's d20s are the Turn View's own: the full run fixes them)
+        let rolls = [20, 1]; window.sktD = n => (n === 20 && rolls.length ? rolls.shift() : 1); T._d = n => (n === 20 && rolls.length ? rolls.shift() : 1);
         window.showConfirm = async () => true;
         had = await use('Shield Master', 'prone');
         ok('Shield Master: shoved prone for the Bonus Action, after the Attack action', had && (og().conditions || []).some(x => /^prone/i.test(String(x))) && cb().bonusUsed === true,
           JSON.stringify([had, res(), og().conditions, cb().bonusUsed]));
       } catch(e){ ok('round 672 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
-      finally { window.sktD = keepD; window.showModal = keepSM; if (!bmWasOpen && typeof closePanel === 'function') closePanel('battlemap'); BM._tokens = tk0; BM._gridType = grid0.gt; BM._ftPerCell = grid0.fpc; BM._diagRule = grid0.dr; T._mapCache = null;
+      finally { window.sktD = keepD; T._d = keepTD; window.showModal = keepSM; if (!bmWasOpen && typeof closePanel === 'function') closePanel('battlemap'); BM._tokens = tk0; BM._gridType = grid0.gt; BM._ftPerCell = grid0.fpc; BM._diagRule = grid0.dr; T._mapCache = null;
         state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
     // -- Class features: represented, not just text ------------------------
