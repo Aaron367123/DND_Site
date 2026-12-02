@@ -1769,9 +1769,10 @@ registerPanel('combat',{
   },
 
   // What a character's features do as their turn starts, in a fight: a
-  // Champion's Survivor (bloodied and still up: 5 + CON back) and Heroic
-  // Warrior (Heroic Inspiration, if they haven't one). Both were a line on
-  // the sheet that nobody applied.
+  // Champion's Survivor (bloodied and still up: 5 + CON back), Elder
+  // Champion while it is on (10 back), and Heroic Warrior (Heroic
+  // Inspiration, if they haven't one). Each was a line on the sheet that
+  // nobody applied.
   _turnStartFeatures(c, p){
     if (!c || !p || !p.sheet) return;
     const has = n => (p.sheet.featureList || []).some(f => f && f.name === n && !f.info);
@@ -1782,6 +1783,13 @@ registerPanel('combat',{
     }
     // (the heal can write a new party record: the one there now)
     p = (state.party || []).find(x => x && x.id === p.id) || p;
+    // Elder Champion, while it is on: "At the start of each of your turns,
+    // you regain 10 hit points."
+    if ((p.active || {})['Elder Champion']){
+      const i = state.combatants.indexOf(c), cc = state.combatants[i] || c, was = +cc.hp || 0;
+      if (i >= 0 && was < (+cc.hpMax || 0)){ this._applyHpDelta(i, 10, null); said.push('Elder Champion: +' + Math.max(0, ((state.combatants[i] || c).hp || 0) - was) + ' hit points'); }
+      p = (state.party || []).find(x => x && x.id === p.id) || p;
+    }
     if (has('Heroic Warrior') && !p.inspiration){ p.inspiration = true; said.push('Heroic Warrior: Heroic Inspiration'); }
     if (!said.length) return;
     const TV = panelDefs.turnview;

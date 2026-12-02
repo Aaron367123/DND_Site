@@ -548,6 +548,13 @@
     act(ctx, { name: 'Dread Lord', action: 'Action', resource: 'Dread Lord', amount: 1, feature: 'Dread Lord',
       desc: 'For 1 minute, a 30 ft aura of gloom: frightened enemies starting their turn in it take 4d10 psychic, and attacks by sight against you and allies in it have disadvantage.' });
   });
+  def('subclass:paladin:Elder Champion', ctx => {
+    pool(ctx, 'Elder Champion', 1, 'long');
+    act(ctx, { name: 'Elder Champion', action: new24(ctx) ? 'Bonus Action' : 'Action', resource: 'Elder Champion', amount: 1, feature: 'Elder Champion',
+      desc: 'For 1 minute: regain 10 hit points at the start of each of your turns; ' + (new24(ctx)
+        ? 'a spell with a casting time of an action can be cast as a Bonus Action; enemies in your aura have disadvantage on saves against your spells and Channel Divinity.'
+        : 'a paladin spell with a casting time of 1 action can be cast as a bonus action; enemies within 10 feet have disadvantage on saves against your paladin spells and Channel Divinity.') });
+  });
   def('subclass:paladin:Protective Spirit', ctx => note(ctx, 'Protective Spirit: ending your turn in combat below half your hit points, regain 1d6+' + Math.floor(ctx.level / 2) + '.'));
   def('subclass:paladin:Aura of Hate', ctx => note(ctx, 'Aura of Hate: you, and fiends and undead within ' + (ctx.level >= 18 ? 30 : 10) + ' ft, add ' + signed(abm(ctx, 'cha')) + ' to melee weapon damage.'));
   // Ranger
@@ -1086,6 +1093,10 @@
   st({ key: 'Sacred Weapon', label: 'Sacred Weapon', resource: 'Channel Divinity', has: ctx => ctx.actions.some(a => a.name === 'Sacred Weapon'),
     desc: ctx => '+' + abm(ctx, 'cha') + ' to attack rolls with weapons for 1 minute.',
     apply: ctx => { ctx.weaponHit += abm(ctx, 'cha'); } });
+  // Elder Champion: on for its minute, the combat tracker gives the 10 hit
+  // points as each of the paladin's turns starts. They never came.
+  st({ key: 'Elder Champion', label: 'Elder Champion', resource: 'Elder Champion', has: ctx => has(ctx, 'Elder Champion'),
+    desc: '10 hit points back at the start of each of your turns, spells cast faster, and enemies near you have disadvantage on saves against your spells and Channel Divinity.', apply: () => {} });
   st({ key: 'Hexblade\'s Curse', label: 'Hexblade’s Curse', resource: 'Hexblade\'s Curse', has: ctx => has(ctx, 'Hexblade\'s Curse'),
     desc: ctx => 'Against the cursed target: +' + ctx.pb + ' damage, and a critical hit on 19 or 20.',
     apply: ctx => { ctx.damageBonusAll += ctx.pb; ctx.critRange = Math.min(ctx.critRange, 19); } });

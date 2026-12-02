@@ -31662,6 +31662,40 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 663 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.showModal = keepSM; window.showConfirm = keepSC; T._armed = keepArm; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
+    // -- Round 664: Elder Champion — used, it is on (a Bonus Action in 2024, an action in 2014: it read as a Bonus Action off its bullet), and while it is on the paladin regains 10 hit points as each of its turns starts. They never came --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const Rs = { '2014': await sktRulesLoad('2014'), '2024': await sktRulesLoad('2024') };
+        const mk = (ed, id) => { const b = Object.assign(sktBlankBuild(ed), { name: id, allBooks: true, cls: 'paladin', subclass: 'Oath of the Ancients', level: 20 }); const pc = sktComputeCharacter(b, Rs[ed]); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const setup = ed => {
+          state.party = JSON.parse(keepP).concat([mk(ed, 'r664')]);
+          state.combatants = [{ id: 'r664', name: 'r664', isPC: true, hp: 30, hpMax: 150, ac: 18, initiative: 20, conditions: [] },
+                              { id: 'r664o', name: 'r664 Orc', isPC: false, hp: 15, hpMax: 15, ac: 13, initiative: 5, initBonus: 0, conditions: [] }];
+          state.activeCombatantId = 'r664'; state.combatRound = 1; save();
+        };
+        const me = () => state.party.find(p => p.id === 'r664'), cb = () => state.combatants.find(c => c.id === 'r664');
+        const act = () => T._activationsFor(cb()).find(x => x.name === 'Elder Champion');
+        const round = () => { C._nextTurn(); C._nextTurn(); };   // the orc's turn, then the paladin's again
+        openPanel('turnview'); await sleep(200);
+        setup('2014');
+        ok('Elder Champion (2014): an action', act() && act().action === 'Action', JSON.stringify(act()));
+        // not on: no hit points at the turn's start
+        round();
+        ok('…not used: nothing back as its turn starts', cb().hp === 30 && state.activeCombatantId === 'r664', JSON.stringify([cb().hp, state.activeCombatantId]));
+        setup('2024');
+        ok('…2024: a Bonus Action', act() && act().action === 'Bonus Action', JSON.stringify(act()));
+        await T._useActivation('r664', act().i);
+        ok('…used: it is on, its use spent', !!(me().active || {})['Elder Champion'] && (me().resources.find(r => r.name === 'Elder Champion') || {}).current === 0, JSON.stringify([me().active, me().resources.find(r => r.name === 'Elder Champion')]));
+        round();
+        ok('…on: 10 hit points as its turn starts', cb().hp === 40, JSON.stringify([cb().hp, state.activeCombatantId]));
+        cb().hp = 145; round();
+        ok('…no more than its maximum', cb().hp === 150, String(cb().hp));
+      } catch(e){ ok('round 664 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
