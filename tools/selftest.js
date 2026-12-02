@@ -32118,6 +32118,62 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; T._d = keepTD; window.showModal = keepSM; if (!bmWasOpen && typeof closePanel === 'function') closePanel('battlemap'); BM._tokens = tk0; BM._gridType = grid0.gt; BM._ftPerCell = grid0.fpc; BM._diagRule = grid0.dr; T._mapCache = null;
         state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 673: a Soulknife's later features — Psychic Teleportation rolls its die for how far (10 × it), Psychic Veil makes it invisible, and Homing Strikes is offered on a missed Psychic Blade (its die added; spent only if the attack then hits). Each spent its use and did nothing --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const setup = ac => {
+          const b = Object.assign(sktBlankBuild('2024'), { name: 'r673', cls: 'rogue', subclass: 'Soulknife', level: 13, allBooks: true, abilities: { method: 'manual', base: { str: 10, dex: 16, con: 14, int: 12, wis: 12, cha: 10 } } });
+          const pc = sktComputeCharacter(b, R); pc.id = 'r673'; pc.name = 'r673'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r673', name: 'r673', isPC: true, hp: 60, hpMax: 60, ac: 15, initiative: 20, conditions: [] }];
+          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 999; m.hpMax = 999; m.ac = ac || 15; m.name = 'Ogre r673'; m.id = 'og673';
+          state.combatRound = 1; state.activeCombatantId = 'r673'; T._armed = 'og673'; T._lastPcMiss = null; save();
+        };
+        const me = () => state.party.find(p => p.id === 'r673'), cb = () => state.combatants.find(x => x.id === 'r673'), og = () => state.combatants.find(x => x.id === 'og673');
+        const pe = () => (me().resources.find(r => r.name === 'Psionic Energy') || {}).current;
+        const use = async (name, typed) => { const a = T._activationsFor(cb()).find(x => x.name === name); if (a) await T._useActivation('r673', a.i, typed); return !!a; };
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        openPanel('turnview'); await sleep(200);
+        // Psychic Teleportation: their 4 — up to 40 ft, a die spent
+        setup();
+        let p0 = pe();
+        let had = await use('Psychic Teleportation', 4);
+        ok('Psychic Teleportation: their 4 — up to 40 ft, a Psionic Energy die spent', had && /up to 40 ft/.test(res()) && pe() === p0 - 1, JSON.stringify([had, res(), p0, pe()]));
+        // Psychic Veil: invisible
+        setup();
+        had = await use('Psychic Veil');
+        ok('Psychic Veil: invisible, for the Magic action', had && (cb().conditions || []).includes('Invisible') && cb().actionUsed === true, JSON.stringify([had, cb().conditions, cb().actionUsed, res()]));
+        // Homing Strikes: a Psychic Blade misses (a 2 + 8 = 10 vs AC 15), the die (a 6) makes it hit — spent
+        const blade = () => T._attacksFor(cb()).findIndex(a => a && /^Psychic Blades$/.test(a.name));
+        setup(15);
+        let seq = [2, 6]; T._d = n => (seq.length ? seq.shift() : 1);
+        p0 = pe();
+        T._rollAttack(blade(), { attacker: cb(), target: og() });
+        const opt = T._lastPcMiss ? T._pcMissOptions(T._lastPcMiss).find(x => x.key === 'homing') : null;
+        ok('Homing Strikes: offered on the missed Psychic Blade', !!opt && opt.ok, JSON.stringify([blade(), !!T._lastPcMiss, opt, res()]));
+        const h0 = og().hp;
+        if (opt) T._rescueMiss('homing');
+        ok('…its 6 makes it hit (16 vs 15): the damage lands, the die spent', og().hp < h0 && pe() === p0 - 1, JSON.stringify([og().hp, h0, p0, pe(), res()]));
+        // still a miss (AC 19, a 3): not spent
+        setup(19);
+        seq = [2, 3]; p0 = pe();
+        T._rollAttack(blade(), { attacker: cb(), target: og() });
+        if (T._lastPcMiss) T._rescueMiss('homing');
+        ok('…still a miss (13 vs 19): the die isn’t spent', pe() === p0 && /isn’t spent/.test(res()), JSON.stringify([p0, pe(), res()]));
+        // a Shortsword's miss: not offered
+        setup(15);
+        seq = [2]; const sw = T._attacksFor(cb()).findIndex(a => a && !/Psychic/.test(a.name) && !a.ranged && a.pc && !a.spell);
+        T._rollAttack(sw, { attacker: cb(), target: og() });
+        const opt2 = T._lastPcMiss ? T._pcMissOptions(T._lastPcMiss).find(x => x.key === 'homing') : null;
+        ok('…not on another weapon’s miss', sw >= 0 && !opt2, JSON.stringify([sw, opt2]));
+      } catch(e){ ok('round 673 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; T._lastPcMiss = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

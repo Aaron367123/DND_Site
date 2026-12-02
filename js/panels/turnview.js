@@ -1427,6 +1427,24 @@ registerPanel('turnview', {
         whisper.cost = free ? ' — its free use until a long rest' : ' — a Psionic Energy die spent';
       }
     }
+    // Psychic Teleportation (Soulknife): "expend one Psionic Energy Die and
+    // roll it … up to a number of feet away equal to 10 times the number
+    // rolled" — the die rolled (or theirs), and how far. It only spent the die.
+    let tport = null;
+    if (who.isPC && /\bup to a number of feet away equal to 10 times the number rolled\b/i.test(String(a.desc || ''))){
+      const pool = this._pool(who, 'Psionic Energy'), die = '1' + String((pool && pool.die) || 'd6').replace(/^\d*/, '');
+      let n = typeof typed === 'number' ? typed : null;
+      if (n == null && typed !== 'roll' && typeof showConfirm === 'function'){
+        const v = await showConfirm(who.name + ' uses ' + a.name + ': ' + die + ' × 10 ft.', { title: a.name, confirmLabel: 'Teleport', input: { label: 'Their ' + die + ' roll (blank: roll it here)', min: 1, max: 12 } });
+        if (v === false) return;
+        if (typeof v === 'number') n = v;
+      }
+      const r = n != null ? { total: n, detail: die + ' ' + n + ' (theirs)' } : sktRollDice(die);
+      tport = { ft: 10 * r.total, detail: r.detail || die + ' ' + r.total };
+    }
+    // Psychic Veil (Soulknife): "you gain the Invisible condition for 1 hour
+    // or until you dismiss this effect" — on, for its hour. It only spent the use.
+    const veil = who.isPC && /\byou gain the Invisible condition for 1 hour or until you dismiss this effect\b/i.test(String(a.desc || ''));
     // Speedy Recovery (2024 Durable): a Bonus Action that spends one Hit Point
     // Die and heals its roll. It spent the bonus action and nothing else —
     // no die gone, no hit points back.
@@ -1475,6 +1493,11 @@ registerPanel('turnview', {
     if (cleave){
       const p = (state.party || []).find(x => x && x.id === cleave.id);
       if (p){ p.active = Object.assign({}, p.active, { 'Elemental Cleaver': cleave.v }); extra += ' — the infused weapon now deals ' + esc(cleave.v) + ' damage'; }
+    }
+    if (tport) extra += ' — teleports to a space it can see up to <strong>' + tport.ft + ' ft</strong> away <span class="dim">(10 × ' + esc(tport.detail) + ')</span>';
+    if (veil){
+      const C2 = panelDefs.combat, vi = state.combatants.findIndex(x => x.id === who.id);
+      if (C2 && vi >= 0 && typeof C2._setCondTimer === 'function'){ C2._setCondTimer(vi, 'Invisible', { kind: 'rounds', left: 600 }); extra += ' — invisible for an hour (until it deals damage or forces a save)'; }
     }
     if (whisper) extra += ' — up to ' + whisper.pb + ' creatures it can see can speak telepathically with it for <strong>' + whisper.n + '</strong> hour' + (whisper.n === 1 ? '' : 's') + ' (within 1 mile) <span class="dim">(' + esc(whisper.detail) + ')</span>' + whisper.cost;
     // Moonlight Step: "Advantage on the next attack roll you make before the
@@ -5877,6 +5900,16 @@ registerPanel('turnview', {
             : (plus ? '+' + plus : 'd' + die) + ' to the roll' + (react ? ', ' + (w.id === c.id ? 'its' : w.name + '’s') + ' Reaction' : '') + (pool ? (react ? ' and ' : ', ') + (+a.amount || 1) + ' ' + a.resource : '') });
       });
     });
+    // Homing Strikes (Soulknife): "If you make an attack roll with your Psychic
+    // Blades and miss the target, you can roll one Psionic Energy Die and add
+    // the number rolled to the attack roll. If this causes the attack to hit,
+    // the die is expended." It was a button beside the miss that did nothing.
+    const pe = (p.resources || []).find(r => r && r.name === 'Psionic Energy');
+    if (/^Psychic Blade/i.test(String(o.label || '')) && pe && (+pe.current || 0) >= 1 && (((p.sheet || {}).activations) || []).some(a => a && a.name === 'Homing Strikes')){
+      const die = String(pe.die || 'd6').replace(/^\d*/, ''), top = +die.slice(1) || 6;
+      out.push({ key: 'homing', label: 'Homing Strikes', dice: die, ok: o.nat !== 1 && need <= top, homing: top,
+        why: o.nat === 1 ? 'a natural 1 misses whatever is added' : need > top ? 'it needs ' + need + ' — more than a ' + die + ' can roll' : 'a Psionic Energy die added — spent only if the attack then hits (' + pe.current + ' left)' });
+    }
     // Graze (a weapon mastery): a miss still deals the ability modifier.
     if (String(o.mastery || '').toLowerCase() === 'graze' && (o.masteryMod || 0) > 0)
       out.push({ key: 'graze', label: 'Graze', dice: String(o.masteryMod) + (o.type ? ' ' + o.type : ''), ok: true, why: 'a miss with this weapon still deals ' + o.masteryMod + ' damage' });
@@ -5914,6 +5947,9 @@ registerPanel('turnview', {
       const n = this._d(+x.dice.slice(1) || 6);
       o.total += n; desc = `Bardic Inspiration +${n}`;
       p.bardicInspiration = false; p.bardicFrom = null;
+    } else if (x.homing){
+      const n = this._d(x.homing);
+      o.total += n; desc = `Homing Strikes +${n}`;
     } else if (x.ally){
       const w = this._order().find(y => y.id === x.ally.wid), wp = w ? this._partyOf(w) : null;
       const n = x.ally.plus || this._d(x.ally.die);
@@ -5931,6 +5967,12 @@ registerPanel('turnview', {
     }
     m.used.push(key);
     const hit = o.crit || (o.nat !== 1 && o.total >= ac);
+    // (Homing Strikes' die is spent only on the hit it makes)
+    if (x.homing){
+      const pe = (p.resources || []).find(r => r && r.name === 'Psionic Energy');
+      if (hit && pe){ pe.current = Math.max(0, (+pe.current || 0) - 1); desc += ' (a Psionic Energy die spent)'; }
+      else if (!hit) desc += ' (the die isn’t spent)';
+    }
     if (!hit){
       const txt = `<span class="miss">Still a miss</span> — ${esc(o.label)} vs ${esc(t.name)}: <strong>${o.total}</strong> <span class="dim">vs AC ${ac} · ${esc(desc)}</span>`;
       this._setResult(txt, true); this._log.unshift(`<strong>${esc(c.name)}</strong> — ${esc(desc)}; still misses ${esc(t.name)} (${o.total} vs AC ${ac})`);
