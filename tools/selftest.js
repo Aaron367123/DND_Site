@@ -31524,6 +31524,39 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 660 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTd; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
+    // -- Round 661: Land's Aid (2024 Circle of the Land) — once its CON save is applied, the 2d6 heal for one creature in the area is there to give (their roll, or rolled here). The thorns hurt; the flowers healed nobody --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepSC = window.showConfirm;
+      const T = panelDefs.turnview;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'r661', cls: 'druid', subclass: 'Circle of the Land', level: 6, abilities: { method: 'manual', base: { str: 10, dex: 12, con: 14, int: 10, wis: 16, cha: 10 } } });
+        const pc = sktComputeCharacter(b, R); pc.id = 'r661'; pc.name = 'r661'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
+        state.party = JSON.parse(keepP).concat([pc]);
+        state.combatants = [{ id: 'r661', name: 'r661', isPC: true, hp: 40, hpMax: 40, ac: 12, initiative: 20, conditions: [] }];
+        state.activeCombatantId = 'r661'; save();
+        const me = () => state.party.find(x => x.id === 'r661');
+        const ws = () => ((me().resources || []).find(r => r.name === 'Wild Shape') || {}).current;
+        openPanel('turnview'); await sleep(200);
+        const act = T._activationsFor(state.combatants[0]).find(x => x.name === 'Land’s Aid' || x.name === "Land's Aid");
+        const w0 = ws();
+        let asked = '';
+        window.showConfirm = async (msg, o) => { asked = msg; return 7; };
+        if (act) await T._useActivation('r661', act.i, 'applied');
+        const roll = (me().rolls || [])[0] || {};
+        ok('Land’s Aid applied: the 2d6 heal for one creature is there to give — their 7', !!act && /2d6 hit points to one creature/.test(asked) && roll.total === 7 && roll.many === 1 && roll.type === 'hit points' && ws() === w0 - 1, JSON.stringify([!!act, asked, roll, w0, ws(), String(T._result || '').replace(/<[^>]+>/g, '').slice(-160)]));
+        // …rolled here when left blank
+        me().rolls = []; window.showConfirm = async () => true;
+        (me().resources || []).forEach(r => { if (r.name === 'Wild Shape') r.current = r.max; });
+        state.combatants[0].actionUsed = false; state.combatants[0].bonusUsed = false;
+        const keepSD = window.sktD; window.sktD = n => 4;
+        try { if (act) await T._useActivation('r661', act.i, 'applied'); } finally { window.sktD = keepSD; }
+        const r2 = (me().rolls || [])[0] || {};
+        ok('…left blank: rolled here, 2d6', r2.many === 1 && r2.total >= 2 && r2.total <= 12, JSON.stringify(r2));
+      } catch(e){ ok('round 661 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.showConfirm = keepSC; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

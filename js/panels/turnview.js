@@ -1158,6 +1158,25 @@ registerPanel('turnview', {
       const r = n != null ? { total: n, detail: die + ' ' + n + ' (theirs)' } : sktRollDice(die);
       group = { p, total: r.total + plus, many, text: (r.detail || die + ' ' + r.total) + ' + ' + plus };
     }
+    // Land's Aid: "One creature of your choice in that area regains 2d6 Hit
+    // Points" — once the save is applied, the heal to give, as the group
+    // heals above are (one pick). The thorns hurt; the flowers healed nobody.
+    if (!group && !heal && who.isPC && typed === 'applied'){
+      const p = this._partyOf(who), fl = ((p && p.sheet) || {}).featureList || [];
+      const f = fl.find(x => x && x.name === a.name) || fl.find(x => x && x.name === a.feature);
+      const lm = /\bOne creature of your choice in (?:that|the) area regains (\d*d\d+) Hit Points\b/i.exec(String((f && f.text) || a.desc || ''));
+      if (lm && p){
+        const die = lm[1].replace(/^d/, '1d');
+        let n = null;
+        if (typeof showConfirm === 'function'){
+          const v = await showConfirm(who.name + ' — ' + a.name + ': ' + die + ' hit points to one creature in the area.', { title: a.name, confirmLabel: 'Roll it',
+            input: { label: 'Their ' + die + ' roll (blank: roll it here)', min: 1, max: 100 } });
+          if (typeof v === 'number') n = v;
+        }
+        const r = n != null ? { total: n, detail: die + ' ' + n + ' (theirs)' } : sktRollDice(die);
+        group = { p, total: r.total, many: 1, text: r.detail || die + ' ' + r.total };
+      }
+    }
     // Mantle of Inspiration: a Bardic Inspiration die rolled, and twice the
     // roll in temporary hit points to each of up to Charisma-modifier others.
     // It spent the use and gave none.
