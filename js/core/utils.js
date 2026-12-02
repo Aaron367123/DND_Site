@@ -3559,7 +3559,9 @@ function sktMoveBudget(speed, c){
   if (speed != null && c && c.aimed && c.aimed.k && c.aimed.k === sktMoveKey()) return 0;
   // Sentinel's Halt: an opportunity attack hit it — Speed 0 for the rest of the turn.
   if (speed != null && c && c.halted && c.halted === sktMoveKey()) return 0;
-  return speed == null ? null : speed * (1 + Math.max(0, +(c && c.dashes) || 0));
+  // Instinctive Pounce: half its Speed more, the turn it entered its Rage.
+  const pounce = speed != null && c && c.pounce && c.pounce === sktMoveKey() ? Math.floor(speed / 2) : 0;
+  return speed == null ? null : speed * (1 + Math.max(0, +(c && c.dashes) || 0)) + pounce;
 }
 
 // ─── Dice ────────────────────────────────────────────────────────────────────

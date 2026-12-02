@@ -31881,6 +31881,70 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { C.openAreaSave = keepAS; BM._tokens = tk0; BM._gridType = grid0.gt; BM._ftPerCell = grid0.fpc; BM._diagRule = grid0.dr; T._mapCache = null;
         state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 669: Countercharm (a 2024 bard's Reaction) on a failed save against Charmed or Frightened — the save rerolled with advantage, for the bard's Reaction, on the end-of-turn card and in the area-save dialog (whose rows now say what the save is against); not against Poisoned. And Instinctive Pounce: raging, half its Speed more to move that turn. Countercharm was never offered; Pounce was a note --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepQ = C._condSaves;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const mk = (id, extra) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        let seq = [];
+        window.sktD = n => (n === 20 && seq.length ? seq.shift() : 1);
+        const setup = (cond) => {
+          state.party = JSON.parse(keepP).concat([mk('r669', { cls: 'fighter', level: 5 }), mk('r669b', { cls: 'bard', level: 7 })]);
+          state.combatants = [{ id: 'r669', name: 'r669', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 20, conditions: [cond] },
+                              { id: 'r669b', name: 'r669b', isPC: true, hp: 40, hpMax: 40, ac: 14, initiative: 18, conditions: [] }];
+          state.combatRound = 1; state.activeCombatantId = 'r669'; C._condSaves = []; save();
+        };
+        const bard = () => state.combatants.find(c => c.id === 'r669b'), fig = () => state.combatants.find(c => c.id === 'r669');
+        openPanel('turnview'); await sleep(200);
+        // the end-of-turn card: Frightened, WIS DC 15 — a 3 fails; Countercharm offered
+        setup('Frightened');
+        C._queueCondSave(fig(), 'Frightened', { ab: 'wis', dc: 15 });
+        let q = C._condSaves[0];
+        seq = [3]; C._answerCondSave(q.k, 'roll');
+        q = C._condSaves.find(x => x.cid === 'r669');
+        const offers = q && q.rolled ? C._saveRescues(fig(), q.rolled, 'wis', 15) : [];
+        const cc = offers.find(x => x.key === 'cc:r669b');
+        ok('Countercharm: a failed save against Frightened — the bard’s offer', !!cc && cc.ok, JSON.stringify(offers.map(x => x.key)));
+        // rerolled with advantage: 4 and 18, the 18 — saved, the fear gone, the bard's Reaction spent
+        seq = [4, 18]; C._answerCondSave(q.k, 'rescue', 'cc:r669b');
+        ok('…rerolled with advantage (4 / 18): saved, Frightened gone, the bard’s Reaction spent', !fig().conditions.includes('Frightened') && bard().reactionUsed === true,
+          JSON.stringify([fig().conditions, bard().reactionUsed, C._condSaves]));
+        // not against Poisoned
+        setup('Poisoned');
+        C._queueCondSave(fig(), 'Poisoned', { ab: 'con', dc: 15 });
+        q = C._condSaves[0]; seq = [3]; C._answerCondSave(q.k, 'roll');
+        q = C._condSaves.find(x => x.cid === 'r669');
+        const off2 = q && q.rolled ? C._saveRescues(fig(), q.rolled, 'con', 15) : [];
+        ok('…not against Poisoned', !off2.some(x => /^cc:/.test(x.key)), JSON.stringify(off2.map(x => x.key)));
+        // its Reaction used: not offered
+        setup('Frightened'); bard().reactionUsed = true;
+        const off3 = C._saveRescues(fig(), { total: 5, nat: 3, passed: false, used: [], cond: 'Frightened' }, 'wis', 15);
+        ok('…its Reaction used: not offered', !off3.some(x => /^cc:/.test(x.key)), JSON.stringify(off3.map(x => x.key)));
+        // the area-save dialog: a fear's save, failed — Countercharm among the rescues
+        setup('Prone'); C._condSaves = [];
+        C.openAreaSave({ name: 'r669 Fear', ab: 'WIS', dc: 30, parts: [], cond: { cond: 'Frightened' }, targets: ['r669'], src: { id: 'x', name: 'x' }, onApplied: () => {} });
+        await sleep(60);
+        seq = [3, 3, 3]; const rb = document.querySelector('[data-as="roll"]'); if (rb) rb.click();
+        await sleep(60);
+        const resc = Array.from(document.querySelectorAll('[data-as="rescue"]')).map(b => b.textContent.trim());
+        ok('…in the area-save dialog too', resc.some(x => /^Countercharm/.test(x)), JSON.stringify(resc));
+        const cx = document.querySelector('[data-as="cancel"]'); if (cx) cx.click();
+        await sleep(40);
+        // Instinctive Pounce (Path of the Berserker 7): raging — half its Speed more this turn
+        state.party = JSON.parse(keepP).concat([mk('r669', { cls: 'barbarian', subclass: 'Path of the Berserker', level: 7 })]);
+        state.combatants = [{ id: 'r669', name: 'r669', isPC: true, hp: 60, hpMax: 60, ac: 15, initiative: 20, conditions: [] }];
+        state.activeCombatantId = 'r669'; save();
+        const b0 = sktMoveBudget(40, fig());
+        const a = T._activationsFor(fig()).find(x => x.name === 'Rage');
+        await T._useActivation('r669', a.i);
+        const b1 = sktMoveBudget(40, fig());
+        ok('Instinctive Pounce: raging, 40 ft → 60 ft to move this turn', b0 === 40 && b1 === 60 && /Instinctive Pounce/.test(String(T._result || '')), JSON.stringify([b0, b1, String(T._result || '').replace(/<[^>]+>/g, '')]));
+      } catch(e){ ok('round 669 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; C._condSaves = keepQ; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); C._renderCondSaves && C._renderCondSaves(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

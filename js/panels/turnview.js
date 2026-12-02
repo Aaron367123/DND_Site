@@ -139,7 +139,7 @@ registerPanel('turnview', {
       + (state.combatants || []).map(c =>
           [c.id, c.name, c.hp, c.hpMax, c.ac, c.initiative, c.isPC ? 1 : 0,
            c.reactionUsed ? 1 : 0, c.actionUsed ? 1 : 0, c.bonusUsed ? 1 : 0,
-           c.dodging ? 1 : 0, c.disengaged ? 1 : 0, c.legendaryUsed || 0, c.hidden ? 1 : 0, c.dashes || 0, c.readied ? 1 : 0, c.stood || 0,
+           c.dodging ? 1 : 0, c.disengaged ? 1 : 0, c.legendaryUsed || 0, c.hidden ? 1 : 0, c.dashes || 0, c.pounce ? 1 : 0, c.readied ? 1 : 0, c.stood || 0,
            c.helping ? c.helping.target : '',
            c.lair ? 1 : 0, c.lairUsed ? c.lairUsed.round + ':' + c.lairUsed.i : '',
            (c.conditions || []).join(',')].join('~')
@@ -1392,10 +1392,15 @@ registerPanel('turnview', {
     // Rage: the party card's own switch, as the sheet's is — its damage and
     // its resistances read that. Only the use was spent here before, so a
     // raging barbarian hit for 8 where it was 10 and took a full 15.
-    let raged = false;
+    let raged = false, pounced = false;
     if (/^Rage$/i.test(a.name) && who.isPC){
       const P = panelDefs.party, rec = this._partyOf(who), pi = rec ? state.party.indexOf(rec) : -1;
       if (P && typeof P._setRage === 'function' && pi >= 0){ P._setRage(pi, true, { paid: true }); raged = true; }
+      // Instinctive Pounce: "As part of the Bonus Action you take to enter
+      // your Rage, you can move up to half your Speed." It was a note.
+      if (raged && rec && (((rec.sheet || {}).featureList) || []).some(f => f && f.name === 'Instinctive Pounce' && !f.info) && typeof sktMoveKey === 'function'){
+        const live = state.combatants.find(x => x.id === who.id) || who; live.pounce = sktMoveKey(); who.pounce = live.pounce; pounced = true;
+      }
     }
     // Action Surge: one more action this turn (2024: not the Magic action).
     let extra = '';
@@ -1519,7 +1524,7 @@ registerPanel('turnview', {
         id: typeof uid === 'function' ? uid() : String(Date.now()), many: group.many, temp: !!group.temp }].concat(group.p.rolls || []).slice(0, 6);
       extra += ' — <strong>' + group.total + '</strong> ' + (group.temp ? 'temporary ' : '') + 'hit points to give each creature picked' + (group.many < 20 ? ', up to ' + group.many : '') + ' <span class="dim">(' + esc(group.text) + ')</span>';
     }
-    if (raged) extra += ' — raging';
+    if (raged) extra += ' — raging' + (pounced ? ', and it can move up to half its Speed (Instinctive Pounce)' : '');
     // A feature that is a switch on the sheet (Bladesong, Innate Sorcery,
     // Sacred Weapon, Hexblade's Curse): on, as the sheet's own button turns
     // it — its AC, its bonus to hit, its advantage read that. Paid for above.
@@ -3943,7 +3948,7 @@ registerPanel('turnview', {
       round: state.combatRound, active: state.activeCombatantId,
       combat: this._order().map(c => ({
         id:c.id, hp:c.hp, dead:c.dead, stable:c.stable, reactionUsed:c.reactionUsed, ac:c.ac, shieldAc:c.shieldAc,
-        actionUsed:c.actionUsed, bonusUsed:c.bonusUsed, dodging:c.dodging, dashes:c.dashes || 0, stood:c.stood || 0, aimed:c.aimed ? {...c.aimed} : null, readied:c.readied ? {...c.readied} : null,
+        actionUsed:c.actionUsed, bonusUsed:c.bonusUsed, dodging:c.dodging, dashes:c.dashes || 0, pounce:c.pounce || null, stood:c.stood || 0, aimed:c.aimed ? {...c.aimed} : null, readied:c.readied ? {...c.readied} : null,
         // (a Help used by the roll being undone, and a hiding creature's
         // cover blown by it, come back with it)
         disengaged:c.disengaged, helping:c.helping ? {...c.helping} : null, hidden:c.hidden ? {...c.hidden} : null,

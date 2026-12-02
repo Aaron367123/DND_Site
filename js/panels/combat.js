@@ -2914,6 +2914,23 @@ registerPanel('combat',{
           why: need > top ? 'it needs ' + need + ' — more than ' + (die ? 'a d' + die : '+' + flat) + ' gives' : (die ? 'd' + die : '+' + flat) + ', ' + (w.id === c.id ? 'its' : w.name + '’s') + ' Reaction' + (pool ? ' and ' + (+a.amount || 1) + ' ' + a.resource : '') });
       });
     });
+    // Countercharm (a 2024 bard): "If you or a creature within 30 feet of you
+    // fails a saving throw against an effect that applies the Charmed or
+    // Frightened condition, you can take a Reaction to cause the save to be
+    // rerolled, and the new roll has Advantage." It was never offered.
+    if (/^(charmed|frightened)\b/i.test(String(row.cond || ''))){
+      const T = panelDefs.turnview;
+      (state.combatants || []).forEach(w => {
+        if (!w || !w.isPC || (w.hp || 0) <= 0 || w.reactionUsed) return;
+        if ((w.conditions || []).some(x => INC.test(String(x).toLowerCase()))) return;
+        const wp = state.party.find(x => x.id === w.id); if (!wp) return;
+        if (!((wp.sheet || {}).activations || []).some(a => a && a.name === 'Countercharm' && /reaction/i.test(a.action || ''))) return;
+        const ft = w.id === c.id || !T || typeof T._ftBetween !== 'function' ? null : T._ftBetween(w, c);
+        if (ft != null && ft > 30) return;
+        out.push({ key: 'cc:' + w.id, label: 'Countercharm' + (w.id === c.id ? '' : ' (' + w.name + ')'), dice: 'd20', ok: true, cc: w.id,
+          why: 'reroll the save with advantage — the new roll stands; ' + (w.id === c.id ? 'its' : w.name + '’s') + ' Reaction' });
+      });
+    }
     return out.filter(x => !used.includes(x.key));
   },
   // Roll one of them onto the row: its total, d20 and result change; what it
@@ -2936,6 +2953,11 @@ registerPanel('combat',{
     } else if (key === 'bi' || x.act){
       const r = x.flat ? { total: x.flat } : forced > 0 ? { total: forced } : sktRollDice(key === 'bi' ? '1' + x.dice : x.dice);
       row.total += r.total; desc = x.label + ' +' + r.total;
+    } else if (x.cc){
+      // (with Advantage: two d20s, the higher — or the one the player kept)
+      const a1 = forced > 0 ? forced : sktD(20), a2 = forced > 0 ? null : sktD(20), n2 = a2 == null ? a1 : Math.max(a1, a2);
+      row.total = n2 + mod; row.nat = n2;
+      desc = x.label + ': reroll with advantage ' + (a2 == null ? n2 + ' (theirs)' : a1 + ' / ' + a2 + ' → ' + n2);
     } else {
       const n2 = forced > 0 ? forced : sktD(20), keep = key === 'luck' ? Math.max(typeof row.nat === 'number' ? row.nat : was - mod, n2) : n2;
       row.total = key === 'luck' ? Math.max(was, n2 + mod) : n2 + mod + (x.plus || 0);
@@ -2965,6 +2987,7 @@ registerPanel('combat',{
       else if (key === 'luck') dec(res('Luck Points'));
       else if (key === 'hero') p.inspiration = false;
       else if (key === 'indom') dec(res('Indomitable'));
+      else if (key.startsWith('cc:')){ const live = state.combatants.find(y => y.id === key.slice(3)); if (live) live.reactionUsed = true; }
       else if (key.startsWith('ally:')){
         const [, wid, ...rest] = key.split(':'), name = rest.join(':');
         const wp = state.party.find(y => y.id === wid), a = wp && ((wp.sheet || {}).activations || []).find(y => y.name === name);
@@ -3633,7 +3656,8 @@ registerPanel('combat',{
       const c = state.combatants.find(x => x.id === id);
       const cover = /^dex/i.test(ab) ? covers[id] || 0 : 0;
       const r = this.rollSave(c, ab, dc, { spell: $('#as-spell') ? $('#as-spell').checked : !!pre.spell, cover, cond: pre.cond && pre.cond.cond });
-      return { id, total: r.auto ? '—' : r.total, nat: r.nat, detail: r.detail, passed: r.passed, lr: false, cover: r.auto ? 0 : cover };
+      // (and what it is against: Countercharm, Survivor want a charm or a fear)
+      return { id, total: r.auto ? '—' : r.total, nat: r.nat, detail: r.detail, passed: r.passed, lr: false, cover: r.auto ? 0 : cover, cond: (pre.cond && pre.cond.cond) || '' };
     };
     const close = () => {
       back.remove();
