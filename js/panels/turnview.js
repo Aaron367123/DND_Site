@@ -2727,6 +2727,14 @@ registerPanel('turnview', {
         // read; these two weren't.
         row.sharp = !row.spell && !!row.ranged && (p.sheet.featureList || []).some(f => f && f.name === 'Sharpshooter' && !f.info);
         if (row.sharp && ((p.build && p.build.edition) || p.rules || '2024') !== '2014') row.closeOk = true;
+        // Ray of Frost's hit: "its Speed is reduced by 10 feet until the start
+        // of your next turn" (the Slow mastery's own mark). Only its damage
+        // was dealt.
+        if (row.spell){
+          const R0 = typeof _sktRulesReady !== 'undefined' && _sktRulesReady[this._edOf(c)];
+          const s0 = R0 && typeof sktRulesSpell === 'function' ? sktRulesSpell(R0, a.name) : null;
+          if (s0 && /\bspeed is reduced by 10 feet until the start of your next turn\b/i.test(JSON.stringify(s0.entries || []).replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1'))) row.hitSlow = true;
+        }
         // A cantrip the target saves against (Vicious Mockery: "DC 15 WIS")
         // read as "+15 to hit". It's a save: the target fails or makes it.
         const dc = /^DC\s*(\d+)\s*([A-Za-z]{3})?/.exec(String(a.atkBonus || ''));
@@ -4335,6 +4343,7 @@ registerPanel('turnview', {
     const t = o.target;
     const tag = usedName ? ` <span class="dim">(${esc(usedName)})</span>` : '';
     if (o.hit && o.pcAtk && o.mastery){ const mn = this._masteryOnHit(o, t); if (mn) o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + mn; }
+    if (o.hit && o.pcAtk && o.hitSlow && (t.hp || 0) > 0){ t.slowed = { by: o.attackerId }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + '’s speed −10 ft until the start of ' + o.attacker + '’s next turn'; }
     // A save has no attack roll, so there is no "18 vs AC 16" to show.
     const vs = o.total == null ? ''
       // (the AC it had to beat: cover and a Shield included)
@@ -5018,7 +5027,7 @@ registerPanel('turnview', {
     this._resolve({ attackerId: c.id, attacker: c.name, label: o.label || a.name, target: t, halt: !!o.halt,
                     total, crit, hit, dmg, parts, queued: !!o.queued, nat, bonus, hitNote, onHit: a.pc ? null : (a.onHit || null), acBonus: cov.ac || 0,
                     type: parts.length ? parts[0].type : '', detail,
-                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str,
+                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str, hitSlow: !!a.hitSlow,
                     // a druid's beast-form attack: what a Wild Shape form's hit adds (Lunar Form)
                     wsAtk: !a.pc && !!c.isPC && !!this._wsOf(c),
                     // its weapon mastery, and the ability modifier its damage carries (Graze, Topple)

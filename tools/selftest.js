@@ -32476,6 +32476,45 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 679 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { C.openAreaSave = keepOAS; window.sktD = keepD; T._d = keepTD; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 680: Ray of Frost's hit — the target's speed is 10 ft lower until the start of the caster's next turn (the Slow mastery's mark, which the map and the move budget read); a miss leaves it; the caster's next turn ends it. Only the damage was dealt --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const mk = (id, extra) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b;
+          pc.sheet.attacks = (pc.sheet.attacks || []).concat([{ name: 'Ray of Frost', atkBonus: '+7', damage: '2d8 cold', spell: true }, { name: 'Produce Flame', atkBonus: '+7', damage: '2d8 fire', spell: true }]);
+          pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const cb = () => state.combatants.find(x => x.id === 'r680'), foe = () => state.combatants.find(x => x.id === 'f680');
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        openPanel('turnview'); await sleep(200);
+        const setup = () => {
+          state.party = JSON.parse(keepP).concat([mk('r680', { cls: 'druid', level: 6 })]);
+          state.combatants = [{ id: 'r680', name: 'r680', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 20, conditions: [] }];
+          C.addMonster(ogre); const m = state.combatants[1]; m.id = 'f680'; m.name = 'Foe r680'; m.hp = 200; m.hpMax = 200;
+          state.combatRound = 1; state.activeCombatantId = 'r680'; T._queue = null; T._armed = 'f680'; save();
+        };
+        setup();
+        const L = T._attacksFor(cb()), rf = L.findIndex(a => a.name === 'Ray of Frost'), pf = L.findIndex(a => a.name === 'Produce Flame');
+        ok('Ray of Frost’s row carries its slowing; Produce Flame’s doesn’t', rf >= 0 && L[rf].hitSlow === true && !L[pf].hitSlow, JSON.stringify(L.map(a => [a.name, a.hitSlow])));
+        window.sktD = n => (n === 20 ? 18 : 1); T._d = n => (n === 20 ? 18 : 1);
+        T._rollAttack(rf, { attacker: cb(), target: foe() }); await sleep(50);
+        ok('…a hit: the ogre’s speed 10 ft lower, said', !!foe().slowed && foe().slowed.by === 'r680' && /speed −10 ft/.test(res()), JSON.stringify([foe().slowed, res()]));
+        // a miss: not slowed
+        setup();
+        window.sktD = n => (n === 20 ? 2 : 1); T._d = n => (n === 20 ? 2 : 1);
+        T._rollAttack(rf, { attacker: cb(), target: foe() }); await sleep(50);
+        ok('…a miss: no slowing', !foe().slowed, JSON.stringify([foe().slowed, res()]));
+        // Produce Flame's hit: none
+        setup();
+        window.sktD = n => (n === 20 ? 18 : 1); T._d = n => (n === 20 ? 18 : 1);
+        T._rollAttack(pf, { attacker: cb(), target: foe() }); await sleep(50);
+        ok('…Produce Flame’s hit: none', !foe().slowed, JSON.stringify([foe().slowed, res()]));
+      } catch(e){ ok('round 680 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
