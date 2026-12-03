@@ -32780,6 +32780,64 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 686 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.showModal = keepSM; window.showConfirm = keepSC; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 687: a monster's hit that slows (2024: a frost giant's Great Bow, −10 ft until the end of the target's next turn; a berserker commander's Javelin, −5 ft until the start of the berserker's next turn) takes its feet off the target's Speed and ends when it says; Bloodied Frenzy gives a bloodied berserker advantage on attacks and saves. Only the damage was dealt, and the frenzy was a line of text --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const find = n => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === 'XMM');
+        const mk = (id, extra) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const get = id => state.combatants.find(x => x.id === id), me = () => state.party.find(p => p.id === 'p687');
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        const setup = () => {
+          state.party = JSON.parse(keepP).concat([mk('p687', { cls: 'fighter', level: 5 })]);
+          state.combatants = [{ id: 'p687', name: 'p687', isPC: true, hp: 300, hpMax: 300, ac: 5, initiative: 10, conditions: [] }];
+          C.addMonster(find('Frost Giant')); let m = state.combatants[state.combatants.length - 1]; m.id = 'g687'; m.name = 'Giant r687'; m.initiative = 20;
+          C.addMonster(find('Berserker Commander')); m = state.combatants[state.combatants.length - 1]; m.id = 'b687'; m.name = 'Berserker r687'; m.initiative = 15;
+          state.combatRound = 1; save();
+        };
+        openPanel('turnview'); await sleep(200);
+        setup();
+        const gA = T._attacksFor(get('g687')), bA = T._attacksFor(get('b687'));
+        const bow = gA.findIndex(a => a.name === 'Great Bow'), jav = bA.findIndex(a => a.name === 'Javelin'), axe = bA.findIndex(a => a.name === 'Greataxe');
+        ok('read off the stat blocks: the Great Bow −10 ft to the end of its (the target’s) next turn, the Javelin −5 to the start of the berserker’s; the Greataxe none',
+          bow >= 0 && JSON.stringify(gA[bow].slowHit) === JSON.stringify({ ft: 10, at: 'end', whose: 'target' }) && jav >= 0 && JSON.stringify(bA[jav].slowHit) === JSON.stringify({ ft: 5, at: 'start', whose: 'src' }) && !bA[axe].slowHit,
+          JSON.stringify([gA.map(a => [a.name, a.slowHit]), bA.map(a => [a.name, a.slowHit])]));
+        const base = sktSpeedNow(me()).ft;
+        window.sktD = n => (n === 20 ? 15 : 1); T._d = n => (n === 20 ? 15 : 1);
+        state.activeCombatantId = 'g687';
+        T._rollAttack(bow, { attacker: get('g687'), target: get('p687') }); await sleep(30);
+        ok('the giant’s arrow hits: 10 ft off the fighter’s Speed, said', sktSpeedNow(me()).ft === base - 10 && /speed −10 ft until the end of its next turn/.test(res()), JSON.stringify([base, sktSpeedNow(me()), get('p687').slowed, res()]));
+        C._endTurnEconomy('g687');
+        const still = sktSpeedNow(me()).ft;
+        C._endTurnEconomy('p687');
+        ok('…still slowed as the giant’s turn ends; back to full as the fighter’s own ends', still === base - 10 && sktSpeedNow(me()).ft === base, JSON.stringify([still, sktSpeedNow(me()).ft, get('p687').slowed]));
+        // the berserker's javelin: 5 ft, until the berserker's next turn starts
+        state.activeCombatantId = 'b687';
+        T._rollAttack(jav, { attacker: get('b687'), target: get('p687') }); await sleep(30);
+        const j1 = sktSpeedNow(me()).ft;
+        C._endTurnEconomy('b687'); C._endTurnEconomy('p687');
+        const j2 = sktSpeedNow(me()).ft;
+        C._refreshTurnEconomy('b687');
+        ok('the javelin: 5 ft off, through the fighter’s turn, gone as the berserker’s next begins', j1 === base - 5 && j2 === base - 5 && sktSpeedNow(me()).ft === base, JSON.stringify([j1, j2, sktSpeedNow(me()).ft]));
+        // a miss: nothing
+        window.sktD = n => 1; T._d = n => 1;
+        T._rollAttack(jav, { attacker: get('b687'), target: get('p687') }); await sleep(30);
+        ok('…a missed javelin: no slowing', !get('p687').slowed, JSON.stringify(get('p687').slowed));
+        // Bloodied Frenzy
+        window.sktD = n => (n === 20 ? 15 : 1); T._d = n => (n === 20 ? 15 : 1);
+        T._rollAttack(axe, { attacker: get('b687'), target: get('p687') }); await sleep(30);
+        const full = res(), sFull = C.rollSave(get('b687'), 'wis', 15, {}).detail;
+        get('b687').hp = Math.floor(get('b687').hpMax / 2);
+        T._rollAttack(axe, { attacker: get('b687'), target: get('p687') }); await sleep(30);
+        const half = res(), sHalf = C.rollSave(get('b687'), 'wis', 15, {}).detail;
+        ok('Bloodied Frenzy: at half its hit points, advantage on its attacks and saves; above, none',
+          /bloodied frenzy — bloodied/.test(half) && /Bloodied Frenzy \(bloodied\)/.test(sHalf) && !/bloodied/i.test(full) && !/bloodied/i.test(sFull), JSON.stringify([full, sFull, half, sHalf]));
+      } catch(e){ ok('round 687 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

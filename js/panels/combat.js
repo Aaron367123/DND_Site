@@ -1811,6 +1811,8 @@ registerPanel('combat',{
     if (c && c.vex){ c.vex.left = (c.vex.left || 1) - 1; if (c.vex.left <= 0) c.vex = undefined; }
     // Vicious Mockery's disadvantage lasts "before the end of its next turn".
     if (c && c.mocked) c.mocked = undefined;
+    // A slowing hit that lasts "until the end of its next turn" (or the attacker's).
+    (state.combatants || []).forEach(x => { if (x && x.slowed && x.slowed.endBy === id){ x.slowed.left = (x.slowed.left || 1) - 1; if (x.slowed.left <= 0) x.slowed = undefined; } });
     // Starry Wisp's outline lasts "until the end of your next turn": the caster's.
     (state.combatants || []).forEach(x => { if (x && x.outlined && x.outlined.by === id){ x.outlined.left = (x.outlined.left || 1) - 1; if (x.outlined.left <= 0) x.outlined = undefined; } });
     if (c) this._tickCondTimers(c, 'end');
@@ -2729,6 +2731,7 @@ registerPanel('combat',{
         if (ab === 'dex' && has('restrained')) dis.push('restrained');
       }
       if (opts && opts.spell && this._hasTrait(c, /^Magic Resistance\b/i)) adv.push('Magic Resistance');
+      { const bf = this._bloodiedAdv(c); if (bf && bf.save) adv.push(bf.name + ' (bloodied)'); }
       if (typeof sktMonsterExh === 'function'){ const ex = sktMonsterExh(c, 'save'); extra += ex.bonus; if (ex.dis) dis.push('exhaustion'); }
     }
     if (auto) return { total: null, nat: null, passed: false, auto, detail: auto + ' — fails automatically' };
@@ -3160,6 +3163,19 @@ registerPanel('combat',{
   },
 
   // A monster trait by name, off its stat block.
+  // "While Bloodied, the berserker has Advantage on attack rolls and saving
+  // throws" — a stat block's trait, while it has half its hit points or
+  // fewer. → { name, atk, save } or null.
+  _bloodiedAdv(c){
+    if (!c || c.isPC || !(+c.hpMax > 0) || !((c.hp || 0) > 0) || (c.hp || 0) > c.hpMax / 2) return null;
+    const e = this.statBlockFor(c), raw = e && (e._raw || e);
+    for (const t of [].concat((raw && raw.special_abilities) || [], (raw && raw.trait) || [])){
+      const txt = String((t && (t.desc || t.text || (Array.isArray(t.entries) ? t.entries.join(' ') : ''))) || '').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1');
+      const m = /\bWhile Bloodied, [^.]*?\bhas Advantage on attack rolls( and saving throws)?/i.exec(txt);
+      if (m) return { name: String(t.name || 'Bloodied'), atk: true, save: !!m[1] };
+    }
+    return null;
+  },
   _hasTrait(c, re){
     const e = c && !c.isPC ? this.statBlockFor(c) : null;
     const raw = e && (e._raw || e);

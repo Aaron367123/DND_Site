@@ -4379,6 +4379,15 @@ registerPanel('turnview', {
     const tag = usedName ? ` <span class="dim">(${esc(usedName)})</span>` : '';
     if (o.hit && o.pcAtk && o.mastery){ const mn = this._masteryOnHit(o, t); if (mn) o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + mn; }
     if (o.hit && o.pcAtk && o.hitOutline && (t.hp || 0) > 0){ t.outlined = { by: o.attackerId, name: o.attacker, left: state.activeCombatantId === o.attackerId ? 2 : 1 }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + ' sheds dim light and can’t benefit from being invisible until the end of ' + o.attacker + '’s next turn'; }
+    // A monster's hit that slows: its feet off the target's Speed, until the
+    // start of the attacker's next turn (cleared as that turn begins) or the
+    // end of the target's or the attacker's next turn (counted down as each
+    // of that one's turns ends). Only the damage was dealt.
+    if (o.hit && o.slowHit && (t.hp || 0) > 0){
+      const sh = o.slowHit, endId = sh.whose === 'target' ? t.id : o.attackerId;
+      t.slowed = sh.at === 'start' ? { by: sh.whose === 'target' ? t.id : o.attackerId, ft: sh.ft } : { endBy: endId, left: state.activeCombatantId === endId ? 2 : 1, ft: sh.ft };
+      o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + '’s speed −' + sh.ft + ' ft until the ' + sh.at + ' of ' + (sh.whose === 'target' ? 'its' : o.attacker + '’s') + ' next turn';
+    }
     if (o.hit && o.pcAtk && o.hitSlow && (t.hp || 0) > 0){ t.slowed = { by: o.attackerId }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + '’s speed −10 ft until the start of ' + o.attacker + '’s next turn'; }
     // A save has no attack roll, so there is no "18 vs AC 16" to show.
     const vs = o.total == null ? ''
@@ -4853,6 +4862,9 @@ registerPanel('turnview', {
     const CB = panelDefs.combat;
     if (!a.pc && !a.ranged && !a.spell && CB && typeof CB._hasTrait === 'function' && CB._hasTrait(c, /^Blood Frenzy\b/i)
         && (t.hp || 0) < (t.hpMax || 0)) advWhy.push('blood frenzy — ' + t.name + ' is hurt');
+    // Bloodied Frenzy (a 2024 berserker, a quaggoth, a boar): "While
+    // Bloodied, the berserker has Advantage on attack rolls".
+    { const bf = !a.pc && CB && typeof CB._bloodiedAdv === 'function' ? CB._bloodiedAdv(c) : null; if (bf && bf.atk) advWhy.push(bf.name.toLowerCase() + ' — bloodied'); }
     // Sunlight Sensitivity, while the scene is in sunlight (the switch by Adv).
     if (state.combatSunlight && this._sunSensitive(c)) disWhy.push('sunlight sensitivity');
     // A character's exhaustion: 2024, −2 a level on the roll; 2014, from the
@@ -5063,7 +5075,7 @@ registerPanel('turnview', {
     this._resolve({ attackerId: c.id, attacker: c.name, label: o.label || a.name, target: t, halt: !!o.halt,
                     total, crit, hit, dmg, parts, queued: !!o.queued, nat, bonus, hitNote, onHit: a.pc ? null : (a.onHit || null), acBonus: cov.ac || 0,
                     type: parts.length ? parts[0].type : '', detail,
-                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str, hitSlow: !!a.hitSlow, hitOutline: !!a.hitOutline,
+                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str, hitSlow: !!a.hitSlow, hitOutline: !!a.hitOutline, slowHit: a.pc ? null : (a.slowHit || null),
                     // a druid's beast-form attack: what a Wild Shape form's hit adds (Lunar Form)
                     wsAtk: !a.pc && !!c.isPC && !!this._wsOf(c),
                     // its weapon mastery, and the ability modifier its damage carries (Graze, Topple)

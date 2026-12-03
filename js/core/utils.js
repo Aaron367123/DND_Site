@@ -2119,6 +2119,13 @@ function sktParseMonsterAttacks(raw){
         parsed.group = tag;
         // what the hit does besides damage (prone, grappled…)
         if (parsed.toHit && !parsed.save){ const oh = sktOnHitCondition(a.desc); if (oh) parsed.onHit = oh; }
+        // A hit that slows: "the target's Speed decreases by 10 feet until the
+        // end of its next turn" (a frost giant's Great Bow), "…by 5 feet until
+        // the start of the berserker's next turn". → { ft, at, whose }.
+        if (parsed.toHit && !parsed.save){
+          const sm = /\bSpeed decreases by (\d+) (?:feet|ft\.?) until the (start|end) of (its|the target['’]s|the [a-z][a-z ,'’-]*?['’]s) next turn\b/i.exec(String(a.desc || ''));
+          if (sm) parsed.slowHit = { ft: +sm[1], at: sm[2].toLowerCase(), whose: /^(its|the target)/i.test(sm[3]) ? 'target' : 'src' };
+        }
         // How far it reaches, and how far it throws or shoots: "reach 5 ft.
         // or range 30/120 ft." — the turn view's long range and out of reach.
         if (parsed.toHit){
@@ -2593,7 +2600,8 @@ function sktSpeedNow(pc, mode){
   const held = cOn && SKT_SPEED_ZERO.concat(ed === '2014' ? ['stunned'] : []).find(c => conds.some(x => x === c || x.startsWith(c + ' ')));
   if (held) return { ft: 0, base, why: held[0].toUpperCase() + held.slice(1) };
   // Slow (a weapon mastery): 10 ft less until the start of the attacker's next turn.
-  const slow = cOn && co && co.slowed ? 10 : 0;
+  // (a monster's hit can take 5 or 10: a berserker's javelin, a frost giant's bow)
+  const slow = cOn && co && co.slowed ? (+co.slowed.ft || 10) : 0;
   if (!exh) return { ft: Math.max(0, base - slow), base, why: slow ? 'Slowed' : '' };
   const ft = Math.max(0, (ed === '2024' ? Math.max(0, base - 5 * exh) : exh >= 5 ? 0 : exh >= 2 ? Math.floor(base / 2) : base) - slow);
   return { ft, base, why: ft !== base ? (slow ? 'Exhaustion, slowed' : 'Exhaustion') : '' };
