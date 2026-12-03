@@ -3561,7 +3561,9 @@ function sktMoveBudget(speed, c){
   if (speed != null && c && c.halted && c.halted === sktMoveKey()) return 0;
   // Instinctive Pounce: half its Speed more, the turn it entered its Rage.
   const pounce = speed != null && c && c.pounce && c.pounce === sktMoveKey() ? Math.floor(speed / 2) : 0;
-  return speed == null ? null : speed * (1 + Math.max(0, +(c && c.dashes) || 0)) + pounce;
+  // Tactical Shift: half its Speed more, the turn it used Second Wind.
+  const tshift = speed != null && c && c.tshift && c.tshift.k === sktMoveKey() ? (c.tshift.ft != null ? +c.tshift.ft : Math.floor(speed / 2)) : 0;
+  return speed == null ? null : speed * (1 + Math.max(0, +(c && c.dashes) || 0)) + pounce + tshift;
 }
 
 // ─── Dice ────────────────────────────────────────────────────────────────────

@@ -139,7 +139,7 @@ registerPanel('turnview', {
       + (state.combatants || []).map(c =>
           [c.id, c.name, c.hp, c.hpMax, c.ac, c.initiative, c.isPC ? 1 : 0,
            c.reactionUsed ? 1 : 0, c.actionUsed ? 1 : 0, c.bonusUsed ? 1 : 0,
-           c.dodging ? 1 : 0, c.disengaged ? 1 : 0, c.legendaryUsed || 0, c.hidden ? 1 : 0, c.dashes || 0, c.pounce ? 1 : 0, c.readied ? 1 : 0, c.stood || 0,
+           c.dodging ? 1 : 0, c.disengaged ? 1 : 0, c.legendaryUsed || 0, c.hidden ? 1 : 0, c.dashes || 0, c.pounce ? 1 : 0, c.tshift ? 1 : 0, c.readied ? 1 : 0, c.stood || 0,
            c.helping ? c.helping.target : '',
            c.lair ? 1 : 0, c.lairUsed ? c.lairUsed.round + ':' + c.lairUsed.i : '',
            (c.conditions || []).join(',')].join('~')
@@ -1710,6 +1710,19 @@ registerPanel('turnview', {
       extra += ' — <strong>' + group.total + '</strong> ' + (group.temp ? 'temporary ' : '') + 'hit points to give each creature picked' + (group.many < 20 ? ', up to ' + group.many : '') + ' <span class="dim">(' + esc(group.text) + ')</span>';
     }
     if (raged) extra += ' — raging' + (pounced ? ', and it can move up to half its Speed (Instinctive Pounce)' : '');
+    // Tactical Shift (a 2024 fighter): "Whenever you activate Second Wind
+    // with a Bonus Action, you can move up to half your Speed without
+    // provoking Opportunity Attacks." Half its Speed more on the move
+    // budget, and the next that far draws none. It was a note.
+    if (/^Second Wind$/i.test(a.name) && who.isPC && typeof sktMoveKey === 'function' && sktMoveKey()){
+      const rec = this._partyOf(who);
+      if (rec && (((rec.sheet || {}).featureList) || []).some(f => f && f.name === 'Tactical Shift' && !f.info)){
+        const mi = this._moveNow(who), ft = mi && mi.speed != null ? Math.floor(mi.speed / 2) : null;
+        const live = state.combatants.find(x => x.id === who.id) || who;
+        live.tshift = { k: sktMoveKey(), ft, from: mi ? mi.moved : 0 }; who.tshift = live.tshift;
+        extra += ' — and it can move up to ' + (ft != null ? ft + ' ft' : 'half its Speed') + ' without provoking opportunity attacks (Tactical Shift)';
+      }
+    }
     // A feature that is a switch on the sheet (Bladesong, Innate Sorcery,
     // Sacred Weapon, Hexblade's Curse): on, as the sheet's own button turns
     // it — its AC, its bonus to hit, its advantage read that. Paid for above.
@@ -4177,7 +4190,7 @@ registerPanel('turnview', {
       round: state.combatRound, active: state.activeCombatantId,
       combat: this._order().map(c => ({
         id:c.id, hp:c.hp, dead:c.dead, stable:c.stable, reactionUsed:c.reactionUsed, ac:c.ac, shieldAc:c.shieldAc,
-        actionUsed:c.actionUsed, bonusUsed:c.bonusUsed, dodging:c.dodging, dashes:c.dashes || 0, pounce:c.pounce || null, stood:c.stood || 0, aimed:c.aimed ? {...c.aimed} : null, readied:c.readied ? {...c.readied} : null,
+        actionUsed:c.actionUsed, bonusUsed:c.bonusUsed, dodging:c.dodging, dashes:c.dashes || 0, pounce:c.pounce || null, tshift:c.tshift ? {...c.tshift} : null, stood:c.stood || 0, aimed:c.aimed ? {...c.aimed} : null, readied:c.readied ? {...c.readied} : null,
         // (a Help used by the roll being undone, and a hiding creature's
         // cover blown by it, come back with it)
         disengaged:c.disengaged, helping:c.helping ? {...c.helping} : null, hidden:c.hidden ? {...c.hidden} : null,
@@ -6892,6 +6905,9 @@ registerPanel('turnview', {
     // connected the two — so a creature that disengaged was still
     // attacked for walking away.
     // (Sentinel: "even if they take the Disengage action")
+    // Tactical Shift: the move after Second Wind, up to half its Speed.
+    const ts = mover.tshift, tsMi = ts && typeof sktMoveKey === 'function' && ts.k === sktMoveKey() ? this._moveNow(mover) : null;
+    if (tsMi && tsMi.moved <= (+ts.from || 0) + (ts.ft != null ? ts.ft : Math.floor((tsMi.speed || 0) / 2))) return [];
     return this._order().filter(c => {
       if (mover.disengaged && !this._hasSentinel(c)) return false;
       if (c.id === mover.id || (c.hp || 0) <= 0 || c.reactionUsed || this._incap(c) || this._surprisedNow(c)) return false;

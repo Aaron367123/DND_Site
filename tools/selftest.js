@@ -32578,6 +32578,53 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save();
         try { if (keepMap != null && panelDefs.battlemap.applyMapState){ panelDefs.battlemap.applyMapState(JSON.parse(keepMap), { source: 'test' }); } sktEnsureCombatTokens(true); } catch(e){} }
     }
+    // -- Round 682: Tactical Shift (a 2024 fighter, level 5) — Second Wind gives half its Speed more on the move budget, and that much movement after it draws no opportunity attack; more than that does; a fighter without it gets neither. It was a note --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepTok = T._tokenFor, keepMv = T._moveNow, keepSC = window.showConfirm;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const mk = (id, extra) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const cb = () => state.combatants.find(x => x.id === 'r682'), og = () => state.combatants.find(x => x.id === 'f682');
+        let moved = 0;
+        const setup = lvl => {
+          state.party = JSON.parse(keepP).concat([mk('r682', { cls: 'fighter', level: lvl })]);
+          state.combatants = [{ id: 'r682', name: 'r682', isPC: true, hp: 10, hpMax: 60, ac: 18, initiative: 20, conditions: [] }];
+          C.addMonster(ogre); const m = state.combatants[1]; m.id = 'f682'; m.name = 'Foe r682'; m.hp = 59; m.hpMax = 59;
+          state.combatRound = 1; state.activeCombatantId = 'r682'; save();
+          // the ogre's two squares, the fighter beside it; then 4 squares off
+          const pos = { r682: { x: 125, y: 50, size: 1 }, f682: { x: 50, y: 50, size: 2 } };
+          T._tokenFor = c => pos[c.id] || null;
+          T._moveNow = c => c && c.id === 'r682' ? { moved, budget: sktMoveBudget(30, c), speed: 30 } : null;
+          moved = 0; return pos;
+        };
+        openPanel('turnview'); await sleep(200);
+        window.showConfirm = async () => 5;
+        let pos = setup(6);
+        await T._useActivation('r682', T._activationsFor(cb()).find(a => a.name === 'Second Wind').i);
+        ok('Second Wind with Tactical Shift: 15 ft more on the move budget, said', !!cb().tshift && sktMoveBudget(30, cb()) === 45 && /without provoking opportunity attacks \(Tactical Shift\)/.test(T._result), JSON.stringify([cb().tshift, sktMoveBudget(30, cb()), T._result]));
+        const from = { x: 125, y: 50 }; pos.r682 = { x: 325, y: 50, size: 1 };
+        moved = 15;
+        const free = T._provokedBy(cb(), from).map(c => c.id);
+        moved = 20;
+        const past = T._provokedBy(cb(), from).map(c => c.id);
+        ok('…moving 15 ft away from the ogre after it: no opportunity attack; past that, one', !free.length && past.includes('f682'), JSON.stringify([free, past]));
+        // moved 10 ft before it: the 15 after are still free
+        pos = setup(6); moved = 10;
+        await T._useActivation('r682', T._activationsFor(cb()).find(a => a.name === 'Second Wind').i);
+        pos.r682 = { x: 325, y: 50, size: 1 }; moved = 25;
+        ok('…moved 10 ft first: the 15 ft after Second Wind still free', !T._provokedBy(cb(), from).length && cb().tshift.from === 10, JSON.stringify(cb().tshift));
+        // a 4th-level fighter: no Tactical Shift
+        pos = setup(4);
+        await T._useActivation('r682', T._activationsFor(cb()).find(a => a.name === 'Second Wind').i);
+        pos.r682 = { x: 325, y: 50, size: 1 }; moved = 15;
+        ok('…a 4th-level fighter’s Second Wind: no shift, the ogre gets its attack', !cb().tshift && sktMoveBudget(30, cb()) === 30 && T._provokedBy(cb(), from).some(c => c.id === 'f682'), JSON.stringify([cb().tshift, T._result]));
+      } catch(e){ ok('round 682 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { T._tokenFor = keepTok; T._moveNow = keepMv; window.showConfirm = keepSC;
+        state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
