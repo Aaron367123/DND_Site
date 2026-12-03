@@ -816,6 +816,18 @@ registerPanel('turnview', {
       this._setResult(`<span class="dim">Relentless Endurance works by itself: dropped to 0 (not killed outright), ${esc(who.name)} is up at 1 hit point. Nothing spent.</span>`, true);
       this._render(); return;
     }
+    // Used on a failed roll, and offered with it once one misses — a check's
+    // (Tactical Mind, Psi-Bolstered Knack) on the DM's check dialog and the
+    // player's roll card, a save's (Aberrant Dragonmark) on the save's.
+    // Pressed here it spent the Second Wind use, the Psionic Energy die or
+    // the once-a-rest mark, and added to nothing.
+    const failD = String(a.desc || '').replace(/\s+/g, ' ');
+    const onFail = /\b(?:when|if) you fail an ability check\b|\bafter failing a check with a skill or tool you.re proficient in\b/i.test(failD) ? 'check'
+      : /\bwhen you (?:would )?fail an? (?:(?:strength|dexterity|constitution|intelligence|wisdom|charisma) )?saving throw\b/i.test(failD) ? 'saving throw' : '';
+    if (who.isPC && typed !== 'applied' && onFail){
+      this._setResult(`<span class="dim">${esc(a.name)} is used on a failed ${onFail} — it’s offered with the roll once one misses. Nothing spent.</span>`, true);
+      this._render(); return;
+    }
     if (who.isPC && typed !== 'applied' && this._onHitFeature(who, a)){
       this._setResult(`<span class="dim">${esc(a.name)} is used on a hit — it’s offered under the hit once one lands. Nothing spent.</span>`, true);
       this._render(); return;

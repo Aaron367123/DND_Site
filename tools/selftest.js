@@ -32716,6 +32716,41 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { T._tokenFor = keepTok; T._map = keepMapFn; T._mapCache = null;
         state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 685: a feature used on a failed roll (Tactical Mind, Psi-Bolstered Knack: a check; Aberrant Dragonmark: a save), pressed in the Turn View, spends nothing and says where it's offered. It spent the Second Wind use, the Psionic Energy die or the mark and added to nothing --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, keepSC = window.showConfirm;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const mk = (id, extra) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const f = mk('w685', { cls: 'fighter', level: 3 }), z = mk('z685', { cls: 'rogue', subclass: 'Soulknife', level: 3 });
+        z.sheet.activations = (z.sheet.activations || []).concat([{ name: 'Aberrant Dragonmark', action: 'Reaction', resource: 'Aberrant Dragonmark', amount: 1, dice: '1d4', desc: 'When you fail a Constitution saving throw, you can take a Reaction to roll 1d4 and add the number rolled to the save, potentially turning the failure into a success.' }]);
+        z.resources = (z.resources || []).concat([{ name: 'Aberrant Dragonmark', current: 1, max: 1, recharge: 'long' }]);
+        z.sheet.stateSig = sktStateSig(z);
+        state.party = JSON.parse(keepP).concat([f, z]);
+        state.combatants = [{ id: 'w685', name: 'w685', isPC: true, hp: 10, hpMax: 30, ac: 16, initiative: 20, conditions: [] }, { id: 'z685', name: 'z685', isPC: true, hp: 20, hpMax: 20, ac: 14, initiative: 19, conditions: [] }];
+        state.combatRound = 1; state.activeCombatantId = 'w685'; save();
+        openPanel('turnview'); await sleep(200);
+        window.showConfirm = async () => 5;
+        const pc = id => state.party.find(p => p.id === id), cb = id => state.combatants.find(x => x.id === id);
+        const left = (id, r) => ((pc(id).resources || []).find(x => x.name === r) || {}).current;
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        const use = async (id, n) => { await T._useActivation(id, T._activationsFor(cb(id)).find(a => a.name === n).i); };
+        const sw0 = left('w685', 'Second Wind');
+        await use('w685', 'Tactical Mind');
+        ok('Tactical Mind pressed: no Second Wind use spent — it’s offered with a failed check', left('w685', 'Second Wind') === sw0 && /used on a failed check/.test(res()) && /Nothing spent/.test(res()), JSON.stringify([sw0, left('w685', 'Second Wind'), res()]));
+        await use('w685', 'Second Wind');
+        ok('…Second Wind itself still heals and spends', left('w685', 'Second Wind') === sw0 - 1 && cb('w685').hp > 10, JSON.stringify([left('w685', 'Second Wind'), cb('w685').hp, res()]));
+        state.activeCombatantId = 'z685'; save();
+        const pe0 = left('z685', 'Psionic Energy');
+        await use('z685', 'Psi-Bolstered Knack');
+        ok('Psi-Bolstered Knack pressed: no Psionic Energy die spent', left('z685', 'Psionic Energy') === pe0 && /failed check/.test(res()), JSON.stringify([pe0, left('z685', 'Psionic Energy'), res()]));
+        await use('z685', 'Aberrant Dragonmark');
+        ok('Aberrant Dragonmark pressed: not spent, nor the reaction — it’s offered with a failed save', left('z685', 'Aberrant Dragonmark') === 1 && !cb('z685').reactionUsed && /failed saving throw/.test(res()), JSON.stringify([left('z685', 'Aberrant Dragonmark'), cb('z685').reactionUsed, res()]));
+      } catch(e){ ok('round 685 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.showConfirm = keepSC; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
