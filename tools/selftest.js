@@ -32371,6 +32371,52 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 677 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { T._onHits = []; T._lastPcHit = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 678: a cantrip in place of one of the Attack action's attacks (a 2024 Valor bard's Extra Attack, a Bladesinger's, a 2024 Eldritch Knight's War Magic) — the character's action cantrips are among the swing's choices, one an Attack action; a fighter's aren't. Only the weapons were offered --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const mk = (id, extra) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b;
+          pc.sheet.attacks = (pc.sheet.attacks || []).concat([{ name: 'Starry Wisp', atkBonus: '+7', damage: '2d8 radiant', spell: true }, { name: 'Vicious Mockery', atkBonus: 'DC 15 WIS', damage: '2d6 psychic', spell: true }, { name: 'Guiding Bolt', atkBonus: '+7', damage: '4d6 radiant', spell: true }]);
+          pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const cb = () => state.combatants.find(x => x.id === 'r678');
+        openPanel('turnview'); await sleep(200);
+        const setup = (pc) => {
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r678', name: 'r678', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 20, conditions: [] }];
+          C.addMonster(ogre); const m = state.combatants[1]; m.id = 'f678'; m.name = 'Foe r678'; m.hp = 200; m.hpMax = 200;
+          state.combatRound = 1; state.activeCombatantId = 'r678'; T._queue = null; T._armed = 'f678'; save();
+        };
+        setup(mk('r678', { cls: 'bard', subclass: 'College of Valor', level: 6 }));
+        const L = T._attacksFor(cb()), wisp = L.findIndex(a => a.name === 'Starry Wisp'), vm = L.findIndex(a => a.name === 'Vicious Mockery');
+        let m = T._multiOf(cb());
+        ok('a Valor bard’s Attack action: Starry Wisp and Vicious Mockery among each swing’s choices (not Guiding Bolt, a 1st-level spell)', !!m && wisp >= 0 && vm >= 0 && m.plan.every(x => (x.choice || []).includes(wisp) && x.choice.includes(vm) && !x.choice.includes(L.findIndex(a => a.name === 'Guiding Bolt'))) && !L[m.plan[0].ai].spell,
+          JSON.stringify([m && m.plan, wisp, vm, L.map(a => a.name)]));
+        // the first swing a cantrip: the second is a weapon
+        window.sktD = n => (n === 20 ? 15 : 1); T._d = n => (n === 20 ? 15 : 1);
+        await T._startMulti();
+        T._queue.items[0] = Object.assign({}, T._queue.items[0], { ai: wisp, name: 'Starry Wisp', save: false });
+        T._queue.items[1] = Object.assign({}, T._queue.items[1], { ai: vm, name: 'Vicious Mockery', save: true });
+        T._rollQueueStep('f678'); await sleep(50);
+        const q = T._queue;
+        ok('…Starry Wisp in place of the first attack: the second is a weapon, no cantrip left to choose', !!q && q.i === 1 && !q.items[1].choice.some(ai => L[ai].spell) && !L[q.items[1].ai].spell,
+          JSON.stringify(q && q.items));
+        // the first a weapon: the second can still be a cantrip
+        setup(mk('r678', { cls: 'bard', subclass: 'College of Valor', level: 6 }));
+        await T._startMulti();
+        T._rollQueueStep('f678'); await sleep(50);
+        ok('…a weapon first: the second can still be a cantrip', !!T._queue && T._queue.i === 1 && T._queue.items[1].choice.includes(wisp), JSON.stringify(T._queue && T._queue.items));
+        // a fighter: weapons only
+        setup(mk('r678', { cls: 'fighter', level: 6 }));
+        m = T._multiOf(cb());
+        const L2 = T._attacksFor(cb());
+        ok('a fighter’s Attack action: no cantrip among the choices', !!m && m.plan.every(x => !(x.choice || [x.ai]).some(ai => L2[ai].spell)), JSON.stringify(m && m.plan));
+      } catch(e){ ok('round 678 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

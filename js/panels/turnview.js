@@ -2856,8 +2856,20 @@ registerPanel('turnview', {
     const p = this._partyOf(c), n = Math.floor(+((p && p.sheet) || {}).attacksPerAction || 1);
     if (n < 2) return null;
     const list = this._attacksFor(c);
-    const choice = list.map((a, ai) => a.pc && !a.spell && !a.save && !a.offhand && !a.bonusAction && a.dmgText ? ai : -1).filter(ai => ai >= 0);
-    if (!choice.length) return null;
+    const weapons = list.map((a, ai) => a.pc && !a.spell && !a.save && !a.offhand && !a.bonusAction && a.dmgText ? ai : -1).filter(ai => ai >= 0);
+    if (!weapons.length) return null;
+    // A cantrip in place of one of those attacks (a Valor bard's or a
+    // Bladesinger's Extra Attack, a 2024 Eldritch Knight's War Magic): the
+    // character's cantrips cast with an action are among the choices, one an
+    // Attack action (_rollQueueStep). Only the weapons were offered.
+    const R = typeof _sktRulesReady !== 'undefined' && _sktRulesReady[this._edOf(c)];
+    const swap = (((p.sheet || {}).featureList) || []).some(f => f && !f.info && /\b(?:cast one of your cantrips (?:that has a casting time of an action )?in place of one of those attacks|replace one of the attacks with a casting of one of your \w+ cantrips)\b/i.test(String(f.text || '')));
+    const cantrips = swap && R && typeof sktRulesSpell === 'function' ? list.map((a, ai) => {
+      if (!a.pc || !a.spell || a.bonusAction) return -1;
+      const s = sktRulesSpell(R, a.name), t = s && [].concat(s.time || [])[0];
+      return s && +s.level === 0 && t && t.unit === 'action' ? ai : -1;
+    }).filter(ai => ai >= 0) : [];
+    const choice = weapons.concat(cantrips);
     const plan = [];
     for (let k = 0; k < n; k++) plan.push(Object.assign({ ai: choice[0], name: list[choice[0]].name }, choice.length > 1 ? { choice: choice.slice() } : {}));
     return { pc: true, n, text: n + ' attacks with each Attack action', ask: null, plan };
@@ -5057,6 +5069,16 @@ registerPanel('turnview', {
     // removed by the DM. Abandon rather than throw.
     if (!src || !t || !it){ this._finishMulti(true); return; }
     const a = (this._attacksFor(src) || [])[it.ai];
+    // A cantrip in place of one of the Attack action's attacks (_pcAttackOf):
+    // one — the swings after it are weapons again.
+    if (q.pc && !q.label && a && a.spell){
+      const L = this._attacksFor(src) || [];
+      q.items.forEach((x, k) => {
+        if (k <= q.i || !x.choice) return;
+        x.choice = x.choice.filter(ai => !(L[ai] || {}).spell);
+        if (!x.choice.includes(x.ai) && x.choice.length) Object.assign(x, { ai: x.choice[0], name: L[x.choice[0]].name, save: false });
+      });
+    }
     // (a legendary heal — a unicorn's Heal Self: no roll to hit, the heal)
     if (a && a.heal){
       this._snapshot(`${src.name} · ${a.name}`);
