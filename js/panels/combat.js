@@ -1811,6 +1811,8 @@ registerPanel('combat',{
     if (c && c.vex){ c.vex.left = (c.vex.left || 1) - 1; if (c.vex.left <= 0) c.vex = undefined; }
     // Vicious Mockery's disadvantage lasts "before the end of its next turn".
     if (c && c.mocked) c.mocked = undefined;
+    // Starry Wisp's outline lasts "until the end of your next turn": the caster's.
+    (state.combatants || []).forEach(x => { if (x && x.outlined && x.outlined.by === id){ x.outlined.left = (x.outlined.left || 1) - 1; if (x.outlined.left <= 0) x.outlined = undefined; } });
     if (c) this._tickCondTimers(c, 'end');
     if (c) this._tickByTimers(c, 'end');
     if (c && c.isPC) this._turnEndFeatures(c);

@@ -32627,6 +32627,54 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { T._tokenFor = keepTok; T._moveNow = keepMv; window.showConfirm = keepSC; T._map = keepMapFn; T._mapCache = null;
         state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 683: Starry Wisp's hit — until the end of the caster's next turn the target can't benefit from the Invisible condition: attacks on it lose the "target invisible" disadvantage and its own lose their advantage; a miss leaves it; it ends as the caster's next turn ends. Only the damage was dealt --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const mk = (id, extra) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b;
+          pc.sheet.attacks = (pc.sheet.attacks || []).concat([{ name: 'Starry Wisp', atkBonus: '+7', damage: '2d8 radiant', spell: true }, { name: 'Ray of Frost', atkBonus: '+7', damage: '2d8 cold', spell: true }]);
+          pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const cb = () => state.combatants.find(x => x.id === 'r683'), foe = () => state.combatants.find(x => x.id === 'f683');
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        openPanel('turnview'); await sleep(200);
+        const setup = () => {
+          state.party = JSON.parse(keepP).concat([mk('r683', { cls: 'bard', level: 6 })]);
+          state.combatants = [{ id: 'r683', name: 'r683', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 20, conditions: [] }];
+          C.addMonster(ogre); const m = state.combatants[1]; m.id = 'f683'; m.name = 'Foe r683'; m.hp = 200; m.hpMax = 200; m.conditions = ['Invisible'];
+          state.combatRound = 1; state.activeCombatantId = 'r683'; T._queue = null; T._armed = 'f683'; save();
+        };
+        setup();
+        const L = T._attacksFor(cb()), sw = L.findIndex(a => a.name === 'Starry Wisp'), rf = L.findIndex(a => a.name === 'Ray of Frost');
+        ok('Starry Wisp’s row carries its outline; Ray of Frost’s doesn’t', sw >= 0 && L[sw].hitOutline === true && !L[rf].hitOutline, JSON.stringify(L.map(a => [a.name, a.hitOutline])));
+        ok('…the ogre invisible: attacks on it at disadvantage, its own at advantage', T._condMods(cb(), foe()).dis.includes('target invisible') && T._condMods(foe(), cb()).adv.includes('invisible'));
+        window.sktD = n => (n === 20 ? 18 : 1); T._d = n => (n === 20 ? 18 : 1);
+        T._rollAttack(sw, { attacker: cb(), target: foe() }); await sleep(50);
+        ok('…a hit: outlined, said; its invisibility no longer counts either way', !!foe().outlined && /can’t benefit from being invisible/.test(res()) && !T._condMods(cb(), foe()).dis.includes('target invisible') && !T._condMods(foe(), cb()).adv.includes('invisible'),
+          JSON.stringify([foe().outlined, res(), T._condMods(cb(), foe()), T._condMods(foe(), cb())]));
+        // the caster's own turn ends: still outlined; the ogre's: still; the caster's next: gone
+        C._endTurnEconomy('r683');
+        const after1 = !!foe().outlined;
+        C._endTurnEconomy('f683');
+        const after2 = !!foe().outlined;
+        C._endTurnEconomy('r683');
+        ok('…it lasts to the end of the caster’s next turn', after1 && after2 && !foe().outlined, JSON.stringify([after1, after2, foe().outlined]));
+        // a miss: not outlined
+        setup();
+        window.sktD = n => (n === 20 ? 2 : 1); T._d = n => (n === 20 ? 2 : 1);
+        T._rollAttack(sw, { attacker: cb(), target: foe() }); await sleep(50);
+        ok('…a miss: no outline', !foe().outlined, JSON.stringify([foe().outlined, res()]));
+        // Ray of Frost's hit: none
+        setup();
+        window.sktD = n => (n === 20 ? 18 : 1); T._d = n => (n === 20 ? 18 : 1);
+        T._rollAttack(rf, { attacker: cb(), target: foe() }); await sleep(50);
+        ok('…Ray of Frost’s hit: none', !foe().outlined, JSON.stringify([foe().outlined, res()]));
+      } catch(e){ ok('round 683 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

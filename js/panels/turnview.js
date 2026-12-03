@@ -2159,8 +2159,8 @@ registerPanel('turnview', {
     // Invisible: "attack rolls against the creature have disadvantage, and
     // the creature's attack rolls have advantage" — unless the other one can
     // see it anyway: blindsight or truesight that reaches.
-    if (cr && this._hasCond(attacker, 'invisible') && !this._seesUnseen(target, attacker)) adv.push('invisible');
-    if (cr && this._hasCond(target, 'invisible') && !this._seesUnseen(attacker, target)) dis.push('target invisible');
+    if (cr && this._invisNow(attacker) && !this._seesUnseen(target, attacker)) adv.push('invisible');
+    if (cr && this._invisNow(target) && !this._seesUnseen(attacker, target)) dis.push('target invisible');
     // 2024 Grappled: "disadvantage on attack rolls against any target other
     // than the grappler" — known when the grapple came from a hit here, and
     // over when the grappler is gone or can't act.
@@ -2174,8 +2174,8 @@ registerPanel('turnview', {
     }
     // Hidden (the Hide action): unseen, so it works both ways like Invisible
     // — and blindsight or truesight that reaches still finds it.
-    if (attacker && attacker.hidden && !this._hasCond(attacker, 'invisible') && !this._seesUnseen(target, attacker)) adv.push('hidden');
-    if (target && target.hidden && !this._hasCond(target, 'invisible') && !this._seesUnseen(attacker, target)) dis.push('target hidden');
+    if (attacker && attacker.hidden && !this._invisNow(attacker) && !this._seesUnseen(target, attacker)) adv.push('hidden');
+    if (target && target.hidden && !this._invisNow(target) && !this._seesUnseen(attacker, target)) dis.push('target hidden');
     // Out of sight on the map: darkness its eyes don't reach, magical
     // darkness, a wall between. Attacking what you can't see is at
     // disadvantage; being attacked by what you can't see, the other way round.
@@ -2222,6 +2222,9 @@ registerPanel('turnview', {
   // blindsight or truesight, as far as it reaches (unknown distance: no).
   // (A character's too, from its sheet: Blind Fighting's 10 ft of blindsight,
   // 2024 Skulker's — this read monsters' stat blocks only.)
+  // Invisible, and getting the good of it: not while a Starry Wisp's light
+  // outlines it.
+  _invisNow(c){ return !!c && this._hasCond(c, 'invisible') && !c.outlined; },
   _seesUnseen(who, other){
     if (!who) return false;
     const sn = typeof sktSenses === 'function' ? sktSenses(who) : {};
@@ -2747,6 +2750,9 @@ registerPanel('turnview', {
           const R0 = typeof _sktRulesReady !== 'undefined' && _sktRulesReady[this._edOf(c)];
           const s0 = R0 && typeof sktRulesSpell === 'function' ? sktRulesSpell(R0, a.name) : null;
           if (s0 && /\bspeed is reduced by 10 feet until the start of your next turn\b/i.test(JSON.stringify(s0.entries || []).replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1'))) row.hitSlow = true;
+          // Starry Wisp's: "Until the end of your next turn, the target emits
+          // Dim Light ... and can't benefit from the Invisible condition."
+          if (s0 && /\bcan[’']t benefit from the invisible condition\b/i.test(JSON.stringify(s0.entries || []).replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1'))) row.hitOutline = true;
         }
         // A cantrip the target saves against (Vicious Mockery: "DC 15 WIS")
         // read as "+15 to hit". It's a save: the target fails or makes it.
@@ -4198,7 +4204,7 @@ registerPanel('turnview', {
         // (a Life Drain's lowered maximum, and a condition's timer)
         hpMax:c.hpMax, hpMaxNormal:c.hpMaxNormal, hpMaxNote:c.hpMaxNote,
         condTimers: c.condTimers ? JSON.parse(JSON.stringify(c.condTimers)) : undefined,
-        ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, mocked:c.mocked ? {...c.mocked} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
+        ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, mocked:c.mocked ? {...c.mocked} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, outlined:c.outlined ? {...c.outlined} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
         deathSaves: c.deathSaves ? {...c.deathSaves} : c.deathSaves,
         rechargeSpent: (c.rechargeSpent || []).slice(),
         usesSpent: c.usesSpent ? {...c.usesSpent} : undefined, usesRound: c.usesRound ? {...c.usesRound} : undefined, slotsUsed: c.slotsUsed ? {...c.slotsUsed} : undefined,
@@ -4356,6 +4362,7 @@ registerPanel('turnview', {
     const t = o.target;
     const tag = usedName ? ` <span class="dim">(${esc(usedName)})</span>` : '';
     if (o.hit && o.pcAtk && o.mastery){ const mn = this._masteryOnHit(o, t); if (mn) o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + mn; }
+    if (o.hit && o.pcAtk && o.hitOutline && (t.hp || 0) > 0){ t.outlined = { by: o.attackerId, name: o.attacker, left: state.activeCombatantId === o.attackerId ? 2 : 1 }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + ' sheds dim light and can’t benefit from being invisible until the end of ' + o.attacker + '’s next turn'; }
     if (o.hit && o.pcAtk && o.hitSlow && (t.hp || 0) > 0){ t.slowed = { by: o.attackerId }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + '’s speed −10 ft until the start of ' + o.attacker + '’s next turn'; }
     // A save has no attack roll, so there is no "18 vs AC 16" to show.
     const vs = o.total == null ? ''
@@ -4785,7 +4792,7 @@ registerPanel('turnview', {
     // Dodge: "if you can see the attacker", and lost "if you are
     // incapacitated or if your speed drops to 0" (grappled, restrained).
     if (t.dodging && !this._incap(t) && !this._hasCond(t, 'grappled') && !this._hasCond(t, 'restrained') && !this._hasCond(t, 'blinded')
-        && !(this._hasCond(c, 'invisible') && !this._seesUnseen(t, c))) disWhy.push('target dodging');
+        && !(this._invisNow(c) && !this._seesUnseen(t, c))) disWhy.push('target dodging');
     // An ally's Help against this target: used by this roll.
     const helper = this._order().find(o => o !== c && o.helping && o.helping.target === t.id && this._sideOf(o) === this._sideOf(c));
     if (helper){ advWhy.push('helped by ' + helper.name); helper.helping = null; }
@@ -5040,7 +5047,7 @@ registerPanel('turnview', {
     this._resolve({ attackerId: c.id, attacker: c.name, label: o.label || a.name, target: t, halt: !!o.halt,
                     total, crit, hit, dmg, parts, queued: !!o.queued, nat, bonus, hitNote, onHit: a.pc ? null : (a.onHit || null), acBonus: cov.ac || 0,
                     type: parts.length ? parts[0].type : '', detail,
-                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str, hitSlow: !!a.hitSlow,
+                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str, hitSlow: !!a.hitSlow, hitOutline: !!a.hitOutline,
                     // a druid's beast-form attack: what a Wild Shape form's hit adds (Lunar Form)
                     wsAtk: !a.pc && !!c.isPC && !!this._wsOf(c),
                     // its weapon mastery, and the ability modifier its damage carries (Graze, Topple)
