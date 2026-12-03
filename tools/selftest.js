@@ -32934,6 +32934,38 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 689 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTD; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 690: a monster's Reckless (the 2014 berserker, the Uthgardt's) — a button on its turn: advantage on its melee weapon attacks that turn, and attacks against it have advantage until the start of its next turn; a monster without the trait gets no button. Only the sticky Adv gave the first half, nothing the second --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        state.combatants = [{ id: 'p690', name: 'p690', isPC: true, hp: 300, hpMax: 300, ac: 5, initiative: 5, conditions: [] }];
+        C.addMonster(find('Berserker', 'MM')); let m = state.combatants[1]; m.id = 'b690'; m.name = 'Berserker r690'; m.initiative = 20; m.hp = 200; m.hpMax = 200;
+        C.addMonster(find('Ogre', 'MM')); m = state.combatants[2]; m.id = 'o690'; m.name = 'Ogre r690'; m.initiative = 15;
+        state.combatRound = 1; state.activeCombatantId = 'b690'; T._adv = 0; save();
+        openPanel('turnview'); await sleep(200); T._render(); await sleep(50);
+        const btn = () => T._body && T._body.querySelector('[data-tv="reckless"]');
+        ok('the berserker’s turn: a Reckless button', !!btn());
+        window.sktD = n => (n === 20 ? 12 : 1); T._d = window.sktD;
+        T._rollAttack(0, { attacker: get('b690'), target: get('p690') }); await sleep(30);
+        const before = res();
+        btn().click(); await sleep(30);
+        T._rollAttack(0, { attacker: get('b690'), target: get('p690') }); await sleep(30);
+        ok('…pressed: its greataxe at advantage (reckless); before, not', /reckless/.test(res()) && !/reckless/.test(before) && !!get('b690').reckless, JSON.stringify([before, res()]));
+        // the fighter's turn: attacks against it have advantage
+        state.activeCombatantId = 'p690'; save();
+        ok('…attacks against it have advantage until its next turn', T._condMods(get('p690'), get('b690')).adv.includes('target attacking recklessly'), JSON.stringify(T._condMods(get('p690'), get('b690'))));
+        C._refreshTurnEconomy('b690');
+        ok('…its next turn begins: over', !get('b690').reckless && !T._condMods(get('p690'), get('b690')).adv.includes('target attacking recklessly'));
+        state.activeCombatantId = 'o690'; save(); T._render(); await sleep(30);
+        ok('the ogre (no Reckless): no button', !btn());
+      } catch(e){ ok('round 690 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; T._adv = 0; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

@@ -2172,6 +2172,9 @@ registerPanel('turnview', {
     // turns off as their turn begins.
     const tp = target && target.isPC ? this._partyOf(target) : null;
     if (tp && tp.active && tp.active['Reckless Attack']) adv.push('target attacking recklessly');
+    // …and a monster's Reckless (a 2014 berserker, a minotaur), taken at the
+    // start of its turn: until the start of its next.
+    else if (target && !target.isPC && target.reckless) adv.push('target attacking recklessly');
     // Invisible: "attack rolls against the creature have disadvantage, and
     // the creature's attack rolls have advantage" — unless the other one can
     // see it anyway: blindsight or truesight that reaches.
@@ -3189,12 +3192,21 @@ registerPanel('turnview', {
             >${ICO('i-dice')}Run${m.plan.length ? ' ' + m.plan.length : '…'}</button>` : ''}
       </div>`;
     }
+    // Reckless (a monster's trait: a 2014 berserker, a minotaur): "At the
+    // start of its turn, the berserker can gain advantage on all melee weapon
+    // attack rolls during that turn, but attack rolls against it have
+    // advantage until the start of its next turn." Taken here; only the
+    // sticky Adv could give the first half, and nothing the second.
+    const reckOk = c && !c.isPC && this._recklessTrait(c);
+    const reckBtn = reckOk ? `<button class="btn ${c.reckless ? 'primary' : ''}" data-tv="reckless" aria-pressed="${!!c.reckless}" ${c.reckless ? 'disabled' : ''}
+        title="${esc(c.reckless ? 'Reckless this turn: advantage on its melee weapon attacks; attacks against it have advantage until the start of its next turn' : 'Reckless: advantage on its melee weapon attacks this turn — attacks against it have advantage until the start of its next turn')}">Reckless</button>` : '';
     const advBtn = (v, label, title) =>
       `<button class="btn ${this._adv === v ? 'primary' : ''}" data-tv="adv" data-v="${v}" title="${title}">${label}</button>`;
     const advBar = `<div class="tv-advbar" title="Sticky for the turn — Reckless Attack lasts all of it. Shift-click a Roll for advantage, Alt-click for disadvantage.">
       ${advBtn(-1, 'Disadv', 'Roll two d20 and keep the lower')}
       ${advBtn(0, 'Straight', 'One d20')}
       ${advBtn(1, 'Adv', 'Roll two d20 and keep the higher')}
+      ${reckBtn}
       ${this._brutalOk(c) ? `<button class="btn ${this._brutal === this._turnKey() + '|' + c.id ? 'primary' : ''}" data-tv="brutal" aria-pressed="${this._brutal === this._turnKey() + '|' + c.id}"
           title="Brutal Strike: the next Strength attack gives up Reckless Attack's advantage; if it hits, ${esc(this._brutalOk(c).dice)} more and a blow (${esc(this._brutalOk(c).note.replace(/^.*?Hamstring Blow/, 'Forceful or Hamstring Blow'))})">Brutal Strike</button>` : ''}
       ${this._sunSensitive(c) ? `<button class="btn tv-sun ${state.combatSunlight ? 'primary' : ''}" data-tv="sun" aria-pressed="${!!state.combatSunlight}"
@@ -4220,7 +4232,7 @@ registerPanel('turnview', {
         // (a Life Drain's lowered maximum, and a condition's timer)
         hpMax:c.hpMax, hpMaxNormal:c.hpMaxNormal, hpMaxNote:c.hpMaxNote,
         condTimers: c.condTimers ? JSON.parse(JSON.stringify(c.condTimers)) : undefined,
-        ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, mocked:c.mocked ? {...c.mocked} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, outlined:c.outlined ? {...c.outlined} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
+        ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, mocked:c.mocked ? {...c.mocked} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, outlined:c.outlined ? {...c.outlined} : undefined, reckless:c.reckless ? {...c.reckless} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
         deathSaves: c.deathSaves ? {...c.deathSaves} : c.deathSaves,
         rechargeSpent: (c.rechargeSpent || []).slice(),
         usesSpent: c.usesSpent ? {...c.usesSpent} : undefined, usesRound: c.usesRound ? {...c.usesRound} : undefined, slotsUsed: c.slotsUsed ? {...c.slotsUsed} : undefined,
@@ -4858,6 +4870,7 @@ registerPanel('turnview', {
     if (c.fspirit && c.fspirit === this._turnKey() && a.pc && !a.spell && !a.save) advWhy.push('Fighting Spirit');
     if (c.zealous) advWhy.push('Zealous Presence');
     if (c.warCry) advWhy.push(c.warCry.name + '’s War Cry');
+    if (!c.isPC && c.reckless && c.reckless.turn === this._turnKey() && !a.ranged && !a.spell && !a.save) advWhy.push('reckless');
     // Ancestral Protectors: the creature the raging guardian marked has
     // disadvantage on attacks against anyone else.
     const anc = this._ancestralOn(c);
@@ -6620,6 +6633,8 @@ registerPanel('turnview', {
   },
   // A bonus action with a recharge (a frost giant's War Cry, 5–6) that has
   // been used and not rolled back yet. It could be used every turn.
+  // A stat block's Reckless (the 2014 berserker's, a minotaur's).
+  _recklessTrait(c){ return !!this._traitText(c, /^Reckless\b/i); },
   _bonusRecharging(c, a){ return !!(a && /\(Recharge \d/i.test(a.name) && sktRuleOn('recharge') && (c.rechargeSpent || []).includes(a.name)); },
   _useBonusAction(ai){
     const c = this._active(); if (!c) return;
@@ -7200,6 +7215,7 @@ registerPanel('turnview', {
         this._rollAttack(+el.dataset.ai, mode == null ? undefined : { mode });
       }
       else if (act === 'adv'){ this._adv = +el.dataset.v; this._render(); }
+      else if (act === 'reckless'){ const c = this._active(); if (c && !c.isPC && this._recklessTrait(c) && !c.reckless){ this._snapshot(c.name + ' · Reckless'); c.reckless = { turn: this._turnKey() }; this._setResult(`<strong>${esc(c.name)}</strong> attacks recklessly — advantage on its melee weapon attacks this turn; attacks against it have advantage until the start of its next turn.`, true); save(); } this._render(); }
       else if (act === 'addextra'){ const c = this._active(); if (c && panelDefs.combat && typeof panelDefs.combat.addExtra === 'function') panelDefs.combat.addExtra(c.id, +el.dataset.i); this._render(); }
       else if (act === 'sun'){ state.combatSunlight = !state.combatSunlight; save(); this._render(); }
       else if (act === 'econ'){

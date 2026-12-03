@@ -1730,6 +1730,8 @@ registerPanel('combat',{
     (state.combatants || []).forEach(x => { if (x.zealous && x.zealous.by === id) x.zealous = undefined; });
     // A frost giant's War Cry: advantage on attack rolls until the start of its next turn.
     (state.combatants || []).forEach(x => { if (x.warCry && x.warCry.by === id) x.warCry = undefined; });
+    // A monster's Reckless lasts until the start of its next turn.
+    if (c.reckless) c.reckless = undefined;
     // Ancestral Protectors lasts until the start of the guardian's next turn.
     (state.combatants || []).forEach(x => { if (x.ancestral && x.ancestral.by === id) x.ancestral = undefined; });
     (state.combatants || []).forEach(x => { if (x.sapped && x.sapped.by === id) x.sapped = undefined; if (x.slowed && x.slowed.by === id) x.slowed = undefined; if (x.distracted && x.distracted.by === id) x.distracted = undefined; });
