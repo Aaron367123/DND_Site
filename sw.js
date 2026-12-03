@@ -34,7 +34,7 @@
  */
 'use strict';
 
-const BUILD = 'f9557ed54f';
+const BUILD = '82790b7d65';
 const PRECACHE = [
   'skt-workspace.html',
   'styles/main.css?v=9da031fdee',
@@ -57,7 +57,7 @@ const PRECACHE = [
   'js/panels/attacks.js?v=99097afcf2',
   'js/generated/reactions.js?v=0e74ab8786',
   'js/generated/rules.js?v=8efb8beae9',
-  'js/panels/turnview.js?v=b8f65f15b8',
+  'js/panels/turnview.js?v=7a4e2ff3e3',
   'js/panels/party.js?v=929386ba0e',
   'js/panels/shop.js?v=9da0330813',
   'js/sync/notes-sync.js?v=7ee89969f6',
@@ -96,7 +96,7 @@ const PRECACHE = [
   'js/ui/command-palette.js?v=fd1d3547c2',
   'js/features/char-rules.js?v=65dab11ebc',
   'js/features/char-effects.js?v=37479bc049',
-  'js/features/char-sheet.js?v=dc36444746',
+  'js/features/char-sheet.js?v=c5833ea64a',
   'js/features/char-print.js?v=9097b1b076',
   'js/features/char-builder.js?v=ce007b486d',
   'js/features/pdf-import.js?v=95d9f5740f',

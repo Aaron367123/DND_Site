@@ -32751,6 +32751,35 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 685 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.showConfirm = keepSC; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 686: Wild Companion in the Turn View — a Wild Shape use casts Find Familiar, and its familiar is offered into the fight (an owl picked: in, the druid's); a feature casting a spell that summons nothing (Favored Enemy's Hunter's Mark) offers none. The use was spent and no familiar came --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, keepSM = window.showModal, keepSC = window.showConfirm;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const mk = (id, extra) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        state.party = JSON.parse(keepP).concat([mk('d686', { cls: 'druid', level: 2 }), mk('k686', { cls: 'ranger', level: 2 })]);
+        state.combatants = [{ id: 'd686', name: 'd686', isPC: true, hp: 18, hpMax: 18, ac: 13, initiative: 20, conditions: [] }, { id: 'k686', name: 'k686', isPC: true, hp: 18, hpMax: 18, ac: 14, initiative: 19, conditions: [] }];
+        state.combatRound = 1; state.activeCombatantId = 'd686'; save();
+        openPanel('turnview'); await sleep(200);
+        let asked = [];
+        window.showModal = async (title, fields) => { asked.push(title); return /into the fight/.test(title) ? { who: 'Owl', n: '1' } : null; };
+        window.showConfirm = async () => null;
+        const cb = id => state.combatants.find(x => x.id === id), pc = id => state.party.find(p => p.id === id);
+        const left = (id, r) => ((pc(id).resources || []).find(x => x.name === r) || {}).current;
+        const ws0 = left('d686', 'Wild Shape');
+        await T._useActivation('d686', T._activationsFor(cb('d686')).find(a => a.name === 'Wild Companion').i); await sleep(50);
+        const owl = state.combatants.find(c => /owl/i.test(c.name) && c.summonedBy && c.summonedBy.id === 'd686');
+        ok('Wild Companion: a Wild Shape use spent, Find Familiar’s familiar offered — the owl in, the druid’s', left('d686', 'Wild Shape') === ws0 - 1 && asked.some(t => /Find Familiar — into the fight/.test(t)) && !!owl,
+          JSON.stringify([ws0, left('d686', 'Wild Shape'), asked, state.combatants.map(c => [c.name, c.summonedBy])]));
+        // Hunter's Mark for Favored Enemy: no summon asked
+        state.activeCombatantId = 'k686'; asked = []; save();
+        await T._useActivation('k686', T._activationsFor(cb('k686')).find(a => /^Hunter's Mark/.test(a.name)).i); await sleep(50);
+        ok('…Favored Enemy’s Hunter’s Mark: nothing to summon, none offered', !asked.some(t => /into the fight/.test(t)), JSON.stringify(asked));
+      } catch(e){ ok('round 686 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.showModal = keepSM; window.showConfirm = keepSC; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

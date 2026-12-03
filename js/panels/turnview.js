@@ -1654,6 +1654,10 @@ registerPanel('turnview', {
       }
       if (conc == null) conc = /^(Hunter.s Mark|Hex)$/i.test(castName);
       if (pickSpell) extra += ' — casts <strong>' + esc(castName) + '</strong> without a slot';
+      // A summoning spell (Wild Companion's Find Familiar): its creature
+      // offered into the fight, as a cast from the sheet offers it. The use
+      // was spent and no familiar came.
+      if (csp && p && typeof SKT_SUMMON_SPELL_RE !== 'undefined' && SKT_SUMMON_SPELL_RE.test(castName) && typeof csOfferSummon === 'function') csOfferSummon(p, csp, csp.level);
       if (p && conc){
         if (p.concentration && p.concentration !== castName) extra += ' — ' + esc(p.concentration) + ' ends';
         p.concentration = castName;

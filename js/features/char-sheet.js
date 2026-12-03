@@ -2580,7 +2580,7 @@ function csSaveRequest(p, s, lvl, opts){
 // their own character (summonReq); the DM's adds it directly.
 function csOfferSummon(pc, s, level){
   const who = typeof sktSummonCreatures === 'function' ? sktSummonCreatures(s).filter(x => typeof sktMonsterByName !== 'function' || sktMonsterByName(x.name, x.source)) : [];
-  if (!(state.combatants || []).some(c => c.id === pc.id) || CS.readOnly || typeof showModal !== 'function') return;
+  if (!(state.combatants || []).some(c => c.id === pc.id) || (CS && CS.readOnly) || typeof showModal !== 'function') return;
   const lv = level || s.level || 0;
   // A 2014 Conjure spell: any creature of its kind and challenge rating, as many as that allows.
   if (!who.length){
