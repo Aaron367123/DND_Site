@@ -32675,6 +32675,47 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 683 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTD; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 684: Umbral Sight (a Gloom Stalker) — entirely in darkness, a creature that sees by darkvision doesn't see them: their attacks on it have advantage, its on them disadvantage, and walking out of its reach draws no opportunity attack; in dim light, or to blindsight, they're seen. It only raised their darkvision --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepTok = T._tokenFor, keepMapFn = T._map;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const mk = (id, extra) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        state.party = JSON.parse(keepP).concat([mk('k684', { cls: 'ranger', subclass: 'Gloom Stalker', level: 3 }), mk('h684', { cls: 'ranger', level: 3 })]);
+        state.combatants = [{ id: 'k684', name: 'k684', isPC: true, hp: 30, hpMax: 30, ac: 15, initiative: 20, conditions: [] }, { id: 'h684', name: 'h684', isPC: true, hp: 30, hpMax: 30, ac: 15, initiative: 19, conditions: [] }];
+        C.addMonster(ogre); const m = state.combatants[2]; m.id = 'f684'; m.name = 'Foe r684'; m.hp = 59; m.hpMax = 59;
+        state.combatRound = 1; state.activeCombatantId = 'k684'; save();
+        openPanel('turnview'); await sleep(200);
+        const get = id => state.combatants.find(x => x.id === id);
+        ok('the Gloom Stalker has Umbral Sight; the other ranger doesn’t', sktTokenUmbral({ cid: 'k684', isPC: true, label: 'k684' }) && !sktTokenUmbral({ cid: 'h684', isPC: true, label: 'h684' }));
+        // the ogre (darkvision 60) two squares off; Kael, then the other ranger, beside it
+        const tk = id => ({ x: 125, y: 75, size: 1, cid: id, isPC: true, label: id }), og = { x: 50, y: 50, size: 2, cid: 'f684', label: 'Foe r684' };
+        const dark = sktSightSrc({ cs: 50, light: 'dark', drawings: [] });
+        ok('dark: the ogre doesn’t see the Gloom Stalker, does see the other ranger', !sktCanSee(dark, og, tk('k684')) && sktCanSee(dark, og, tk('h684')), JSON.stringify(sktTokenSenses(og)));
+        const lamp = sktSightSrc({ cs: 50, light: 'dark', drawings: [{ k: 'tpl', shape: 'lamp', x: 125, y: 75, ft: 0, w: 20 }] });
+        ok('…dim light on him: seen', sktCanSee(lamp, og, tk('k684')));
+        ok('…blindsight that reaches him: seen', sktCanSee(dark, og, tk('k684'), { darkvision: 60, blindsight: 30 }));
+        // the Turn View's rolls, on a dark map
+        { const m0 = T._map(); T._map = () => Object.assign({}, m0, { cs: 50, light: 'dark', drawings: [], gridType: 'square' }); }
+        const pos = { k684: tk('k684'), h684: Object.assign(tk('h684'), { x: 700, y: 700 }), f684: og };
+        T._tokenFor = c => pos[c.id] || null;
+        const a1 = T._condMods(get('k684'), get('f684')), d1 = T._condMods(get('f684'), get('k684'));
+        ok('…his attack on the ogre: advantage; the ogre’s on him: disadvantage', a1.adv.some(x => /can’t see it/.test(x)) && d1.dis.some(x => /can’t see the target/.test(x)), JSON.stringify([a1, d1]));
+        // walking out of its reach in the dark: no opportunity attack for him, one for the other ranger
+        const from = { x: 125, y: 75 };
+        pos.k684 = Object.assign(tk('k684'), { x: 325 });
+        const kGo = T._provokedBy(get('k684'), from).map(c => c.id);
+        pos.h684 = Object.assign(tk('h684'), { x: 325 }); pos.k684 = Object.assign(tk('k684'), { x: 900, y: 900 });
+        state.activeCombatantId = 'h684';
+        const hGo = T._provokedBy(get('h684'), from).map(c => c.id);
+        ok('…walking off in the dark: no opportunity attack on him; the other ranger draws one', !kGo.length && hGo.includes('f684'), JSON.stringify([kGo, hGo]));
+      } catch(e){ ok('round 684 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { T._tokenFor = keepTok; T._map = keepMapFn; T._mapCache = null;
+        state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

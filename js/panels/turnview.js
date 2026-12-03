@@ -6901,7 +6901,8 @@ registerPanel('turnview', {
     // Edge to edge, so a giant's reach is counted from its side, not its middle.
     // …and at the height it was (unchanged by a move across: a flyer 30 ft
     // up moving away from the fighter below never had it in reach).
-    const at = { x: fromXY.x, y: fromXY.y, size: now.size, elev: fromXY.elev != null ? fromXY.elev : now.elev };
+    // (who it is, too: a Gloom Stalker leaving in the dark isn't seen to go)
+    const at = { x: fromXY.x, y: fromXY.y, size: now.size, elev: fromXY.elev != null ? fromXY.elev : now.elev, cid: now.cid, isPC: now.isPC, label: now.label };
     const ft = (t, q) => this._edgeFeet(t, q);
     // "A hostile creature that you can see moves out of your reach": the map's
     // light and walls, once for all of them.

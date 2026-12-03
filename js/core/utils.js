@@ -3542,10 +3542,22 @@ function sktSeePoint(S, v, x, y, z, L){
 }
 // Can viewer token `v` see token `t` (any square of its space)? Always yes
 // while the map has no dark, walls or magical darkness.
+// A Gloom Stalker's Umbral Sight: "While entirely in Darkness, you have the
+// Invisible condition to any creature that relies on Darkvision to see you
+// in that Darkness." Token `t`'s character has it.
+function sktTokenUmbral(tok){
+  if (!tok || !(tok.isPC || tok.cid != null)) return false;
+  const p = (state.party || []).find(x => x && (x.id === tok.cid || (tok.isPC && x.name === tok.label)));
+  return !!p && (((p.sheet || {}).featureList) || []).some(f => f && f.name === 'Umbral Sight' && !f.info);
+}
 function sktCanSee(S, v, t, vSenses){
   if (!S || !S.on || !v || !t || v.x == null || t.x == null) return true;
-  const eye = { x: v.x, y: v.y, z: +v.elev || 0, senses: vSenses || sktTokenSenses(v) };
+  let eye = { x: v.x, y: v.y, z: +v.elev || 0, senses: vSenses || sktTokenSenses(v) };
   const s = Math.max(1, Math.round(+t.size || 1));
+  // (Umbral Sight: the viewer's darkvision finds nothing of them in the
+  // dark — blindsight, truesight and a devil's sight still do, and any
+  // square of them in light is seen by plain sight, as "entirely" asks.)
+  if (eye.senses && eye.senses.darkvision && sktTokenUmbral(t)) eye = Object.assign({}, eye, { senses: Object.assign({}, eye.senses, { darkvision: 0 }) });
   for (let i = 0; i < s; i++) for (let j = 0; j < s; j++)
     if (sktSeePoint(S, eye, t.x + (i - (s - 1) / 2) * S.unit, t.y + (j - (s - 1) / 2) * S.unit, +t.elev || 0) > 0) return true;
   return false;
