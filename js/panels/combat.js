@@ -2837,6 +2837,7 @@ registerPanel('combat',{
     }
     const p = state.party.find(x => x.id === c.id);
     if (!p) return [];
+    if (row.check != null) return this._checkRescues(c, p, row, dc);
     ab = String(ab || '').slice(0, 3).toLowerCase();
     const ed = (p.build && p.build.edition) || p.rules || '2024', need = dc - row.total, out = [];
     const used = row.used || [];
@@ -2943,6 +2944,44 @@ registerPanel('combat',{
     }
     return out.filter(x => !used.includes(x.key));
   },
+  // ─── A character's failed ability check, and what might still turn it ─────
+  // Asked for with the DC shown, and missed: a bard's die held, a Luck Point,
+  // Heroic Inspiration's reroll (2024) — and a feature that adds its die when
+  // "you fail an ability check" (Tactical Mind: 1d10, the Second Wind use
+  // spent only if the check then succeeds), or one with a skill the character
+  // is proficient in (Psi-Bolstered Knack). Each was a counter that added
+  // nothing. row.check: the skill asked for ('' for a plain ability check).
+  _checkRescues(c, p, row, dc){
+    const ed = (p.build && p.build.edition) || p.rules || '2024', need = dc - row.total, out = [];
+    const used = row.used || [];
+    const res = n => (p.resources || []).find(r => r.name === n);
+    if (p.bardicInspiration){
+      const die = typeof p.bardicInspiration === 'string' ? p.bardicInspiration.replace(/^1?d/, 'd') : 'd6';
+      const top = +die.slice(1) || 6;
+      out.push({ key: 'bi', label: 'Bardic Inspiration', dice: die, ok: need <= top,
+        why: need > top ? 'it needs ' + need + ' — more than a ' + die + ' can roll' : 'needs ' + need + ' or more on the ' + die + (p.bardicFrom ? ' (from ' + p.bardicFrom + ')' : '') });
+    }
+    const luck = res('Luck Points');
+    if (luck && (+luck.current || 0) >= 1)
+      out.push({ key: 'luck', label: 'Luck Point', dice: 'd20', ok: true, why: 'roll another d20 and keep the higher (' + luck.current + ' left)' });
+    if (p.inspiration && ed !== '2014')
+      out.push({ key: 'hero', label: 'Heroic Inspiration', dice: 'd20', ok: true, why: 'reroll the d20 — the new roll stands' });
+    const prof = row.check && +(((p.sheet || {}).skillProf || {})[row.check]) > 0;
+    ((p.sheet || {}).activations || []).forEach(a => {
+      const d = String(a.desc || '');
+      const any = /\b(?:when|if) you fail an ability check\b/i.test(d), skill = /\bafter failing a check with a skill or tool you.re proficient in\b/i.test(d);
+      if (!any && !(skill && prof)) return;
+      const dm = /\badd (\d*d\d+)\b/i.exec(d), dice = a.dice || (dm ? (/^d/.test(dm[1]) ? '1' : '') + dm[1] : '');
+      if (!dice) return;
+      const pool = a.resource ? res(a.resource) : null;
+      if (a.resource && !(pool && (+pool.current || 0) >= (+a.amount || 1))) return;
+      const top = (/(\d*)d(\d+)/.exec(dice) || []).slice(1).reduce((n, x, i) => i ? n * (+x || 0) : (+x || 1), 0);
+      const onlyIfPass = /\b(?:if it still fails, the use isn.t spent|spent only if the check then succeeds)\b/i.test(d);
+      out.push({ key: 'act:' + a.name, label: a.name, dice, ok: need <= top, act: a, onlyIfPass,
+        why: need > top ? 'it needs ' + need + ' — more than ' + dice + ' can roll' : 'add ' + dice + (pool ? ' (' + sktResLabel(p, a.resource) + ', ' + pool.current + ' left' + (onlyIfPass ? '; spent only if it then succeeds' : '') + ')' : '') });
+    });
+    return out.filter(x => !used.includes(x.key));
+  },
   // Roll one of them onto the row: its total, d20 and result change; what it
   // costs is listed in row.spend for _spendRescues (the area-save dialog
   // spends only on Apply). Returns the line saying what happened.
@@ -2982,9 +3021,11 @@ registerPanel('combat',{
     }
     row.passed = row.total >= dc;
     (row.used = row.used || []).push(key);
-    (row.spend = row.spend || []).push(key);
+    // (Tactical Mind, Psi-Bolstered Knack: spent only if it turned the check)
+    if (!x.onlyIfPass || row.passed) (row.spend = row.spend || []).push(key);
+    else desc += ' (not spent)';
     row.detail = (row.detail ? row.detail + ' · ' : '') + desc + ' (' + was + ' → ' + row.total + ')';
-    return desc + ': ' + was + ' → ' + row.total + ' vs DC ' + dc + ' — ' + (row.passed ? 'saved' : 'still failed');
+    return desc + ': ' + was + ' → ' + row.total + ' vs DC ' + dc + ' — ' + (row.check != null ? (row.passed ? 'made it' : 'still missed') : row.passed ? 'saved' : 'still failed');
   },
   _spendRescues(c, row){
     if (c && !c.isPC && row && row.spend && row.spend.includes('lr')){

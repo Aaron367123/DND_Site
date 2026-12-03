@@ -32271,6 +32271,42 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 675 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 676: a failed ability check, and what might still turn it — Tactical Mind (2024 fighter: 1d10, the Second Wind use spent only if the check then succeeds) on any check, Psi-Bolstered Knack only on a skill the rogue is proficient in, neither on a save. Each was a counter that added nothing --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants);
+      const C = panelDefs.combat;
+      try {
+        const R = await sktRulesLoad('2024');
+        const mk = (id, extra) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        state.party = JSON.parse(keepP).concat([mk('r676', { cls: 'fighter', level: 6 }), mk('r676r', { cls: 'rogue', subclass: 'Soulknife', level: 6 })]);
+        const me = () => state.party.find(p => p.id === 'r676'), rg = () => state.party.find(p => p.id === 'r676r');
+        rg().sheet.skillProf = { stealth: 2 };
+        const c = { id: 'r676', isPC: true }, cr = { id: 'r676r', isPC: true };
+        const sw = () => me().resources.find(r => r.name === 'Second Wind').current, pe = () => rg().resources.find(r => r.name === 'Psionic Energy').current;
+        const sw0 = sw();
+        const row = (o) => Object.assign({ total: 10, nat: 8, passed: false, detail: '', used: [] }, o);
+        let r1 = row({ check: 'athletics' });
+        const tm = C._saveRescues(c, r1, 'str', 15).find(x => x.key === 'act:Tactical Mind');
+        ok('Tactical Mind: offered on a failed check, 1d10', !!tm && tm.dice === '1d10' && tm.ok, JSON.stringify(C._saveRescues(c, r1, 'str', 15)));
+        let line = C._rollRescue(c, r1, 'str', 15, 'act:Tactical Mind', 6); C._spendRescues(c, r1);
+        ok('…a 6: 10 → 16, made it, a Second Wind use spent', r1.total === 16 && r1.passed && /made it/.test(line) && sw() === sw0 - 1, JSON.stringify([line, r1, sw(), sw0]));
+        let r2 = row({ check: '' });
+        line = C._rollRescue(c, r2, 'str', 15, 'act:Tactical Mind', 2); C._spendRescues(c, r2);
+        ok('…a 2: 12, still missed — the use not spent', r2.total === 12 && !r2.passed && /still missed/.test(line) && /not spent/.test(line) && sw() === sw0 - 1, JSON.stringify([line, sw()]));
+        const far = C._saveRescues(c, row({ check: '' }), 'str', 25).find(x => x.key === 'act:Tactical Mind');
+        ok('…needing 15: more than a d10 rolls, not offered as able', !!far && !far.ok, JSON.stringify(far));
+        ok('…not on a saving throw', !C._saveRescues(c, row({}), 'str', 15).some(x => x.key === 'act:Tactical Mind'));
+        // Psi-Bolstered Knack: a proficient skill only
+        const kn = C._saveRescues(cr, row({ check: 'stealth' }), 'dex', 15).find(x => x.key === 'act:Psi-Bolstered Knack');
+        ok('Psi-Bolstered Knack: offered on Stealth (proficient), not Arcana nor a plain check', !!kn && /^1d\d+$/.test(kn.dice)
+          && !C._saveRescues(cr, row({ check: 'arcana' }), 'int', 15).some(x => x.key === 'act:Psi-Bolstered Knack')
+          && !C._saveRescues(cr, row({ check: '' }), 'dex', 15).some(x => x.key === 'act:Psi-Bolstered Knack'), JSON.stringify(kn));
+        const pe0 = pe(); let r3 = row({ check: 'stealth' });
+        C._rollRescue(cr, r3, 'dex', 15, 'act:Psi-Bolstered Knack', 1); C._spendRescues(cr, r3);
+        ok('…a 1: still missed, the die not spent', pe() === pe0 && !r3.passed, JSON.stringify([pe(), pe0, r3]));
+      } catch(e){ ok('round 676 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
@@ -37238,6 +37274,50 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally {
         try { if (keepN == null) localStorage.removeItem('skt-notes-v2'); else localStorage.setItem('skt-notes-v2', keepN); if (panelDefs.notes) panelDefs.notes._data = null; } catch(e){}
         paTab = keepTab; paMoreSub = keepSub; try { paRender(); } catch(e){}
+      }
+    }
+    // -- Round 676 (player): a check the DM asked for with the DC shown, missed on this phone — Tactical Mind offered under it, the die typed in, the total sent updated, the use spent; with the DC kept back, nothing offered --
+    if (PLAYER){
+      const req0 = localStorage.getItem('skt-rollreq-v1'), keepP = JSON.stringify(state.party), me0 = paMe().pcId;
+      try {
+        if (paMyIdx() < 0) paSetPc(state.party[0].id);
+        const i = paMyIdx(), pc = state.party[i], me = pc.id;
+        pc.resources = (pc.resources || []).filter(r => r.name !== 'Second Wind').concat([{ name: 'Second Wind', current: 2, max: 2, recharge: 'short' }]);
+        pc.sheet = Object.assign({}, pc.sheet, { activations: (((pc.sheet || {}).activations) || []).concat([{ name: 'Tactical Mind', action: 'Free', resource: 'Second Wind', amount: 1, feature: 'Tactical Mind',
+          desc: 'When you fail an ability check, spend a Second Wind use to add 1d10; if it still fails, the use isn’t spent.' }]) });
+        if (pc.build){ pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); }
+        save();
+        const ask = (o) => {
+          localStorage.setItem('skt-rollreq-v1', JSON.stringify(Object.assign({ id: 'sr_t' + Math.random().toString(36).slice(2, 7), askedAt: Date.now(),
+            kind: 'check', ab: 'STR', skill: 'athletics', dc: 15, showDc: true, name: '', pcs: [me], answers: {}, closed: false }, o || {})));
+          document.getElementById('pa-roll-req')?.remove();
+          paOnRollRequest();
+        };
+        const card = () => document.getElementById('pa-roll-req');
+        const typeTotal = v => { const el = card().querySelector('#pa-rr-val'); el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); };
+        ask(); await sleep(80);
+        typeTotal(10); await sleep(30);
+        const btn = () => card().querySelector('[data-pa-rr="res"][data-r="act:Tactical Mind"]');
+        ok('player: a check missed (10 vs DC 15) offers Tactical Mind under it', !!btn() && !btn().disabled, card().innerHTML.slice(0, 300));
+        card().querySelector('#pa-rr-die').value = '6';
+        btn().click(); await sleep(50);
+        const sw = () => (state.party[paMyIdx()].resources || []).find(r => r.name === 'Second Wind').current;
+        ok('…the 6 typed in: 16, made it — the total to send is 16, a Second Wind use spent',
+          card().querySelector('#pa-rr-val').value === '16' && /made it/.test(card().querySelector('#pa-rr-dice').textContent) && sw() === 1,
+          JSON.stringify([card().querySelector('#pa-rr-val').value, card().querySelector('#pa-rr-dice').textContent, sw()]));
+        ok('…and nothing more offered once it is made', !card().querySelector('[data-pa-rr="res"]'));
+        // the DC kept back: nothing offered
+        ask({ showDc: false }); await sleep(80);
+        typeTotal(3); await sleep(30);
+        ok('…the DC kept back: nothing offered', !card().querySelector('[data-pa-rr="res"]'));
+      } catch(e){ ok('round 676p threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        document.getElementById('pa-roll-req')?.remove();
+        state.party = JSON.parse(keepP); save();
+        if (me0 !== paMe().pcId) paSetPc(me0 || null);
+        _remoteUpdate = true;
+        try { if (req0 == null) localStorage.removeItem('skt-rollreq-v1'); else localStorage.setItem('skt-rollreq-v1', req0); }
+        finally { _remoteUpdate = false; }
       }
     }
   }

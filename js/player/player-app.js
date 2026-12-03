@@ -264,16 +264,44 @@ function paOnRollRequest(){
     +   '<button class="btn" data-pa-rr="dis" title="Disadvantage">🎲🎲 Dis</button>'
     + '</div>'
     + '<div class="pa-init-dice" id="pa-rr-dice"></div>'
+    + '<div id="pa-rr-res"></div>'
     + '<label class="pa-init-type">Or type your total <input id="pa-rr-val" type="number" inputmode="numeric" placeholder="e.g. 17"></label>'
     + '<button class="btn primary pa-init-send" data-pa-rr="send" disabled>Send</button>'
     + '</div>';
   const val = ov.querySelector('#pa-rr-val'), send = ov.querySelector('[data-pa-rr="send"]');
   const dice = ov.querySelector('#pa-rr-dice');
   const verdict = total => (r.showDc && r.dc) ? (total >= r.dc ? ' — made it' : ' — missed it') : '';
-  val.addEventListener('input', () => { send.disabled = val.value === ''; dice.textContent = ''; });
+  // A save or check missed, the DC shown: what might still turn it — a
+  // bard's die, a Luck Point, Tactical Mind, Psi-Bolstered Knack — rolled
+  // here, or the number a real die showed typed in. Each was a button on
+  // the sheet that added nothing to the roll.
+  const ab3 = String(r.ab || '').slice(0, 3).toLowerCase();
+  let row = null;
+  const offer = () => {
+    const box = ov.querySelector('#pa-rr-res'), C = panelDefs.combat;
+    box.innerHTML = '';
+    if (!row || row.passed || !C || typeof C._rescueButtons !== 'function') return;
+    const btns = C._rescueButtons(paCombatant() || { id: me, isPC: true }, row, ab3, r.dc, 'data-pa-rr="res"');
+    if (btns) box.innerHTML = '<div class="pa-init-who">Still:</div><div class="pa-init-roll pa-cs-res">' + btns + '</div>'
+      + '<label class="pa-init-type">Rolled the die yourself? Type it <input id="pa-rr-die" type="number" inputmode="numeric" placeholder="e.g. 3"></label>';
+  };
+  const rowFor = (total, nat) => (r.kind === 'save' || r.kind === 'check') && r.showDc && r.dc
+    ? Object.assign({ total, nat, passed: total >= r.dc, detail: '', used: [] }, r.kind === 'check' ? { check: r.skill || '' } : {}) : null;
+  val.addEventListener('input', () => { send.disabled = val.value === ''; dice.textContent = ''; const v = parseInt(val.value, 10); row = isNaN(v) ? null : rowFor(v, v - bonus); offer(); });
   ov.addEventListener('click', e => {
     const b = e.target.closest('[data-pa-rr]'); if (!b) return;
     const act = b.dataset.paRr;
+    if (act === 'res'){
+      const C = panelDefs.combat; if (!row || !C) return;
+      const cmb = paCombatant() || { id: me, isPC: true };
+      const typed = parseInt((ov.querySelector('#pa-rr-die') || {}).value, 10);
+      const line = C._rollRescue(cmb, row, ab3, r.dc, b.dataset.r, typed > 0 ? typed : undefined); if (!line) return;
+      C._spendRescues(cmb, row); save();
+      val.value = String(row.total); send.disabled = false;
+      dice.textContent = (dice.textContent ? dice.textContent + ' · ' : '') + line;
+      offer();
+      return;
+    }
     if (act === 'roll' || act === 'adv' || act === 'dis'){
       const how = act === 'roll' && surprised ? 'dis' : act;
       // By the sheet's own rules, as a tap on the sheet rolls: a condition's
@@ -287,6 +315,7 @@ function paOnRollRequest(){
       val.value = String(total); send.disabled = false;
       dice.textContent = (x.b == null ? 'd20 (' + x.a + ')' : '2d20 (' + x.a + ', ' + x.b + ') keep ' + x.nat)
         + ' ' + sign(x.mod) + ' = ' + total + (x.autoFail ? ' — ' + x.autoFail + ': fails' : '') + (x.why ? ' · ' + x.why : '') + verdict(total);
+      row = x.autoFail ? null : rowFor(total, x.nat); offer();
     } else if (act === 'send' && val.value !== ''){
       paAnswerRoll(parseInt(val.value, 10));
     }
