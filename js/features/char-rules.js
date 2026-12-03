@@ -2247,7 +2247,7 @@ function sktPassiveGrants(text){
 // moves forward: an older build doesn't know it, keeps it as it is, and
 // can't undo the newer work. Raise SKT_RULES_REV when a rules change should
 // reach every saved character.
-const SKT_RULES_REV = '2026-12-01a';
+const SKT_RULES_REV = '2026-12-02a';
 let _sktStatesBusy = false;
 function sktStatesSyncAll(){
   if (_sktStatesBusy || typeof state === 'undefined' || !Array.isArray(state.party)) return;
@@ -2520,8 +2520,14 @@ sktDefineEffect(['2024:subclass:druid:Natural Recovery'], ctx => {
   const half = Math.ceil(ctx.level / 2);
   _fxPool(ctx, 'Natural Recovery', 1, 'long');
   _fxPool(ctx, 'Natural Recovery: Circle Spell', 1, 'long');
-  _fxAction(ctx, { name: 'Natural Recovery: Circle Spell', action: 'Special', resource: 'Natural Recovery: Circle Spell', amount: 1, feature: 'Natural Recovery',
-    desc: 'Cast one of your prepared level 1+ Circle spells without expending a spell slot. Once per Long Rest.' });
+  // Which spells those are — the land's, level 1 and up — so the spell's row
+  // and the Turn View can cast one for the use. It spent the use and cast
+  // nothing.
+  const dp = sktClassLevels(ctx.build, ctx.R).find(x => x.key === 'druid');
+  const circle = _sktAlwaysPreparedOne(dp ? sktClassView(ctx.build, ctx.R, dp) : ctx.build, ctx.R, true)
+    .filter(n => { const s = sktRulesSpell(ctx.R, n); return s && +s.level > 0; });
+  _fxAction(ctx, { name: 'Natural Recovery: Circle Spell', action: 'Special', resource: 'Natural Recovery: Circle Spell', amount: 1, feature: 'Natural Recovery', castSpells: circle,
+    desc: 'Cast one of your prepared level 1+ Circle spells' + (circle.length ? ' (' + circle.join(', ') + ')' : '') + ' without expending a spell slot. Once per Long Rest.' });
   _fxAction(ctx, { name: 'Natural Recovery', action: 'Short rest', resource: 'Natural Recovery', amount: 1, feature: 'Natural Recovery',
     desc: 'When you finish a Short Rest, recover expended spell slots with a combined level of up to ' + half + ' (half your druid level, round up), none of 6th level or higher. Once per Long Rest.' });
 });
@@ -3469,7 +3475,7 @@ function sktBuildAlwaysPrepared(build, R){
 }
 // The 2024 College of Spirits' Channeler: Guidance, in its text but not its spell list.
 const _SKT_SUB_GRANTS = { 'Spirits|RHW': [{ known: { 3: ['guidance|xphb'] } }] };
-function _sktAlwaysPreparedOne(build, R){
+function _sktAlwaysPreparedOne(build, R, subOnly){
   const cls = sktRulesClass(R, build.cls), sub = sktRulesSubclass(cls, build.subclass);
   const out = [];
   const take = (spec) => {
@@ -3493,6 +3499,7 @@ function _sktAlwaysPreparedOne(build, R){
     });
   };
   if (sub) take(sktSubclassBlocks(sub, build).concat(_SKT_SUB_GRANTS[sub.shortName + '|' + sub.source] || []));
+  if (subOnly) return [...new Set(out)];
   // The class's own: "You always have the Hunter's Mark spell prepared" (a
   // 2024 ranger's Favored Enemy), Speak with Animals (Druidic), Divine Smite
   // and Find Steed (paladin), Contact Other Plane, Power Word Heal and Kill.

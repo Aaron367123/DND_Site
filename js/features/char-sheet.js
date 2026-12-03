@@ -1673,6 +1673,14 @@ function csOnClick(e){
       csGoTab('spells');
       return;
     }
+    // One that casts any of a list for its use (Natural Recovery's Circle
+    // spell): the spell's own row casts it and spends the use. Here it spent
+    // the use and cast nothing.
+    if (Array.isArray(a.castSpells) && a.castSpells.length && !a.castSpell){
+      if (typeof showToast === 'function') showToast(a.name + ': cast ' + a.castSpells.join(', ') + ' from its row on Spells — the ' + sktResLabel(pc, a.resource) + ' button');
+      csGoTab('spells');
+      return;
+    }
     // One that moves another pool or a spell slot (Persistent Rage, Create
     // Spell Slot, Magical Cunning, Wild Resurgence's slot): that too. Only
     // the use was spent.
@@ -2612,7 +2620,7 @@ function csSendSummon(pc, req){
 // Shape. The spell's row offers it, and the action's Use casts the spell, so
 // either way concentration starts and Hunter's Mark's damage is counted.
 function csCastUses(pc, name){
-  return ((pc.sheet || {}).activations || []).filter(a => a.castSpell === name && a.resource)
+  return ((pc.sheet || {}).activations || []).filter(a => (a.castSpell === name || (Array.isArray(a.castSpells) && a.castSpells.includes(name))) && a.resource)
     .map(a => ({ a, r: (pc.resources || []).find(x => x.name === a.resource) }));
 }
 // What casting does beyond paying for it: concentration, a spell's own toggle.

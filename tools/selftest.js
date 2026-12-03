@@ -32231,6 +32231,46 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 674 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 675: Natural Recovery's Circle spell (a 2024 Land druid) casts one of the land's level 1+ spells for its use — offered on that spell's row on the sheet, and picked in the Turn View, where it starts concentration, spends the casting time and offers the saves. It spent the use and cast nothing --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const gob = _5eData.find(r => r.cat === 'monster' && r.name === 'Goblin' && r._source === 'MM');
+        const mk = (id, extra) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true, abilities: { method: 'manual', base: { str: 10, dex: 14, con: 14, int: 10, wis: 18, cha: 10 } } }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const cb = () => state.combatants.find(x => x.id === 'r675'), me = () => state.party.find(p => p.id === 'r675');
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        const pool = () => (me().resources.find(r => r.name === 'Natural Recovery: Circle Spell') || {}).current;
+        openPanel('turnview'); await sleep(200);
+        const setup = () => {
+          state.party = JSON.parse(keepP).concat([mk('r675', { cls: 'druid', subclass: 'Land', subclassPick: 'Polar Land', level: 6 })]);
+          state.combatants = [{ id: 'r675', name: 'r675', isPC: true, hp: 40, hpMax: 40, ac: 14, initiative: 20, conditions: [] }];
+          C.addMonster(gob); const m = state.combatants[1]; m.id = 'f675'; m.name = 'Foe r675';
+          state.combatRound = 1; state.activeCombatantId = 'r675'; T._armed = 'f675'; save();
+        };
+        setup();
+        const act = (me().sheet.activations || []).find(a => a.name === 'Natural Recovery: Circle Spell');
+        const cs = (act || {}).castSpells || [];
+        ok('Natural Recovery: Circle Spell lists the polar land’s level 1+ spells — not Ray of Frost, not Speak with Animals', cs.includes('Fog Cloud') && cs.includes('Hold Person') && cs.includes('Sleet Storm') && !cs.includes('Ray of Frost') && !cs.includes('Speak with Animals'), JSON.stringify(cs));
+        ok('…the sheet’s Hold Person row offers it; Speak with Animals’ doesn’t', csCastUses(me(), 'Hold Person').length === 1 && csCastUses(me(), 'Speak with Animals').length === 0,
+          JSON.stringify([csCastUses(me(), 'Hold Person').length, csCastUses(me(), 'Speak with Animals').length]));
+        // the Turn View: Hold Person picked — concentrating, the action spent, the use spent, its save offered
+        const a = T._activationsFor(cb()).find(x => x.name === 'Natural Recovery: Circle Spell');
+        const req0 = (me().castReq || []).length;
+        if (a) await T._useActivation('r675', a.i, 'Hold Person');
+        ok('…the Turn View: Hold Person cast — concentrating on it, the action spent, the use spent, its save offered',
+          !!a && me().concentration === 'Hold Person' && cb().actionUsed === true && pool() === 0 && /casts Hold Person without a slot/.test(res()) && (me().castReq || []).length === req0 + 1,
+          JSON.stringify([!!a, me().concentration, cb().actionUsed, pool(), res(), me().castReq]));
+        // the action already spent: it can't, nothing spent
+        setup(); cb().actionUsed = true;
+        const a2 = T._activationsFor(cb()).find(x => x.name === 'Natural Recovery: Circle Spell');
+        if (a2) await T._useActivation('r675', a2.i, 'Sleet Storm');
+        ok('…its action already spent: it can’t, the use kept', /the action is spent/.test(res()) && pool() === 1 && !me().concentration, JSON.stringify([res(), pool(), me().concentration]));
+      } catch(e){ ok('round 675 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

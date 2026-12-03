@@ -1414,6 +1414,29 @@ registerPanel('turnview', {
         temp = { p, n: Math.max(0, r.total + plus), detail: (r.detail || die + ' ' + r.total) + (plus ? ' + ' + plus : '') };
       } else if (flat != null) temp = { p, n: flat, detail: '' };
     }
+    // A feature that casts one of a list for its use (Natural Recovery: a
+    // Circle spell without a slot): which one, then its concentration, its
+    // saves and its casting time. It spent the use and cast nothing.
+    let pickSpell = null, pickSp = null;
+    if (who.isPC && !a.castSpell && Array.isArray(a.castSpells) && a.castSpells.length && typed !== 'applied'){
+      const opts = a.castSpells;
+      let v = opts.includes(typed) ? typed : null;
+      if (!v && typeof showModal === 'function'){
+        const r = await showModal(a.name, [{ id: 's', label: 'The spell', type: 'select', value: opts[0], options: opts.map(t => ({ value: t, label: t })) }], 'Cast');
+        if (!r) return;
+        if (opts.includes(r.s)) v = r.s;
+      }
+      if (!v) return;
+      for (const ed of [this._edOf(who), '2024', '2014']){
+        const R = typeof _sktRulesReady !== 'undefined' && _sktRulesReady[ed];
+        pickSp = R && typeof sktRulesSpell === 'function' ? sktRulesSpell(R, v) : null;
+        if (pickSp) break;
+      }
+      const unit = String(((([].concat((pickSp || {}).time || []))[0]) || {}).unit || 'action');
+      const slot = /bonus/i.test(unit) ? 'bonusUsed' : /action/i.test(unit) ? 'actionUsed' : null;
+      if (slot && who[slot] && sktRuleOn('economy')){ this._setResult(`<span class="dim">${esc(who.name)} can't — ${slot === 'bonusUsed' ? 'the Bonus Action' : 'the action'} is spent.</span>`, true); this._render(); return; }
+      pickSpell = { name: v, slot };
+    }
     // Elemental Cleaver's Bonus Action: "While raging and holding the infused
     // weapon, you can use a bonus action to change the infused weapon's current
     // damage type" — the type picked, for the Bonus Action. It spent the Bonus
@@ -1584,20 +1607,28 @@ registerPanel('turnview', {
     }
     // Kensei's Shot: this turn's ranged hits with a kensei weapon.
     if (who.isPC && /^Kensei.s Shot$/i.test(a.name)) who.marks = Object.assign({}, who.marks, { kshot: { turn: this._turnKey() } });
-    if (a.castSpell){
+    const castName = a.castSpell || (pickSpell && pickSpell.name);
+    if (castName){
       const p = this._partyOf(who);
-      let conc = null;
+      let conc = null, csp = null;
       for (const ed of [this._edOf(who), '2024', '2014']){
         const R = typeof _sktRulesReady !== 'undefined' && _sktRulesReady[ed];
-        const sp = R && typeof sktRulesSpell === 'function' ? sktRulesSpell(R, a.castSpell) : null;
-        if (sp){ conc = !!sp.concentration || [].concat(sp.duration || []).some(d => d && d.concentration); break; }
+        const sp = R && typeof sktRulesSpell === 'function' ? sktRulesSpell(R, castName) : null;
+        if (sp){ csp = sp; conc = !!sp.concentration || [].concat(sp.duration || []).some(d => d && d.concentration); break; }
       }
-      if (conc == null) conc = /^(Hunter.s Mark|Hex)$/i.test(a.castSpell);
+      if (conc == null) conc = /^(Hunter.s Mark|Hex)$/i.test(castName);
+      if (pickSpell) extra += ' — casts <strong>' + esc(castName) + '</strong> without a slot';
       if (p && conc){
-        if (p.concentration && p.concentration !== a.castSpell) extra += ' — ' + esc(p.concentration) + ' ends';
-        p.concentration = a.castSpell;
-        extra += ' — concentrating on ' + esc(a.castSpell);
+        if (p.concentration && p.concentration !== castName) extra += ' — ' + esc(p.concentration) + ' ends';
+        p.concentration = castName;
+        extra += ' — concentrating on ' + esc(castName);
         panelDefs.party?._render?.();
+      }
+      if (pickSpell){
+        if (pickSpell.slot) this._spend(who, pickSpell.slot);
+        // its saves, offered as a cast from the sheet offers them
+        const rq = p && csp && typeof csSaveRequest === 'function' ? csSaveRequest(p, csp, csp.level) : null;
+        if (rq) p.castReq = (p.castReq || []).slice(-2).concat([rq]);
       }
     }
     // A bonus action that is a standard one (Patient Defense: "Disengage and
