@@ -4857,6 +4857,7 @@ registerPanel('turnview', {
     // Fighting Spirit: "advantage on weapon attack rolls until the end of the current turn".
     if (c.fspirit && c.fspirit === this._turnKey() && a.pc && !a.spell && !a.save) advWhy.push('Fighting Spirit');
     if (c.zealous) advWhy.push('Zealous Presence');
+    if (c.warCry) advWhy.push(c.warCry.name + '’s War Cry');
     // Ancestral Protectors: the creature the raging guardian marked has
     // disadvantage on attacks against anyone else.
     const anc = this._ancestralOn(c);
@@ -6613,16 +6614,38 @@ registerPanel('turnview', {
     if (!list.length) return '';
     return `<div class="tv-multi bonus">
       <span class="tv-multi-tag">Bonus</span>
-      ${list.map((a, i) => `<button class="btn" data-tv="bonusact" data-ai="${i}"
-          title="${esc(a.text)}">${esc(a.name)}</button>`).join('')}
+      ${list.map((a, i) => { const off = this._bonusRecharging(c, a); return `<button class="btn" data-tv="bonusact" data-ai="${i}" ${off ? 'disabled' : ''}
+          title="${esc((off ? 'Not recharged yet. ' : '') + a.text)}">${esc(a.name)}</button>`; }).join('')}
     </div>`;
   },
+  // A bonus action with a recharge (a frost giant's War Cry, 5–6) that has
+  // been used and not rolled back yet. It could be used every turn.
+  _bonusRecharging(c, a){ return !!(a && /\(Recharge \d/i.test(a.name) && sktRuleOn('recharge') && (c.rechargeSpent || []).includes(a.name)); },
   _useBonusAction(ai){
     const c = this._active(); if (!c) return;
     const a = this._bonusActionsFor(c)[ai]; if (!a) return;
+    if (this._bonusRecharging(c, a)){ this._setResult(`<span class="dim">${esc(c.name)}’s ${esc(a.name)} hasn’t recharged.</span>`, true); this._render(); return; }
     this._snapshot(`${c.name} · ${a.name}`);
     this._spend(c, 'bonusUsed');
-    this._setResult(`<strong>${esc(c.name)}</strong> — <strong>${esc(a.name)}</strong>.
+    if (/\(Recharge \d/i.test(a.name)) this._markRechargeSpent(c, a.name);
+    // War Cry (a 2024 frost giant): "The giant or one creature of its choice
+    // that can see or hear it gains 16 (2d10 + 5) Temporary Hit Points and
+    // has Advantage on attack rolls until the start of the giant's next
+    // turn" — the one picked on the right if it's on the giant's side, else
+    // the giant. It was its text.
+    let got = '';
+    const wc = /\bor one creature of its choice[^.]*?\bgains \d+ \((\d*d\d+(?:\s*[+−-]\s*\d+)?)\) Temporary Hit Points and has Advantage on attack rolls until the start of the [^.]*?next turn/i.exec(String(a.text || ''));
+    if (wc){
+      const ally = this._order().find(x => x.id === this._armed && x.id !== c.id && (x.hp || 0) > 0 && this._sideOf(x) === this._sideOf(c));
+      const who = ally || c, r = typeof sktRollDice === 'function' ? sktRollDice(wc[1].replace('−', '-')) : { total: 0, detail: '' };
+      const rec = who.isPC ? this._partyOf(who) : state.combatants.find(y => y.id === who.id);
+      const had = +((rec || {}).tempHp) || 0;
+      if (rec && r.total > had) rec.tempHp = r.total;
+      const live = state.combatants.find(y => y.id === who.id); if (live) live.warCry = { by: c.id, name: c.name };
+      got = ' — <strong>' + esc(who.name) + '</strong>: ' + (r.total > had ? '<strong>' + r.total + '</strong> temporary hit points' : 'keeps its ' + had + ' temporary hit points') + ' <span class="dim">(' + esc(r.detail || wc[1]) + ')</span> and advantage on attack rolls until the start of ' + esc(c.name) + '’s next turn';
+      if (who.isPC) panelDefs.party?._render?.();
+    }
+    this._setResult(`<strong>${esc(c.name)}</strong> — <strong>${esc(a.name)}</strong>${got}.
       <span class="dim">${esc(a.text)}</span>`, true);
     this._log.unshift(`<strong>${esc(c.name)}</strong> bonus action — ${esc(a.name)}`);
     save(); panelDefs.combat?._render?.(); this._render();
@@ -6681,7 +6704,8 @@ registerPanel('turnview', {
     const still = [];
     c.rechargeSpent.forEach(name => {
       const a = list.find(x => x.name === name);
-      const min = this._rechargeMin(a && a.recharge);
+      // (a bonus action's, War Cry's, is in its name: "(Recharge 5–6)")
+      const min = this._rechargeMin(a ? a.recharge : (/\(Recharge (\d)/i.exec(name) || [])[1]);
       const roll = this._d(6);
       if (roll >= min){
         this._log.unshift(`<strong>${esc(c.name)}</strong> — ${esc(name)} recharged <span style="opacity:.7">· d6 ${roll}</span>`);

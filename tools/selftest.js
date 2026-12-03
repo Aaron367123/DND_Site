@@ -32893,6 +32893,47 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save();
         try { if (keepMap != null && panelDefs.battlemap.applyMapState){ panelDefs.battlemap.applyMapState(JSON.parse(keepMap), { source: 'test' }); } sktEnsureCombatTokens(true); } catch(e){} }
     }
+    // -- Round 689: a frost giant's War Cry (2024, a bonus action, Recharge 5–6) — the ally picked (or the giant) gains its 2d10 + 5 temporary hit points and advantage on attack rolls until the start of the giant's next turn; then it can't be used until it recharges, and a d6 of 5 brings it back. It was its text, every turn --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = n => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === 'XMM');
+        const get = id => state.combatants.find(x => x.id === id);
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        state.combatants = [{ id: 'p689', name: 'p689', isPC: true, hp: 300, hpMax: 300, ac: 5, initiative: 5, conditions: [] }];
+        C.addMonster(find('Frost Giant')); let m = state.combatants[1]; m.id = 'g689'; m.name = 'Giant r689'; m.initiative = 20;
+        C.addMonster(find('Frost Giant')); m = state.combatants[2]; m.id = 'h689'; m.name = 'Ally r689'; m.initiative = 15;
+        state.combatRound = 1; state.activeCombatantId = 'g689'; T._armed = 'h689'; save();
+        openPanel('turnview'); await sleep(200);
+        window.sktD = n => (n === 20 ? 15 : n === 10 ? 4 : n === 6 ? 2 : 1); T._d = window.sktD;
+        const wi = T._bonusActionsFor(get('g689')).findIndex(a => /^War Cry/.test(a.name));
+        T._useBonusAction(wi); await sleep(30);
+        ok('War Cry on the ally picked: 2d10 + 5 temporary hit points (4 + 4 + 5 = 13), advantage on its attacks, said', get('h689').tempHp === 13 && !!get('h689').warCry && /13 temporary hit points/.test(res()), JSON.stringify([get('h689').tempHp, get('h689').warCry, res()]));
+        state.activeCombatantId = 'h689';
+        T._rollAttack(0, { attacker: get('h689'), target: get('p689') }); await sleep(30);
+        ok('…its attack: advantage from the War Cry', /War Cry/.test(res()), res());
+        // spent: not again until it recharges
+        state.activeCombatantId = 'g689'; get('g689').bonusUsed = false; get('h689').tempHp = 0;
+        T._useBonusAction(wi);
+        ok('…used: not again before it recharges (no temporary hit points given)', !get('h689').tempHp && /hasn’t recharged/.test(res()) && /disabled/.test(T._renderBonusActions(get('g689'))), JSON.stringify([get('h689').tempHp, res()]));
+        // the giant's next turn: its advantage ends; a d6 of 2 doesn't bring it back, a 5 does
+        C._refreshTurnEconomy('g689');
+        ok('…the giant’s next turn begins: the advantage ends', !get('h689').warCry);
+        state.combatRound = 2; T._rollRecharges(get('g689'));
+        const after2 = (get('g689').rechargeSpent || []).length;
+        window.sktD = n => (n === 6 ? 5 : 1); T._d = window.sktD;
+        state.combatRound = 3; T._rollRecharges(get('g689'));
+        ok('…a d6 of 2: still spent; a 5: recharged', after2 === 1 && !(get('g689').rechargeSpent || []).length, JSON.stringify([after2, get('g689').rechargeSpent]));
+        // no ally picked: the giant itself
+        get('g689').bonusUsed = false; T._armed = 'p689'; get('g689').tempHp = 0;
+        window.sktD = n => (n === 10 ? 4 : 1); T._d = window.sktD;
+        T._useBonusAction(wi);
+        ok('…with an enemy picked: the giant itself gains them', get('g689').tempHp === 13 && !!get('g689').warCry && !get('p689').warCry, JSON.stringify([get('g689').tempHp, get('g689').warCry]));
+      } catch(e){ ok('round 689 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
