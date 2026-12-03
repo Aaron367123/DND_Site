@@ -32515,6 +32515,69 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 680 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTD; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 681: forced movement on a hit's queue — Thunderous Smite's failed Strength save pushes the token 10 ft straight away on the map as well as knocking it prone (offered even when it's already prone), an Open Hand monk's Push 15 ft; a made save moves nothing. They were only said --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat; let keepMap = null;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const gob = _5eData.find(r => r.cat === 'monster' && r.name === 'Goblin' && r._source === 'MM');
+        const mk = (id, extra, spells) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; pc.sheet.spells = (pc.sheet.spells || []).concat(spells); pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const cb = () => state.combatants.find(x => x.id === 'r681'), foe = () => state.combatants.find(x => x.id === 'f681');
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        openPanel('battlemap'); await sleep(500);
+        const B = panelDefs.battlemap;
+        keepMap = localStorage.getItem('skt-battlemap-v1');
+        const cs = () => B._csScreen(), cell = (col, row) => ({ x: (col + 0.5) * cs(), y: (row + 0.5) * cs() });
+        const tok = id => sktTokenForCombatant(B._tokens, state.combatants.find(x => x.id === id));
+        const setup = (pc) => {
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r681', name: 'r681', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 20, conditions: [] }];
+          C.addMonster(gob); const m = state.combatants[1]; m.id = 'f681'; m.name = 'Foe r681'; m.hp = 200; m.hpMax = 200;
+          state.combatRound = 1; state.activeCombatantId = 'r681'; T._onHits = []; save();
+          sktEnsureCombatTokens(true);
+          const mine = new Set([tok('r681'), tok('f681')]);
+          B._tokens.forEach(t => { if (!mine.has(t)){ t.x = null; t.y = null; } });
+          Object.assign(tok('r681'), cell(2, 2)); Object.assign(tok('f681'), cell(3, 2));
+          B._saveMap(); B._renderTokens(); T._mapCache = null;
+        };
+        const at = (col, row) => Math.abs(tok('f681').x - cell(col, row).x) < 1 && Math.abs(tok('f681').y - cell(col, row).y) < 1;
+        const hit = o => { T._lastPcHit = Object.assign({ turn: T._turnKey(), atkId: 'r681', tgtId: 'f681', crit: false, mode: 0, ranged: false, thrown: false, spell: false, props: null, type: 'slashing', magical: false, used: [] }, o); return T._pcExtraOptions(T._lastPcHit); };
+        const pal = () => mk('r681', { cls: 'paladin', level: 5 }, ['Thunderous Smite']);
+        // Thunderous Smite, its save failed: pushed two squares on, and prone
+        setup(pal()); await sleep(50);
+        hit({ label: 'Longsword' });
+        T._usePcExtra('hs:Thunderous Smite');
+        let i = (T._onHits || []).findIndex(x => x.push === 10 && x.cond === 'Prone');
+        ok('Thunderous Smite: its Strength save on the queue — pushed 10 ft and prone', i >= 0 && /pushed 10 ft away and prone/.test(T._renderOnHits().replace(/<[^>]+>/g, '')), JSON.stringify([T._onHits, T._renderOnHits()]));
+        T._onHitAct('fail', i); await sleep(30);
+        ok('…failed: the goblin’s token two squares further away, prone, said', at(5, 2) && (foe().conditions || []).includes('Prone') && /pushed 10 ft away and is prone/.test(res()), JSON.stringify([tok('f681').x, tok('f681').y, cell(5, 2), foe().conditions, res()]));
+        // …made: nothing moves
+        setup(pal()); await sleep(50);
+        hit({ label: 'Longsword' }); T._usePcExtra('hs:Thunderous Smite');
+        i = (T._onHits || []).findIndex(x => x.push === 10);
+        window.sktD = n => (n === 20 ? 20 : 1);
+        T._onHitAct('roll', i); await sleep(30);
+        ok('…the save made: not moved, not prone', at(3, 2) && !(foe().conditions || []).includes('Prone') && /resists/.test(res()), JSON.stringify([tok('f681').x, cell(3, 2), foe().conditions, res()]));
+        window.sktD = keepD;
+        // already prone: still offered (the push)
+        setup(pal()); await sleep(50); foe().conditions = ['Prone'];
+        hit({ label: 'Longsword' }); T._usePcExtra('hs:Thunderous Smite');
+        ok('…already prone: still on the queue, for the push', (T._onHits || []).some(x => x.push === 10), JSON.stringify(T._onHits));
+        // an Open Hand monk's Push: 15 ft, no condition
+        setup(mk('r681', { cls: 'monk', subclass: 'Warrior of the Open Hand', level: 6 }, [])); await sleep(50);
+        const oh = hit({ label: 'Unarmed Strike', type: 'bludgeoning', flurry: true }).find(x => x.key === 'oht:push');
+        ok('Open Hand Push: its Strength save queued — pushed 15 ft', !!oh && (oh.queue || []).some(q => q.push === 15 && !q.cond), JSON.stringify(oh));
+        T._usePcExtra('oht:push');
+        i = (T._onHits || []).findIndex(x => x.push === 15);
+        T._onHitAct('fail', i); await sleep(30);
+        ok('…failed: three squares further away, no condition put on', at(6, 2) && !(foe().conditions || []).length && /pushed 15 ft away/.test(res()), JSON.stringify([tok('f681').x, cell(6, 2), foe().conditions, res()]));
+      } catch(e){ ok('round 681 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._onHits = []; T._lastPcHit = null; T._mapCache = null;
+        state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save();
+        try { if (keepMap != null && panelDefs.battlemap.applyMapState){ panelDefs.battlemap.applyMapState(JSON.parse(keepMap), { source: 'test' }); } sktEnsureCombatTokens(true); } catch(e){} }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

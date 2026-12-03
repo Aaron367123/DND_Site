@@ -379,7 +379,7 @@ registerPanel('turnview', {
   HIT_SPELLS: {
     'Hail of Thorns':   { area: true, say: 'the target and each creature within 5 ft make a DC {dc} Dexterity save — offered with the spells’ saves' },
     'Searing Smite':    { extra: '1d6', type: 'fire', step: '1d6', say: 'at the start of each of its turns until the spell ends: {step} fire, then a DC {dc} Constitution save ends it' },
-    'Thunderous Smite': { extra: '2d6', type: 'thunder', step: '1d6', q: { cond: 'Prone', ability: 'Str' }, say: 'on a failed Strength save it is also pushed 10 ft away' },
+    'Thunderous Smite': { extra: '2d6', type: 'thunder', step: '1d6', q: { cond: 'Prone', ability: 'Str', push: 10 } },
     'Wrathful Smite':   { extra: '1d6', type: 'necrotic', step: '1d6', q: { cond: 'Frightened', ability: 'Wis', dur: { kind: 'rounds', left: 10 }, repeat: true } },
     'Ensnaring Strike': { q: { cond: 'Restrained', ability: 'Str', dur: { kind: 'rounds', left: 10 }, conc: true }, say: 'a Large or larger creature has advantage on the save; restrained, it takes {step} piercing at the start of each of its turns' },
     'Shining Smite':    { extra: '2d6', type: 'radiant', step: '1d6', say: 'until the spell ends, attack rolls against it have advantage and it can’t be invisible' },
@@ -397,7 +397,7 @@ registerPanel('turnview', {
   MANEUVERS: {
     'Trip Attack':        { save: 'Str', cond: 'Prone', large: true },
     'Menacing Attack':    { save: 'Wis', cond: 'Frightened', dur: 'end-next' },
-    'Pushing Attack':     { save: 'Str', large: true, say: 'on a failed Strength save, pushed up to 15 ft straight away' },
+    'Pushing Attack':     { save: 'Str', large: true, push: 15 },
     'Disarming Attack':   { save: 'Str', say: 'on a failed Strength save, it drops one object of your choice that it’s holding' },
     'Goading Attack':     { save: 'Wis', say: 'on a failed Wisdom save, disadvantage on attacks against anyone but you until the end of your next turn' },
     'Distracting Strike': { distract: true, say: 'the next attack against it by someone else has advantage, before the start of your next turn' },
@@ -5559,7 +5559,10 @@ registerPanel('turnview', {
   // What it does, in a word or three: "prone", "max HP −7".
   _ohWhat(oh){
     if (oh.drain) return 'max HP ' + (oh.amt != null ? '−' + oh.amt : 'down by the ' + (oh.drain.type ? oh.drain.type + ' ' : '') + 'damage');
-    return String(oh.cond || '').toLowerCase();
+    // Forced movement (Thunderous Smite, Pushing Attack, an Open Hand push):
+    // the token moved on the map. It was only said.
+    const cd = String(oh.cond || '').toLowerCase(), pu = oh.push ? 'pushed ' + oh.push + ' ft away' : '';
+    return pu && cd ? pu + ' and ' + cd : cd || pu;
   },
   _onHitText(oh){
     return (oh.dc ? 'DC ' + oh.dc + ' ' + oh.ability + ' save or ' : '') + this._ohWhat(oh)
@@ -5585,9 +5588,9 @@ registerPanel('turnview', {
         turn: this._turnKey(), srcId: o.attackerId, srcName: o.attacker, tgtId: t.id, tgtName: t.name, name }, oh, { amt }));
       return;
     }
-    if (this._hasCond(t, oh.cond.toLowerCase()) && (!oh.also || this._hasCond(t, oh.also.toLowerCase()))) return;
+    if (!oh.push && this._hasCond(t, oh.cond.toLowerCase()) && (!oh.also || this._hasCond(t, oh.also.toLowerCase()))) return;
     // Immune to it: said, not offered.
-    if (!t.isPC){
+    if (!t.isPC && oh.cond && !oh.push){
       const ci = JSON.stringify(((this._entryOf(t) || {})._raw || {}).condition_immunities || '').toLowerCase();
       if (ci.includes(oh.cond.toLowerCase())){ this._log.unshift(`<strong>${esc(t.name)}</strong> is immune to ${esc(oh.cond.toLowerCase())} (${esc(name)})`); return; }
     }
@@ -5606,12 +5609,12 @@ registerPanel('turnview', {
         const t = this._order().find(c => c.id === x.tgtId), C = panelDefs.combat;
         return `<div class="tv-onhit tv-ohres"><span class="tv-onhit-l"><b>${esc(x.tgtName)}</b> failed the ${esc(x.ability)} save — ${x.rolled.total} vs DC ${x.dc} (${esc(x.name)}: ${esc(this._ohWhat(x))}). Still:</span>`
           + (C && t ? C._rescueButtons(t, x.rolled, x.ability, x.dc, 'data-tv="ohres" data-i="' + i + '"') : '')
-          + `<button class="btn" data-tv="ohfail" data-i="${i}" title="It fails: ${esc(x.drain ? this._ohWhat(x) : x.cond)}">Failed</button>
+          + `<button class="btn" data-tv="ohfail" data-i="${i}" title="It fails: ${esc(this._ohWhat(x))}">Failed</button>
         <button class="tv-manual-x" data-tv="ohx" data-i="${i}" title="It doesn&rsquo;t apply" aria-label="Dismiss">✕</button></div>`;
       }
       return `<div class="tv-onhit"><span class="tv-onhit-l"><b>${esc(x.name)}</b> hit <b>${esc(x.tgtName)}</b>: ${esc(this._onHitText(x))}</span>
         ${x.dc ? `<button class="btn" data-tv="ohroll" data-i="${i}" title="Roll ${esc(x.tgtName)}&rsquo;s ${esc(x.ability)} save here, with their conditions">Roll save</button>
-                  <button class="btn" data-tv="ohfail" data-i="${i}" title="Rolled at the table and failed: ${esc(x.drain ? this._ohWhat(x) : x.cond)}">Failed</button>`
+                  <button class="btn" data-tv="ohfail" data-i="${i}" title="Rolled at the table and failed: ${esc(this._ohWhat(x))}">Failed</button>`
                : `<button class="btn" data-tv="ohfail" data-i="${i}" title="${esc(x.tgtName)}: ${esc(this._ohWhat(x))}${x.when ? ' (if ' + esc(x.when) + ')' : ''}">Apply ${esc(this._ohWhat(x))}</button>`}
         <button class="tv-manual-x" data-tv="ohx" data-i="${i}" title="It doesn&rsquo;t apply" aria-label="Dismiss">✕</button></div>`;
     }).join('');
@@ -5654,7 +5657,7 @@ registerPanel('turnview', {
       }
     } else if (x.rolled) why = x.ability + ' save ' + x.rolled.total + ' vs DC ' + x.dc + ' (' + x.rolled.detail + ')';
     else if (!x.dc) why = '';
-    if (!snapped) snap(`${x.name} → ${t.name}: ${x.drain ? this._ohWhat(x) : x.cond}`);
+    if (!snapped) snap(`${x.name} → ${t.name}: ${this._ohWhat(x)}`);
     if (x.drain){
       // The tracker's own max-HP reduction: kept until a long rest, and the
       // party record's when it is a character.
@@ -5670,9 +5673,9 @@ registerPanel('turnview', {
     // What it can't have (a stat block's or a sheet's immunity, a paladin's
     // aura): not put on. A hit's condition took no notice of either.
     const C0 = panelDefs.combat;
-    const immune = fail && C0 && typeof C0._condImmune === 'function' ? [x.cond].concat(x.also ? [x.also] : []).filter(n => C0._condImmune(t, n)) : [];
+    const immune = fail && C0 && typeof C0._condImmune === 'function' ? [x.cond].concat(x.also ? [x.also] : []).filter(n => n && C0._condImmune(t, n)) : [];
     if (fail){
-      const add = [x.cond].concat(x.also ? [x.also] : []).filter(n => !immune.includes(n));
+      const add = [x.cond].concat(x.also ? [x.also] : []).filter(n => n && !immune.includes(n));
       t.conditions = [...new Set([...(t.conditions || []), ...add])];
       // Who holds it: a grapple ends with them, and (2024) the grappled
       // creature's attacks on anyone else are at disadvantage.
@@ -5686,9 +5689,17 @@ registerPanel('turnview', {
       if ((x.dur || x.repeat || x.concSpell) && C && typeof C._setCondTimer === 'function' && ti >= 0 && add.includes(x.cond))
         C._setCondTimer(ti, x.cond, Object.assign({}, x.dur || {}, x.repeat ? { save: { ab: x.ability.toLowerCase(), dc: x.dc } } : {}, x.concSpell && x.srcId ? { conc: { id: x.srcId, spell: x.concSpell } } : {}));
     }
-    const got = [x.cond].concat(x.also ? [x.also] : []).filter(n => !immune.includes(n));
-    const txt = `<strong>${esc(t.name)}</strong> ${fail && immune.length ? (got.length ? 'is ' + esc(got.join(' and ').toLowerCase()) + ' but ' : '') + 'can’t be ' + esc(immune.join(' or ').toLowerCase()) + (C0._condImmune(t, immune[0]) !== 'immune' ? ' (' + esc(C0._condImmune(t, immune[0])) + ')' : '')
-      : fail ? 'is ' + esc(x.cond.toLowerCase()) + (x.also ? ' and ' + esc(x.also.toLowerCase()) : '') : 'resists — not ' + esc(x.cond.toLowerCase()) + (x.onSave ? ', but ' + esc(x.onSave) : '')}`
+    // pushed straight away from the one whose hit it was, square by square
+    let pushed = '';
+    if (fail && x.push){
+      const B = this._bm(), tt = this._tokenFor(t), src = this._order().find(c => c.id === x.srcId), ct = src && this._tokenFor(src);
+      const ft = B && B._body && tt && ct && typeof B.pushToken === 'function' ? B.pushToken(tt.id, { x: ct.x, y: ct.y }, x.push) : 0;
+      pushed = ft ? 'pushed ' + ft + ' ft away' : 'pushed ' + x.push + ' ft away (move its token)';
+    }
+    const got = [x.cond].concat(x.also ? [x.also] : []).filter(n => n && !immune.includes(n));
+    const condTxt = !x.cond ? '' : fail && immune.length ? (got.length ? 'is ' + esc(got.join(' and ').toLowerCase()) + ' but ' : '') + 'can’t be ' + esc(immune.join(' or ').toLowerCase()) + (C0._condImmune(t, immune[0]) !== 'immune' ? ' (' + esc(C0._condImmune(t, immune[0])) + ')' : '')
+      : 'is ' + esc(x.cond.toLowerCase()) + (x.also ? ' and ' + esc(x.also.toLowerCase()) : '');
+    const txt = `<strong>${esc(t.name)}</strong> ${fail ? [pushed ? 'is ' + esc(pushed) : '', condTxt].filter(Boolean).join(' and ') : 'resists — not ' + esc(this._ohWhat(x)) + (x.onSave ? ', but ' + esc(x.onSave) : '')}`
       + (why ? ` <span class="dim">(${esc(why)})</span>` : '') + ` <span class="dim">· ${esc(x.name)}</span>`;
     this._setResult(txt, true);
     this._log.unshift(txt);
@@ -5769,7 +5780,7 @@ registerPanel('turnview', {
           const say = d.say ? d.say.replace('{dc}', dc).replace('{step}', step) : '';
           out.push({ key: 'hs:' + name + (k ? ':' + lv : ''), label: k ? name + ' (' + ORD[lv] + ')' : name, dice: d.extra ? this._upDice(d.extra, d.step, up) : '', type: d.type || '',
             slot: lv, ok: !ba, hitSpell: { name, conc, lvl: lv, dc }, say,
-            queue: d.q ? [Object.assign({ cond: d.q.cond, ability: d.q.ability, dc }, d.q.repeat ? { repeat: true } : {}, d.q.dur ? { dur: Object.assign({}, d.q.dur, d.q.dur.kind === 'end-next' ? { by: c.id, byName: c.name } : {}) } : {}, d.q.conc ? { concSpell: name } : {})] : [],
+            queue: d.q ? [Object.assign({ cond: d.q.cond, ability: d.q.ability, dc }, d.q.push ? { push: d.q.push } : {}, d.q.repeat ? { repeat: true } : {}, d.q.dur ? { dur: Object.assign({}, d.q.dur, d.q.dur.kind === 'end-next' ? { by: c.id, byName: c.name } : {}) } : {}, d.q.conc ? { concSpell: name } : {})] : [],
             why: ba ? 'the Bonus Action is spent' : 'a ' + ORD[lv] + '-level slot and the Bonus Action' + (conc ? '; concentration' : '') });
         });
       });
@@ -5884,7 +5895,7 @@ registerPanel('turnview', {
         out.push({ key: 'mv:' + a.name, label: a.name, dice: die, type: h.type, ok: true, res: sdie.name, distract: !!M.distract,
           why: 'a Superiority Die (' + sdie.current + ' left) on the damage' + (M.save ? ' — DC ' + dc + ' ' + M.save + ' save' : '') + (big ? '; ' + t.name + ' is ' + tSize + ', too big' : ''),
           say: big ? '' : M.say ? (M.save ? 'DC ' + dc + ' ' + M.save + ' save: ' : '') + M.say : '',
-          queue: M.cond && !big ? [{ cond: M.cond, ability: M.save, dc, dur: M.dur ? Object.assign({ kind: M.dur }, by) : undefined }] : [] });
+          queue: (M.cond || M.push) && !big ? [{ cond: M.cond || null, push: M.push, ability: M.save, dc, dur: M.dur ? Object.assign({ kind: M.dur }, by) : undefined }] : [] });
       });
     }
     // Open Hand Technique: a Flurry of Blows hit — Addle, Push or Topple, at
@@ -5893,7 +5904,7 @@ registerPanel('turnview', {
       const odc = 8 + (+sh.profBonus || 2) + Math.floor((((p.abilities || {}).wis || 10) - 10) / 2);
       const by = { by: c.id, byName: c.name };
       out.push({ key: 'oht:topple', label: 'Topple', dice: '', ok: true, why: 'Open Hand Technique — DC ' + odc + ' Dex save or prone', queue: [{ cond: 'Prone', ability: 'Dex', dc: odc }] });
-      out.push({ key: 'oht:push', label: 'Push', dice: '', ok: true, why: 'Open Hand Technique — DC ' + odc + ' Str save or pushed up to 15 ft', say: 'DC ' + odc + ' Strength save, or pushed up to 15 ft away' });
+      out.push({ key: 'oht:push', label: 'Push', dice: '', ok: true, why: 'Open Hand Technique — DC ' + odc + ' Str save or pushed up to 15 ft', queue: [{ cond: null, push: 15, ability: 'Str', dc: odc }] });
       out.push({ key: 'oht:addle', label: 'Addle', dice: '', ok: true, addle: true,
         why: 'Open Hand Technique — ' + (ed === '2014' ? 'it can’t take reactions until the end of your next turn' : 'it can’t make opportunity attacks until the start of its next turn'),
         say: ed === '2014' ? 'it can’t take reactions until the end of ' + c.name + '’s next turn' : 'it can’t make opportunity attacks until the start of its next turn' });
