@@ -1809,6 +1809,8 @@ registerPanel('combat',{
     if (c && c.surprised) c.surprised = undefined;
     // Vex lasts "before the end of your next turn": this turn's end, then the next.
     if (c && c.vex){ c.vex.left = (c.vex.left || 1) - 1; if (c.vex.left <= 0) c.vex = undefined; }
+    // Vicious Mockery's disadvantage lasts "before the end of its next turn".
+    if (c && c.mocked) c.mocked = undefined;
     if (c) this._tickCondTimers(c, 'end');
     if (c) this._tickByTimers(c, 'end');
     if (c && c.isPC) this._turnEndFeatures(c);

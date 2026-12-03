@@ -2734,6 +2734,12 @@ registerPanel('turnview', {
           const d = /^(\d+)d(\d+)(?:\s*([+-])\s*(\d+))?\s*([a-z]+)?/i.exec(String(a.damage || ''));
           const avg = d ? Math.floor(+d[1] * (+d[2] + 1) / 2 + (d[4] ? (d[3] === '-' ? -1 : 1) * +d[4] : 0)) : 0;
           row.save = { dc: +dc[1], ability: (dc[2] || 'DEX').toUpperCase(), half: false };
+          // Vicious Mockery's rider: on a failed save, "Disadvantage on the next
+          // attack roll it makes before the end of its next turn" (c.mocked).
+          // Only its damage was dealt.
+          const RR = typeof _sktRulesReady !== 'undefined' && _sktRulesReady[this._edOf(c)];
+          const sp = RR && typeof sktRulesSpell === 'function' ? sktRulesSpell(RR, a.name) : null;
+          if (sp && /\bDisadvantage on the next attack roll it makes before the end of its next turn\b/i.test(JSON.stringify(sp.entries || []).replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1'))) row.failDis = true;
           row.parts = d ? [{ dice: d[1] + 'd' + d[2] + (d[4] ? d[3] + d[4] : ''), type: d[5] || '', avg }] : [];
         }
         return row;
@@ -4171,7 +4177,7 @@ registerPanel('turnview', {
         // (a Life Drain's lowered maximum, and a condition's timer)
         hpMax:c.hpMax, hpMaxNormal:c.hpMaxNormal, hpMaxNote:c.hpMaxNote,
         condTimers: c.condTimers ? JSON.parse(JSON.stringify(c.condTimers)) : undefined,
-        ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
+        ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, mocked:c.mocked ? {...c.mocked} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
         deathSaves: c.deathSaves ? {...c.deathSaves} : c.deathSaves,
         rechargeSpent: (c.rechargeSpent || []).slice(),
         usesSpent: c.usesSpent ? {...c.usesSpent} : undefined, usesRound: c.usesRound ? {...c.usesRound} : undefined, slotsUsed: c.slotsUsed ? {...c.slotsUsed} : undefined,
@@ -4790,6 +4796,7 @@ registerPanel('turnview', {
     // Assassinate: advantage on a creature that hasn't taken a turn yet.
     if (a.pc && c.isPC && this._notYetActed(t) && (((this._partyOf(c) || {}).sheet || {}).featureList || []).some(f => f && f.name === 'Assassinate' && !f.info)) advWhy.push('Assassinate: ' + t.name + ' hasn’t acted');
     if (c.sapped){ disWhy.push('sapped'); c.sapped = undefined; }
+    if (c.mocked){ disWhy.push(c.mocked.name + '’s ' + (c.mocked.spell || 'mockery')); c.mocked = undefined; }
     // Long range: disadvantage. Past its reach or range: rolled anyway (the
     // tokens may be loosely placed), and said.
     const rc = this._rangeCheck(c, t, a);
@@ -5117,6 +5124,7 @@ registerPanel('turnview', {
     const cov = eff.save && /^dex/i.test(String(eff.save.ability || '')) ? this._coverFor(c, t) : null;
     const sv = eff.save && C && typeof C.rollSave === 'function' ? C.rollSave(t, eff.save.ability, eff.save.dc, { cover: cov && cov.ac || 0, cond: eff.cond && eff.cond.cond }) : null;
     const passed = !!(sv && sv.passed), half = passed && !!(eff.save && eff.save.half);
+    if (sv && !passed && a.failDis && (t.hp || 0) > 0) t.mocked = { by: c.id, name: c.name, spell: a.name };
     let detail = sv ? String(eff.save.ability).slice(0, 3).toUpperCase() + ' save ' + (sv.auto ? sv.detail : sv.total + ' vs DC ' + eff.save.dc + ' (' + sv.detail + ')') : '';
     const parts = passed && !half ? [] : (eff.parts || []).map(pt => {
       const r = this._roll(pt.dice), amt = half ? Math.floor(r.total / 2) : r.total;
@@ -6739,7 +6747,9 @@ registerPanel('turnview', {
       parts: (a.parts || []).map(p => ({ dice: p.dice, type: p.type })),
       half: !!a.save.half, exclude: c.id, targets: this._armed && this._armed !== c.id ? [this._armed] : [], spell: !!a.spell,
       cond: a.cond || null, src: { id: c.id, name: c.name }, drop0: !!a.save.drop0, onSuccess: !!a.save.onSuccess,
-      onApplied: () => {
+      onApplied: (rolled) => {
+        // (Vicious Mockery: each that failed has disadvantage on its next attack)
+        if (a.failDis){ ((rolled && rolled.rows) || []).forEach(r => { const x = state.combatants.find(y => y.id === r.id); if (!r.passed && x && (x.hp || 0) > 0) x.mocked = { by: c.id, name: c.name, spell: a.name }; }); save(); }
         if (a.recharge) this._markRechargeSpent(c, a.name);
         this._markUsed(c, a);
         if (!src) this._spend(c, this._econFor(a));

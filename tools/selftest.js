@@ -32417,6 +32417,65 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 678 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTD; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 679: Vicious Mockery's rider — a failed save gives the target disadvantage on the next attack roll it makes before the end of its next turn (from the area-save dialog or a queued swing); the attack rolls it so and spends it; its turn's end clears it. Only the damage was dealt --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepOAS = C.openAreaSave;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const mk = (id, extra) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b;
+          pc.sheet.attacks = (pc.sheet.attacks || []).concat([{ name: 'Starry Wisp', atkBonus: '+7', damage: '2d8 radiant', spell: true }, { name: 'Vicious Mockery', atkBonus: 'DC 15 WIS', damage: '2d6 psychic', spell: true }]);
+          pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const cb = () => state.combatants.find(x => x.id === 'r679'), foe = () => state.combatants.find(x => x.id === 'f679');
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        openPanel('turnview'); await sleep(200);
+        const setup = () => {
+          state.party = JSON.parse(keepP).concat([mk('r679', { cls: 'bard', subclass: 'College of Valor', level: 6 })]);
+          state.combatants = [{ id: 'r679', name: 'r679', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 20, conditions: [] }];
+          C.addMonster(ogre); const m = state.combatants[1]; m.id = 'f679'; m.name = 'Foe r679'; m.hp = 200; m.hpMax = 200;
+          state.combatRound = 1; state.activeCombatantId = 'r679'; T._queue = null; T._armed = 'f679'; save();
+        };
+        setup();
+        const L = T._attacksFor(cb()), vm = L.findIndex(a => a.name === 'Vicious Mockery'), wisp = L.findIndex(a => a.name === 'Starry Wisp');
+        ok('Vicious Mockery’s row carries its rider; Starry Wisp’s doesn’t', vm >= 0 && L[vm].failDis === true && !L[wisp].failDis, JSON.stringify(L.map(a => [a.name, a.failDis])));
+        // a queued swing: the ogre fails (a 2) — mocked
+        window.sktD = n => (n === 20 ? 2 : 1); T._d = n => (n === 20 ? 2 : 1);
+        await T._startMulti();
+        T._queue.items[0] = Object.assign({}, T._queue.items[0], { ai: vm, name: 'Vicious Mockery', save: true });
+        T._rollQueueStep('f679'); await sleep(50);
+        ok('…in the Attack action, the ogre’s save failed: its next attack is at disadvantage', !!foe().mocked && foe().mocked.by === 'r679', JSON.stringify([foe().mocked, res()]));
+        const mockedNow = foe().mocked;
+        // …its save made (a 19): not mocked
+        setup();
+        window.sktD = n => (n === 20 ? 19 : 1); T._d = n => (n === 20 ? 19 : 1);
+        await T._startMulti();
+        T._queue.items[0] = Object.assign({}, T._queue.items[0], { ai: vm, name: 'Vicious Mockery', save: true });
+        T._rollQueueStep('f679'); await sleep(50);
+        ok('…the save made: no disadvantage', !foe().mocked, JSON.stringify([foe().mocked, res()]));
+        foe().mocked = mockedNow;
+        // the ogre attacks: rolled at disadvantage, the mockery spent
+        T._queue = null; state.activeCombatantId = 'f679';
+        window.sktD = n => (n === 20 ? 12 : 1); T._d = n => (n === 20 ? 12 : 1);
+        T._rollAttack(0, { attacker: foe(), target: cb() });
+        ok('…the ogre’s attack: disadvantage from the mockery, then it’s gone', /Vicious Mockery/.test(res()) && !foe().mocked, JSON.stringify([res(), foe().mocked]));
+        // its turn ends: gone, unused
+        setup(); foe().mocked = { by: 'r679', name: 'r679', spell: 'Vicious Mockery' };
+        C._endTurnEconomy('f679');
+        ok('…unused, it ends with the ogre’s turn', !foe().mocked, JSON.stringify(foe().mocked));
+        // the area-save dialog: each that failed is mocked
+        setup();
+        C.openAreaSave = pre => { pre.onApplied && pre.onApplied({ rows: [{ id: 'f679', passed: false }], dmg: [] }); };
+        T._areaSave(vm);
+        ok('…cast from its row (the save dialog): the one that failed is mocked', !!foe().mocked && foe().mocked.spell === 'Vicious Mockery', JSON.stringify(foe().mocked));
+        setup();
+        C.openAreaSave = pre => { pre.onApplied && pre.onApplied({ rows: [{ id: 'f679', passed: true }], dmg: [] }); };
+        T._areaSave(vm);
+        ok('…one that saved isn’t', !foe().mocked, JSON.stringify(foe().mocked));
+      } catch(e){ ok('round 679 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { C.openAreaSave = keepOAS; window.sktD = keepD; T._d = keepTD; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
