@@ -32581,7 +32581,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
     // -- Round 682: Tactical Shift (a 2024 fighter, level 5) — Second Wind gives half its Speed more on the move budget, and that much movement after it draws no opportunity attack; more than that does; a fighter without it gets neither. It was a note --
     if (!PLAYER){
       const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
-      const T = panelDefs.turnview, C = panelDefs.combat, keepTok = T._tokenFor, keepMv = T._moveNow, keepSC = window.showConfirm;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepTok = T._tokenFor, keepMv = T._moveNow, keepSC = window.showConfirm, keepMapFn = T._map;
       try {
         for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
         const R = await sktRulesLoad('2024');
@@ -32601,6 +32601,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           moved = 0; return pos;
         };
         openPanel('turnview'); await sleep(200);
+        // (in plain light, no walls: an earlier round's dark map left the stand-in ogre, with no senses of its own, unable to see her go)
+        { const m0 = T._map(); T._map = () => Object.assign({}, m0, { cs: 50, light: 'bright', drawings: [], gridType: 'square' }); }
         window.showConfirm = async () => 5;
         let pos = setup(6);
         await T._useActivation('r682', T._activationsFor(cb()).find(a => a.name === 'Second Wind').i);
@@ -32622,7 +32624,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         pos.r682 = { x: 325, y: 50, size: 1 }; moved = 15;
         ok('…a 4th-level fighter’s Second Wind: no shift, the ogre gets its attack', !cb().tshift && sktMoveBudget(30, cb()) === 30 && T._provokedBy(cb(), from).some(c => c.id === 'f682'), JSON.stringify([cb().tshift, T._result]));
       } catch(e){ ok('round 682 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
-      finally { T._tokenFor = keepTok; T._moveNow = keepMv; window.showConfirm = keepSC;
+      finally { T._tokenFor = keepTok; T._moveNow = keepMv; window.showConfirm = keepSC; T._map = keepMapFn; T._mapCache = null;
         state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
     // -- Class features: represented, not just text ------------------------
