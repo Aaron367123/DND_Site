@@ -370,6 +370,30 @@ registerPanel('turnview', {
   // die on the damage, then what it does. A save is the fighter's maneuver DC
   // (8 + proficiency + STR or DEX); a condition goes on the hit's queue, to
   // roll or to take from the table. The same in both editions' wording.
+  // The spells a weapon's hit carries, cast as it lands (2024: "a Bonus
+  // Action, which you take immediately after hitting"): the extra damage the
+  // hit deals (and its die per slot level above the spell's), what the
+  // target saves against (q, on the hit's queue), and what is only said.
+  // `area`: a save around the target (Hail of Thorns), offered as a cast
+  // spell's saves are. `blind`: Blinded with no save, a Con save each turn.
+  HIT_SPELLS: {
+    'Hail of Thorns':   { area: true, say: 'the target and each creature within 5 ft make a DC {dc} Dexterity save — offered with the spells’ saves' },
+    'Searing Smite':    { extra: '1d6', type: 'fire', step: '1d6', say: 'at the start of each of its turns until the spell ends: {step} fire, then a DC {dc} Constitution save ends it' },
+    'Thunderous Smite': { extra: '2d6', type: 'thunder', step: '1d6', q: { cond: 'Prone', ability: 'Str' }, say: 'on a failed Strength save it is also pushed 10 ft away' },
+    'Wrathful Smite':   { extra: '1d6', type: 'necrotic', step: '1d6', q: { cond: 'Frightened', ability: 'Wis', dur: { kind: 'rounds', left: 10 }, repeat: true } },
+    'Ensnaring Strike': { q: { cond: 'Restrained', ability: 'Str', dur: { kind: 'rounds', left: 10 }, conc: true }, say: 'a Large or larger creature has advantage on the save; restrained, it takes {step} piercing at the start of each of its turns' },
+    'Shining Smite':    { extra: '2d6', type: 'radiant', step: '1d6', say: 'until the spell ends, attack rolls against it have advantage and it can’t be invisible' },
+    'Blinding Smite':   { extra: '3d8', type: 'radiant', step: '1d8', blind: true },
+    'Staggering Smite': { extra: '4d6', type: 'psychic', step: '1d6', q: { cond: 'Stunned', ability: 'Wis', dur: { kind: 'end-next' } } },
+    'Banishing Smite':  { extra: '5d10', type: 'force', step: '1d10', say: 'if that leaves it at 50 hit points or fewer: a DC {dc} Charisma save or it is banished until the spell ends' },
+  },
+  // "2d6" and a 1d6 for each of `up` levels above: "4d6".
+  _upDice(base, step, up){
+    const a = /^(\d+)d(\d+)$/.exec(String(base || '')), b = /^(\d+)d(\d+)$/.exec(String(step || ''));
+    if (!a || !up || up < 1) return base || '';
+    if (!b || b[2] !== a[2]) return base + ' + ' + (b ? (+b[1] * up) + 'd' + b[2] : '');
+    return (+a[1] + (+b[1]) * up) + 'd' + a[2];
+  },
   MANEUVERS: {
     'Trip Attack':        { save: 'Str', cond: 'Prone', large: true },
     'Menacing Attack':    { save: 'Wis', cond: 'Frightened', dur: 'end-next' },
@@ -5619,8 +5643,9 @@ registerPanel('turnview', {
       // Its duration and its repeat save, on the tracker's own condition
       // timer: the save comes up at the end of each of the target's turns.
       const C = panelDefs.combat, ti = state.combatants.indexOf(t);
-      if ((x.dur || x.repeat) && C && typeof C._setCondTimer === 'function' && ti >= 0 && add.includes(x.cond))
-        C._setCondTimer(ti, x.cond, Object.assign({}, x.dur || {}, x.repeat ? { save: { ab: x.ability.toLowerCase(), dc: x.dc } } : {}));
+      // (held by a spell's concentration — Ensnaring Strike: it ends with it)
+      if ((x.dur || x.repeat || x.concSpell) && C && typeof C._setCondTimer === 'function' && ti >= 0 && add.includes(x.cond))
+        C._setCondTimer(ti, x.cond, Object.assign({}, x.dur || {}, x.repeat ? { save: { ab: x.ability.toLowerCase(), dc: x.dc } } : {}, x.concSpell && x.srcId ? { conc: { id: x.srcId, spell: x.concSpell } } : {}));
     }
     const got = [x.cond].concat(x.also ? [x.also] : []).filter(n => !immune.includes(n));
     const txt = `<strong>${esc(t.name)}</strong> ${fail && immune.length ? (got.length ? 'is ' + esc(got.join(' and ').toLowerCase()) + ' but ' : '') + 'can’t be ' + esc(immune.join(' or ').toLowerCase()) + (C0._condImmune(t, immune[0]) !== 'immune' ? ' (' + esc(C0._condImmune(t, immune[0])) + ')' : '')
@@ -5684,6 +5709,31 @@ registerPanel('turnview', {
       if (!done && free) out.push({ key: 'smite:free', label: 'Divine Smite (free)', dice: nOf(1) + 'd8', type: 'radiant', res: free.name, ok: !ba, smite: true, why: why('Paladin’s Smite: no slot (' + free.current + ' left)') });
       if (!done) lvs.forEach((lv, k) => out.push({ key: k === 0 ? 'smite' : 'smite:' + lv, label: k === 0 ? 'Divine Smite' : 'Smite (' + ORD[lv] + ')', dice: nOf(lv) + 'd8', type: 'radiant', slot: lv, ok: !ba, smite: true,
         why: why('a ' + ORD[lv] + '-level slot') }));
+    }
+    // A spell the hit carries (HIT_SPELLS), prepared, with a slot for it and
+    // the Bonus Action free — any slot it has, as Divine Smite. Cast from
+    // the sheet, its extra damage went nowhere and its save was the DM's to
+    // remember. (2014's are cast before the hit, and aren't offered here.)
+    const hsR = typeof _sktRulesReady !== 'undefined' && _sktRulesReady[ed];
+    if (weapon && hsR && typeof sktRulesSpell === 'function' && !h.used.some(k => /^hs:/.test(k))){
+      const unarmedHit = /unarmed strike/i.test(h.label || ''), slots = sh.spellSlots || {}, ORD = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
+      const ba = !!c.bonusUsed && sktRuleOn('economy'), dc = parseInt(sh.spellSaveDc, 10) || 0;
+      Object.keys(this.HIT_SPELLS).forEach(name => {
+        if (!(sh.spells || []).includes(name)) return;
+        const s = sktRulesSpell(hsR, name), when = String((([].concat((s && s.time) || []))[0] || {}).condition || '');
+        if (!s || !/\bafter hitting\b/i.test(when)) return;
+        // ("a Ranged weapon": not a thrown one, nor a fist; "a Melee weapon or an Unarmed Strike"; "a weapon": not a fist)
+        if (/Ranged weapon/i.test(when) ? !(h.ranged && !h.thrown) || unarmedHit : /Melee weapon/i.test(when) ? !!h.ranged : unarmedHit) return;
+        const d = this.HIT_SPELLS[name], conc = [].concat(s.duration || []).some(x => x && x.concentration);
+        Object.keys(slots).map(Number).filter(l => l >= s.level && (slots[l].total - (slots[l].expended || 0)) > 0).sort((a, b) => a - b).forEach((lv, k) => {
+          const up = lv - s.level, step = d.step ? this._upDice(d.step, d.step, up) : '';
+          const say = d.say ? d.say.replace('{dc}', dc).replace('{step}', step) : '';
+          out.push({ key: 'hs:' + name + (k ? ':' + lv : ''), label: k ? name + ' (' + ORD[lv] + ')' : name, dice: d.extra ? this._upDice(d.extra, d.step, up) : '', type: d.type || '',
+            slot: lv, ok: !ba, hitSpell: { name, conc, lvl: lv, dc }, say,
+            queue: d.q ? [Object.assign({ cond: d.q.cond, ability: d.q.ability, dc }, d.q.repeat ? { repeat: true } : {}, d.q.dur ? { dur: Object.assign({}, d.q.dur, d.q.dur.kind === 'end-next' ? { by: c.id, byName: c.name } : {}) } : {}, d.q.conc ? { concSpell: name } : {})] : [],
+            why: ba ? 'the Bonus Action is spent' : 'a ' + ORD[lv] + '-level slot and the Bonus Action' + (conc ? '; concentration' : '') });
+        });
+      });
     }
     // A monk's hit: Stunning Strike, and a Warrior of Mercy's Hand of Harm —
     // each a Focus Point (ki, in 2014), each once a turn (Stunning Strike:
@@ -6111,7 +6161,7 @@ registerPanel('turnview', {
   _usePcExtra(key){
     const h = this._lastPcHit; if (!h || h.turn !== this._turnKey()) return;
     const o = this._pcExtraOptions(h).find(x => x.key === key); if (!o) return;
-    if (o.ok === false && (key === 'hm' || key === 'hex' || o.smite)){ this._setResult(`<span class="dim">${esc(o.label)}: ${esc(o.why)}.</span>`, true); this._render(); return; }
+    if (o.ok === false && (key === 'hm' || key === 'hex' || o.smite || o.hitSpell)){ this._setResult(`<span class="dim">${esc(o.label)}: ${esc(o.why)}.</span>`, true); this._render(); return; }
     const c = this._order().find(x => x.id === h.atkId), t = this._order().find(x => x.id === h.tgtId), p = this._partyOf(c);
     if (!c || !t || typeof sktDamageRoll !== 'function') return;
     if (o.push){
@@ -6163,7 +6213,7 @@ registerPanel('turnview', {
     const r = o.dice ? sktDamageRoll(o.dice + (o.type && !/[a-z]{3,}/i.test(o.dice) ? ' ' + o.type : ''), h.crit && !o.noCrit) : { total: 0, detail: (o.picked || []).length ? 'every die spent on Cunning Strike' : '', type: '' };
     const type = r.type || o.type || h.type || '';
     const before = t.hp;
-    if (r.total) this._applyDamage(t, [{ amt: r.total, type }], h.magical || o.smite || key === 'hm' || key === 'hex', h.crit);
+    if (r.total) this._applyDamage(t, [{ amt: r.total, type }], h.magical || o.smite || o.hitSpell || key === 'hm' || key === 'hex', h.crit);
     const after = (this._order().find(x => x.id === t.id) || t).hp;
     h.used.push(key);
     if (o.once) c.onceTurn = Object.assign({}, c.onceTurn, { [o.label]: this._turnKey() });
@@ -6174,7 +6224,7 @@ registerPanel('turnview', {
     // (the Bardic Inspiration die is gone once rolled)
     if (o.bardic && p){ p.bardicInspiration = false; p.bardicFrom = null; }
     // (2024: Divine Smite is a spell cast as a bonus action)
-    if (o.smite && this._edOf(c) !== '2014') this._spend(c, 'bonusUsed');
+    if ((o.smite && this._edOf(c) !== '2014') || o.hitSpell) this._spend(c, 'bonusUsed');
     // Cunning Strike: a save-or-condition goes on the hit's queue (roll it
     // here, or take the table's roll); Withdraw and the like are said.
     const said = [];
@@ -6185,6 +6235,26 @@ registerPanel('turnview', {
     // What it inflicts (Stunning Strike's save, Physician's Touch): the hit's queue.
     (o.queue || []).forEach(q => this._queueOnHit({ onHit: q, target: t, attacker: c.name, attackerId: c.id, label: o.label }));
     if (o.say) said.push(o.label + ': ' + o.say);
+    // A spell the hit carried: its concentration, Blinding Smite's blindness,
+    // Hail of Thorns' saves around the target (a cast spell's request).
+    if (o.hitSpell && p){
+      const hs = o.hitSpell, d = this.HIT_SPELLS[hs.name] || {}, C = panelDefs.combat;
+      if (hs.conc){
+        if (p.concentration && p.concentration !== hs.name) said.push(p.concentration + ' ends');
+        p.concentration = hs.name; said.push('concentrating on ' + hs.name);
+      }
+      const live = this._order().find(x => x.id === t.id);
+      if (d.blind && live && (live.hp || 0) > 0 && C && typeof C._inflictCond === 'function'){
+        const got = C._inflictCond(live, { cond: 'Blinded', dur: { kind: 'rounds', left: 10 }, repeat: true }, hs.dc, 'con', c);
+        said.push(got === 'immune' ? t.name + ' can’t be blinded' : t.name + ' is blinded — a DC ' + hs.dc + ' Con save at the end of each of its turns');
+      }
+      if (d.area){
+        let sp = null;
+        for (const ed of [this._edOf(c), '2024', '2014']){ const R = typeof _sktRulesReady !== 'undefined' && _sktRulesReady[ed]; sp = R ? sktRulesSpell(R, hs.name) : null; if (sp) break; }
+        const rq = sp && typeof csSaveRequest === 'function' ? csSaveRequest(p, sp, hs.lvl) : null;
+        if (rq) p.castReq = (p.castReq || []).slice(-2).concat([rq]);
+      }
+    }
     // (an Addle: no reaction left to take, in the tracker's terms)
     if (o.addle) t.reactionUsed = true;
     // Distracting Strike: someone else's next attack on it, before the

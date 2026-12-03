@@ -32307,6 +32307,70 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 676 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); save(); }
     }
+    // -- Round 677: a spell a weapon's hit carries (2024: a Bonus Action "immediately after hitting") is offered with the hit — Hail of Thorns after a ranged hit (its saves around the target offered), a smite after a melee one (its extra damage on the hit, a slot of any level, its save on the hit's queue), Ensnaring Strike's Restrained held by concentration. Cast from the sheet, the damage went nowhere --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const ogre = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM');
+        const mk = (id, extra, spells) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; pc.sheet.spells = (pc.sheet.spells || []).concat(spells); pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const me = () => state.party.find(p => p.id === 'r677'), cb = () => state.combatants.find(x => x.id === 'r677'), foe = () => state.combatants.find(x => x.id === 'f677');
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        openPanel('turnview'); await sleep(200);
+        const setup = (pc) => {
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r677', name: 'r677', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 20, conditions: [] }];
+          C.addMonster(ogre); const m = state.combatants[1]; m.id = 'f677'; m.name = 'Foe r677'; m.hp = 200; m.hpMax = 200;
+          state.combatRound = 1; state.activeCombatantId = 'r677'; T._onHits = []; save();
+        };
+        const hit = o => { T._lastPcHit = Object.assign({ turn: T._turnKey(), atkId: 'r677', tgtId: 'f677', crit: false, mode: 0, ranged: false, thrown: false, spell: false, props: null, type: 'slashing', magical: false, used: [] }, o); return T._pcExtraOptions(T._lastPcHit); };
+        const used = l => (me().sheet.spellSlots[l] || {}).expended || 0;
+        // a ranger: Hail of Thorns after a longbow hit
+        setup(mk('r677', { cls: 'ranger', level: 5 }, ['Hail of Thorns', 'Ensnaring Strike']));
+        let opts = hit({ ranged: true, label: 'Longbow', type: 'piercing' });
+        ok('a ranger’s longbow hit: Hail of Thorns offered (a 1st and a 2nd)', opts.some(x => x.key === 'hs:Hail of Thorns' && x.ok) && opts.some(x => x.key === 'hs:Hail of Thorns:2'), JSON.stringify(opts.map(x => x.key)));
+        ok('…not after a shortsword hit', !hit({ label: 'Shortsword' }).some(x => /^hs:Hail/.test(x.key)));
+        hit({ ranged: true, label: 'Longbow', type: 'piercing' });
+        const s1 = used(1), rq0 = (me().castReq || []).length;
+        T._usePcExtra('hs:Hail of Thorns');
+        const rq = (me().castReq || []).slice(-1)[0] || {};
+        ok('…cast: a 1st-level slot and the Bonus Action spent; its Dexterity save offered (1d10 piercing)', used(1) === s1 + 1 && cb().bonusUsed === true && (me().castReq || []).length === rq0 + 1 && rq.spell === 'Hail of Thorns' && rq.ab === 'DEX' && /1d10/.test(rq.dice || ''),
+          JSON.stringify([used(1), s1, cb().bonusUsed, me().castReq]));
+        ok('…and nothing more offered on that hit', !T._pcExtraOptions(T._lastPcHit).some(x => /^hs:/.test(x.key)));
+        // the Bonus Action already spent: offered as not able, nothing spent
+        setup(mk('r677', { cls: 'ranger', level: 5 }, ['Hail of Thorns', 'Ensnaring Strike'])); cb().bonusUsed = true;
+        opts = hit({ ranged: true, label: 'Longbow', type: 'piercing' });
+        const s1b = used(1);
+        T._usePcExtra('hs:Hail of Thorns');
+        ok('…the Bonus Action spent: it can’t, no slot spent', opts.some(x => x.key === 'hs:Hail of Thorns' && !x.ok) && /Bonus Action is spent/.test(res()) && used(1) === s1b, JSON.stringify([res(), used(1), s1b]));
+        // Ensnaring Strike: a weapon, not a fist; Restrained held by concentration
+        setup(mk('r677', { cls: 'ranger', level: 5 }, ['Hail of Thorns', 'Ensnaring Strike']));
+        ok('Ensnaring Strike: not on an Unarmed Strike', !hit({ label: 'Unarmed Strike', type: 'bludgeoning' }).some(x => /^hs:Ensnaring/.test(x.key)));
+        hit({ label: 'Shortsword', type: 'piercing' });
+        T._usePcExtra('hs:Ensnaring Strike');
+        const q = (T._onHits || []).find(x => x.cond === 'Restrained');
+        ok('…on a shortsword hit: concentrating, its Strength save on the hit’s queue', me().concentration === 'Ensnaring Strike' && !!q && q.ability === 'Str' && q.dc === (parseInt(me().sheet.spellSaveDc, 10) || 0) && q.concSpell === 'Ensnaring Strike',
+          JSON.stringify([me().concentration, q]));
+        T._onHitAct('fail', (T._onHits || []).indexOf(q));
+        ok('…failed: restrained, ending with the ranger’s concentration', (foe().conditions || []).includes('Restrained') && ((((foe().condTimers || {}).Restrained) || {}).conc || {}).spell === 'Ensnaring Strike',
+          JSON.stringify([foe().conditions, foe().condTimers]));
+        // a paladin: smites on a melee hit, any slot; none on a ranged one
+        setup(mk('r677', { cls: 'paladin', level: 5 }, ['Searing Smite', 'Wrathful Smite']));
+        opts = hit({ label: 'Longsword' });
+        const ss2 = opts.find(x => x.key === 'hs:Searing Smite:2');
+        ok('a paladin’s longsword hit: Searing Smite 1d6 fire, at 2nd level 2d6', opts.some(x => x.key === 'hs:Searing Smite' && x.dice === '1d6' && x.type === 'fire') && !!ss2 && ss2.dice === '2d6', JSON.stringify(opts.map(x => [x.key, x.dice])));
+        ok('…none after a ranged hit', !hit({ ranged: true, label: 'Javelin' }).some(x => /^hs:/.test(x.key)));
+        hit({ label: 'Longsword' });
+        const hp0 = foe().hp;
+        T._usePcExtra('hs:Wrathful Smite');
+        const q2 = (T._onHits || []).find(x => x.cond === 'Frightened');
+        ok('…Wrathful Smite: its necrotic dealt, its Wisdom save (again each turn) on the queue, the Bonus Action spent', foe().hp < hp0 && /necrotic/.test(res()) && !!q2 && q2.ability === 'Wis' && q2.repeat === true && cb().bonusUsed === true,
+          JSON.stringify([hp0, foe().hp, res(), q2, cb().bonusUsed]));
+      } catch(e){ ok('round 677 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { T._onHits = []; T._lastPcHit = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
