@@ -32838,6 +32838,61 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 687 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTD; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 688: a fire giant's Hammer Throw (2024) — the hit pushes the target's token 15 ft straight away and leaves it at disadvantage on its next attack (spent by it); a goristro's gore pushes only a Huge or smaller one; a miss does neither. Only the damage was dealt --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat; let keepMap = null;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const find = n => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === 'XMM');
+        const mk = (id, extra) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
+        const get = id => state.combatants.find(x => x.id === id);
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        openPanel('battlemap'); await sleep(500);
+        const B = panelDefs.battlemap;
+        keepMap = localStorage.getItem('skt-battlemap-v1');
+        const cs = () => B._csScreen(), cell = (col, row, size) => ({ x: (col + (size || 1) / 2) * cs(), y: (row + (size || 1) / 2) * cs() });
+        const tok = id => sktTokenForCombatant(B._tokens, get(id));
+        const setup = (mon) => {
+          state.party = JSON.parse(keepP).concat([mk('p688', { cls: 'fighter', level: 5 })]);
+          state.combatants = [{ id: 'p688', name: 'p688', isPC: true, hp: 300, hpMax: 300, ac: 5, initiative: 10, conditions: [] }];
+          C.addMonster(find(mon)); const m = state.combatants[1]; m.id = 'm688'; m.name = 'Mon r688'; m.initiative = 20; m.hp = 300; m.hpMax = 300; m.ac = 5;
+          state.combatRound = 1; state.activeCombatantId = 'm688'; save();
+          sktEnsureCombatTokens(true);
+          const mine = new Set([tok('p688'), tok('m688')]);
+          B._tokens.forEach(t => { if (!mine.has(t)){ t.x = null; t.y = null; } });
+          // the monster (Huge, 3 squares) at columns 0–2, the fighter at column 4 in its middle row
+          Object.assign(tok('m688'), cell(0, 1, (tok('m688').size || 1))); Object.assign(tok('p688'), cell(4, 2));
+          B._saveMap(); B._renderTokens(); T._mapCache = null;
+        };
+        setup('Fire Giant');
+        const L = T._attacksFor(get('m688')), ht = L.findIndex(a => a.name === 'Hammer Throw'), fs = L.findIndex(a => a.name === 'Flame Sword');
+        ok('read off the stat block: Hammer Throw pushes 15 ft and leaves disadvantage; Flame Sword neither', ht >= 0 && L[ht].pushHit && L[ht].pushHit.ft === 15 && L[ht].disNext === true && !L[fs].pushHit && !L[fs].disNext, JSON.stringify(L.map(a => [a.name, a.pushHit, a.disNext])));
+        const x0 = tok('p688').x;
+        window.sktD = n => (n === 20 ? 15 : 1); T._d = n => (n === 20 ? 15 : 1);
+        T._rollAttack(ht, { attacker: get('m688'), target: get('p688') }); await sleep(30);
+        const moved = Math.round((tok('p688').x - x0) / cs());
+        ok('the hammer hits: the fighter’s token 3 squares further away, marked for disadvantage, said', moved === 3 && !!get('p688').mocked && /pushed 15 ft away/.test(res()) && /disadvantage on its next attack/.test(res()), JSON.stringify([moved, get('p688').mocked, res()]));
+        // the fighter's next attack: at disadvantage, the mark spent
+        state.activeCombatantId = 'p688';
+        T._rollAttack(0, { attacker: get('p688'), target: get('m688') }); await sleep(30);
+        ok('…its next attack is at disadvantage (the Hammer Throw named), then the mark is gone', /Hammer Throw/.test(res()) && !get('p688').mocked, JSON.stringify([res(), get('p688').mocked]));
+        // a miss: neither
+        setup('Fire Giant');
+        const x1 = tok('p688').x;
+        window.sktD = n => 1; T._d = n => 1;
+        T._rollAttack(ht, { attacker: get('m688'), target: get('p688') }); await sleep(30);
+        ok('…a miss: not moved, no disadvantage', tok('p688').x === x1 && !get('p688').mocked, JSON.stringify([tok('p688').x, x1, get('p688').mocked]));
+        // a goristro's gore: Huge or smaller only
+        setup('Goristro');
+        const G = T._attacksFor(get('m688')), gi = G.findIndex(a => a.pushHit);
+        ok('a goristro’s gore: pushes 20 ft, a Huge or smaller creature only', gi >= 0 && G[gi].pushHit.ft === 20 && G[gi].pushHit.max === 'huge', JSON.stringify(G.map(a => [a.name, a.pushHit])));
+      } catch(e){ ok('round 688 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; T._queue = null; T._mapCache = null;
+        state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save();
+        try { if (keepMap != null && panelDefs.battlemap.applyMapState){ panelDefs.battlemap.applyMapState(JSON.parse(keepMap), { source: 'test' }); } sktEnsureCombatTokens(true); } catch(e){} }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

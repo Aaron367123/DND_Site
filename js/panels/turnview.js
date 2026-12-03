@@ -4388,6 +4388,20 @@ registerPanel('turnview', {
       t.slowed = sh.at === 'start' ? { by: sh.whose === 'target' ? t.id : o.attackerId, ft: sh.ft } : { endBy: endId, left: state.activeCombatantId === endId ? 2 : 1, ft: sh.ft };
       o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + '’s speed −' + sh.ft + ' ft until the ' + sh.at + ' of ' + (sh.whose === 'target' ? 'its' : o.attacker + '’s') + ' next turn';
     }
+    // A monster's hit that throws the target back (a fire giant's hammer):
+    // the token moved straight away, as a Shove's is; and one that leaves it
+    // at disadvantage on its next attack (Vicious Mockery's mark, spent by
+    // that attack or gone as its next turn ends).
+    if (o.hit && o.pushHit && (t.hp || 0) > 0){
+      const SZ = ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'];
+      const tSize = String(t.isPC ? (((this._partyOf(t) || {}).sheet || {}).size || 'Medium') : ((((this._entryOf(t) || {})._raw) || {}).size || t.size || 'Medium')).toLowerCase().split(/\s/)[0];
+      if (!o.pushHit.max || SZ.indexOf(tSize) <= SZ.indexOf(o.pushHit.max)){
+        const B = this._bm(), tt = this._tokenFor(t), src = this._order().find(x => x.id === o.attackerId), ct = src && this._tokenFor(src);
+        const ft = B && B._body && tt && ct && typeof B.pushToken === 'function' ? B.pushToken(tt.id, { x: ct.x, y: ct.y }, o.pushHit.ft) : 0;
+        o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + (ft ? ' pushed ' + ft + ' ft away' : ' pushed up to ' + o.pushHit.ft + ' ft away (move its token)');
+      }
+    }
+    if (o.hit && o.disNext && (t.hp || 0) > 0){ t.mocked = { by: o.attackerId, name: o.attacker, spell: o.label }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + ' has disadvantage on its next attack'; }
     if (o.hit && o.pcAtk && o.hitSlow && (t.hp || 0) > 0){ t.slowed = { by: o.attackerId }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + '’s speed −10 ft until the start of ' + o.attacker + '’s next turn'; }
     // A save has no attack roll, so there is no "18 vs AC 16" to show.
     const vs = o.total == null ? ''
@@ -5075,7 +5089,7 @@ registerPanel('turnview', {
     this._resolve({ attackerId: c.id, attacker: c.name, label: o.label || a.name, target: t, halt: !!o.halt,
                     total, crit, hit, dmg, parts, queued: !!o.queued, nat, bonus, hitNote, onHit: a.pc ? null : (a.onHit || null), acBonus: cov.ac || 0,
                     type: parts.length ? parts[0].type : '', detail,
-                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str, hitSlow: !!a.hitSlow, hitOutline: !!a.hitOutline, slowHit: a.pc ? null : (a.slowHit || null),
+                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str, hitSlow: !!a.hitSlow, hitOutline: !!a.hitOutline, slowHit: a.pc ? null : (a.slowHit || null), pushHit: a.pc ? null : (a.pushHit || null), disNext: !a.pc && !!a.disNext,
                     // a druid's beast-form attack: what a Wild Shape form's hit adds (Lunar Form)
                     wsAtk: !a.pc && !!c.isPC && !!this._wsOf(c),
                     // its weapon mastery, and the ability modifier its damage carries (Graze, Topple)

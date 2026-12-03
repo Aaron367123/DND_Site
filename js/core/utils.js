@@ -2125,6 +2125,14 @@ function sktParseMonsterAttacks(raw){
         if (parsed.toHit && !parsed.save){
           const sm = /\bSpeed decreases by (\d+) (?:feet|ft\.?) until the (start|end) of (its|the target['’]s|the [a-z][a-z ,'’-]*?['’]s) next turn\b/i.exec(String(a.desc || ''));
           if (sm) parsed.slowHit = { ft: +sm[1], at: sm[2].toLowerCase(), whose: /^(its|the target)/i.test(sm[3]) ? 'target' : 'src' };
+          // "the target is pushed up to 15 feet straight away from the giant"
+          // (a fire giant's Hammer Throw; a goristro's, Huge or smaller), and
+          // "has Disadvantage on the next attack roll it makes before the end
+          // of its next turn" (the same throw, an ettin's morningstar).
+          const d1 = String(a.desc || '');
+          const pm = /\b(?:If the target is an? (Tiny|Small|Medium|Large|Huge) or smaller creature, )?(?:the target|it) is pushed (?:up to )?(\d+) (?:feet|ft\.?) (?:straight )?away\b/i.exec(d1);
+          if (pm) parsed.pushHit = { ft: +pm[2], max: pm[1] ? pm[1].toLowerCase() : null };
+          if (/\bhas Disadvantage on the next attack roll it makes before the end of its next turn\b/i.test(d1)) parsed.disNext = true;
         }
         // How far it reaches, and how far it throws or shoots: "reach 5 ft.
         // or range 30/120 ft." — the turn view's long range and out of reach.
