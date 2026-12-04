@@ -33068,6 +33068,49 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 693 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTD; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 694: a stat block's Parry only against a melee hit (a 2024 bandit captain's — "hit by a melee attack roll"): offered against a shortsword, not an arrow; and a 2024 pirate captain's Rapier hit gives it advantage on its next attack that turn, once. Parry was offered against arrows, and the rapier's advantage was its text --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        state.combatants = [{ id: 'p694', name: 'p694', isPC: true, hp: 300, hpMax: 300, ac: 5, initiative: 5, conditions: [] }];
+        C.addMonster(find('Scout', 'XMM')); let m = state.combatants[1]; m.id = 's694'; m.name = 'Scout r694'; m.initiative = 20;
+        C.addMonster(find('Bandit Captain', 'XMM')); m = state.combatants[2]; m.id = 'b694'; m.name = 'Captain r694'; m.initiative = 15; m.ac = 1; m.hp = 200; m.hpMax = 200;
+        C.addMonster(find('Pirate Captain', 'XMM')); m = state.combatants[3]; m.id = 'q694'; m.name = 'Pirate r694'; m.initiative = 12;
+        state.combatRound = 1; state.activeCombatantId = 's694'; T._pending = null; save();
+        openPanel('turnview'); await sleep(200);
+        const parry = () => T._pending ? T._gatherReactions(T._pending).find(x => x.r.name === 'Parry' && x.who.id === 'b694') : null;
+        const shoot = (src, tgt, re) => { T._pending = null; const ai = T._attacksFor(get(src)).findIndex(a => re.test(a.name)); T._rollAttack(ai, { attacker: get(src), target: get(tgt), mode: 0 }); };
+        window.sktD = n => (n === 20 ? 4 : 2); T._d = window.sktD;
+        shoot('s694', 'b694', /Longbow/);
+        ok('the bandit captain hit by an arrow: no Parry offered', !parry(), JSON.stringify(T._pending && T._gatherReactions(T._pending).map(x => x.r.name)));
+        shoot('s694', 'b694', /Shortsword/);
+        const pa = parry();
+        ok('…by a shortsword: Parry (+2 AC), melee only', !!pa && pa.r.ac === 2 && pa.r.meleeOnly, JSON.stringify(pa && pa.r));
+        T._pending = null;
+        // the pirate captain's rapier, then its pistol
+        state.activeCombatantId = 'q694'; save();
+        window.sktD = n => (n === 20 ? 12 : 2); T._d = window.sktD;
+        shoot('q694', 'p694', /Rapier/); if (T._pending) T._commit(T._pending, '');
+        const r1 = res();
+        ok('the pirate captain’s rapier hits: advantage on its next attack, said', !!get('q694').advNext && /advantage on its next attack/.test(r1), JSON.stringify([get('q694').advNext, r1]));
+        shoot('q694', 'p694', /Pistol/); if (T._pending) T._commit(T._pending, '');
+        const r2 = res();
+        shoot('q694', 'p694', /Pistol/); if (T._pending) T._commit(T._pending, '');
+        const r3 = res();
+        ok('…its pistol next: at advantage (Rapier hit); the one after, not', /Rapier hit/.test(r2) && !/Rapier hit/.test(r3), JSON.stringify([r2, r3]));
+        // a hit on an earlier turn gives nothing on a later one
+        shoot('q694', 'p694', /Rapier/); if (T._pending) T._commit(T._pending, '');
+        state.combatRound = 2;
+        shoot('q694', 'p694', /Pistol/); if (T._pending) T._commit(T._pending, '');
+        ok('…a rapier hit last round: nothing this round', !/Rapier hit/.test(res()), res());
+      } catch(e){ ok('round 694 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

@@ -2140,6 +2140,9 @@ function sktParseMonsterAttacks(raw){
           const pm = /\b(?:If the target is an? (Tiny|Small|Medium|Large|Huge) or smaller creature, )?(?:the target|it) is pushed (?:up to )?(\d+) (?:feet|ft\.?) (?:straight )?away\b/i.exec(d1);
           if (pm) parsed.pushHit = { ft: +pm[2], max: pm[1] ? pm[1].toLowerCase() : null };
           if (/\bhas Disadvantage on the next attack roll it makes before the end of its next turn\b/i.test(d1)) parsed.disNext = true;
+          // "…and the pirate has Advantage on the next attack roll it makes
+          // before the end of this turn" (a 2024 pirate captain's Rapier)
+          if (/\bhas Advantage on the next attack roll it makes before the end of this turn\b/i.test(d1)) parsed.advNext = true;
         }
         // How far it reaches, and how far it throws or shoots: "reach 5 ft.
         // or range 30/120 ft." — the turn view's long range and out of reach.

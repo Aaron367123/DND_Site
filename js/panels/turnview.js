@@ -354,6 +354,19 @@ registerPanel('turnview', {
     return null;
   },
   _statBlockMech(r){
+    const x = this._statBlockMech0(r);
+    // Only against what its trigger names: a bandit captain's or a knight's
+    // Parry, a pirate captain's Riposte — "hit by a melee attack roll",
+    // "against one melee attack"; a stone giant's Deflect Missile, a ranged
+    // one. A Parry was offered against an arrow.
+    if (x){
+      const t = String(r.note || '');
+      if (/\b(?:hit by|against) (?:one |a |an |the )?ranged (?:weapon )?attack\b/i.test(t)) x.rangedOnly = true;
+      else if (/\b(?:hit by|against) (?:one |a |an |the )?melee (?:weapon )?attack\b/i.test(t)) x.meleeOnly = true;
+    }
+    return x;
+  },
+  _statBlockMech0(r){
     const m = /adds? (\d+) to its AC/i.exec(String(r.note || ''));
     if (m) return { when:'tohit', ac: parseInt(m[1], 10) };
     // A 2024 mage's or lich's Protective Magic: "casts Counterspell or Shield
@@ -372,8 +385,6 @@ registerPanel('turnview', {
     const zero = !by && !half && /\breduces? the damage\b[^.]*?\bto 0\b/i.test(t);
     if (!by && !half && !zero) return null;
     const x = by ? { when: 'damage', ownDice: true, dice: by[1].replace(/\s+/g, '').replace(/\u2212/g, '-') } : half ? { when: 'damage', halve: true } : { when: 'damage', zero: true };
-    if (/\bhit by a ranged (?:weapon )?attack\b|\bhit by a ranged\b/i.test(t)) x.rangedOnly = true;
-    else if (/\bhit by a melee (?:weapon )?attack\b/i.test(t)) x.meleeOnly = true;
     const ty = /\btakes ((?:[A-Za-z]+, )*[A-Za-z]+,? or [A-Za-z]+) damage\b/.exec(t);
     if (ty) x.onlyTypes = ty[1].toLowerCase().split(/,\s*(?:or\s+)?|\s+or\s+/).filter(Boolean);
     // ("if that damage is reduced to 0, the giant can redirect…": said)
@@ -4266,7 +4277,7 @@ registerPanel('turnview', {
         // (a Life Drain's lowered maximum, and a condition's timer)
         hpMax:c.hpMax, hpMaxNormal:c.hpMaxNormal, hpMaxNote:c.hpMaxNote,
         condTimers: c.condTimers ? JSON.parse(JSON.stringify(c.condTimers)) : undefined,
-        ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, mocked:c.mocked ? {...c.mocked} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, outlined:c.outlined ? {...c.outlined} : undefined, reckless:c.reckless ? {...c.reckless} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
+        ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, mocked:c.mocked ? {...c.mocked} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, outlined:c.outlined ? {...c.outlined} : undefined, reckless:c.reckless ? {...c.reckless} : undefined, advNext:c.advNext ? {...c.advNext} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
         deathSaves: c.deathSaves ? {...c.deathSaves} : c.deathSaves,
         rechargeSpent: (c.rechargeSpent || []).slice(),
         usesSpent: c.usesSpent ? {...c.usesSpent} : undefined, usesRound: c.usesRound ? {...c.usesRound} : undefined, slotsUsed: c.slotsUsed ? {...c.slotsUsed} : undefined,
@@ -4448,6 +4459,8 @@ registerPanel('turnview', {
       }
     }
     if (o.hit && o.disNext && (t.hp || 0) > 0){ t.mocked = { by: o.attackerId, name: o.attacker, spell: o.label }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + ' has disadvantage on its next attack'; }
+    // (a pirate captain's Rapier: advantage on its own next attack this turn)
+    if (o.hit && o.advNext){ const at = this._order().find(x => x.id === o.attackerId); if (at){ at.advNext = { turn: this._turnKey(), name: o.label }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + at.name + ' has advantage on its next attack this turn'; } }
     if (o.hit && o.pcAtk && o.hitSlow && (t.hp || 0) > 0){ t.slowed = { by: o.attackerId }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + '’s speed −10 ft until the start of ' + o.attacker + '’s next turn'; }
     // A save has no attack roll, so there is no "18 vs AC 16" to show.
     const vs = o.total == null ? ''
@@ -4918,6 +4931,7 @@ registerPanel('turnview', {
     if (c.fspirit && c.fspirit === this._turnKey() && a.pc && !a.spell && !a.save) advWhy.push('Fighting Spirit');
     if (c.zealous) advWhy.push('Zealous Presence');
     if (c.warCry) advWhy.push(c.warCry.name + '’s War Cry');
+    if (c.advNext){ if (c.advNext.turn === this._turnKey()) advWhy.push((c.advNext.name || 'its last') + ' hit'); c.advNext = undefined; }
     if (!c.isPC && c.reckless && c.reckless.turn === this._turnKey() && !a.ranged && !a.spell && !a.save) advWhy.push('reckless');
     // Ancestral Protectors: the creature the raging guardian marked has
     // disadvantage on attacks against anyone else.
@@ -5160,7 +5174,7 @@ registerPanel('turnview', {
     this._resolve({ attackerId: c.id, attacker: c.name, label: o.label || a.name, target: t, halt: !!o.halt,
                     total, crit, hit, dmg, parts, queued: !!o.queued, nat, bonus, hitNote, onHit: a.pc ? null : (a.onHit || null), acBonus: cov.ac || 0,
                     type: parts.length ? parts[0].type : '', detail,
-                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str, hitSlow: !!a.hitSlow, hitOutline: !!a.hitOutline, slowHit: a.pc ? null : (a.slowHit || null), pushHit: a.pc ? null : (a.pushHit || null), disNext: !a.pc && !!a.disNext,
+                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str, hitSlow: !!a.hitSlow, hitOutline: !!a.hitOutline, slowHit: a.pc ? null : (a.slowHit || null), pushHit: a.pc ? null : (a.pushHit || null), disNext: !a.pc && !!a.disNext, advNext: !a.pc && !!a.advNext,
                     // a druid's beast-form attack: what a Wild Shape form's hit adds (Lunar Form)
                     wsAtk: !a.pc && !!c.isPC && !!this._wsOf(c),
                     // its weapon mastery, and the ability modifier its damage carries (Graze, Topple)
