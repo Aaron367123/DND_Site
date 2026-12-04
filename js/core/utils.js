@@ -1769,6 +1769,13 @@ function sktOnHitCondition(desc){
     // the Stunned condition until the grapple ends" — a mind flayer's)
     const also = alsoRe.exec(sentences.slice(k).join(' ')) || alsoAfterRe.exec(sentences.slice(k).join(' '));
     if (also && cap(also[1]) !== out.cond) out.also = cap(also[1]);
+    // Two at once, for as long: a 2024 storm giant's Thunderbolt — "the
+    // target has the Blinded and Deafened conditions until the start of the
+    // giant's next turn". Only the first was read.
+    if (!out.also && out.cond && m){
+      const two = new RegExp('^\\s+and (?:the )?(' + SKT_HIT_CONDS + ')\\s+conditions\\b', 'i').exec(body.slice(m.index + m[0].length));
+      if (two && cap(two[1]) !== out.cond){ out.also = cap(two[1]); out.alsoTimed = true; }
+    }
     // How long, and whether it can be shaken off: "paralyzed for 1 minute.
     // The target can repeat the saving throw at the end of each of its turns".
     Object.assign(out, _sktCondDuration(sen, sentences.slice(k, k + 2).join(' '), !!out.dc));

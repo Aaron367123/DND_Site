@@ -5680,7 +5680,7 @@ registerPanel('turnview', {
     return (oh.dc ? 'DC ' + oh.dc + ' ' + oh.ability + ' save or ' : '') + this._ohWhat(oh)
       + (oh.drain ? ' (until a long rest; at 0, it dies)' : '')
       + (oh.escape ? ' (escape DC ' + oh.escape + ')' : '')
-      + (oh.also ? ', and ' + oh.also.toLowerCase() + ' while it lasts' : '')
+      + (oh.also ? (oh.alsoTimed ? ' and ' + oh.also.toLowerCase() : ', and ' + oh.also.toLowerCase() + ' while it lasts') : '')
       + (oh.dur ? (oh.dur.kind === 'rounds' ? ' for ' + oh.dur.left + ' rounds'
           : ' until the ' + (oh.dur.kind === 'end-next' ? 'end' : 'start') + ' of ' + (oh.dur.by ? oh.dur.byName + '’s' : 'its') + ' next turn') : '')
       + (oh.repeat ? ' (save again at the end of each of its turns)' : '')
@@ -5800,6 +5800,10 @@ registerPanel('turnview', {
       // (held by a spell's concentration — Ensnaring Strike: it ends with it)
       if ((x.dur || x.repeat || x.concSpell) && C && typeof C._setCondTimer === 'function' && ti >= 0 && add.includes(x.cond))
         C._setCondTimer(ti, x.cond, Object.assign({}, x.dur || {}, x.repeat ? { save: { ab: x.ability.toLowerCase(), dc: x.dc } } : {}, x.concSpell && x.srcId ? { conc: { id: x.srcId, spell: x.concSpell } } : {}));
+      // (the second of two, for as long: Deafened with a Thunderbolt's
+      // Blinded — it stayed on with no end)
+      if (x.alsoTimed && x.dur && C && typeof C._setCondTimer === 'function' && ti >= 0 && add.includes(x.also))
+        C._setCondTimer(ti, x.also, Object.assign({}, x.dur, { with: x.cond }));
     }
     // pushed straight away from the one whose hit it was, square by square
     let pushed = '';

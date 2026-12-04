@@ -33005,6 +33005,36 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 691 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTD; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 692: a 2024 storm giant's Thunderbolt — "the target has the Blinded and Deafened conditions until the start of the giant's next turn": both put on, both timed, both gone as the giant's next turn starts. Only Blinded was read, and the Deafened that came with it (as the line's second) stayed on with no end --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        state.combatants = [{ id: 'p692', name: 'p692', isPC: true, hp: 300, hpMax: 300, ac: 5, initiative: 5, conditions: [] }];
+        C.addMonster(find('Storm Giant', 'XMM')); const g = state.combatants[1]; g.id = 'g692'; g.name = 'Giant r692'; g.initiative = 20;
+        state.combatRound = 1; state.activeCombatantId = 'g692'; T._onHits = []; save();
+        openPanel('turnview'); await sleep(200);
+        const tb = T._attacksFor(get('g692')).find(a => a.name === 'Thunderbolt');
+        ok('Thunderbolt: blinded and deafened, until the start of the giant’s next turn', !!tb && tb.onHit && tb.onHit.cond === 'Blinded' && tb.onHit.also === 'Deafened' && tb.onHit.alsoTimed && tb.onHit.dur && tb.onHit.dur.kind === 'start-next', JSON.stringify(tb && tb.onHit));
+        window.sktD = n => (n === 20 ? 15 : 3); T._d = window.sktD;
+        T._rollAttack(T._attacksFor(get('g692')).indexOf(tb), { attacker: get('g692'), target: get('p692'), mode: 0 }); await sleep(30);
+        T._render(); await sleep(20);
+        const line = T._body && T._body.querySelector('.tv-onhit');
+        ok('…a hit: the line says both, and until when', !!line && /blinded and deafened until the start of/i.test(line.textContent), line && line.textContent);
+        T._onHitAct('fail', (T._onHits || []).length - 1); await sleep(20);
+        const p = get('p692'), tm = p.condTimers || {};
+        ok('…applied: both on, both timed on the giant’s turn', p.conditions.includes('Blinded') && p.conditions.includes('Deafened') && tm.Blinded && tm.Deafened && tm.Deafened.kind === 'start-next' && tm.Deafened.by === 'g692', JSON.stringify([p.conditions, tm]));
+        state.combatRound = 2; C._tickByTimers(get('g692'), 'start');
+        ok('…the giant’s next turn starts: both end', !get('p692').conditions.includes('Blinded') && !get('p692').conditions.includes('Deafened'), JSON.stringify(get('p692').conditions));
+        // a constrictor's grapple: its Restrained still lasts while the grapple does (no timer of its own)
+        const oh = sktOnHitCondition('Hit: 13 (2d8 + 4) bludgeoning damage, and the target is grappled (escape DC 16). Until this grapple ends, the creature is restrained, and the snake can’t constrict another target.');
+        ok('…a constrictor’s grapple: restrained while it lasts, not timed', oh && oh.cond === 'Grappled' && oh.also === 'Restrained' && !oh.alsoTimed, JSON.stringify(oh));
+      } catch(e){ ok('round 692 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; T._onHits = []; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
