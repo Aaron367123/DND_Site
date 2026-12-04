@@ -2267,6 +2267,32 @@ function sktGridDiag(dx, dy){ return Math.min(Math.round(Math.abs(+dx || 0)), Ma
 //   ifText  — a condition only the table can judge ("if it isn't in
 //             sunlight"), for the log.
 const _SKT_DMG_TYPES = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'];
+// An aura that hurts at a turn's edge: "At the start of each of the balor's
+// turns, each creature within 5 feet of it takes 10 (3d6) fire damage" (a
+// balor, a sunbird, Imix), "At the end of each of the troll's turns, each
+// creature within 5 feet of it takes 11 (2d10) necrotic damage, unless the
+// troll has taken acid or fire damage…" (a rot troll), "…each creature of
+// its choice within 10 feet of it must succeed on a DC 15 Wisdom saving
+// throw or take 10 (3d6) psychic damage" (a warlock of the Great Old One),
+// 2024's "each creature in a 10-foot Emanation originating from the
+// elemental takes 5 (1d10) Fire damage". It was only read.
+//   → [{ name, at: 'start'|'end', ft, dice, type, dc?, ability?, half?, choice?, note? }]
+function sktAurasOf(raw){
+  const out = [];
+  ((raw && raw.special_abilities) || []).forEach(t => {
+    const d = String((t && t.desc) || '');
+    const m = /\bAt the (start|end) of each of [^.]*?turns, (?:each|every|any) creature( of [^.]*?choice)?[^.]*?(?:within (\d+) (?:feet|ft\.?)|in an? (\d+)-foot Emanation)[^.]*?\btakes? (?:\d+ \()?(\d+d\d+(?:\s*[+\-]\s*\d+)?)\)? (acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder) damage([^.]*)\./i.exec(d);
+    if (!m) return;
+    const a = { name: String(t.name || '').replace(/\s*\(.*$/, ''), at: m[1].toLowerCase(), ft: +(m[3] || m[4]), dice: m[5].replace(/\s+/g, ''), type: m[6].toLowerCase() };
+    if (m[2]) a.choice = true;
+    const sv = /\bDC (\d+) (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw\b/i.exec(m[0]);
+    if (sv){ a.dc = +sv[1]; a.ability = sv[2].slice(0, 3).toUpperCase(); a.half = /half as much/i.test(d.slice(m.index, m.index + m[0].length + 60)); }
+    const un = /\b(unless [^.]*|provided that [^.]*)$/i.exec(m[7].replace(/^,\s*/, ''));
+    if (un) a.note = un[1];
+    out.push(a);
+  });
+  return out;
+}
 function sktRegenOf(raw){
   const list = (raw && raw.special_abilities) || [];
   for (const t of list){

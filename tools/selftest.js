@@ -33233,6 +33233,49 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 697 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTD; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 698: an aura at the turn's edge. A balor's Fire Aura ("At the start of each of the balor's turns, each creature within 5 feet of it takes 10 (3d6) fire damage"): a line on its turn, the creatures within 5 ft on the map ticked, a click to change; Apply rolls 3d6 once for each one ticked, and the line goes. A warlock of the Great Old One's Whispering Aura (of its choice, DC 15 Wisdom): only the other side ticked, and Roll saves opens the area save. It was only read --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d, keepF = panelDefs.turnview._ftBetween;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        state.combatants = [{ id: 'p698', name: 'p698', isPC: true, hp: 300, hpMax: 300, ac: 1, initiative: 5, conditions: [] }];
+        C.addMonster(find('Balor', 'MM')); let m = state.combatants[1]; m.id = 'b698'; m.name = 'Balor r698'; m.initiative = 20;
+        C.addMonster(find('Goblin', 'MM')); m = state.combatants[2]; m.id = 'g698'; m.name = 'Goblin r698'; m.initiative = 15; m.hp = 50; m.hpMax = 50;
+        C.addMonster(find('Warlock of the Great Old One', 'VGM')); m = state.combatants[3]; m.id = 'w698'; m.name = 'Warlock r698'; m.initiative = 12;
+        state.combatRound = 1; state.activeCombatantId = 'b698'; T._pending = null; T._auraPick = null; save();
+        // no map here: everyone 5 ft away, as a map would say
+        T._ftBetween = () => 5;
+        openPanel('turnview'); await sleep(200); T._render(); await sleep(50);
+        const line = () => [...document.querySelectorAll('.tv-aura')];
+        const chip = id => document.querySelector('.tv-aura [data-tv="aurapick"][data-id="' + id + '"]');
+        const go = () => document.querySelector('.tv-aura [data-tv="aurago"]');
+        ok('a balor’s turn: its Fire Aura line, 3d6 fire within 5 ft, both creatures beside it ticked', line().length === 1 && /Fire Aura/.test(line()[0].textContent) && /3d6 fire/.test(line()[0].textContent)
+          && chip('p698').getAttribute('aria-pressed') === 'true' && chip('g698').getAttribute('aria-pressed') === 'true', line().map(x => x.textContent.replace(/\s+/g, ' ')).join(' | '));
+        chip('g698').click(); await sleep(50);
+        ok('…a click unticks the goblin', chip('g698').getAttribute('aria-pressed') === 'false' && chip('p698').getAttribute('aria-pressed') === 'true', '');
+        window.sktD = n => (n === 20 ? 10 : 3); T._d = window.sktD;
+        go().click(); await sleep(50);
+        ok('…Apply: 9 fire (3d6) to p698 only, said, and the line goes', get('p698').hp === 291 && get('g698').hp === 50 && /Fire Aura: 9 fire/.test(String(T._result || '').replace(/<[^>]+>/g, '')) && line().length === 0,
+          JSON.stringify([get('p698').hp, get('g698').hp, String(T._result || '').replace(/<[^>]+>/g, '')]));
+        // the warlock: of its choice, a save
+        state.activeCombatantId = 'w698'; save(); T._render(); await sleep(50);
+        ok('a warlock’s Whispering Aura: DC 15 WIS, only the other side ticked', line().length === 1 && /DC 15 WIS save or 3d6 psychic/.test(line()[0].textContent)
+          && chip('p698').getAttribute('aria-pressed') === 'true' && chip('g698').getAttribute('aria-pressed') === 'false' && chip('b698').getAttribute('aria-pressed') === 'false', line().map(x => x.textContent.replace(/\s+/g, ' ')).join(' | '));
+        go().click(); await sleep(100);
+        const dlg = document.getElementById('area-save-back');
+        ok('…Roll saves: the area save, DC 15 WIS 3d6 psychic, and the line goes', !!dlg && document.getElementById('as-dc').value === '15' && document.getElementById('as-ab').value === 'WIS' && /3d6 psychic/.test(document.getElementById('as-dmg').value) && line().length === 0,
+          dlg ? dlg.textContent.slice(0, 160) : 'no dialog');
+        if (dlg) dlg.remove();
+        // dismissed
+        state.combatRound = 2; state.activeCombatantId = 'b698'; save(); T._render(); await sleep(50);
+        document.querySelector('.tv-aura [data-tv="aurax"]').click(); await sleep(50);
+        ok('next round, the balor’s line back; ✕ puts it away', line().length === 0 && (get('b698').auraDone || {})['Fire Aura'] === T._turnKey(), JSON.stringify(get('b698').auraDone));
+      } catch(e){ ok('round 698 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { document.getElementById('area-save-back')?.remove(); window.sktD = keepD; T._d = keepTD; T._ftBetween = keepF; T._pending = null; T._auraPick = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

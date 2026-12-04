@@ -3298,7 +3298,7 @@ registerPanel('turnview', {
       ['.tv-init-tools', () => this._renderInitTools()],
       ['.tv-headwrap',   () => this._renderActorHead(c)],
       ['.tv-actbody',    () => this._renderActions(c)],
-      ['.tv-legendary',  () => this._renderLegendary() + this._renderLair() + this._renderOnHits() + this._renderPcExtras() + this._renderPcMiss() + this._renderSentinel()],
+      ['.tv-legendary',  () => this._renderLegendary() + this._renderLair() + this._renderOnHits() + this._renderAuras(c) + this._renderPcExtras() + this._renderPcMiss() + this._renderSentinel()],
       // Beside a result, the way to take it back: the app's one history, so
       // it is the same step Ctrl+Z would undo.
       ['.tv-result',     () => !this._result ? '' : this._result
@@ -4285,7 +4285,7 @@ registerPanel('turnview', {
         // (a Life Drain's lowered maximum, and a condition's timer)
         hpMax:c.hpMax, hpMaxNormal:c.hpMaxNormal, hpMaxNote:c.hpMaxNote,
         condTimers: c.condTimers ? JSON.parse(JSON.stringify(c.condTimers)) : undefined,
-        ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, mocked:c.mocked ? {...c.mocked} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, outlined:c.outlined ? {...c.outlined} : undefined, reckless:c.reckless ? {...c.reckless} : undefined, charged:c.charged ? {...c.charged} : undefined, advNext:c.advNext ? {...c.advNext} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
+        ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, mocked:c.mocked ? {...c.mocked} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, outlined:c.outlined ? {...c.outlined} : undefined, reckless:c.reckless ? {...c.reckless} : undefined, auraDone:c.auraDone ? {...c.auraDone} : undefined, charged:c.charged ? {...c.charged} : undefined, advNext:c.advNext ? {...c.advNext} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
         deathSaves: c.deathSaves ? {...c.deathSaves} : c.deathSaves,
         rechargeSpent: (c.rechargeSpent || []).slice(),
         usesSpent: c.usesSpent ? {...c.usesSpent} : undefined, usesRound: c.usesRound ? {...c.usesRound} : undefined, slotsUsed: c.slotsUsed ? {...c.slotsUsed} : undefined,
@@ -5837,6 +5837,65 @@ registerPanel('turnview', {
       turn: this._turnKey(), srcId: o.attackerId, srcName: o.attacker, tgtId: t.id, tgtName: t.name, name }, oh,
       // "until the end of the mummy's next turn": timed on the attacker's turns.
       oh.dur && oh.dur.src ? { dur: { kind: oh.dur.kind, by: o.attackerId, byName: o.attacker } } : {}));
+  },
+  // ─── An aura at the turn's edge ───────────────────────────────────────────
+  // A balor's Fire Aura (3d6 fire to each creature within 5 ft at the start
+  // of its turn), a rot troll's at the end, a warlock's Whispering Aura (a
+  // save): a line on its turn, the creatures within reach on the map already
+  // ticked (only the other side's for "of its choice"), each one a click to
+  // change. Apply rolls the damage once for all of them; a save opens the
+  // area-save dialog with them in it. It was only read.
+  _aurasFor(c){
+    if (!c || c.isPC || typeof sktAurasOf !== 'function') return [];
+    const C = panelDefs.combat, e = C && typeof C.statBlockFor === 'function' ? C.statBlockFor(c) : null;
+    return e && e._raw ? sktAurasOf(e._raw) : [];
+  },
+  _auraKey(c, a){ return this._turnKey() + '|' + c.id + '|' + a.name; },
+  // (as the map stands now — an end-of-turn aura after everyone has moved —
+  // until a click makes it the DM's own list)
+  _auraPicks(c, a){
+    const k = this._auraKey(c, a);
+    if (this._auraPick && this._auraPick[k]) return this._auraPick[k];
+    return this._order().filter(x => x.id !== c.id && (x.hp || 0) > 0
+      && (!a.choice || !!x.isPC !== !!c.isPC)
+      && (f => f != null && f <= a.ft)(this._ftBetween(c, x))).map(x => String(x.id));
+  },
+  _renderAuras(c){
+    const list = this._aurasFor(c).filter(a => (c.auraDone || {})[a.name] !== this._turnKey());
+    if (!list.length) return '';
+    return list.map((a, i) => {
+      const pick = this._auraPicks(c, a);
+      const who = this._order().filter(x => x.id !== c.id && (x.hp || 0) > 0);
+      const what = (a.dc ? 'DC ' + a.dc + ' ' + a.ability + ' save or ' : '') + a.dice + ' ' + a.type + (a.dc && a.half ? ' (half on a success)' : '');
+      return `<div class="tv-onhit tv-aura"><span class="tv-onhit-l"><b>${esc(a.name)}</b> (${a.at === 'start' ? 'start' : 'end'} of its turn): ${esc(what)} to each creature${a.choice ? ' of its choice' : ''} within ${a.ft} ft${a.note ? ' — ' + esc(a.note) : ''}</span>
+        ${who.map(x => `<button class="btn small ${pick.includes(String(x.id)) ? 'primary' : ''}" data-tv="aurapick" data-i="${i}" data-id="${esc(x.id)}" aria-pressed="${pick.includes(String(x.id))}">${esc(x.name)}</button>`).join('')}
+        ${a.dc ? `<button class="btn" data-tv="aurago" data-i="${i}" ${pick.length ? '' : 'disabled'} title="Roll each one's ${esc(a.ability)} save">Roll saves</button>`
+               : `<button class="btn" data-tv="aurago" data-i="${i}" ${pick.length ? '' : 'disabled'} title="Roll ${esc(a.dice)} once and apply it to each one ticked">Apply ${esc(a.dice)} ${esc(a.type)}</button>`}
+        <button class="tv-manual-x" data-tv="aurax" data-i="${i}" title="It doesn&rsquo;t apply" aria-label="Dismiss">✕</button></div>`;
+    }).join('');
+  },
+  _auraAct(kind, i, id){
+    const c = this._active(); if (!c) return;
+    const a = this._aurasFor(c).filter(x => (c.auraDone || {})[x.name] !== this._turnKey())[i]; if (!a) return;
+    const pick = this._auraPicks(c, a);
+    if (kind === 'pick'){ const p = pick.slice(), j = p.indexOf(id); if (j >= 0) p.splice(j, 1); else p.push(id); this._auraPick = { [this._auraKey(c, a)]: p }; this._render(); return; }
+    const done = () => { c.auraDone = Object.assign({}, c.auraDone, { [a.name]: this._turnKey() }); };
+    if (kind === 'x'){ done(); save(); this._render(); return; }
+    const tg = pick.map(x => this._order().find(y => String(y.id) === x)).filter(Boolean);
+    if (!tg.length) return;
+    const C = panelDefs.combat;
+    if (a.dc){
+      done(); save(); this._render();
+      if (C && typeof C.openAreaSave === 'function') C.openAreaSave({ name: c.name + ' · ' + a.name, ab: a.ability, dc: a.dc, parts: [{ dice: a.dice, type: a.type }], half: !!a.half, targets: tg.map(x => x.id), exclude: c.id });
+      return;
+    }
+    this._snapshot(c.name + ' · ' + a.name);
+    done();
+    const r = this._roll(a.dice), lines = [];
+    tg.forEach(x => { this._applyDamage(x, [{ amt: r.total, type: a.type }], false, false); lines.push(esc(x.name) + ' ' + this._lastDmgTaken + ((this._lastDmgNotes || []).length ? ' (' + esc(this._lastDmgNotes.join(', ')) + ')' : '')); });
+    const txt = `<strong>${esc(c.name)}</strong> — ${esc(a.name)}: ${r.total} ${esc(a.type)} <span class="dim">(${esc(a.dice)}: ${esc(r.detail)})</span> · ${lines.join(' · ')}`;
+    this._setResult(txt, true); this._log.unshift(txt);
+    save(); panelDefs.combat?._render?.(); this._render();
   },
   _renderOnHits(){
     const list = (this._onHits || []).filter(x => x.turn === this._turnKey() && this._order().some(c => c.id === x.tgtId));
@@ -7408,6 +7467,7 @@ registerPanel('turnview', {
           this._render(); }
       }
       else if (act === 'readytake' || act === 'readydrop'){ this._readiedAct(el.dataset.id, act === 'readytake'); }
+      else if (act === 'aurapick' || act === 'aurago' || act === 'aurax'){ this._auraAct(act.slice(4), +el.dataset.i, el.dataset.id); }
       else if (act === 'ohroll' || act === 'ohfail' || act === 'ohx' || act === 'ohres'){ this._onHitAct(act.slice(2), +el.dataset.i, el.dataset.r); }
       else if (act === 'pcx'){ this._usePcExtra(el.dataset.k); }
       else if (act === 'pcxcun'){ this._toggleCunning(el.dataset.k); }
