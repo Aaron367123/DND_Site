@@ -2143,6 +2143,16 @@ function sktParseMonsterAttacks(raw){
           // "…and the pirate has Advantage on the next attack roll it makes
           // before the end of this turn" (a 2024 pirate captain's Rapier)
           if (/\bhas Advantage on the next attack roll it makes before the end of this turn\b/i.test(d1)) parsed.advNext = true;
+          // A 2024 charge, in the attack: "If the ox moved at least 20 feet
+          // straight toward the target immediately before the hit, the target
+          // takes an extra 7 (2d6) piercing damage, and …" (what else it does
+          // is the hit's condition, `when` that it moved).
+          const cs = d1.split(/(?<=\.)\s+/).find(x => /\bstraight towards? (?:it|the target|this target|that target) immediately before\b/i.test(x));
+          const cm = cs && /\bmoved (?:at least )?(\d+)\+? (?:feet|ft\.?) straight towards?\b/i.exec(cs);
+          if (cm){
+            parsed.charge = { ft: +cm[1] };
+            const ex = _SKT_EXTRA_RE.exec(cs); if (ex){ parsed.charge.dice = ex[1].replace(/\s+/g, ''); if (ex[2]) parsed.charge.type = ex[2].toLowerCase(); }
+          }
         }
         // How far it reaches, and how far it throws or shoots: "reach 5 ft.
         // or range 30/120 ft." — the turn view's long range and out of reach.
@@ -2158,8 +2168,33 @@ function sktParseMonsterAttacks(raw){
       }
     });
   });
+  // A 2014 charge, a pounce, a trampling charge — a trait: "If the boar moves
+  // at least 20 feet straight toward a target and then hits it with a tusk
+  // attack on the same turn, the target takes an extra 3 (1d6) slashing
+  // damage. If the target is a creature, it must succeed on a DC 11 Strength
+  // saving throw or be knocked prone." Put on the attack it names (any melee
+  // one for "a melee weapon attack"). 104 stat blocks, and none of it was done.
+  //   → attack.charge = { ft, dice?, type?, dc?, ability?, cond?, follow?, trait }
+  const norm = s => String(s || '').toLowerCase().replace(/\s*\(.*$/, '').replace(/\s+attack$/, '').replace(/s$/, '').trim();
+  (raw.special_abilities || []).forEach(tr => {
+    const d = String((tr && tr.desc) || '');
+    const m = /\bmoves at least (\d+) (?:feet|ft\.?) straight toward (?:a|an|the) (?:target|creature|enemy|foe),? (?:and )?(?:then )?hits (?:it |that (?:target|creature) )?(?:with )?(?:an? |its |his |her |their )?(.+?) on the same turn\b/i.exec(d);
+    if (!m) return;
+    const w = norm(m[2]), any = /^melee(?: weapon)?$/.test(w);
+    const ch = { ft: +m[1], trait: String(tr.name || 'Charge').replace(/\s*\(.*$/, '') };
+    const ex = _SKT_EXTRA_RE.exec(d); if (ex){ ch.dice = ex[1].replace(/\s+/g, ''); if (ex[2]) ch.type = ex[2].toLowerCase(); }
+    const sv = /\bDC (\d+) (Strength|Dexterity|Constitution) saving throw or be (?:[^.]*? and )?knocked prone\b/i.exec(d);
+    if (sv){ ch.dc = +sv[1]; ch.ability = sv[2].slice(0, 3).toUpperCase(); ch.cond = 'Prone'; }
+    const fo = /\bIf the target is prone, ([^.]*)\./i.exec(d); if (fo) ch.follow = fo[1];
+    out.forEach(a => {
+      if (!a.toHit || a.save || a.charge || a.ranged) return;
+      if (!any && norm(a.name) !== w) return;
+      a.charge = ch;
+    });
+  });
   return out;
 }
+const _SKT_EXTRA_RE = /\btakes? an extra (?:\d+ \()?(\d+d\d+(?:\s*[+\-]\s*\d+)?)\)?(?: (acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder))? damage/i;
 
 // Feet across a square grid, `dx`/`dy` in squares, by the map's diagonal rule:
 //   'five'   — every square 5 ft, diagonals included (the Player's Handbook;

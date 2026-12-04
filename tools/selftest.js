@@ -33151,6 +33151,57 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 695 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTD; T._pending = null; T._onHits = []; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 696: a charge. A 2014 boar's Charge trait ("moves at least 20 feet straight toward a target and then hits it with a tusk attack on the same turn … an extra 3 (1d6) slashing … DC 11 Strength … knocked prone"): a Charge button on its turn; pressed, its next Tusk hit adds 1d6 and asks the save, once; a 2014 lion's Pounce says its bite; a 2024 giant ox's Gore adds its 2d6 and its Prone save is no longer an "if it moved". None of it was done --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        state.combatants = [{ id: 'p696', name: 'p696', isPC: true, hp: 300, hpMax: 300, ac: 1, initiative: 5, conditions: [] }];
+        C.addMonster(find('Boar', 'MM')); let m = state.combatants[1]; m.id = 'b696'; m.name = 'Boar r696'; m.initiative = 20;
+        C.addMonster(find('Giant Ox', 'BGG')); m = state.combatants[2]; m.id = 'o696'; m.name = 'Ox r696'; m.initiative = 15;
+        C.addMonster(find('Lion', 'MM')); m = state.combatants[3]; m.id = 'l696'; m.name = 'Lion r696'; m.initiative = 12;
+        C.addMonster(find('Goblin', 'MM')); m = state.combatants[4]; m.id = 'g696'; m.name = 'Goblin r696'; m.initiative = 10;
+        state.combatRound = 1; state.activeCombatantId = 'b696'; T._pending = null; T._onHits = []; save();
+        openPanel('turnview'); await sleep(200);
+        const btn = () => document.querySelector('[data-tv="charge"]');
+        const hit = (src, re) => { T._pending = null; T._onHits = []; const h0 = get('p696').hp; const ai = T._attacksFor(get(src)).findIndex(a => re.test(a.name)); T._rollAttack(ai, { attacker: get(src), target: get('p696'), mode: 0 }); if (T._pending) T._commit(T._pending, ''); return { dmg: h0 - get('p696').hp, res: String(T._result || '').replace(/<[^>]+>/g, '') }; };
+        const oh = () => (T._onHits || []).filter(x => x.tgtId === 'p696');
+        window.sktD = n => (n === 20 ? 15 : 2); T._d = window.sktD;
+        T._render(); await sleep(50);
+        ok('a boar’s turn: a Charge button', !!btn() && /Charge/.test(btn().textContent) && /1d6/.test(btn().title), btn() && btn().title);
+        let o = hit('b696', /^Tusk/);
+        ok('…not pressed: a Tusk hit is plain (1d6+1 = 3), nothing to save', o.dmg === 3 && !oh().length, JSON.stringify([o, oh()]));
+        btn().click(); await sleep(50);
+        ok('…pressed: lit, the boar charged', btn().getAttribute('aria-pressed') === 'true' && !!get('b696').charged, btn().outerHTML.slice(0, 120));
+        o = hit('b696', /^Tusk/);
+        const s = oh()[0];
+        ok('…its Tusk hit: + 1d6 slashing, and a DC 11 STR save or prone', o.dmg === 5 && /charge \+2/.test(o.res) && !!s && s.cond === 'Prone' && s.dc === 11 && s.ability === 'STR' && /Charge/.test(s.name), JSON.stringify([o, s]));
+        o = hit('b696', /^Tusk/);
+        ok('…spent on that hit: the next one is plain', o.dmg === 3 && !get('b696').charged && !oh().length, JSON.stringify([o, get('b696').charged]));
+        // a lion's Pounce: no extra dice, the save, and its bite said
+        state.activeCombatantId = 'l696'; save(); T._render(); await sleep(50);
+        ok('a lion’s Pounce button: its Claw, not its Bite', /Pounce/.test(btn().textContent) && /with Claw asks a DC 13 STR save or prone/.test(btn().title) && !/Bite/.test(btn().title), btn().title);
+        btn().click(); await sleep(50);
+        o = hit('l696', /^Claw/);
+        ok('a lion’s Pounce: its claw asks DC 13 or prone, and says the bite', o.dmg === 5 && oh().length === 1 && oh()[0].dc === 13 && /bite attack/.test(o.res), JSON.stringify([o, oh()]));
+        // a 2024 giant ox: the Gore's Prone was "if the ox moved…"
+        state.activeCombatantId = 'o696'; save(); T._render(); await sleep(50);
+        o = hit('o696', /^Gore/);
+        ok('a 2024 ox’s Gore without Charge: no extra, the Prone save still asks if it moved', o.dmg === 10 && oh().length === 1 && /moved at least 20 feet/.test(oh()[0].when || ''), JSON.stringify([o, oh()]));
+        btn().click(); await sleep(50);
+        o = hit('o696', /^Gore/);
+        ok('…with it: + 2d6 piercing, and the save with no "if" left', o.dmg === 14 && /piercing/.test(o.res) && oh().length === 1 && !oh()[0].when && oh()[0].dc === 16, JSON.stringify([o, oh()]));
+        // pressed twice: taken back
+        btn().click(); await sleep(50); btn().click(); await sleep(50);
+        ok('…pressed again: taken back', !get('o696').charged && btn().getAttribute('aria-pressed') === 'false', JSON.stringify(get('o696').charged));
+        state.activeCombatantId = 'g696'; save(); T._render(); await sleep(50);
+        ok('a goblin’s turn (no charge): no Charge button, the bar still there', !btn() && !!document.querySelector('.tv-advbar'), btn() && btn().title);
+      } catch(e){ ok('round 696 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; T._pending = null; T._onHits = []; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

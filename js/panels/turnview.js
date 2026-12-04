@@ -3244,13 +3244,21 @@ registerPanel('turnview', {
     const reckOk = c && !c.isPC && this._recklessTrait(c);
     const reckBtn = reckOk ? `<button class="btn ${c.reckless ? 'primary' : ''}" data-tv="reckless" aria-pressed="${!!c.reckless}" ${c.reckless ? 'disabled' : ''}
         title="${esc(c.reckless ? 'Reckless this turn: advantage on its melee weapon attacks; attacks against it have advantage until the start of its next turn' : 'Reckless: advantage on its melee weapon attacks this turn — attacks against it have advantage until the start of its next turn')}">Reckless</button>` : '';
+    // Charge (a boar's, a lion's Pounce, a 2024 ox's Gore): pressed when it
+    // moved far enough straight at its target — the next hit with that
+    // attack adds the extra dice and the knock-down.
+    const chg = c && !c.isPC ? this._chargeAttacks(c) : [];
+    const chOn = !!(chg.length && c.charged && c.charged.turn === this._turnKey());
+    const ch0 = chg[0] && chg[0].charge;
+    const chBtn = ch0 ? `<button class="btn ${chOn ? 'primary' : ''}" data-tv="charge" aria-pressed="${chOn}"
+        title="${esc((ch0.trait || 'Charge') + ': it moved at least ' + ch0.ft + ' ft straight toward its target — its next hit with ' + chg.map(a => a.name).join(' or ') + (ch0.dice ? ' adds ' + ch0.dice : '') + (ch0.dc ? (ch0.dice ? ' and' : '') + ' asks a DC ' + ch0.dc + ' ' + ch0.ability + ' save or prone' : '') + (chOn ? ' (on — click to take it back)' : ''))}">${esc(ch0.trait || 'Charge')}</button>` : '';
     const advBtn = (v, label, title) =>
       `<button class="btn ${this._adv === v ? 'primary' : ''}" data-tv="adv" data-v="${v}" title="${title}">${label}</button>`;
     const advBar = `<div class="tv-advbar" title="Sticky for the turn — Reckless Attack lasts all of it. Shift-click a Roll for advantage, Alt-click for disadvantage.">
       ${advBtn(-1, 'Disadv', 'Roll two d20 and keep the lower')}
       ${advBtn(0, 'Straight', 'One d20')}
       ${advBtn(1, 'Adv', 'Roll two d20 and keep the higher')}
-      ${reckBtn}
+      ${reckBtn}${chBtn}
       ${this._brutalOk(c) ? `<button class="btn ${this._brutal === this._turnKey() + '|' + c.id ? 'primary' : ''}" data-tv="brutal" aria-pressed="${this._brutal === this._turnKey() + '|' + c.id}"
           title="Brutal Strike: the next Strength attack gives up Reckless Attack's advantage; if it hits, ${esc(this._brutalOk(c).dice)} more and a blow (${esc(this._brutalOk(c).note.replace(/^.*?Hamstring Blow/, 'Forceful or Hamstring Blow'))})">Brutal Strike</button>` : ''}
       ${this._sunSensitive(c) ? `<button class="btn tv-sun ${state.combatSunlight ? 'primary' : ''}" data-tv="sun" aria-pressed="${!!state.combatSunlight}"
@@ -4277,7 +4285,7 @@ registerPanel('turnview', {
         // (a Life Drain's lowered maximum, and a condition's timer)
         hpMax:c.hpMax, hpMaxNormal:c.hpMaxNormal, hpMaxNote:c.hpMaxNote,
         condTimers: c.condTimers ? JSON.parse(JSON.stringify(c.condTimers)) : undefined,
-        ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, mocked:c.mocked ? {...c.mocked} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, outlined:c.outlined ? {...c.outlined} : undefined, reckless:c.reckless ? {...c.reckless} : undefined, advNext:c.advNext ? {...c.advNext} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
+        ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, mocked:c.mocked ? {...c.mocked} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, outlined:c.outlined ? {...c.outlined} : undefined, reckless:c.reckless ? {...c.reckless} : undefined, charged:c.charged ? {...c.charged} : undefined, advNext:c.advNext ? {...c.advNext} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
         deathSaves: c.deathSaves ? {...c.deathSaves} : c.deathSaves,
         rechargeSpent: (c.rechargeSpent || []).slice(),
         usesSpent: c.usesSpent ? {...c.usesSpent} : undefined, usesRound: c.usesRound ? {...c.usesRound} : undefined, slotsUsed: c.slotsUsed ? {...c.slotsUsed} : undefined,
@@ -4460,6 +4468,7 @@ registerPanel('turnview', {
     }
     if (o.hit && o.disNext && (t.hp || 0) > 0){ t.mocked = { by: o.attackerId, name: o.attacker, spell: o.label }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + ' has disadvantage on its next attack'; }
     // (a pirate captain's Rapier: advantage on its own next attack this turn)
+    if (o.hit && o.charge){ const at = this._order().find(x => x.id === o.attackerId); if (at) at.charged = undefined; }
     if (o.hit && o.advNext){ const at = this._order().find(x => x.id === o.attackerId); if (at){ at.advNext = { turn: this._turnKey(), name: o.label }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + at.name + ' has advantage on its next attack this turn'; } }
     if (o.hit && o.pcAtk && o.hitSlow && (t.hp || 0) > 0){ t.slowed = { by: o.attackerId }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + '’s speed −10 ft until the start of ' + o.attacker + '’s next turn'; }
     // A save has no attack roll, so there is no "18 vs AC 16" to show.
@@ -4530,6 +4539,7 @@ registerPanel('turnview', {
     if (o.failText != null) this._log.unshift(`<strong>${esc(o.attacker)}</strong> — ${esc(String(o.label || '').replace(/\s*\((?:failed|saved)\)$/, ''))}: <strong>${esc(t.name)}</strong> ${dmgText}`);
     else this._log.unshift(`<strong>${esc(o.attacker)}</strong> hit <strong>${esc(t.name)}</strong> for <strong>${dmgText}</strong>${o.crit ? ' (crit)' : ''}${rollTxt}${usedName ? ' — ' + esc(usedName) : ''}${notes ? ' <span style="opacity:.85">· ' + esc(notes) + '</span>' : ''}${appliedTxt}${soakTxt} <span style="opacity:.7">· ${before} → ${after}</span>`);
     if (o.onHit && !o.save) this._queueOnHit(o);
+    if (o.charge && o.charge.cond && o.charge.dc) this._queueOnHit({ onHit: { cond: o.charge.cond, dc: o.charge.dc, ability: o.charge.ability }, target: t, attacker: o.attacker, attackerId: o.attackerId, label: o.label + ' (' + (o.charge.trait || 'Charge') + ')' });
     if (before > 0 && after <= 0) this._darkBlessing(o.attackerId, t);
     // Sentinel's Halt: an opportunity attack's hit stops the creature.
     if (o.halt && typeof sktMoveKey === 'function'){ t.halted = sktMoveKey(); this._setResultAppend(` <span class="tv-dmg-note">Sentinel: ${esc(t.name)}’s Speed is 0 for the rest of this turn</span>`); }
@@ -5155,6 +5165,16 @@ registerPanel('turnview', {
         c.extraDmgTurn = this._turnKey();
       }
     }
+    // A charge (a boar's, a centaur's; a 2024 ox's Gore), with Charge pressed
+    // this turn: its next hit with that attack adds the extra dice, and the
+    // knock-down is asked (below, as it lands).
+    let chargeHit = null;
+    if (hit && !a.pc && a.charge && c.charged && c.charged.turn === this._turnKey() && parts.length){
+      chargeHit = a.charge;
+      let r = null;
+      if (a.charge.dice){ r = this._roll(crit ? dbl(a.charge.dice) : a.charge.dice); parts.push({ amt: r.total, type: a.charge.type || parts[0].type }); detail += (detail ? ' · ' : '') + 'charge ' + r.detail; }
+      hitNote = (hitNote ? hitNote + ' · ' : '') + (a.charge.trait || 'charge').toLowerCase() + (r ? ' +' + r.total : '') + (a.charge.follow ? ' — if prone, ' + a.charge.follow : '');
+    }
     // …and anyone else it hits resists the damage.
     if (hit && anc && t.id !== anc.id && parts.length){
       parts = parts.map(x => Object.assign({}, x, { resistOnce: 'Ancestral Protectors' }));
@@ -5174,7 +5194,7 @@ registerPanel('turnview', {
     this._resolve({ attackerId: c.id, attacker: c.name, label: o.label || a.name, target: t, halt: !!o.halt,
                     total, crit, hit, dmg, parts, queued: !!o.queued, nat, bonus, hitNote, onHit: a.pc ? null : (a.onHit || null), acBonus: cov.ac || 0,
                     type: parts.length ? parts[0].type : '', detail,
-                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str, hitSlow: !!a.hitSlow, hitOutline: !!a.hitOutline, slowHit: a.pc ? null : (a.slowHit || null), pushHit: a.pc ? null : (a.pushHit || null), disNext: !a.pc && !!a.disNext, advNext: !a.pc && !!a.advNext,
+                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str, hitSlow: !!a.hitSlow, hitOutline: !!a.hitOutline, slowHit: a.pc ? null : (a.slowHit || null), pushHit: a.pc ? null : (a.pushHit || null), disNext: !a.pc && !!a.disNext, advNext: !a.pc && !!a.advNext, charge: chargeHit,
                     // a druid's beast-form attack: what a Wild Shape form's hit adds (Lunar Form)
                     wsAtk: !a.pc && !!c.isPC && !!this._wsOf(c),
                     // its weapon mastery, and the ability modifier its damage carries (Graze, Topple)
@@ -5729,7 +5749,7 @@ registerPanel('turnview', {
   // creature other than an elf or undead" (a ghoul's claws). A storm giant
   // was offered Prone from a hill giant, and an elf the ghoul's paralysis.
   //   → { ok:false, why } or { ok:true, when: what's left for the DM ('') }
-  _ohWhen(when, t, srcId){
+  _ohWhen(when, t, srcId, charged){
     if (!when) return { ok: true, when: '' };
     const SZ = { tiny: 0, small: 1, medium: 2, large: 3, huge: 4, gargantuan: 5 };
     const kinds = () => {
@@ -5755,6 +5775,9 @@ registerPanel('turnview', {
         continue;
       }
       if (/^the target is a creature$/i.test(cl)) continue;
+      // "the ox moved at least 20 feet straight toward the target immediately
+      // before the hit": settled by its Charge, still asked without it.
+      if (charged && /\bmoved (?:at least )?\d+\+? (?:feet|ft\.?) straight towards?\b/i.test(cl)) continue;
       left.push(cl);
     }
     return { ok: true, when: left.join(' and ') };
@@ -5763,7 +5786,7 @@ registerPanel('turnview', {
     const oh0 = o.onHit, t = this._order().find(x => x.id === o.target.id);
     if (!oh0 || !t || (t.hp || 0) <= 0) return;
     const name = o.attacker + '’s ' + o.label;
-    const g = this._ohWhen(oh0.when, t, o.attackerId);
+    const g = this._ohWhen(oh0.when, t, o.attackerId, !!o.charge);
     if (!g.ok){ this._log.unshift(`<strong>${esc(t.name)}</strong>: ${esc(name)} ${esc(this._ohWhat(oh0))} doesn’t apply — ${esc(g.why)}`); return; }
     const oh = g.when === (oh0.when || '') ? oh0 : Object.assign({}, oh0, { when: g.when || undefined });
     if (oh.drain){
@@ -6749,6 +6772,8 @@ registerPanel('turnview', {
   // been used and not rolled back yet. It could be used every turn.
   // A stat block's Reckless (the 2014 berserker's, a minotaur's).
   _recklessTrait(c){ return !!this._traitText(c, /^Reckless\b/i); },
+  // Its attacks a charge improves (a parsed `charge`).
+  _chargeAttacks(c){ return this._attacksFor(c).filter(a => !a.pc && a.charge); },
   _bonusRecharging(c, a){ return !!(a && /\(Recharge \d/i.test(a.name) && sktRuleOn('recharge') && (c.rechargeSpent || []).includes(a.name)); },
   _useBonusAction(ai){
     const c = this._active(); if (!c) return;
@@ -7329,6 +7354,7 @@ registerPanel('turnview', {
         this._rollAttack(+el.dataset.ai, mode == null ? undefined : { mode });
       }
       else if (act === 'adv'){ this._adv = +el.dataset.v; this._render(); }
+      else if (act === 'charge'){ const c = this._active(); if (c && !c.isPC && this._chargeAttacks(c).length){ c.charged = c.charged && c.charged.turn === this._turnKey() ? undefined : { turn: this._turnKey() }; save(); } this._render(); }
       else if (act === 'reckless'){ const c = this._active(); if (c && !c.isPC && this._recklessTrait(c) && !c.reckless){ this._snapshot(c.name + ' · Reckless'); c.reckless = { turn: this._turnKey() }; this._setResult(`<strong>${esc(c.name)}</strong> attacks recklessly — advantage on its melee weapon attacks this turn; attacks against it have advantage until the start of its next turn.`, true); save(); } this._render(); }
       else if (act === 'addextra'){ const c = this._active(); if (c && panelDefs.combat && typeof panelDefs.combat.addExtra === 'function') panelDefs.combat.addExtra(c.id, +el.dataset.i); this._render(); }
       else if (act === 'sun'){ state.combatSunlight = !state.combatSunlight; save(); this._render(); }
