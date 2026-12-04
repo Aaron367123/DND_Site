@@ -33202,6 +33202,37 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 696 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTD; T._pending = null; T._onHits = []; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 697: a body that hurts what hits it in melee — an azer's Heated Body ("A creature that touches the azer or hits it with a melee attack while within 5 feet of it takes 5 (1d10) fire damage"): a goblin's scimitar hit burns the goblin, said on the hit; its shortbow doesn't, nor a miss; another azer takes none (immune to fire). The hitter took nothing --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        state.combatants = [];
+        C.addMonster(find('Azer', 'MM')); let m = state.combatants[0]; m.id = 'a697'; m.name = 'Azer r697'; m.initiative = 10; m.ac = 1; m.hp = 300; m.hpMax = 300;
+        C.addMonster(find('Goblin', 'MM')); m = state.combatants[1]; m.id = 'g697'; m.name = 'Goblin r697'; m.initiative = 20; m.hp = 50; m.hpMax = 50;
+        C.addMonster(find('Azer', 'MM')); m = state.combatants[2]; m.id = 'z697'; m.name = 'Azer2 r697'; m.initiative = 15; m.hp = 50; m.hpMax = 50;
+        state.combatRound = 1; state.activeCombatantId = 'g697'; T._pending = null; save();
+        openPanel('turnview'); await sleep(200);
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        const hit = (src, re) => { T._pending = null; const ai = T._attacksFor(get(src)).findIndex(a => re.test(a.name)); T._rollAttack(ai, { attacker: get(src), target: get('a697'), mode: 0 }); if (T._pending) T._commit(T._pending, ''); };
+        window.sktD = n => (n === 20 ? 15 : 3); T._d = window.sktD;
+        hit('g697', /^Scimitar/);
+        ok('a goblin’s scimitar hits an azer: it takes 1d10 fire back, said', get('g697').hp === 47 && /Goblin r697 takes 3 fire from Azer r697’s Heated Body/.test(res()), JSON.stringify([get('g697').hp, res()]));
+        hit('g697', /^Shortbow/);
+        ok('…its shortbow: nothing back', get('g697').hp === 47 && !/Heated Body/.test(res()), JSON.stringify([get('g697').hp, res()]));
+        window.sktD = n => (n === 20 ? 1 : 3); T._d = window.sktD;
+        hit('g697', /^Scimitar/);
+        ok('…a miss: nothing back', get('g697').hp === 47 && !/Heated Body/.test(res()), JSON.stringify([get('g697').hp, res()]));
+        window.sktD = n => (n === 20 ? 15 : 3); T._d = window.sktD;
+        state.activeCombatantId = 'z697'; save();
+        hit('z697', /^Warhammer/);
+        ok('another azer’s warhammer: 0 fire (immune)', get('z697').hp === 50 && /takes 0 fire/.test(res()), JSON.stringify([get('z697').hp, res()]));
+      } catch(e){ ok('round 697 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

@@ -4545,6 +4545,7 @@ registerPanel('turnview', {
     if (o.halt && typeof sktMoveKey === 'function'){ t.halted = sktMoveKey(); this._setResultAppend(` <span class="tv-dmg-note">Sentinel: ${esc(t.name)}’s Speed is 0 for the rest of this turn</span>`); }
     this._sentinelCheck(o, t);
     if (before > 0 && after <= 0) this._hexCurseEnds(t);
+    this._hitBack(o, t);
     // A character's hit: the damage their features add, one click away.
     if (o.pcAtk || o.wsAtk) this._lastPcHit = { turn: this._turnKey(), atkId: o.attackerId, tgtId: t.id, crit: !!o.crit, mode: o.mode || 0,
       ranged: !!o.ranged, thrown: !!o.thrown, spell: !!o.spellAtk, props: o.props || null, type: o.type || '', magical: !!o.magical, label: o.label, used: [], mastery: o.mastery || '',
@@ -4556,6 +4557,35 @@ registerPanel('turnview', {
       flurry: !!(o.queued && this._queue && this._queue.label === 'Flurry of Blows') };
     if (o.queued && this._queue){ this._queue.hits++; this._advanceQueue(); return; }
     this._render();
+  },
+  // A body that hurts what hits it in melee: "A creature that touches the
+  // azer or hits it with a melee attack while within 5 feet of it takes 5
+  // (1d10) fire damage" (an azer's Heated Body, a fire elemental's Fire Form,
+  // a frost worm's Freezing Body, a balor's Fire Aura — 38 stat blocks).
+  // The hitter took nothing.  → { name, ft, dice, type } or null
+  _hitBackOf(t){
+    const C = panelDefs.combat; if (!t || t.isPC || !C || typeof C.statBlockFor !== 'function') return null;
+    const e = C.statBlockFor(t), raw = e && (e._raw || e);
+    for (const x of [].concat((raw && raw.special_abilities) || [], (raw && raw.trait) || [])){
+      const d = String((x && (x.desc || x.text)) || '');
+      const m = /\bhits? (?:it|them|the [^.]*?) with a melee attack while (?:it is )?within (\d+) (?:feet|ft\.?) of (?:it|them)\b[^.]*?\btakes? (?:\d+ \()?(\d+d\d+(?:\s*[+\-]\s*\d+)?)\)? (acid|cold|fire|force|lightning|necrotic|poison|psychic|radiant|thunder|piercing|slashing|bludgeoning) damage/i.exec(d);
+      if (m) return { name: String(x.name || '').replace(/\s*\(.*$/, ''), ft: +m[1], dice: m[2].replace(/\s+/g, ''), type: m[3].toLowerCase() };
+    }
+    return null;
+  },
+  // …applied to the attacker after a melee hit from within that distance
+  // (when the map knows it; trusted when it doesn't).
+  _hitBack(o, t){
+    if (!o || !o.hit || o.total == null || o.ranged || o.thrown || !t) return;
+    const hb = this._hitBackOf(t); if (!hb) return;
+    const atk = this._order().find(x => x.id === o.attackerId);
+    if (!atk || atk.id === t.id) return;
+    const ft = this._ftBetween(atk, t); if (ft != null && ft > hb.ft) return;
+    const r = this._roll(hb.dice);
+    this._applyDamage(atk, [{ amt: r.total, type: hb.type }], false, false);
+    const took = this._lastDmgTaken, note = (this._lastDmgNotes || []).join(', ');
+    const txt = `<strong>${esc(atk.name)}</strong> takes <strong>${took} ${esc(hb.type)}</strong> from ${esc(t.name)}’s ${esc(hb.name)} <span class="dim">(${esc(hb.dice)}: ${esc(r.detail)}${note ? ' · ' + esc(note) : ''})</span>`;
+    this._setResultAppend(' <span class="tv-dmg-note">' + txt + '</span>'); this._log.unshift(txt);
   },
   // Hexblade's Curse (XGE): on the creature picked when it was used, while
   // the curse is on.
