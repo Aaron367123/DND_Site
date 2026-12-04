@@ -33111,6 +33111,46 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 694 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTD; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 695: a hit's "If the target is a Large or smaller creature" (a 2024 hill giant's Tree Club) and "a creature other than an elf or undead" (a 2014 ghoul's Claws) are settled against the target: no Prone offered on a Huge one, no paralysis on an elf; a half-elf and a human still get it, and what can't be settled ("the elephant moved 20+ feet") is still asked. Both were only said --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        state.party = (state.party || []).concat([{ id: 'e695', name: 'e695', race: 'Wood Elf', sheet: {} }, { id: 'h695', name: 'h695', race: 'Half-Elf', sheet: {} }]);
+        state.combatants = [{ id: 'e695', name: 'e695', isPC: true, hp: 300, hpMax: 300, ac: 1, initiative: 5, conditions: [] },
+                            { id: 'h695', name: 'h695', isPC: true, hp: 300, hpMax: 300, ac: 1, initiative: 4, conditions: [] }];
+        C.addMonster(find('Hill Giant', 'XMM')); let m = state.combatants[2]; m.id = 'g695'; m.name = 'Giant r695'; m.initiative = 20; m.ac = 1; m.hp = 400; m.hpMax = 400;
+        C.addMonster(find('Hill Giant', 'XMM')); m = state.combatants[3]; m.id = 'k695'; m.name = 'Giant2 r695'; m.initiative = 18; m.ac = 1; m.hp = 400; m.hpMax = 400;
+        C.addMonster(find('Ghoul', 'MM')); m = state.combatants[4]; m.id = 'u695'; m.name = 'Ghoul r695'; m.initiative = 15;
+        C.addMonster(find('Elephant', 'XMM')); m = state.combatants[5]; m.id = 'l695'; m.name = 'Elephant r695'; m.initiative = 12;
+        state.combatRound = 1; state.activeCombatantId = 'g695'; T._pending = null; T._onHits = []; save();
+        openPanel('turnview'); await sleep(200);
+        const hit = (src, tgt, re) => { T._pending = null; const ai = T._attacksFor(get(src)).findIndex(a => re.test(a.name)); T._rollAttack(ai, { attacker: get(src), target: get(tgt), mode: 0 }); if (T._pending) T._commit(T._pending, ''); };
+        const oh = tgt => (T._onHits || []).filter(x => x.tgtId === tgt && x.turn === T._turnKey());
+        window.sktD = n => (n === 20 ? 15 : 2); T._d = window.sktD;
+        hit('g695', 'k695', /Tree Club/);
+        ok('a hill giant’s club on a Huge giant: no Prone offered, said why', oh('k695').length === 0 && /too big/.test(T._log[0] || ''), JSON.stringify([oh('k695'), T._log[0]]));
+        hit('g695', 'e695', /Tree Club/);
+        const a = oh('e695')[0];
+        ok('…on a Medium elf: Prone offered, with no "if" left', !!a && a.cond === 'Prone' && !a.when, JSON.stringify(a));
+        T._onHits = [];
+        state.activeCombatantId = 'u695'; save();
+        hit('u695', 'e695', /Claws/);
+        hit('u695', 'h695', /Claws/);
+        const h = oh('h695')[0];
+        ok('a ghoul’s claws: no paralysis save on a wood elf; a half-elf rolls it', oh('e695').length === 0 && !!h && h.cond === 'Paralyzed' && h.dc === 10 && !h.when, JSON.stringify([oh('e695'), h, T._log[0]]));
+        state.activeCombatantId = 'l695'; save();
+        hit('l695', 'e695', /Gore/);
+        const g = oh('e695')[0];
+        ok('an elephant’s gore: the size is settled, the charge still asked', !!g && /^the elephant moved 20\+ feet/.test(g.when || ''), JSON.stringify(g));
+        hit('l695', 'k695', /Gore/);
+        ok('…on a Huge giant it charged, Prone still offered (Huge or smaller)', oh('k695').length === 1, JSON.stringify(oh('k695')));
+      } catch(e){ ok('round 695 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; T._pending = null; T._onHits = []; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

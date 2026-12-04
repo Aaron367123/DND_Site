@@ -5723,10 +5723,49 @@ registerPanel('turnview', {
       + (oh.when ? ' — if ' + oh.when : '');
   },
   _turnKey(){ return String(state.activeCombatantId) + '#' + (state.combatRound || 0); },
+  // What the hit's "If …" asks of the target, settled where it can be: "the
+  // target is a Large or smaller creature" (a hill giant's club — 250 attacks
+  // say a size), "the target is the incarnation's size or smaller", "a
+  // creature other than an elf or undead" (a ghoul's claws). A storm giant
+  // was offered Prone from a hill giant, and an elf the ghoul's paralysis.
+  //   → { ok:false, why } or { ok:true, when: what's left for the DM ('') }
+  _ohWhen(when, t, srcId){
+    if (!when) return { ok: true, when: '' };
+    const SZ = { tiny: 0, small: 1, medium: 2, large: 3, huge: 4, gargantuan: 5 };
+    const kinds = () => {
+      if (t.isPC){ const p = (state.party || []).find(x => x && x.id === t.id) || {}; return ('humanoid ' + (p.race || (p.sheet || {}).race || '')).toLowerCase(); }
+      const ty = ((this._entryOf(t) || {})._raw || {}).type;
+      return String((ty && (ty.type ? ty.type + ' ' + JSON.stringify(ty.tags || '') : ty)) || '').toLowerCase();
+    };
+    const left = [];
+    for (const cl of String(when).split(/\s+and\s+/)){
+      let m;
+      if ((m = /^(?:the )?target is (?:a |an )?(tiny|small|medium|large|huge|gargantuan) or smaller(?: creature)?$/i.exec(cl))){
+        if (sktSizeRank(t) > SZ[m[1].toLowerCase()]) return { ok: false, why: 'too big (only ' + m[1].toLowerCase() + ' or smaller)' };
+        continue;
+      }
+      if (/^the target is (?:the )?[^,]*?['’]s size or smaller$/i.test(cl)){
+        const s = this._order().find(x => x.id === srcId);
+        if (s && sktSizeRank(t) > sktSizeRank(s)) return { ok: false, why: 'bigger than ' + s.name };
+        if (s) continue;
+      }
+      if ((m = /^the target (?:is a creature other than an? |isn['’]t an? )([a-z]+)(?: or (?:an? )?([a-z]+))?$/i.exec(cl))){
+        const k = kinds(), w = [m[1], m[2]].filter(Boolean).find(w => new RegExp('(?<!half-)\\b' + w.toLowerCase() + '\\b').test(k));
+        if (w) return { ok: false, why: 'not on ' + (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w.toLowerCase() };
+        continue;
+      }
+      if (/^the target is a creature$/i.test(cl)) continue;
+      left.push(cl);
+    }
+    return { ok: true, when: left.join(' and ') };
+  },
   _queueOnHit(o){
-    const oh = o.onHit, t = this._order().find(x => x.id === o.target.id);
-    if (!oh || !t || (t.hp || 0) <= 0) return;
+    const oh0 = o.onHit, t = this._order().find(x => x.id === o.target.id);
+    if (!oh0 || !t || (t.hp || 0) <= 0) return;
     const name = o.attacker + '’s ' + o.label;
+    const g = this._ohWhen(oh0.when, t, o.attackerId);
+    if (!g.ok){ this._log.unshift(`<strong>${esc(t.name)}</strong>: ${esc(name)} ${esc(this._ohWhat(oh0))} doesn’t apply — ${esc(g.why)}`); return; }
+    const oh = g.when === (oh0.when || '') ? oh0 : Object.assign({}, oh0, { when: g.when || undefined });
     if (oh.drain){
       const by = this._lastDmgByType || {};
       const amt = oh.drain.type ? (by[oh.drain.type] || 0) : (this._lastDmgTaken || 0);
