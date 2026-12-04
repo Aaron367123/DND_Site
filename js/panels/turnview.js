@@ -360,7 +360,26 @@ registerPanel('turnview', {
     // in response to the spell's trigger" — against a hit, the Shield. It
     // was offered with nothing to it.
     if (/\bcasts?\b[^.]*\bShield\b/.test(String(r.note || ''))) return { when:'tohit', ac: 5, shield: true };
-    return null;
+    // A stat block's reaction that cuts the damage it takes: a 2024 stone
+    // giant's Deflect Missile ("reduces the damage it takes from the attack
+    // by 11 (1d10 + 6)"), a vampire warden's Resilient Flesh, a goliath
+    // warrior's Stone's Endurance; "by half"; "to 0". Only against what its
+    // trigger names — a ranged or a melee attack, Bludgeoning, Piercing, or
+    // Slashing damage. Offered (when it was), it cut nothing.
+    const t = String(r.note || '');
+    const by = /\breduces? the damage\b[^.]*?\bby (?:\d+ \()?(\d+d\d+(?:\s*[+\-\u2212]\s*\d+)?)\)?/i.exec(t);
+    const half = !by && /\breduces? the damage\b[^.]*?\bby half\b|\bhalves the (?:attack's |attack\u2019s )?damage\b/i.test(t);
+    const zero = !by && !half && /\breduces? the damage\b[^.]*?\bto 0\b/i.test(t);
+    if (!by && !half && !zero) return null;
+    const x = by ? { when: 'damage', ownDice: true, dice: by[1].replace(/\s+/g, '').replace(/\u2212/g, '-') } : half ? { when: 'damage', halve: true } : { when: 'damage', zero: true };
+    if (/\bhit by a ranged (?:weapon )?attack\b|\bhit by a ranged\b/i.test(t)) x.rangedOnly = true;
+    else if (/\bhit by a melee (?:weapon )?attack\b/i.test(t)) x.meleeOnly = true;
+    const ty = /\btakes ((?:[A-Za-z]+, )*[A-Za-z]+,? or [A-Za-z]+) damage\b/.exec(t);
+    if (ty) x.onlyTypes = ty[1].toLowerCase().split(/,\s*(?:or\s+)?|\s+or\s+/).filter(Boolean);
+    // ("if that damage is reduced to 0, the giant can redirect…": said)
+    const rd = /\bif (?:that|the) damage is reduced to 0, ([^]*)$/i.exec(t);
+    if (rd) x.atZero = rd[1].trim();
+    return x;
   },
   // What a reaction spends, named to match the party tracker's own pools. In
   // this panel those ARE the party tracker's pools — spending here decrements
@@ -491,7 +510,7 @@ registerPanel('turnview', {
       // rather than derived — Parry, Snapping Bite, whatever the entry says.
       const raw = (this._entryOf(c) || {})._raw;
       this._rawList(raw, ['reactions', 'reaction']).forEach(r => {
-        out.push({ name: r.name.replace(/\s*\(.*\)$/, ''), note: r.text, from:'stat block',
+        out.push({ name: r.name.replace(/\s*\(.*\)$/, ''), rawName: r.name, note: r.text, from:'stat block',
                    scope: this._scopeOf(r.text), range: this._rangeOf(r.text) });
       });
       // A spellcaster whose list has Shield (a 2014 mage's "1st level (4
@@ -515,7 +534,10 @@ registerPanel('turnview', {
     const energy = p && (((p.sheet || {}).featureList) || []).some(f => f && f.name === 'Deflect Energy' && !f.info);
     return out.filter(r => !seen.has(r.name) && seen.add(r.name))
               .map(r => { const m = this.MECH[r.name] && !(this.MECH[r.name].pcOnly && r.from !== 'feature') ? this.MECH[r.name] : null;
-                const x = { ...r, key: r.name, ...(m || this._statBlockMech(r) || this._featureMech(r, p) || {}) };
+                // (a stat block's own numbers first: a goliath warrior's Stone's
+                // Endurance is its 1d12 + 3, not a character's own die)
+                const sb = r.from === 'stat block' ? this._statBlockMech(r) : null;
+                const x = { ...r, key: r.name, ...(sb || m || this._featureMech(r, p) || {}) };
                 if (energy && r.name === 'Deflect Attacks') delete x.onlyTypes;
                 return x; });
   },
@@ -608,6 +630,13 @@ registerPanel('turnview', {
   // returning a problem for it would refuse a reaction the character really
   // has just because nobody has typed the pool in.
   _costProblem(c, r){
+    // A stat block's reaction with a limit: "(Recharge 5–6)" — spent until
+    // the turn-start d6 brings it back; "(3/Day)".
+    if (r && r.rawName && !c.isPC){
+      if (/\(Recharge \d/i.test(r.rawName) && sktRuleOn('recharge') && (c.rechargeSpent || []).includes(r.rawName)) return 'not recharged';
+      const pd = /\((\d+)\/Day\)/i.exec(r.rawName);
+      if (pd && (+((c.usesSpent || {})[r.rawName]) || 0) >= +pd[1]) return 'none left today';
+    }
     const k = this._costOf(r); if (!k) return null;
     const p = this._partyOf(c);
     if (k.needs === 'raging' && p && !p.rage) return 'not raging';
@@ -1869,6 +1898,10 @@ registerPanel('turnview', {
     return { lvl: f ? +re.exec(String(f.text))[1] : 1 };
   },
   _payCost(c, r){
+    if (r && r.rawName && !c.isPC){
+      if (/\(Recharge \d/i.test(r.rawName)) this._markRechargeSpent(c, r.rawName);
+      if (/\(\d+\/Day\)/i.test(r.rawName)) c.usesSpent = Object.assign({}, c.usesSpent, { [r.rawName]: (+((c.usesSpent || {})[r.rawName]) || 0) + 1 });
+    }
     const k = this._costOf(r); if (!k) return '';
     // (a free cast first, where the species or a feat gives one)
     const fc = k.slot ? this._freeCast(c, r.name) : null;
@@ -4155,6 +4188,7 @@ registerPanel('turnview', {
       if (r.when === 'damage' && r.halve) preview = ` → ${Math.floor(o.dmg / 2)}`;
       if (r.when === 'damage' && r.reduce) preview = ` −${r.reduce[0]}d${r.reduce[1]}`;
       if (r.when === 'damage' && r.ownDice && r.dice) preview = ' −' + r.dice;
+      if (r.when === 'damage' && r.zero) preview = ' → 0';
       if (r.when === 'damage' && r.parry) preview = ' −superiority die';
       if (r.when === 'damage' && r.deflect) preview = ' −1d10+' + this._deflectBonus(who).n;
       if (r.when === 'tohit' && r.ac)     preview = ` AC +${r.ac}`;
@@ -4698,6 +4732,7 @@ registerPanel('turnview', {
     if (r.when === 'damage'){
       const was = o.dmg;
       if (r.halve) this._scaleParts(o, a => Math.floor(a / 2));
+      else if (r.zero) this._scaleParts(o, () => 0);
       else if (r.reduce){
         let n = 0; for (let i = 0; i < r.reduce[0]; i++) n += this._d(r.reduce[1]);
         this._reduceParts(o, n);
@@ -4706,6 +4741,7 @@ registerPanel('turnview', {
       if (r.ownDice && r.dice){
         const n = this._roll(r.dice);
         this._reduceParts(o, n.total); tail = ` (${r.dice}: ${n.detail})`;
+        if (r.atZero && o.dmg === 0) tail += ' — down to 0: ' + r.atZero;
       }
       if (r.parry){
         const hp = this._partyOf(who), pool = this._pool(who, 'Superiority Dice');

@@ -32966,6 +32966,45 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 690 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTD; T._adv = 0; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 691: a monster's reaction that cuts the damage it takes — a 2024 stone giant's Deflect Missile (Recharge 5–6): offered against a ranged hit's piercing, not a melee one; 1d10 + 6 off it, and at 0 it says the redirect; then not recharged until the turn-start d6. A goliath warrior's Stone's Endurance is its own 1d12 + 3. It wasn't offered at all, and cut nothing --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        state.combatants = [];
+        C.addMonster(find('Scout', 'XMM')); let m = state.combatants[0]; m.id = 's691'; m.name = 'Scout r691'; m.initiative = 20;
+        C.addMonster(find('Stone Giant', 'XMM')); m = state.combatants[1]; m.id = 'g691'; m.name = 'Giant r691'; m.initiative = 10; m.ac = 1;
+        state.combatRound = 1; state.activeCombatantId = 's691'; T._pending = null; save();
+        openPanel('turnview'); await sleep(200);
+        const offer = () => T._pending ? T._gatherReactions(T._pending).find(x => x.r.name === 'Deflect Missile' && x.who.id === 'g691') : null;
+        const shoot = re => { T._pending = null; const ai = T._attacksFor(get('s691')).findIndex(a => re.test(a.name)); T._rollAttack(ai, { attacker: get('s691'), target: get('g691'), mode: 0 }); };
+        window.sktD = n => (n === 20 ? 15 : 4); T._d = window.sktD;
+        shoot(/Longbow/);
+        const dm = offer();
+        ok('the scout’s longbow hits the stone giant: Deflect Missile offered (−1d10+6, piercing)', !!dm && dm.r.ownDice && dm.r.dice === '1d10+6' && !dm.problem && (dm.r.onlyTypes || []).join() === 'bludgeoning,piercing,slashing', JSON.stringify([dm && dm.r, T._pending && T._pending.dmg]));
+        const hp0 = get('g691').hp, was = T._pending ? T._pending.dmg : -1;
+        if (dm) T._useReaction('g691', 'Deflect Missile'); await sleep(20);
+        ok('…used: 4 + 6 off the ' + was + ', nothing taken, the redirect said', get('g691').hp === hp0 && was > 0 && was <= 10 && /redirect/.test(res()) && /DC 17/.test(res()), JSON.stringify([hp0, get('g691').hp, was, res()]));
+        ok('…spent: Recharge 5–6', (get('g691').rechargeSpent || []).some(n => /^Deflect Missile/.test(n)), JSON.stringify(get('g691').rechargeSpent));
+        get('g691').reactionUsed = false;
+        shoot(/Longbow/);
+        const d2 = offer();
+        ok('…the next arrow: not recharged', !d2 || d2.problem === 'not recharged', JSON.stringify(d2 && d2.problem));
+        shoot(/Shortsword/);
+        ok('…a shortsword (melee): not offered', !offer(), JSON.stringify(T._pending && T._gatherReactions(T._pending).map(x => x.r.name)));
+        state.combatRound = 2; window.sktD = n => (n === 6 ? 5 : 1); T._d = window.sktD; T._rollRecharges(get('g691'));
+        ok('…the giant’s turn: a d6 of 5 brings it back', !(get('g691').rechargeSpent || []).length, JSON.stringify(get('g691').rechargeSpent));
+        // a goliath warrior's Stone's Endurance: its stat block's own dice
+        C.addMonster(find('Goliath Warrior', 'IDRotF')); const gw = state.combatants[state.combatants.length - 1];
+        const se = T._reactionsFor(gw).find(r => /Stone.s Endurance/.test(r.name));
+        ok('a goliath warrior’s Stone’s Endurance: its 1d12+3', !!se && se.ownDice && se.dice === '1d12+3', JSON.stringify(se));
+      } catch(e){ ok('round 691 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
