@@ -33035,6 +33035,39 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 692 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTD; T._onHits = []; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 693: Empowered Strikes (a 2024 monk from 6th level) — an Unarmed Strike's damage is force where the target takes more of it: a fire elemental (resistant to bludgeoning, not force) takes it whole; an ogre still takes bludgeoning; a 5th-level monk's is still bludgeoning, halved. It was a note --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        const get = () => state.combatants.find(c => c.id === 'r693');
+        const setup = (lvl, foe, src) => {
+          const b = Object.assign(sktBlankBuild('2024'), { name: 'r693', cls: 'monk', level: lvl, allBooks: true, abilities: { method: 'manual', base: { str: 10, dex: 16, con: 14, int: 10, wis: 14, cha: 10 } } });
+          const pc = sktComputeCharacter(b, R); pc.id = 'r693'; pc.name = 'r693'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
+          state.party = JSON.parse(keepP).concat([pc]);
+          state.combatants = [{ id: 'r693', name: 'r693', isPC: true, hp: 60, hpMax: 60, ac: 15, initiative: 20, conditions: [] }];
+          C.addMonster(find(foe, src)); const m = state.combatants[1]; m.hp = 100; m.hpMax = 100; m.ac = 1;
+          state.combatRound = 1; state.activeCombatantId = 'r693'; T._pending = null; save();
+          return m;
+        };
+        const punch = m => { window.sktD = n => (n === 20 ? 15 : 4); T._d = window.sktD; T._pending = null; const ai = T._attacksFor(get()).findIndex(a => a.pc && /^Unarmed Strike/i.test(a.name)); T._rollAttack(ai, { attacker: get(), target: m, mode: 0 }); if (T._pending) T._commit(T._pending, ''); return 100 - (state.combatants.find(x => x.id === m.id) || {}).hp; };
+        openPanel('turnview'); await sleep(200);
+        let m = setup(6, 'Fire Elemental', 'XMM');
+        const d6 = punch(m), r6 = res();
+        ok('a 6th-level monk punches a fire elemental: force (Empowered Strikes), taken whole', d6 >= 7 && /Empowered Strikes: force/.test(r6) && !/resist/i.test(r6), JSON.stringify([d6, r6]));
+        m = setup(6, 'Ogre', 'XMM');
+        const dO = punch(m), rO = res();
+        ok('…an ogre: still bludgeoning', dO === d6 && !/Empowered Strikes/.test(rO), JSON.stringify([dO, rO]));
+        m = setup(5, 'Fire Elemental', 'XMM');
+        const d5 = punch(m), r5 = res();
+        ok('…a 5th-level monk (no Empowered Strikes): bludgeoning, halved', d5 === Math.floor(d6 / 2) && !/Empowered Strikes/.test(r5), JSON.stringify([d5, d6, r5]));
+      } catch(e){ ok('round 693 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

@@ -4591,6 +4591,18 @@ registerPanel('turnview', {
   // the target's fire resistance to the piercing as well, or to neither. The
   // first version of this rolled both parts correctly and then threw the
   // second away — 17 piercing + 5 fire went in as "22 piercing".
+  // How a creature takes a damage type: 0 immune, 1 resistant, 2 plainly,
+  // 3 vulnerable — its stat block's lists (a character's, the party
+  // record's), for a choice of type made in its favour or against it.
+  _typeRank(t, type){
+    if (!t) return 2;
+    const C = panelDefs.combat, ty = String(type || '').toLowerCase();
+    let src = t;
+    if (t.isPC){ const p = this._partyOf(t) || {}; src = { _immune: p.immunities, _resist: p.resistances, _vulnerable: p.vulnerabilities }; }
+    else if (t._immune === undefined && t._resist === undefined && t._vulnerable === undefined && C && typeof C.statBlockFor === 'function') src = C.statBlockFor(t) || t;
+    const has = arr => typeof sktAnyResistApplies === 'function' && !!arr && sktAnyResistApplies(arr, ty, {});
+    return has(src._immune) ? 0 : has(src._resist) ? 1 : has(src._vulnerable) ? 3 : 2;
+  },
   _applyDamage(target, parts, magical, crit){
     const C = panelDefs.combat; if (!C) return;
     const prev = C._lastAtkProp, prevCrit = C._lastAtkCrit;
@@ -5071,6 +5083,15 @@ registerPanel('turnview', {
         parts[0].type = clv;
         const r3 = typeof sktDamageRoll === 'function' ? sktDamageRoll('1d6', crit) : this._roll(crit ? '2d6' : '1d6');
         parts.push({ amt: r3.total, type: clv }); detail += ' + Elemental Cleaver ' + r3.detail + ' ' + clv;
+      }
+      // Empowered Strikes (a 2024 monk from 6th level): an Unarmed Strike
+      // "can deal your choice of Force damage or its normal damage type" —
+      // force, where the target takes more of it (an air or fire elemental,
+      // a ghost: resistant to bludgeoning, not to force). It was a note.
+      const emp = pp && !a.spell && /^Unarmed Strike/i.test(a.name) && this._edOf(c) !== '2014'
+        && (((pp.sheet || {}).featureList) || []).some(f => f && f.name === 'Empowered Strikes' && !f.info);
+      if (emp && parts.length && parts[0].type && !/^force$/i.test(parts[0].type) && this._typeRank(t, 'force') > this._typeRank(t, parts[0].type)){
+        detail += ' (Empowered Strikes: force, not ' + String(parts[0].type).toLowerCase() + ')'; parts[0].type = 'force';
       }
       // Hexblade's Curse: the proficiency bonus is in the sheet's damage while
       // the curse is on — right against the cursed creature, taken off
