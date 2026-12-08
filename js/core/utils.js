@@ -2331,6 +2331,44 @@ function sktAurasOf(raw){
 // one it stares at can avert its eyes, and what failing does depends on by
 // how much.
 //   → [{ name, at: 'near', ft, dc?, ability?, dice?, type?, half?, cond?, dur?, hostile?, ifAble?, safe?, note? }]
+// A move of the creature's own that draws no opportunity attacks: "Strahd
+// moves up to his speed without provoking opportunity attacks" (a vampire's
+// legendary Move), "the roc flies up to half its Fly Speed", "the goon
+// balloon moves up to 20 feet", "the cyclops can move up to twice its speed",
+// "the slayer disengages". Not one it lets another make ("Each target that
+// can hear her can take a Reaction to move", "One ally … can take a Reaction
+// to move", "the target can use a reaction to float upward").
+//   → { ft?, mult?, kind?: 'fly'|'swim'|'any' } — ft null with no mult: no limit given. Null for none.
+function sktFreeMoveOf(text){
+  const t = String(text || '').replace(/ /g, ' ').replace(/\s+/g, ' ');
+  const sents = t.split(/(?<=[.!?])\s+/);
+  for (const s of sents){
+    const k = s.search(/\bwithout provoking (?:an? )?opportunity attacks?\b/i);
+    if (k < 0) continue;
+    // the clause the move is in: after the last comma before it (unless that
+    // comma is a list of speeds — "its Speed, Fly Speed, or Swim Speed")
+    // ("…moves up to half its speed toward an enemy it can see, without provoking")
+    const head = s.slice(0, k).replace(/,\s*$/, '');
+    const cl = head.replace(/\b(Speed|speed),\s+(?=(?:Fly|Swim|Burrow|Climb|flying|swimming)\s+speed|or\b)/gi, '$1 ').split(/,\s+(?!then\b|and\b)/).pop();
+    const v = /\b(moves?|can (?:then )?(?:move|fly)|flies|disengages)\b/i.exec(cl);
+    if (!v) continue;
+    const who = cl.slice(0, v.index);
+    if (/\b(?:targets?|ally|allies|creatures?|each|reaction to|it can take)\b/i.test(who) || /\bReaction to$/i.test(who.trim())) continue;
+    if (/\bmove it\b/i.test(cl) && !/\bmove with it\b/i.test(cl)) continue;
+    const rest = cl.slice(v.index);
+    const ftM = /\bup to (\d+) (?:feet|ft)\b/i.exec(rest);
+    if (ftM) return { ft: +ftM[1] };
+    const sp = /\b(?:up to )?(half|twice) (?:its|his|her|their) ([A-Za-z ,]*?)speed\b|\bup to (?:its|his|her|their) ([A-Za-z ,]*?)speed\b/i.exec(rest);
+    if (sp){
+      const kinds = String(sp[2] != null ? sp[2] : sp[3] || '');
+      const kind = /,|\bor\b/i.test(kinds + rest.slice(sp.index + sp[0].length, sp.index + sp[0].length + 30)) && /swim|fly/i.test(rest) ? 'any' : /swim/i.test(kinds) ? 'swim' : /fl(?:y|ying)/i.test(kinds) ? 'fly' : null;
+      return Object.assign({ ft: null, mult: sp[1] ? (/half/i.test(sp[1]) ? 0.5 : 2) : 1 }, kind ? { kind } : {});
+    }
+    // "The molydeus moves without provoking": its Speed. "Disengages": no limit given.
+    return /^disengages$/i.test(v[1]) ? { ft: null } : { ft: null, mult: 1 };
+  }
+  return null;
+}
 function sktNearAurasOf(raw){
   const out = [], AB = { str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA' };
   ((raw && raw.special_abilities) || []).forEach(t => {
@@ -3761,7 +3799,10 @@ function sktMoveBudget(speed, c){
   const pounce = speed != null && c && c.pounce && c.pounce === sktMoveKey() ? Math.floor(speed / 2) : 0;
   // Tactical Shift: half its Speed more, the turn it used Second Wind.
   const tshift = speed != null && c && c.tshift && c.tshift.k === sktMoveKey() ? (c.tshift.ft != null ? +c.tshift.ft : Math.floor(speed / 2)) : 0;
-  return speed == null ? null : speed * (1 + Math.max(0, +(c && c.dashes) || 0)) + pounce + tshift;
+  // A monster's action that moves it (a gelatinous cube's Engulf, a sewer
+  // king's Skitter: "moves up to its speed without provoking"): that much more.
+  const free = speed != null && c && c.freeMove && c.freeMove.k === sktMoveKey() && c.freeMove.from != null && c.freeMove.ft != null ? +c.freeMove.ft : 0;
+  return speed == null ? null : speed * (1 + Math.max(0, +(c && c.dashes) || 0)) + pounce + tshift + free;
 }
 
 // ─── Dice ────────────────────────────────────────────────────────────────────

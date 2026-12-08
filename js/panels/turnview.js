@@ -3591,11 +3591,12 @@ registerPanel('turnview', {
     // step can go to several through Area…), and none of it is the turn's
     // action — it is the creature's, off its turn.
     const steps = this._legendarySteps(c, a);
+    const fmTxt = this._grantFreeMove(c, a.text), fmNote = fmTxt ? ` <span class="dim">·${esc(fmTxt.replace(/^ — /, ' '))}</span>` : '';
     if (this._queue) this._finishMulti(true);
     save(); panelDefs.combat?._render?.();
     if (steps.length){
       this._queue = { srcId: c.id, name: c.name, items: steps, i: 0, hits: 0, misses: 0, legendary: bare };
-      this._setResult(`<strong>${esc(c.name)}</strong> — ${esc(bare)}. <span class="dim">${esc(a.text)}</span>`, true);
+      this._setResult(`<strong>${esc(c.name)}</strong> — ${esc(bare)}. <span class="dim">${esc(a.text)}</span>${fmNote}`, true);
       // A single attack with a target already picked: rolled now.
       if (steps.length === 1 && this._armed && !steps[0].save && this._armed !== c.id){ this._rollQueueStep(this._armed); return; }
       // …and one that heals the creature itself: no target to pick.
@@ -3604,7 +3605,7 @@ registerPanel('turnview', {
       this._render();
       return;
     }
-    this._setResult(`<strong>${esc(c.name)}</strong> — ${esc(bare)}. <span class="dim">${esc(a.text)}</span>`, true);
+    this._setResult(`<strong>${esc(c.name)}</strong> — ${esc(bare)}. <span class="dim">${esc(a.text)}</span>${fmNote}`, true);
     this._render();
   },
 
@@ -3840,19 +3841,22 @@ registerPanel('turnview', {
   _spendReactionFor(id, key){
     const who = this._order().find(c => c.id === id); if (!who) return;
     if (who.reactionUsed){ this._setResult(`<span class="dim">${esc(who.name)} has already reacted.</span>`, true); return; }
-    let label = 'a reaction';
+    let label = 'a reaction', fm = '';
     if (key !== '__other'){
       const r = this._reactionsFor(who).find(x => x.key === key); if (!r) return;
       const problem = this._costProblem(who, r);
       if (problem){ this._setResult(`<span class="dim">${esc(who.name)} can't — ${esc(problem)}.</span>`, true); this._render(); return; }
       const spent = this._payCost(who, r);
       label = r.name + (spent ? ` · ${spent}` : '');
+      fm = r.from === 'stat block' ? r.note : '';
     }
     this._snapshot(`${who.name} · ${label}`);
     who.reactionUsed = true;
+    // (Drelnza's Move: "moves up to her speed without provoking opportunity attacks")
+    fm = fm ? this._grantFreeMove(who, fm) : '';
     this._rxMenu = null;
     this._log.unshift(`<strong>${esc(who.name)}</strong> — ${esc(label)}`);
-    this._setResult(`<strong>${esc(who.name)}</strong> uses their reaction — ${esc(label)}.`, true);
+    this._setResult(`<strong>${esc(who.name)}</strong> uses their reaction — ${esc(label)}${esc(fm)}.`, true);
     save(); panelDefs.combat?._render?.(); this._render();
   },
   _renderAdjust(){
@@ -4328,7 +4332,7 @@ registerPanel('turnview', {
       round: state.combatRound, active: state.activeCombatantId,
       combat: this._order().map(c => ({
         id:c.id, hp:c.hp, dead:c.dead, stable:c.stable, reactionUsed:c.reactionUsed, ac:c.ac, shieldAc:c.shieldAc,
-        actionUsed:c.actionUsed, bonusUsed:c.bonusUsed, dodging:c.dodging, dashes:c.dashes || 0, pounce:c.pounce || null, tshift:c.tshift ? {...c.tshift} : null, stood:c.stood || 0, aimed:c.aimed ? {...c.aimed} : null, readied:c.readied ? {...c.readied} : null,
+        actionUsed:c.actionUsed, bonusUsed:c.bonusUsed, dodging:c.dodging, dashes:c.dashes || 0, pounce:c.pounce || null, tshift:c.tshift ? {...c.tshift} : null, freeMove:c.freeMove ? {...c.freeMove} : null, stood:c.stood || 0, aimed:c.aimed ? {...c.aimed} : null, readied:c.readied ? {...c.readied} : null,
         // (a Help used by the roll being undone, and a hiding creature's
         // cover blown by it, come back with it)
         disengaged:c.disengaged, helping:c.helping ? {...c.helping} : null, hidden:c.hidden ? {...c.hidden} : null,
@@ -4792,6 +4796,8 @@ registerPanel('turnview', {
     const r = o && o.kind === 'hit' && who ? this._reactionsFor(who).find(x => x.key === key) : null;
     const had = !!(who && who.reactionUsed);
     this._useReaction0(whoId, key);
+    // (Nafas's Zephyr Step: "In response to being hit … moves up to half his flying speed without provoking")
+    if (r && r.from === 'stat block' && !had && who.reactionUsed){ const fm = this._grantFreeMove(who, r.note); if (fm){ this._setResultAppend(` <span class="dim">·${esc(fm.replace(/^ — /, ' '))}</span>`); save(); this._render(); } }
     if (!r || !r.counter || had || !who.reactionUsed || this._pending === o) return;
     this._counterStrike(who, r, o);
   },
@@ -5328,7 +5334,9 @@ registerPanel('turnview', {
     }
     if (!m || !m.plan.length) return;
     this._queue = { srcId: c.id, name: c.name, items: m.plan, i: 0, hits: 0, misses: 0, pc: !!m.pc };
-    this._setResult(`<span class="dim">${m.pc ? 'Attack 1 of ' + m.n : 'Multiattack'} — <b>${esc(m.plan[0].name)}</b>: pick a target.</span>`);
+    // (a duergar despot's: "After one of the attacks, the duergar can move up to its speed without provoking")
+    const fm = m.pc ? '' : this._grantFreeMove(c, (this._rawList((this._entryOf(c) || {})._raw, ['actions', 'action']).find(x => /^Multiattack\b/i.test(x.name)) || {}).text, true);
+    this._setResult(`<span class="dim">${m.pc ? 'Attack 1 of ' + m.n : 'Multiattack'} — <b>${esc(m.plan[0].name)}</b>: pick a target.${esc(fm)}</span>`);
     this._render();
   },
   _advanceQueue(){
@@ -7070,6 +7078,8 @@ registerPanel('turnview', {
       const mi = this._moveNow(c);
       got = ' — up to its Speed more this turn, toward a foe it can see' + (mi && mi.budget != null ? ': <strong>' + mi.budget + ' ft</strong> in all' + (mi.moved ? ', ' + mi.moved + ' ft used' : '') : '');
     }
+    // (a sewer king's Skitter, a roc's Swoop: its move draws no opportunity attacks)
+    else got += esc(this._grantFreeMove(c, a.text));
     this._setResult(`<strong>${esc(c.name)}</strong> — <strong>${esc(a.name)}</strong>${got}.
       <span class="dim">${esc(a.text)}</span>`, true);
     this._log.unshift(`<strong>${esc(c.name)}</strong> bonus action — ${esc(a.name)}`);
@@ -7104,6 +7114,13 @@ registerPanel('turnview', {
     if (a && a.conc && a.spellName && c && !c.isPC && c.concentration !== a.spellName){
       if (c.concentration) this._log.unshift(`<strong>${esc(c.name)}</strong> — ${esc(c.concentration)} ends (concentrating on ${esc(a.spellName)})`);
       c.concentration = a.spellName;
+    }
+    // An action that moves it without provoking (a gelatinous cube's Engulf,
+    // a rime hulk's Trail of Frost): from its stat block's own text.
+    if (a && c && !c.isPC && a.name){
+      const bare = n => String(n || '').replace(/\s*\(.*$/, '').trim().toLowerCase();
+      const raw = this._rawList((this._entryOf(c) || {})._raw, ['actions', 'action']).find(x => bare(x.name) === bare(a.name));
+      if (raw) this._grantFreeMove(c, raw.text, true);
     }
     if (!a || !(a.uses || a.slotLevel)) return;
     const at = (state.combatRound || 0) + ':' + (state.activeCombatantId || '');
@@ -7411,6 +7428,10 @@ registerPanel('turnview', {
     // of an enemy's reach" — an owl, a peryton, a dragonnel, a 2024 dragon
     // (63 stat blocks), and a druid wild-shaped into one. It drew them.
     if (this._flyby(mover)) return [];
+    // A move of its own that says so: a vampire's legendary Move, a roc's
+    // Swoop, a gelatinous cube's Engulf — "without provoking opportunity
+    // attacks", that far. Strahd's Move drew the whole party's.
+    if (this._freeMoveCovers(mover, now)) return [];
     return this._order().filter(c => {
       if (mover.disengaged && !this._hasSentinel(c)) return false;
       if (c.id === mover.id || (c.hp || 0) <= 0 || c.reactionUsed || this._incap(c) || this._surprisedNow(c)) return false;
@@ -7429,6 +7450,48 @@ registerPanel('turnview', {
       if (!blind && S && S.on && typeof sktCanSee === 'function' && !sktCanSee(S, t, at, sn)) return false;
       return true;
     });
+  },
+  // A monster's own move that "doesn't provoke opportunity attacks" (sktFreeMoveOf
+  // reads it): kept on it for the turn it was used in — on its own turn, by
+  // how far it walks from then; off it (a legendary action, a reaction), by
+  // how far it ends from where it stood. Returns the line for the result, or ''.
+  // `once`: an action whose steps each pass here (one per target) grants it once.
+  _grantFreeMove(c, text, once){
+    if (!c || c.isPC || typeof sktFreeMoveOf !== 'function' || typeof sktMoveKey !== 'function' || !sktMoveKey()) return '';
+    const fm = sktFreeMoveOf(text); if (!fm) return '';
+    const live = (state.combatants || []).find(x => x.id === c.id) || c;
+    const src = String(text).slice(0, 60);
+    if (once && live.freeMove && live.freeMove.k === sktMoveKey() && live.freeMove.src === src) return '';
+    const tok = this._tokenFor(c);
+    let ft = fm.ft;
+    if (ft == null && fm.mult){
+      const B = this._bm(), sp = ((this._entryOf(c) || {})._raw || {}).speed;
+      const num = x => parseInt(String(x && typeof x === 'object' ? (x.number ?? '') : (x ?? '')).match(/\d+/) || '', 10);
+      let base = tok && B && typeof B._tokenSpeed === 'function' ? B._tokenSpeed(tok) : null;
+      if (sp && typeof sp === 'object'){
+        const sw = num(sp.swim), fl = num(sp.fly);
+        if (fm.kind === 'swim' && sw > 0) base = sw;
+        else if (fm.kind === 'fly' && fl > 0) base = fl;
+        else if (fm.kind === 'any') base = Math.max(+base || 0, sw || 0, fl || 0);
+      }
+      ft = base != null ? Math.floor(base * fm.mult) : null;
+      if (ft == null) return '';
+    }
+    const own = c.id === state.activeCombatantId, mi = own ? this._moveNow(c) : null;
+    live.freeMove = { k: sktMoveKey(), ft, src, x: tok ? tok.x : null, y: tok ? tok.y : null, elev: tok ? (+tok.elev || 0) : 0, from: mi ? mi.moved : null };
+    c.freeMove = live.freeMove;
+    return ft != null ? ' — it can move up to ' + ft + ' ft without provoking opportunity attacks' : ' — it moves without provoking opportunity attacks this turn';
+  },
+  _freeMoveCovers(c, now){
+    const live = c && ((state.combatants || []).find(x => x.id === c.id) || c), fm = live && live.freeMove;
+    if (!fm || typeof sktMoveKey !== 'function' || fm.k !== sktMoveKey()) return false;
+    if (fm.ft == null) return true;
+    if (fm.from != null){ const mi = this._moveNow(live); if (mi) return mi.moved <= fm.from + fm.ft; }
+    if (fm.x == null || !now) return false;
+    const cs = this._cs() || 50, per = this._ftPerCell();
+    const flat = sktGridFeet((now.x - fm.x) / cs, (now.y - fm.y) / cs, this._diagRule(), per);
+    const dz = Math.abs((+now.elev || 0) - (+fm.elev || 0));
+    return (dz ? sktGridFeet(flat / per, dz / per, this._diagRule(), per) : flat) <= fm.ft;
   },
   // Sentinel (the feat): a character who has it.
   _hasSentinel(c){

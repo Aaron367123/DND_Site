@@ -33584,6 +33584,67 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 705 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTD; T._pending = null; T._onHits = []; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 706: a move that says "without provoking opportunity attacks". A vampire's legendary Move ("moves up to its speed without provoking opportunity attacks") then walking out of a character's reach draws nothing — 30 ft of it; 40 ft does, as does the same walk without the Move, or on the next turn. A gelatinous cube's Engulf on its own turn adds its Speed to the move budget. Not one that lets another move (a warrior commander's ally, a bard's targets). 94 stat blocks drew them --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepTok = panelDefs.turnview._tokenFor, keepWall = panelDefs.turnview._wallCoverAt, keepSight = window.sktSightSrc, keepMap = panelDefs.turnview._map;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        const F = sktFreeMoveOf;
+        ok('the parse: a vampire’s Move — its speed', JSON.stringify(F('The vampire moves up to its speed without provoking opportunity attacks.')) === '{"ft":null,"mult":1}', JSON.stringify(F('The vampire moves up to its speed without provoking opportunity attacks.')));
+        ok('…a roc’s Swoop — half its Fly Speed; a balloon’s 20 feet; an abishai’s “toward an enemy it can see, without provoking”',
+          JSON.stringify(F('If the roc has a creature Grappled, the roc flies up to half its Fly Speed without provoking Opportunity Attacks and drops that creature.')) === '{"ft":null,"mult":0.5,"kind":"fly"}'
+          && F('The goon balloon moves up to 20 feet vertically in one direction without provoking opportunity attacks.').ft === 20
+          && (F('If no creature is within reach, the abishai moves up to half its speed toward an enemy it can see, without provoking opportunity attacks.') || {}).mult === 0.5,
+          'parse');
+        ok('…not an ally’s or a target’s move: a warrior commander’s, a bard’s, a gravity spell’s',
+          F('One ally who can see or hear the warrior can take a Reaction to move up to half the ally’s Speed without provoking Opportunity Attacks.') === null
+          && F('Each target that can hear her can take a Reaction to move up to its Speed without provoking Opportunity Attacks.') === null
+          && F('In addition, the target can use a reaction to float upward, up to 20 feet, without provoking opportunity attacks.') === null
+          && F('Up to three creatures the medusa can see within the lair can move up to 30 feet along solid surfaces without provoking opportunity attacks.') === null,
+          'others');
+        ok('…a berserker commander’s Frenzied Rush: its allies’ move, then its own half Speed',
+          (F('Each ally within 30 feet of the berserker can take a Reaction to move up to half the ally’s Speed without provoking Opportunity Attacks. The berserker can also move up to half its Speed without provoking Opportunity Attacks.') || {}).mult === 0.5, 'rush');
+        const vamp = find('Vampire', 'MM'), cube = find('Gelatinous Cube', 'XMM');
+        state.party.push({ id: 'p706', name: 'P706', cls: 'fighter', level: 5, rules: '2014', hp: 40, hpMax: 40, ac: 16, build: { edition: '2014' }, sheet: {} });
+        state.combatants = [{ id: 'p706', name: 'P706', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 15, conditions: [] }];
+        const add = (e, id) => { C.addMonster(e); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = e.name + ' r706'; m.initiative = 10; return m; };
+        add(vamp, 'v706'); add(cube, 'c706');
+        state.combatRound = 1; state.activeCombatantId = 'p706'; save();
+        const pos = { p706: { x: 25, y: 25, size: 1, cid: 'p706', isPC: true }, v706: { x: 75, y: 25, size: 1, cid: 'v706' }, c706: { x: 2025, y: 2025, size: 2, cid: 'c706' } };
+        T._tokenFor = c => pos[c.id] || null;
+        T._map = () => ({ cs: 50, ftPerCell: 5, gridType: 'square', light: 'bright', drawings: [], tokens: [] });
+        T._wallCoverAt = () => ''; window.sktSightSrc = () => null;
+        const leave = (id, to) => { const keep = pos[id]; pos[id] = Object.assign({}, keep, to); const r = T._provokedBy(get(id), { x: keep.x, y: keep.y }).map(c => c.id); pos[id] = keep; return r; };
+        let r = leave('v706', { x: 375, y: 25 });
+        ok('the vampire walks 30 ft out of P706’s reach: P706 can strike', r.includes('p706'), JSON.stringify(r));
+        const L = T._rawList((T._entryOf(get('v706')) || {})._raw, ['legendary_actions', 'legendary']);
+        const mi = L.findIndex(a => /^Move\b/.test(a.name));
+        get('v706').legendaryMax = 3; get('v706').legendaryUsed = 0;
+        T._useLegendary('v706', mi);
+        r = leave('v706', { x: 375, y: 25 });
+        ok('…after its legendary Move: it can’t', mi >= 0 && !r.includes('p706') && (get('v706').freeMove || {}).ft === 30, JSON.stringify([mi, r, get('v706').freeMove]));
+        ok('…the result says so', /up to 30 ft without provoking opportunity attacks/.test(String(T._result || '')), String(T._result || '').slice(0, 300));
+        r = leave('v706', { x: 475, y: 25 });
+        ok('…40 ft away is past its Move: it can', r.includes('p706'), JSON.stringify(r));
+        state.activeCombatantId = 'c706';
+        r = leave('v706', { x: 375, y: 25 });
+        ok('…and on the next turn, the same walk draws it again', r.includes('p706'), JSON.stringify(r));
+        // the cube's own turn: Engulf moves it its Speed more
+        const b0 = (T._moveNow(get('c706')) || {}).budget;
+        const atk = (T._attacksFor(get('c706')) || []).find(a => /^Engulf/.test(a.name));
+        T._markUsed(get('c706'), atk || { name: 'Engulf' });
+        const b1 = (T._moveNow(get('c706')) || {}).budget;
+        ok('a gelatinous cube’s Engulf: its 15 ft more on the move budget (' + b0 + ' → ' + b1 + ')', b0 === 15 && b1 === 30, JSON.stringify([b0, b1, !!atk, get('c706').freeMove]));
+        pos.c706 = Object.assign({}, pos.c706, { x: 2125 });
+        T._markUsed(get('c706'), atk || { name: 'Engulf' });
+        ok('…used again in the same turn (a second target), not twice: its move still counts from where it began', (T._moveNow(get('c706')) || {}).budget === 30 && (get('c706').freeMove || {}).x === 2025, JSON.stringify(get('c706').freeMove));
+        ok('…kept by undo', (T._capture('t').combat.find(x => x.id === 'c706') || {}).freeMove != null, 'capture');
+      } catch(e){ ok('round 706 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { T._tokenFor = keepTok; T._wallCoverAt = keepWall; window.sktSightSrc = keepSight; T._map = keepMap; T._mapCache = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
