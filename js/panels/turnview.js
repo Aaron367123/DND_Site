@@ -5926,11 +5926,32 @@ registerPanel('turnview', {
     const C = panelDefs.combat, e = C && typeof C.statBlockFor === 'function' ? C.statBlockFor(c) : null;
     return e && e._raw ? sktDeathBurstsOf(e._raw) : [];
   },
+  // …and what reaches whoever starts its turn near it (a troglodyte's
+  // Stench, a Fear Aura, a fury's cold): a line on that one's turn, when the
+  // map puts it within reach.
+  _nearAurasFor(c){
+    if (!c || c.isPC || typeof sktNearAurasOf !== 'function') return [];
+    const C = panelDefs.combat, e = C && typeof C.statBlockFor === 'function' ? C.statBlockFor(c) : null;
+    return e && e._raw ? sktNearAurasOf(e._raw) : [];
+  },
+  // (a success's "immune to the stench of all troglodytes for 1 hour": kept
+  // on the one who saved, by the kind of creature, until that round)
+  _auraSafeKey(src, a){ const C = panelDefs.combat, e = C && typeof C.statBlockFor === 'function' ? C.statBlockFor(src) : null; return ((e && e.name) || src.name) + '|' + a.name; },
   // Every line to answer now: the active monster's turn-edge auras, and the
   // death burst of each one down. `tag` is what marks it answered.
   _auraEntries(c){
     const out = [];
     if (c && !c.isPC) this._aurasFor(c).forEach(a => out.push({ src: c, a, tag: this._turnKey() }));
+    if (c && (c.hp || 0) > 0) this._order().forEach(x => {
+      if (x.id === c.id || x.isPC || (x.hp || 0) <= 0) return;
+      this._nearAurasFor(x).forEach(a => {
+        if (a.hostile && this._sideOf(x) === this._sideOf(c)) return;
+        if (a.ifAble && this._incap(x)) return;
+        if ((+((c.auraSafe || {})[this._auraSafeKey(x, a)]) || 0) > (state.combatRound || 0)) return;
+        const f = this._ftBetween(x, c); if (f == null || f > a.ft) return;
+        out.push({ src: x, a, tag: this._turnKey(), near: c });
+      });
+    });
     this._order().forEach(x => { if (!x.isPC && (x.hp || 0) <= 0) this._deathBurstsFor(x).forEach(a => out.push({ src: x, a, tag: 'dead' })); });
     return out.filter(e => (e.src.auraDone || {})[e.a.name] !== e.tag);
   },
@@ -5940,6 +5961,7 @@ registerPanel('turnview', {
   _auraPicks(e){
     const k = this._auraKey(e), c = e.src, a = e.a;
     if (this._auraPick && this._auraPick[k]) return this._auraPick[k];
+    if (e.near) return [String(e.near.id)];
     return this._order().filter(x => x.id !== c.id && (x.hp || 0) > 0
       && (!a.choice || !!x.isPC !== !!c.isPC)
       && (f => f != null && f <= a.ft)(this._ftBetween(c, x))).map(x => String(x.id));
@@ -5949,11 +5971,13 @@ registerPanel('turnview', {
     if (!list.length) return '';
     return list.map((e, i) => {
       const a = e.a, src = e.src, pick = this._auraPicks(e);
-      const who = this._order().filter(x => x.id !== src.id && (x.hp || 0) > 0);
+      const who = e.near ? [e.near] : this._order().filter(x => x.id !== src.id && (x.hp || 0) > 0);
       const hurt = [a.dice ? a.dice + ' ' + a.type : '', a.cond ? a.cond.toLowerCase() : ''].filter(Boolean).join(' and ');
       const what = (a.dc ? 'DC ' + a.dc + ' ' + a.ability + ' save or ' : '') + hurt + (a.dc && a.half ? ' (half on a success)' : '');
-      const when = a.at === 'death' ? esc(src.name) + ' is down' : (a.at === 'start' ? 'start' : 'end') + ' of its turn';
-      return `<div class="tv-onhit tv-aura"><span class="tv-onhit-l"><b>${esc(a.name)}</b> (${when}): ${esc(what)} to each creature${a.choice ? ' of its choice' : ''} within ${a.ft} ft${a.note ? ' — ' + esc(a.note) : ''}</span>
+      const when = e.near ? esc(src.name) + ', ' + esc(e.near.name) + ' starts its turn within ' + a.ft + ' ft' : a.at === 'death' ? esc(src.name) + ' is down' : (a.at === 'start' ? 'start' : 'end') + ' of its turn';
+      const durTxt = a.dur ? (a.dur.kind === 'rounds' ? ' for ' + (a.dur.left >= 10 && a.dur.left % 10 === 0 ? a.dur.left / 10 + ' minute' + (a.dur.left > 10 ? 's' : '') : a.dur.left + ' rounds') : ' until the ' + a.dur.kind.replace('-next', '') + ' of its next turn') + (a.repeat ? ', a save again at the end of each of its turns' : '') : a.repeat ? ', a save again at the end of each of its turns' : '';
+      const safeTxt = a.safe ? '; a success is safe from it for ' + (a.safe >= 600 ? a.safe / 600 + ' hour' + (a.safe > 600 ? 's' : '') : a.safe / 10 + ' minute' + (a.safe > 10 ? 's' : '')) : '';
+      return `<div class="tv-onhit tv-aura"><span class="tv-onhit-l"><b>${esc(a.name)}</b> (${when}): ${esc(what)}${e.near ? esc(durTxt + safeTxt) : ' to each creature' + (a.choice ? ' of its choice' : '') + ' within ' + a.ft + ' ft'}${a.note ? ' — ' + esc(a.note) : ''}</span>
         ${who.map(x => `<button class="btn small ${pick.includes(String(x.id)) ? 'primary' : ''}" data-tv="aurapick" data-i="${i}" data-id="${esc(x.id)}" aria-pressed="${pick.includes(String(x.id))}">${esc(x.name)}</button>`).join('')}
         ${a.dc ? `<button class="btn" data-tv="aurago" data-i="${i}" ${pick.length ? '' : 'disabled'} title="Roll each one's ${esc(a.ability)} save">Roll saves</button>`
                : `<button class="btn" data-tv="aurago" data-i="${i}" ${pick.length ? '' : 'disabled'} title="Roll ${esc(a.dice)} once and apply it to each one ticked">Apply ${esc(a.dice)} ${esc(a.type)}</button>`}
@@ -5972,7 +5996,10 @@ registerPanel('turnview', {
     if (a.dc){
       done(); save(); this._render();
       if (C && typeof C.openAreaSave === 'function') C.openAreaSave({ name: c.name + ' · ' + a.name, ab: a.ability, dc: a.dc, parts: a.dice ? [{ dice: a.dice, type: a.type }] : [], half: !!a.half,
-        cond: a.cond ? Object.assign({ cond: a.cond }, a.dur ? { dur: a.dur } : {}) : undefined, targets: tg.map(x => x.id), exclude: c.id });
+        cond: a.cond ? Object.assign({ cond: a.cond }, a.dur ? { dur: a.dur } : {}, a.repeat ? { repeat: true } : {}) : undefined, targets: tg.map(x => x.id), exclude: c.id,
+        onApplied: a.safe ? rolled => { const key = this._auraSafeKey(c, a), until = (state.combatRound || 0) + a.safe;
+          ((rolled && rolled.rows) || []).filter(r => r && r.passed).forEach(r => { const x = state.combatants.find(y => y.id === r.id); if (x) x.auraSafe = Object.assign({}, x.auraSafe, { [key]: until }); });
+          save(); this._render(); } : undefined });
       return;
     }
     if (!a.dice) return;

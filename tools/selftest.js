@@ -33457,6 +33457,53 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 702 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTD; T._ftBetween = keepFt; T._pending = null; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 703: what reaches whoever starts its turn near a monster. A 2014 troglodyte's Stench ("Any creature other than the troglodyte that starts its turn within 5 feet of the troglodyte must succeed on a DC 12 Constitution saving throw or be poisoned until the start of the creature's next turn … immune to the stench of all troglodytes for 1 hour"): a line on that creature's turn when the map has it within 5 ft, not at 10; Roll saves opens the save for it alone, poisoned until the start of its next turn; a success keeps it off for an hour. A 2024 ghast's (a 5-foot Emanation, 24 hours). A pit fiend's Fear Aura only for those hostile to it, and not while it is incapacitated. A fury of Kostchtchie's 2d10 cold. Not a medusa's or a basilisk's gaze. It was only read --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepFt = panelDefs.turnview._ftBetween, keepOAS = panelDefs.combat.openAreaSave;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        let ft = {}; T._ftBetween = (a, b) => (a && b ? (ft[a.id] != null ? ft[a.id] : ft[b.id] != null ? ft[b.id] : null) : null);
+        let pre = null; C.openAreaSave = p => { pre = p; };
+        state.combatants = [{ id: 'p703', name: 'p703', isPC: true, hp: 30, hpMax: 30, ac: 12, initiative: 5, conditions: [] }];
+        const add = (n, s, id, init) => { C.addMonster(find(n, s)); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = n + ' r703'; m.initiative = init; return m; };
+        add('Troglodyte', 'MM', 't703', 20); add('Ghast', 'XMM', 'g703', 19); add('Pit Fiend', 'MM', 'f703', 18); add('Fury of Kostchtchie', 'BGG', 'k703', 17); add('Medusa', 'MM', 'm703', 16); add('Goblin', 'MM', 'b703', 15);
+        state.combatRound = 3; state.activeCombatantId = 'p703'; T._auraPick = null; save();
+        openPanel('turnview'); await sleep(200);
+        const lines = () => [...document.querySelectorAll('.tv-aura')].map(d => d.textContent.replace(/\s+/g, ' ').trim());
+        const line = re => lines().find(l => re.test(l));
+        const show = async () => { T._render(); await sleep(40); };
+        ft = { t703: 10 }; await show();
+        ok('p703 starts its turn 10 ft from the troglodyte: no Stench', !line(/Troglodyte r703/), lines().join(' | '));
+        ft = { t703: 5 }; await show();
+        const st = line(/Stench \(Troglodyte r703/);
+        ok('…within 5 ft: “Stench … DC 12 CON save or poisoned until the start of its next turn; a success is safe from it for 1 hour”', !!st && /p703 starts its turn within 5 ft/.test(st) && /DC 12 CON save or poisoned until the start of its next turn; a success is safe from it for 1 hour/.test(st), lines().join(' | '));
+        const go = () => { const ln = [...document.querySelectorAll('.tv-aura')].find(d => /Troglodyte r703/.test(d.textContent)); const b = ln && ln.querySelector('[data-tv="aurago"]'); if (b) b.click(); };
+        go(); await sleep(40);
+        ok('…Roll saves: the save for p703 alone, DC 12 CON, poisoned until the start of its next turn', !!pre && JSON.stringify(pre.targets) === '["p703"]' && pre.dc === 12 && pre.ab === 'CON' && pre.cond && pre.cond.cond === 'Poisoned' && pre.cond.dur && pre.cond.dur.kind === 'start-next' && !line(/Troglodyte r703/), JSON.stringify(pre));
+        if (pre && pre.onApplied) pre.onApplied({ rows: [{ id: 'p703', passed: true }] });
+        state.combatRound = 4; await show();
+        ok('…it saved: an hour (600 rounds) safe from troglodytes’ Stench — next round, no line', (get('p703').auraSafe || {})['Troglodyte|Stench'] === 603 && !line(/Troglodyte r703/), JSON.stringify([get('p703').auraSafe, lines()]));
+        ft = { g703: 5 }; await show();
+        ok('a 2024 ghast (a 5-foot Emanation): DC 10 CON or poisoned, safe for 24 hours', /DC 10 CON save or poisoned until the start of its next turn; a success is safe from it for 24 hours/.test(line(/Ghast r703/) || ''), lines().join(' | '));
+        ft = { f703: 20 }; await show();
+        ok('a pit fiend’s Fear Aura on p703 (20 ft): DC 21 WIS or frightened', /Fear Aura \(Pit Fiend r703, p703 starts its turn within 20 ft\): DC 21 WIS save or frightened/.test(line(/Pit Fiend r703/) || ''), lines().join(' | '));
+        get('f703').conditions = ['Stunned']; await show();
+        ok('…not while it is stunned (“unless the pit fiend is incapacitated”)', !line(/Pit Fiend r703/), lines().join(' | '));
+        get('f703').conditions = [];
+        state.activeCombatantId = 'b703'; ft = { f703: 20 }; await show();
+        ok('…nor on a goblin’s turn beside it (hostile to it only)', !line(/Pit Fiend r703/), lines().join(' | '));
+        state.activeCombatantId = 'p703'; ft = { k703: 10 }; await show();
+        ok('a fury of Kostchtchie: DC 20 CON or 2d10 cold', /DC 20 CON save or 2d10 cold/.test(line(/Fury of Kostchtchie r703/) || ''), lines().join(' | '));
+        const el = sktNearAurasOf(find('Summer Eladrin', 'MTF')._raw)[0] || {};
+        ok('a summer eladrin’s Fearsome Presence (“becomes frightened … for 1 minute”, a save at the end of each of its turns)', el.cond === 'Frightened' && el.dc === 16 && el.dur && el.dur.left === 10 && el.repeat === true && el.safe === 14400, JSON.stringify(el));
+        ft = { m703: 30 }; await show();
+        ok('a medusa’s gaze, a basilisk’s Petrifying Gaze: no line (it can avert its eyes)', !line(/Medusa r703/) && !sktNearAurasOf(C.statBlockFor(get('m703'))._raw).length && !sktNearAurasOf(find('Basilisk', 'MM')._raw).length, lines().join(' | '));
+      } catch(e){ ok('round 703 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { T._ftBetween = keepFt; C.openAreaSave = keepOAS; T._auraPick = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

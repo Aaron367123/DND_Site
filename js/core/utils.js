@@ -2302,6 +2302,50 @@ function sktAurasOf(raw){
 // gas spore. Only the burst itself — the save's sentence and the one that
 // says what failing it does — not a lingering cloud or acid that burns later.
 //   → [{ name, at: 'death', ft, dice?, type?, dc?, ability?, half?, cond?, dur? }]
+// A creature that starts its turn near it: "Any creature other than the
+// troglodyte that starts its turn within 5 feet of the troglodyte must
+// succeed on a DC 12 Constitution saving throw or be poisoned until the start
+// of the creature's next turn. On a successful saving throw, the creature is
+// immune to the stench of all troglodytes for 1 hour" (2024: "con DC 12, any
+// creature … that starts its turn in a 5-foot Emanation originating from the
+// troglodyte"); a Fear Aura's frightened, a fury's cold. Not a gaze — the
+// one it stares at can avert its eyes, and what failing does depends on by
+// how much.
+//   → [{ name, at: 'near', ft, dc?, ability?, dice?, type?, half?, cond?, dur?, hostile?, ifAble?, safe?, note? }]
+function sktNearAurasOf(raw){
+  const out = [], AB = { str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA' };
+  ((raw && raw.special_abilities) || []).forEach(t => {
+    const d = String((t && t.desc) || '').replace(/\s+/g, ' ').replace(/\btheir next turn\b/gi, 'its next turn');
+    const fm = /\bstarts (?:its|their) turn (?:within (\d+) (?:feet|ft\.?) of\b|in an? (\d+)-foot Emanation\b)/i.exec(d);
+    if (!fm || /\bgaze\b|\bavert\b|\beyes\b/i.test(String(t.name || '') + ' ' + d)) return;
+    const ft = +(fm[1] || fm[2]);
+    const lead = d.slice(Math.max(0, d.lastIndexOf('.', fm.index) + 1), fm.index);
+    const s14 = /\bDC (\d+) (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/i.exec(d), s24 = /\b(str|dex|con|int|wis|cha) DC (\d+)\b/i.exec(d);
+    const sv = s14 ? { dc: +s14[1], ab: s14[2].slice(0, 3).toUpperCase(), at: s14.index } : s24 ? { dc: +s24[2], ab: AB[s24[1].toLowerCase()], at: s24.index } : null;
+    const from = Math.min(sv ? sv.at : fm.index, fm.index);
+    const sents = d.slice(from).split(/(?<=\.)\s+/);
+    let seg = sents[0], k = 1;
+    while (sents[k] && k < 3 && /^(?:On a failed save|If (?:the|its|a creature's) sav(?:e|ing throw) fails|Unless the save succeeds|\d+ \(|The (?:target|creature) (?:takes|has|is)|A creature takes)/i.test(sents[k]) && !/^On a success/i.test(sents[k])) seg += ' ' + sents[k++];
+    // (not "unless the pit fiend is incapacitated" — that is its own state)
+    seg = seg.replace(/,?\s*unless [^.]*?\bincapacitated\b/gi, '');
+    const dm = /(?:\d+ \()?(\d+d\d+(?:\s*[+\-]\s*\d+)?)\)? (acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder) damage/i.exec(seg);
+    // ("becomes Charmed by the eladrin", "have Frightened condition")
+    const cm = new RegExp('\\b(?:has the|have the|has|have|be|becomes?|is) (?:knocked )?(' + SKT_HIT_CONDS + ')\\b', 'i').exec(seg);
+    if (!dm && !(cm && sv)) return;
+    const a = { name: String(t.name || '').replace(/\s*\(.*$/, ''), at: 'near', ft };
+    if (dm){ a.dice = dm[1].replace(/\s+/g, ''); a.type = dm[2].toLowerCase(); }
+    if (sv){ a.dc = sv.dc; a.ability = sv.ab; a.half = !!dm && /\bhalf as much\b|\bHalf damage\b|\btakes half\b/i.test(seg); }
+    // (its "for 1 minute", its "repeat the saving throw at the end of each of
+    // its turns" can be a sentence or two on)
+    if (cm){ a.cond = cm[1].charAt(0).toUpperCase() + cm[1].slice(1).toLowerCase(); const du = _sktCondDuration(seg, d.slice(from), !!sv); if (du.dur) a.dur = du.dur; if (du.repeat) a.repeat = true; }
+    if (/\bhostile to\b|\bhostile creature\b|\bof (?:its|his|her|their) choice\b|\benem(?:y|ies) of\b|\bany enemy\b/i.test(lead)) a.hostile = true;
+    if (/\bunless (?:the [^.,]*?|it|he|she|[A-Z][a-z]+) is incapacitated\b/i.test(d)) a.ifAble = true;
+    const sf = /\bimmune to [^.]*? for (?:the next )?(\d+) (hours?|minutes?)\b/i.exec(d);
+    if (sf) a.safe = +sf[1] * (/^h/i.test(sf[2]) ? 600 : 10);
+    out.push(a);
+  });
+  return out;
+}
 function sktDeathBurstsOf(raw){
   const out = [], AB = { str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA' };
   ((raw && raw.special_abilities) || []).forEach(t => {
