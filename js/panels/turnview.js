@@ -2297,7 +2297,40 @@ registerPanel('turnview', {
       const ally = this._allyBeside(attacker, target);
       if (ally) adv.push('pack tactics — ' + ally.name + ' beside the target');
     }
+    // "Attack rolls against the displacer beast have disadvantage" (its
+    // Displacement, a quickling's Blurred Movement, a harvester devil's
+    // Diabolic Ward). Nothing read them.
+    const blur = this._blurOf(target);
+    if (blur) dis.push('target’s ' + blur);
     return { adv, dis, autoCrit };
+  },
+  // The trait's name, while it works: not while the creature is
+  // incapacitated, nor at a speed of 0 where it says so (grappled,
+  // restrained); not after a hit disrupts a 2014 displacer beast's ("until
+  // the end of its next turn"), nor after a harvester devil's own attack
+  // roll ("until the start of its next turn").
+  _blurTrait(t){
+    if (!t || t.isPC) return null;
+    return this._rawList((this._entryOf(t) || {})._raw, ['special_abilities', 'trait'])
+      .find(x => /^Attack rolls against (?:it|the [\w' -]+?) have disadvantage\b|\bcausing attack rolls against it to have disadvantage\b/i.test(String(x.text || ''))) || null;
+  },
+  _blurOf(t){
+    const tr = this._blurTrait(t); if (!tr) return '';
+    if (this._incap(t)) return '';
+    const tx = String(tr.text || '');
+    if (/\bspeed (?:of|is) 0\b|\brestrained\b/i.test(tx) && (t.conditions || []).some(k => /^(grappled|restrained)\b/i.test(String(k)))) return '';
+    if (t.dispOff || t.dispAtk) return '';
+    return tr.name.replace(/\s*\(.*$/, '');
+  },
+  // A hit that disrupts it, or its own attack roll that suppresses it: kept on it.
+  _blurBreak(t, how){
+    const tr = this._blurTrait(t); if (!tr) return;
+    const tx = String(tr.text || '');
+    const live = (state.combatants || []).find(x => x.id === t.id) || t;
+    if (how === 'hit' && /\bIf it is hit by an attack, this trait is disrupted until the end of its next turn\b/i.test(tx)){
+      live.dispOff = { left: live.id === state.activeCombatantId ? 2 : 1 }; t.dispOff = live.dispOff;
+    }
+    if (how === 'atk' && /\bmakes an attack roll, this trait is suppressed until the start of its next turn\b/i.test(tx)){ live.dispAtk = true; t.dispAtk = true; }
   },
   // One of the attacker's allies within 5 ft of the target who isn't
   // incapacitated (measured on the map; no tokens, no ally) — or null.
@@ -4340,7 +4373,7 @@ registerPanel('turnview', {
         // (a Life Drain's lowered maximum, and a condition's timer)
         hpMax:c.hpMax, hpMaxNormal:c.hpMaxNormal, hpMaxNote:c.hpMaxNote,
         condTimers: c.condTimers ? JSON.parse(JSON.stringify(c.condTimers)) : undefined,
-        ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, mocked:c.mocked ? {...c.mocked} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, outlined:c.outlined ? {...c.outlined} : undefined, reckless:c.reckless ? {...c.reckless} : undefined, auraDone:c.auraDone ? {...c.auraDone} : undefined, charged:c.charged ? {...c.charged} : undefined, advNext:c.advNext ? {...c.advNext} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
+        ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, mocked:c.mocked ? {...c.mocked} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, outlined:c.outlined ? {...c.outlined} : undefined, dispOff:c.dispOff ? {...c.dispOff} : undefined, dispAtk:c.dispAtk || undefined, reckless:c.reckless ? {...c.reckless} : undefined, auraDone:c.auraDone ? {...c.auraDone} : undefined, charged:c.charged ? {...c.charged} : undefined, advNext:c.advNext ? {...c.advNext} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
         deathSaves: c.deathSaves ? {...c.deathSaves} : c.deathSaves,
         rechargeSpent: (c.rechargeSpent || []).slice(),
         usesSpent: c.usesSpent ? {...c.usesSpent} : undefined, usesRound: c.usesRound ? {...c.usesRound} : undefined, slotsUsed: c.slotsUsed ? {...c.slotsUsed} : undefined,
@@ -4498,6 +4531,8 @@ registerPanel('turnview', {
     const t = o.target;
     const tag = usedName ? ` <span class="dim">(${esc(usedName)})</span>` : '';
     if (o.hit && o.pcAtk && o.mastery){ const mn = this._masteryOnHit(o, t); if (mn) o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + mn; }
+    // (a 2014 displacer beast's Displacement: "If it is hit by an attack, this trait is disrupted until the end of its next turn")
+    if (o.hit && !o.save && t) this._blurBreak(t, 'hit');
     if (o.hit && o.pcAtk && o.hitOutline && (t.hp || 0) > 0){ t.outlined = { by: o.attackerId, name: o.attacker, left: state.activeCombatantId === o.attackerId ? 2 : 1 }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + ' sheds dim light and can’t benefit from being invisible until the end of ' + o.attacker + '’s next turn'; }
     // A monster's hit that slows: its feet off the target's Speed, until the
     // start of the attacker's next turn (cleared as that turn begins) or the
@@ -5133,6 +5168,8 @@ registerPanel('turnview', {
     if (brutalNote) hitNote = (hitNote ? hitNote + ' · ' : '') + brutalNote;
     if (a.recharge) this._markRechargeSpent(c, a.name);
     this._markUsed(c, a);
+    // (a harvester devil's Diabolic Ward: suppressed by its own attack roll)
+    this._blurBreak(c, 'atk');
     // A multiattack is one action for the whole sequence, not one per swing.
     // Two-weapon fighting: the other light weapon's attack is the Bonus
     // Action — or, with its Nick mastery (2024), part of the Attack action,

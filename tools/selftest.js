@@ -33753,6 +33753,62 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 709 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { panelDefs.turnview._armed = keepArm; panelDefs.turnview._pending = null; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
+    // -- Round 710: "attack rolls against it have disadvantage" — a displacer beast's Displacement, a quickling's Blurred Movement, a harvester devil's Diabolic Ward. An attack on a displacer beast is at disadvantage; not while it is incapacitated or grappled (2014: "or has a speed of 0"); a hit disrupts the 2014 one until the end of its next turn. A harvester devil's goes when it makes an attack roll, back at the start of its next turn. Nothing read them --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        state.combatants = [{ id: 'p710', name: 'P710', isPC: false, hp: 30, hpMax: 30, ac: 12, initiative: 20, conditions: [] }];
+        const add = (e, id) => { C.addMonster(e); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = e.name + ' r710'; m.initiative = 10; return m; };
+        add(find('Displacer Beast', 'MM'), 'x710'); add(find('Displacer Beast', 'XMM'), 'y710'); add(find('Ogre', 'MM'), 'o710');
+        const h = _5eData.find(r => r.cat === 'monster' && r.name === 'Harvester Devil'); if (h) add(h, 'h710');
+        state.combatRound = 1; state.activeCombatantId = 'p710'; save();
+        const get = id => state.combatants.find(x => x.id === id);
+        const dis = id => T._condMods(get('p710'), get(id)).dis.join(' | ');
+        ok('attacking a displacer beast: disadvantage (Displacement)', /Displacement/.test(dis('x710')) && /Displacement/.test(dis('y710')), dis('x710') + ' / ' + dis('y710'));
+        ok('…an ogre: none', !/Displacement|Blurred|Ward/.test(dis('o710')), dis('o710'));
+        get('y710').conditions = ['Incapacitated'];
+        ok('…a 2024 one incapacitated: none', !/Displacement/.test(dis('y710')), dis('y710'));
+        get('y710').conditions = [];
+        get('x710').conditions = ['Grappled'];
+        ok('…a 2014 one grappled (“a speed of 0”): none', !/Displacement/.test(dis('x710')), dis('x710'));
+        get('y710').conditions = ['Grappled'];
+        ok('…a 2024 one grappled (its text names no speed): still', /Displacement/.test(dis('y710')), dis('y710'));
+        get('x710').conditions = []; get('y710').conditions = [];
+        // a hit on the 2014 one, on P710's turn: off until the end of its next turn
+        T._commit({ attackerId: 'p710', attacker: 'P710', target: get('x710'), hit: true, total: 18, parts: [{ amt: 3, type: 'slashing' }], dmg: 3, type: 'slashing', label: 'Sword', detail: '3' }, null);
+        T._pending = null;
+        ok('…hit (2014): disrupted', !/Displacement/.test(dis('x710')) && !!get('x710').dispOff, JSON.stringify(get('x710').dispOff));
+        T._commit({ attackerId: 'p710', attacker: 'P710', target: get('y710'), hit: true, total: 18, parts: [{ amt: 3, type: 'slashing' }], dmg: 3, type: 'slashing', label: 'Sword', detail: '3' }, null);
+        T._pending = null;
+        ok('…a hit on the 2024 one (no such line): still', /Displacement/.test(dis('y710')), dis('y710'));
+        C._endTurnEconomy('p710');
+        ok('…P710’s turn ends: still disrupted', !/Displacement/.test(dis('x710')), JSON.stringify(get('x710').dispOff));
+        C._endTurnEconomy('x710');
+        ok('…the end of its own next turn: back', /Displacement/.test(dis('x710')), JSON.stringify(get('x710').dispOff));
+        // hit on its own turn (an opportunity attack): this turn's end doesn't count — its next one does
+        state.activeCombatantId = 'x710';
+        T._commit({ attackerId: 'p710', attacker: 'P710', target: get('x710'), hit: true, total: 18, parts: [{ amt: 1, type: 'slashing' }], dmg: 1, type: 'slashing', label: 'Sword', detail: '1' }, null);
+        T._pending = null;
+        C._endTurnEconomy('x710');
+        ok('…hit on its own turn: still disrupted after that turn ends', !/Displacement/.test(dis('x710')), JSON.stringify(get('x710').dispOff));
+        C._endTurnEconomy('x710'); get('x710').dispOff = undefined;
+        state.activeCombatantId = 'p710';
+        if (h){
+          ok('a harvester devil: disadvantage (Diabolic Ward)', /Diabolic Ward/.test(dis('h710')), dis('h710'));
+          state.activeCombatantId = 'h710'; T._armed = 'p710';
+          const ai = (T._attacksFor(get('h710')) || []).findIndex(a => a.toHit != null && !a.save);
+          T._rollAttack(ai, { attacker: get('h710'), target: get('p710') }); T._pending = null;
+          state.activeCombatantId = 'p710';
+          ok('…after it makes an attack roll: suppressed', !/Diabolic Ward/.test(dis('h710')), JSON.stringify([ai, get('h710').dispAtk]));
+          C._refreshTurnEconomy('h710');
+          ok('…the start of its next turn: back', /Diabolic Ward/.test(dis('h710')), JSON.stringify(get('h710').dispAtk));
+        }
+      } catch(e){ ok('round 710 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { T._armed = null; T._pending = null; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

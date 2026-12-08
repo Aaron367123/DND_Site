@@ -1752,6 +1752,8 @@ registerPanel('combat',{
     // previous turn ended. Cleared again here so a skipped turn, a
     // reordered initiative or a restore cannot leave it stuck on.
     c.disengaged = false;
+    // A harvester devil's Diabolic Ward, suppressed by its attack roll "until the start of its next turn".
+    c.dispAtk = undefined;
     // "The creature regains spent legendary actions at the start of its
     // turn." Same moment as the rest of its economy, so the same place.
     if (c.legendaryMax) c.legendaryUsed = 0;
@@ -1813,6 +1815,8 @@ registerPanel('combat',{
     if (c && c.surprised) c.surprised = undefined;
     // Vex lasts "before the end of your next turn": this turn's end, then the next.
     if (c && c.vex){ c.vex.left = (c.vex.left || 1) - 1; if (c.vex.left <= 0) c.vex = undefined; }
+    // A displacer beast's Displacement, disrupted by a hit "until the end of its next turn".
+    if (c && c.dispOff){ c.dispOff.left = (c.dispOff.left || 1) - 1; if (c.dispOff.left <= 0) c.dispOff = undefined; }
     // Vicious Mockery's disadvantage lasts "before the end of its next turn".
     if (c && c.mocked) c.mocked = undefined;
     // A slowing hit that lasts "until the end of its next turn" (or the attacker's).
