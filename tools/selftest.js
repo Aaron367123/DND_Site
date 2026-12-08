@@ -33322,6 +33322,31 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 699 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { document.getElementById('area-save-back')?.remove(); window.sktD = keepD; T._d = keepTD; T._ftBetween = keepF; T._pending = null; T._auraPick = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 700: an orc's Aggressive ("As a bonus action, the orc can move up to its speed toward a hostile creature that it can see"): a button in its Bonus row; pressed, the Bonus Action is spent, its Action is not, and the map's ruler gets its Speed again (30 → 60 ft). A goblin has no such button. It had none --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        state.combatants = [{ id: 'p700', name: 'p700', isPC: true, hp: 30, hpMax: 30, ac: 12, initiative: 5, conditions: [] }];
+        C.addMonster(find('Orc', 'MM')); let m = state.combatants[1]; m.id = 'o700'; m.name = 'Orc r700'; m.initiative = 20;
+        C.addMonster(find('Goblin', 'MM')); m = state.combatants[2]; m.id = 'g700'; m.name = 'Goblin r700'; m.initiative = 15;
+        state.combatRound = 1; state.activeCombatantId = 'o700'; T._pending = null; save();
+        openPanel('turnview'); await sleep(200); T._render(); await sleep(50);
+        const bb = () => [...document.querySelectorAll('[data-tv="bonusact"]')];
+        const ag = () => bb().find(b => /Aggressive/.test(b.textContent));
+        ok('an orc’s turn: Aggressive in its Bonus row', !!ag(), bb().map(b => b.textContent).join(','));
+        const b0 = sktRuleOn('speedLimit') ? sktMoveBudget(30, get('o700')) : 30;
+        ag().click(); await sleep(50);
+        const o = get('o700');
+        ok('…pressed: the Bonus Action spent, the Action not; the ruler gets its Speed again', o.bonusUsed && !o.actionUsed && (o.dashes || 0) === 1 && (!sktRuleOn('speedLimit') || sktMoveBudget(30, o) === b0 + 30) && /up to its Speed more/.test(String(T._result || '')), JSON.stringify([o.bonusUsed, o.actionUsed, o.dashes, b0, String(T._result || '').replace(/<[^>]+>/g, '')]));
+        state.activeCombatantId = 'g700'; save(); T._render(); await sleep(50);
+        ok('a goblin’s turn: no Aggressive, no other trait made a bonus action', !ag() && bb().length === 0,bb().map(b => b.textContent).join(','));
+      } catch(e){ ok('round 700 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

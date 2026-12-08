@@ -6864,7 +6864,12 @@ registerPanel('turnview', {
   // there is nothing to derive, so the manual row covers those.
   _bonusActionsFor(c){
     if (c.isPC) return [];
-    return this._rawList((this._entryOf(c) || {})._raw, ['bonus_actions', 'bonus']);
+    const raw = (this._entryOf(c) || {})._raw;
+    // (2014 kept one in its traits: an orc's Aggressive, "As a bonus action,
+    // the orc can move up to its speed toward a hostile creature that it can
+    // see" — 17 stat blocks, the orcs among them. It had no button.)
+    const tr = this._rawList(raw, ['special_abilities', 'trait']).filter(t => /^As a bonus action, [^.]*?\bcan move up to (?:its|their) speed toward\b/i.test(String(t.text || '')));
+    return this._rawList(raw, ['bonus_actions', 'bonus']).concat(tr);
   },
   _renderBonusActions(c){
     const list = this._bonusActionsFor(c);
@@ -6905,6 +6910,13 @@ registerPanel('turnview', {
       const live = state.combatants.find(y => y.id === who.id); if (live) live.warCry = { by: c.id, name: c.name };
       got = ' — <strong>' + esc(who.name) + '</strong>: ' + (r.total > had ? '<strong>' + r.total + '</strong> temporary hit points' : 'keeps its ' + had + ' temporary hit points') + ' <span class="dim">(' + esc(r.detail || wc[1]) + ')</span> and advantage on attack rolls until the start of ' + esc(c.name) + '’s next turn';
       if (who.isPC) panelDefs.party?._render?.();
+    }
+    // Aggressive: up to its Speed more this turn, toward a foe — the map's
+    // ruler counts it as it does a Dash, and the Action is still there.
+    else if (/\bmoves? up to (?:its|their) speed toward\b/i.test(String(a.text || ''))){
+      c.dashes = (c.dashes || 0) + 1;
+      const mi = this._moveNow(c);
+      got = ' — up to its Speed more this turn, toward a foe it can see' + (mi && mi.budget != null ? ': <strong>' + mi.budget + ' ft</strong> in all' + (mi.moved ? ', ' + mi.moved + ' ft used' : '') : '');
     }
     this._setResult(`<strong>${esc(c.name)}</strong> — <strong>${esc(a.name)}</strong>${got}.
       <span class="dim">${esc(a.text)}</span>`, true);
