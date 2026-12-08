@@ -33645,6 +33645,40 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 706 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { T._tokenFor = keepTok; T._wallCoverAt = keepWall; window.sktSightSrc = keepSight; T._map = keepMap; T._mapCache = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 707: a pounce's follow-up. "If the target is prone, the lion can make one bite attack against it as a bonus action" (a lion's, an allosaurus's, an elephant's Stomp, a gorgon's hooves — 25 stat blocks): with its charge pressed this turn, its Bonus row has the Bite (Pounce), which spends the Bonus Action and queues the Bite. It was only read --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepQ = panelDefs.turnview._queue;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        state.combatants = [{ id: 'p707', name: 'P707', isPC: true, hp: 40, hpMax: 40, ac: 12, initiative: 15, conditions: ['Prone'] }];
+        const add = (e, id) => { C.addMonster(e); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = e.name + ' r707'; m.initiative = 10; return m; };
+        add(find('Lion', 'MM'), 'l707'); add(find('Gorgon', 'MM'), 'g707'); add(find('Wolf', 'MM'), 'w707');
+        state.combatRound = 1; state.activeCombatantId = 'l707'; T._queue = null; save();
+        const names = id => T._bonusActionsFor(get(id)).map(a => a.name);
+        ok('a lion that hasn’t charged: no Bite (Pounce) on its Bonus row', !names('l707').some(n => /Pounce/.test(n)), JSON.stringify(names('l707')));
+        get('l707').charged = { turn: T._turnKey() };
+        const ln = names('l707'), bi = ln.findIndex(n => /^Bite \(Pounce\)$/.test(n));
+        ok('…with its Pounce pressed this turn: Bite (Pounce)', bi >= 0, JSON.stringify(ln));
+        T._useBonusAction(bi);
+        const L = T._attacksFor(get('l707')), q = T._queue;
+        ok('…used: the Bonus Action spent, and its Bite queued', get('l707').bonusUsed === true && !!q && q.bonus && q.items.length === 1 && /^Bite/.test(String((L[q.items[0].ai] || {}).name)), JSON.stringify([get('l707').bonusUsed, q && q.items]));
+        T._queue = null;
+        state.activeCombatantId = 'g707'; get('g707').charged = { turn: T._turnKey() };
+        const gn = names('g707');
+        ok('a gorgon’s Trampling Charge: “one attack with its hooves” — Hooves (Trampling Charge)', gn.some(n => /^Hooves \(Trampling Charge\)$/.test(n)), JSON.stringify(gn));
+        add(find('Felidar', 'GGR'), 'f707'); add(find('Warhorse', 'MM'), 'h707');
+        state.activeCombatantId = 'f707'; get('f707').charged = { turn: T._turnKey() };
+        ok('a felidar’s “one claw attack”: its Claws', names('f707').some(n => /^Claws \(Pounce\)$/.test(n)), JSON.stringify(names('f707')));
+        state.activeCombatantId = 'h707'; get('h707').charged = { turn: T._turnKey() };
+        ok('a warhorse’s “another attack with its hooves”: Hooves (Trampling Charge)', names('h707').some(n => /^Hooves \(Trampling Charge\)$/.test(n)), JSON.stringify(names('h707')));
+        state.activeCombatantId = 'w707'; get('w707').charged = { turn: T._turnKey() };
+        ok('a wolf (no charge): nothing', !names('w707').length, JSON.stringify(names('w707')));
+      } catch(e){ ok('round 707 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { T._queue = keepQ; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

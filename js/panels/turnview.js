@@ -6982,7 +6982,24 @@ registerPanel('turnview', {
     // (and a gnoll's Rampage, "the gnoll can take a bonus action to move up
     // to half its speed and make a bite attack" — 13 more)
     const tr = this._rawList(raw, ['special_abilities', 'trait']).filter(t => /^As a bonus action, [^.]*?\bcan move up to (?:its|their) speed toward\b|\bcan take a bonus action to move up to half (?:its|his|her|their) speed and make\b/i.test(String(t.text || '')));
-    return this._rawList(raw, ['bonus_actions', 'bonus']).concat(tr);
+    // A pounce's follow-up, the turn its charge is pressed: "If the target is
+    // prone, the lion can make one bite attack against it as a bonus action"
+    // (an allosaurus's, an elephant's Stomp, a gorgon's hooves — 25 of them).
+    const pc = this._pounceOf(c);
+    const po = pc && c.charged && c.charged.turn === this._turnKey()
+      ? [{ name: pc.name + ' (' + pc.trait + ')', text: 'If the target is prone, ' + pc.follow + '.', pounceAi: pc.ai }] : [];
+    return this._rawList(raw, ['bonus_actions', 'bonus']).concat(tr, po);
+  },
+  _pounceOf(c){
+    const ch = this._chargeAttacks(c).map(a => a.charge).find(x => x && x.follow);
+    // (a warhorse's "can make another attack with its hooves"; a felidar's
+    // "one claw attack" is its Claws)
+    const m = ch && (/\bmake (?:one|another) ([\w ]+?) attack against it as a bonus action\b/i.exec(ch.follow) || /\bmake (?:one|another) attack with (?:its|his|her|their) ([\w ]+?) against it as a bonus action\b/i.exec(ch.follow));
+    if (!m) return null;
+    const bare = n => String(n || '').toLowerCase().replace(/\s*\(.*$/, '').trim();
+    const L = this._attacksFor(c), w = bare(m[1]);
+    const ai = L.findIndex(x => x && !x.pc && (bare(x.name) === w || bare(x.name) === w + 's'));
+    return ai < 0 ? null : { ai, name: L[ai].name.replace(/\s*\(.*$/, ''), trait: ch.trait || 'Pounce', follow: ch.follow };
   },
   _renderBonusActions(c){
     const list = this._bonusActionsFor(c);
@@ -7055,6 +7072,13 @@ registerPanel('turnview', {
       const live = state.combatants.find(y => y.id === who.id); if (live) live.warCry = { by: c.id, name: c.name };
       got = ' — <strong>' + esc(who.name) + '</strong>: ' + (r.total > had ? '<strong>' + r.total + '</strong> temporary hit points' : 'keeps its ' + had + ' temporary hit points') + ' <span class="dim">(' + esc(r.detail || wc[1]) + ')</span> and advantage on attack rolls until the start of ' + esc(c.name) + '’s next turn';
       if (who.isPC) panelDefs.party?._render?.();
+    }
+    // A pounce's follow-up: its Bite at the prone one, queued (after a
+    // Multiattack still running), a target to click.
+    else if (a.pounceAi != null){
+      const L = this._attacksFor(c), it = { ai: a.pounceAi, name: a.name };
+      if (this._queue && this._queue.srcId === c.id){ this._queue.items.push(it); got = ' — one ' + esc(L[a.pounceAi].name) + ' after the rest'; }
+      else { this._queue = { srcId: c.id, name: c.name, items: [it], i: 0, hits: 0, misses: 0, bonus: true, label: a.name }; got = ' — one ' + esc(L[a.pounceAi].name) + ' at the prone target: pick it'; }
     }
     // Rampage: half its Speed more this turn (as Instinctive Pounce's is
     // counted), and its Bite — a Multiattack still running gets it last, or
