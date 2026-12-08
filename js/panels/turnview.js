@@ -7273,8 +7273,10 @@ registerPanel('turnview', {
     }
     let detail = '';
     // Evasion: a Dexterity save for half — nothing when saved, half when not.
+    // (Avoidance, a displacer beast's: any save)
     const C = panelDefs.combat;
-    const ev = !rider && a.save && a.save.half !== false && /^dex/i.test(String(a.save.ability || '')) && C && typeof C._hasEvasion === 'function' && C._hasEvasion(t);
+    const ev = !rider && a.save && a.save.half !== false && C && typeof C._evades === 'function' && C._evades(t, a.save.ability);
+    const evName = ev && C._hasAvoidance(t) ? 'Avoidance' : 'Evasion';
     // "…or drop to 0 hit points": a failure is all of them (temporary ones
     // too), a success what the text gives a success, if anything.
     const d0 = !rider && a.save && a.save.drop0;
@@ -7302,7 +7304,7 @@ registerPanel('turnview', {
     }
     this._resolve({
       attackerId: c.id, attacker: c.name, target: this._order().find(x => x.id === t.id) || t, save: true,
-      label: a.name + (half ? ' (saved)' : ' (failed)') + (ev ? ' — Evasion' : '') + condNote,
+      label: a.name + (half ? ' (saved)' : ' (failed)') + (ev ? ' — ' + evName : '') + condNote,
       total: null, crit: false, hit: true, parts, detail,
       dmg: parts.reduce((s, x) => s + x.amt, 0),
       type: parts.length ? parts[0].type : '',

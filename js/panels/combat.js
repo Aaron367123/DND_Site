@@ -3101,10 +3101,23 @@ registerPanel('combat',{
     const p = state.party.find(x => x.id === c.id), sh = (p && p.sheet) || {};
     return (sh.notes || []).some(n => /^Evasion:/.test(String(n))) || (sh.featureList || []).some(f => f && f.name === 'Evasion' && !f.info);
   },
+  // Avoidance (a displacer beast's, a demilich's): Evasion for any save —
+  // "subjected to an effect that allows it to make a saving throw to take
+  // only half damage, it instead takes no damage if it succeeds". 2024's
+  // "can't use this trait if it has the Incapacitated condition".
+  _hasAvoidance(c){
+    const e = c && !c.isPC ? this.statBlockFor(c) : null, raw = e && (e._raw || e);
+    const t = raw && [].concat(raw.special_abilities || [], raw.trait || []).find(x => x && /^Avoidance$/i.test(String(x.name || '')));
+    if (!t) return false;
+    const txt = JSON.stringify(t.desc || t.entries || '');
+    return !(/incapacitated/i.test(txt) && (c.conditions || []).some(x => /^(incapacitated|paralyzed|petrified|stunned|unconscious)/i.test(String(x))));
+  },
+  // Nothing on a success, half on a failure, against this save for half.
+  _evades(c, ab){ return (String(ab || '').slice(0, 3).toLowerCase() === 'dex' && this._hasEvasion(c)) || this._hasAvoidance(c); },
   // What a creature takes from damage `amt` that a save halves: Evasion's
-  // nothing-or-half on a Dexterity save, otherwise the usual.
+  // nothing-or-half on a Dexterity save (Avoidance's on any), otherwise the usual.
   _saveDamage(c, amt, passed, ab, halfOnSave){
-    const ev = halfOnSave && String(ab || '').slice(0, 3).toLowerCase() === 'dex' && this._hasEvasion(c);
+    const ev = halfOnSave && this._evades(c, ab);
     if (ev) return passed ? 0 : Math.floor(amt / 2);
     return passed ? (halfOnSave ? Math.floor(amt / 2) : 0) : amt;
   },
@@ -3732,7 +3745,7 @@ registerPanel('combat',{
         <table class="as-table"><tbody>${rolled.rows.map((r, k) => {
           const c = state.combatants.find(x => x.id === r.id); if (!c) return '';
           const total = rolled.dmg.reduce((s, d) => s + d.amt, 0);
-          const ev = halfMode === 'half' && /^dex/i.test($('#as-ab').value) && this._hasEvasion(c);
+          const ev = halfMode === 'half' && this._evades(c, $('#as-ab').value), evName = ev && this._hasAvoidance(c) ? 'Avoidance' : 'Evasion';
           const takes = this._saveDamage(c, total, r.passed, $('#as-ab').value, halfMode === 'half');
           const lrLeft = (c.lrMax || 0) - (c.lrUsed || 0);
           // A character's failure, and the dice they hold that might turn it.
@@ -3749,7 +3762,7 @@ registerPanel('combat',{
             <td><button class="btn small as-flip" data-as="flip" data-k="${k}" title="Change this result">${r.passed ? '✓ saved' : '✗ failed'}</button>
               ${(!r.passed && lrLeft > 0) ? `<button class="btn small" data-as="lr" data-k="${k}" title="Spend a legendary resistance to succeed instead (${lrLeft} left)">⛨ Resist</button>` : ''}
               ${r.lr ? '<span class="dim">⛨ used</span>' : ''}</td>
-            <td>takes <b>${takes}</b>${ev ? ' <span class="dim" title="No damage on a successful Dexterity save, half on a failure">Evasion</span>' : ''}</td></tr>${rescue ? `<tr class="as-rescue"><td colspan="5"><span class="dim">Still:</span> ${rescue}</td></tr>` : ''}`;
+            <td>takes <b>${takes}</b>${ev ? ' <span class="dim" title="No damage on a successful save, half on a failure">' + evName + '</span>' : ''}</td></tr>${rescue ? `<tr class="as-rescue"><td colspan="5"><span class="dim">Still:</span> ${rescue}</td></tr>` : ''}`;
         }).join('')}</tbody></table>
         ${pre.cond && pre.cond.cond ? `<div class="as-note as-cond">On a failed save: <b>${esc(typeof sktCondText === 'function' ? sktCondText(pre.cond) : pre.cond.cond)}</b> — put on each creature that failed when you press Apply.</div>` : ''}
         <div class="as-note">Amounts are before resistances, immunities and temp HP — those apply when you press Apply.</div>`;

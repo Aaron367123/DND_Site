@@ -33724,6 +33724,35 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 708 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { T._onHits = keepO; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 709: Avoidance — Evasion for every save. "If the displacer beast is subjected to an effect that allows it to make a saving throw to take only half damage, it instead takes no damage if it succeeds on the saving throw, and only half damage if it fails" (a displacer beast, a demilich — 7 stat blocks): any ability, not only Dexterity. It took the usual half on a Constitution save; a Dexterity-only Evasion still doesn't cover one --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepArm = panelDefs.turnview._armed;
+      const C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        state.combatants = [];
+        const add = (e, id) => { C.addMonster(e); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = e.name + ' r709'; return m; };
+        add(find('Displacer Beast', 'MM'), 'x709'); add(find('Ogre', 'MM'), 'o709'); add(find('Displacer Beast', 'XMM'), 'y709');
+        const get = id => state.combatants.find(x => x.id === id);
+        ok('a displacer beast’s Constitution save for half: saved, nothing', C._saveDamage(get('x709'), 20, true, 'con', true) === 0, String(C._saveDamage(get('x709'), 20, true, 'con', true)));
+        ok('…failed, half', C._saveDamage(get('x709'), 20, false, 'con', true) === 10, String(C._saveDamage(get('x709'), 20, false, 'con', true)));
+        ok('…a save with no half (all or nothing): failed, all of it', C._saveDamage(get('x709'), 20, false, 'wis', false) === 20, String(C._saveDamage(get('x709'), 20, false, 'wis', false)));
+        ok('an ogre’s Constitution save: the usual half, all', C._saveDamage(get('o709'), 20, true, 'con', true) === 10 && C._saveDamage(get('o709'), 20, false, 'con', true) === 20, 'ogre');
+        // the Turn View's own save: a green dragon wyrmling's Poison Breath (Constitution, half) at it, saved
+        const T = panelDefs.turnview;
+        add(find('Green Dragon Wyrmling', 'MM'), 'g709');
+        state.activeCombatantId = 'g709'; T._armed = 'x709'; T._pending = null; T._queue = null;
+        const pb = (T._attacksFor(get('g709')) || []).findIndex(a => /Poison Breath/i.test(a.name) && a.save);
+        const hp0 = get('x709').hp;
+        T._rollSave(pb, true);
+        ok('…the Turn View’s save: a wyrmling’s Poison Breath, saved — no damage, “Avoidance”', pb >= 0 && get('x709').hp === hp0 && /Avoidance/.test(String(T._result || '')), JSON.stringify([pb, hp0, get('x709').hp, String(T._result || '').slice(0, 200)]));
+        T._pending = null; T._armed = null;
+        get('y709').conditions = ['Incapacitated'];
+        ok('a 2024 displacer beast, incapacitated: “can’t use this trait” — the usual', C._saveDamage(get('y709'), 20, false, 'con', true) === 20, String(C._saveDamage(get('y709'), 20, false, 'con', true)));
+      } catch(e){ ok('round 709 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { panelDefs.turnview._armed = keepArm; panelDefs.turnview._pending = null; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
