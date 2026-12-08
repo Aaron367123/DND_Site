@@ -5850,24 +5850,41 @@ registerPanel('turnview', {
     const C = panelDefs.combat, e = C && typeof C.statBlockFor === 'function' ? C.statBlockFor(c) : null;
     return e && e._raw ? sktAurasOf(e._raw) : [];
   },
-  _auraKey(c, a){ return this._turnKey() + '|' + c.id + '|' + a.name; },
+  // …and a burst as it dies (a mephit's, a magmin's Death Burst; a bozak
+  // draconian's Death Throes): a line once it is down, centred where it fell.
+  _deathBurstsFor(c){
+    if (!c || c.isPC || typeof sktDeathBurstsOf !== 'function') return [];
+    const C = panelDefs.combat, e = C && typeof C.statBlockFor === 'function' ? C.statBlockFor(c) : null;
+    return e && e._raw ? sktDeathBurstsOf(e._raw) : [];
+  },
+  // Every line to answer now: the active monster's turn-edge auras, and the
+  // death burst of each one down. `tag` is what marks it answered.
+  _auraEntries(c){
+    const out = [];
+    if (c && !c.isPC) this._aurasFor(c).forEach(a => out.push({ src: c, a, tag: this._turnKey() }));
+    this._order().forEach(x => { if (!x.isPC && (x.hp || 0) <= 0) this._deathBurstsFor(x).forEach(a => out.push({ src: x, a, tag: 'dead' })); });
+    return out.filter(e => (e.src.auraDone || {})[e.a.name] !== e.tag);
+  },
+  _auraKey(e){ return e.tag + '|' + e.src.id + '|' + e.a.name; },
   // (as the map stands now — an end-of-turn aura after everyone has moved —
   // until a click makes it the DM's own list)
-  _auraPicks(c, a){
-    const k = this._auraKey(c, a);
+  _auraPicks(e){
+    const k = this._auraKey(e), c = e.src, a = e.a;
     if (this._auraPick && this._auraPick[k]) return this._auraPick[k];
     return this._order().filter(x => x.id !== c.id && (x.hp || 0) > 0
       && (!a.choice || !!x.isPC !== !!c.isPC)
       && (f => f != null && f <= a.ft)(this._ftBetween(c, x))).map(x => String(x.id));
   },
   _renderAuras(c){
-    const list = this._aurasFor(c).filter(a => (c.auraDone || {})[a.name] !== this._turnKey());
+    const list = this._auraEntries(c);
     if (!list.length) return '';
-    return list.map((a, i) => {
-      const pick = this._auraPicks(c, a);
-      const who = this._order().filter(x => x.id !== c.id && (x.hp || 0) > 0);
-      const what = (a.dc ? 'DC ' + a.dc + ' ' + a.ability + ' save or ' : '') + a.dice + ' ' + a.type + (a.dc && a.half ? ' (half on a success)' : '');
-      return `<div class="tv-onhit tv-aura"><span class="tv-onhit-l"><b>${esc(a.name)}</b> (${a.at === 'start' ? 'start' : 'end'} of its turn): ${esc(what)} to each creature${a.choice ? ' of its choice' : ''} within ${a.ft} ft${a.note ? ' — ' + esc(a.note) : ''}</span>
+    return list.map((e, i) => {
+      const a = e.a, src = e.src, pick = this._auraPicks(e);
+      const who = this._order().filter(x => x.id !== src.id && (x.hp || 0) > 0);
+      const hurt = [a.dice ? a.dice + ' ' + a.type : '', a.cond ? a.cond.toLowerCase() : ''].filter(Boolean).join(' and ');
+      const what = (a.dc ? 'DC ' + a.dc + ' ' + a.ability + ' save or ' : '') + hurt + (a.dc && a.half ? ' (half on a success)' : '');
+      const when = a.at === 'death' ? esc(src.name) + ' is down' : (a.at === 'start' ? 'start' : 'end') + ' of its turn';
+      return `<div class="tv-onhit tv-aura"><span class="tv-onhit-l"><b>${esc(a.name)}</b> (${when}): ${esc(what)} to each creature${a.choice ? ' of its choice' : ''} within ${a.ft} ft${a.note ? ' — ' + esc(a.note) : ''}</span>
         ${who.map(x => `<button class="btn small ${pick.includes(String(x.id)) ? 'primary' : ''}" data-tv="aurapick" data-i="${i}" data-id="${esc(x.id)}" aria-pressed="${pick.includes(String(x.id))}">${esc(x.name)}</button>`).join('')}
         ${a.dc ? `<button class="btn" data-tv="aurago" data-i="${i}" ${pick.length ? '' : 'disabled'} title="Roll each one's ${esc(a.ability)} save">Roll saves</button>`
                : `<button class="btn" data-tv="aurago" data-i="${i}" ${pick.length ? '' : 'disabled'} title="Roll ${esc(a.dice)} once and apply it to each one ticked">Apply ${esc(a.dice)} ${esc(a.type)}</button>`}
@@ -5875,20 +5892,21 @@ registerPanel('turnview', {
     }).join('');
   },
   _auraAct(kind, i, id){
-    const c = this._active(); if (!c) return;
-    const a = this._aurasFor(c).filter(x => (c.auraDone || {})[x.name] !== this._turnKey())[i]; if (!a) return;
-    const pick = this._auraPicks(c, a);
-    if (kind === 'pick'){ const p = pick.slice(), j = p.indexOf(id); if (j >= 0) p.splice(j, 1); else p.push(id); this._auraPick = { [this._auraKey(c, a)]: p }; this._render(); return; }
-    const done = () => { c.auraDone = Object.assign({}, c.auraDone, { [a.name]: this._turnKey() }); };
+    const e = this._auraEntries(this._active())[i]; if (!e) return;
+    const a = e.a, c = e.src, pick = this._auraPicks(e);
+    if (kind === 'pick'){ const p = pick.slice(), j = p.indexOf(id); if (j >= 0) p.splice(j, 1); else p.push(id); this._auraPick = { [this._auraKey(e)]: p }; this._render(); return; }
+    const done = () => { c.auraDone = Object.assign({}, c.auraDone, { [a.name]: e.tag }); };
     if (kind === 'x'){ done(); save(); this._render(); return; }
     const tg = pick.map(x => this._order().find(y => String(y.id) === x)).filter(Boolean);
     if (!tg.length) return;
     const C = panelDefs.combat;
     if (a.dc){
       done(); save(); this._render();
-      if (C && typeof C.openAreaSave === 'function') C.openAreaSave({ name: c.name + ' · ' + a.name, ab: a.ability, dc: a.dc, parts: [{ dice: a.dice, type: a.type }], half: !!a.half, targets: tg.map(x => x.id), exclude: c.id });
+      if (C && typeof C.openAreaSave === 'function') C.openAreaSave({ name: c.name + ' · ' + a.name, ab: a.ability, dc: a.dc, parts: a.dice ? [{ dice: a.dice, type: a.type }] : [], half: !!a.half,
+        cond: a.cond ? Object.assign({ cond: a.cond }, a.dur ? { dur: a.dur } : {}) : undefined, targets: tg.map(x => x.id), exclude: c.id });
       return;
     }
+    if (!a.dice) return;
     this._snapshot(c.name + ' · ' + a.name);
     done();
     const r = this._roll(a.dice), lines = [];

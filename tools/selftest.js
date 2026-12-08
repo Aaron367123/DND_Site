@@ -33276,6 +33276,52 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 698 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { document.getElementById('area-save-back')?.remove(); window.sktD = keepD; T._d = keepTD; T._ftBetween = keepF; T._pending = null; T._auraPick = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 699: a burst as it dies. A magma mephit's Death Burst ("When the mephit dies, it explodes in a burst of lava. Each creature within 5 feet of it must make a DC 11 Dexterity saving throw, taking 7 (2d6) fire damage on a failed save, or half as much"): nothing while it stands; down, a line on whoever's turn it is, those within 5 ft ticked, and Roll saves opens the area save with them in it (half on a success). A bone whelk's Death Scream (no save) applies its 2d8 necrotic; a 2024 mud mephit's restrains on a failed save. It was only read --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d, keepF = panelDefs.turnview._ftBetween;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        state.combatants = [{ id: 'p699', name: 'p699', isPC: true, hp: 300, hpMax: 300, ac: 1, initiative: 20, conditions: [] }];
+        C.addMonster(find('Magma Mephit', 'MM')); let m = state.combatants[1]; m.id = 'm699'; m.name = 'Mephit r699'; m.initiative = 10;
+        C.addMonster(find('Goblin', 'MM')); m = state.combatants[2]; m.id = 'g699'; m.name = 'Goblin r699'; m.initiative = 8; m.hp = 50; m.hpMax = 50;
+        C.addMonster(find('Bone Whelk', 'BGDIA')); m = state.combatants[3]; m.id = 'w699'; m.name = 'Whelk r699'; m.initiative = 6;
+        C.addMonster(find('Mud Mephit', 'XMM')); m = state.combatants[4]; m.id = 'u699'; m.name = 'Mud r699'; m.initiative = 4;
+        state.combatRound = 1; state.activeCombatantId = 'p699'; T._pending = null; T._auraPick = null; save();
+        T._ftBetween = (a, b) => (a.id === 'w699' || b.id === 'w699' ? 30 : 5);
+        openPanel('turnview'); await sleep(200); T._render(); await sleep(50);
+        const line = () => [...document.querySelectorAll('.tv-aura')];
+        const chip = id => document.querySelector('.tv-aura [data-tv="aurapick"][data-id="' + id + '"]');
+        const go = () => document.querySelector('.tv-aura [data-tv="aurago"]');
+        ok('a magma mephit standing: no Death Burst line', line().length === 0, line().map(x => x.textContent).join(' | '));
+        get('m699').hp = 0; save(); T._render(); await sleep(50);
+        ok('…down, on the PC’s turn: its Death Burst, DC 11 DEX or 2d6 fire (half), those beside it ticked', line().length === 1 && /Death Burst \(Mephit r699 is down\): DC 11 DEX save or 2d6 fire \(half on a success\)/.test(line()[0].textContent.replace(/\s+/g, ' '))
+          && chip('p699').getAttribute('aria-pressed') === 'true' && chip('g699').getAttribute('aria-pressed') === 'true' && !chip('m699'), line().map(x => x.textContent.replace(/\s+/g, ' ')).join(' | '));
+        go().click(); await sleep(100);
+        let dlg = document.getElementById('area-save-back');
+        ok('…Roll saves: the area save, DC 11 DEX 2d6 fire, half; the line goes', !!dlg && document.getElementById('as-dc').value === '11' && document.getElementById('as-ab').value === 'DEX' && /2d6 fire/.test(document.getElementById('as-dmg').value) && document.getElementById('as-half').value === 'half' && line().length === 0 && (get('m699').auraDone || {})['Death Burst'] === 'dead',
+          dlg ? dlg.textContent.slice(0, 120) : 'no dialog');
+        if (dlg) dlg.remove();
+        // no save: a bone whelk's scream, 30 ft away from everyone (nothing ticked), ticked by hand
+        get('w699').hp = 0; save(); T._render(); await sleep(50);
+        ok('a bone whelk down: Death Scream, 2d8 necrotic within 10 ft, no one near it ticked', line().length === 1 && /Death Scream/.test(line()[0].textContent) && chip('p699').getAttribute('aria-pressed') === 'false' && go().disabled, line().map(x => x.textContent.replace(/\s+/g, ' ')).join(' | '));
+        chip('p699').click(); await sleep(50);
+        window.sktD = n => 4; T._d = window.sktD;
+        go().click(); await sleep(50);
+        ok('…ticked and applied: 8 necrotic to p699', get('p699').hp === 292 && line().length === 0, JSON.stringify([get('p699').hp, String(T._result || '').replace(/<[^>]+>/g, '')]));
+        // a condition only: the 2024 mud mephit
+        get('u699').hp = 0; save(); T._render(); await sleep(50);
+        ok('a 2024 mud mephit down: DC 11 DEX or restrained', line().length === 1 && /DC 11 DEX save or restrained/.test(line()[0].textContent), line().map(x => x.textContent.replace(/\s+/g, ' ')).join(' | '));
+        let pre = null; const keepO = C.openAreaSave; C.openAreaSave = function(x){ pre = x; return keepO.apply(this, arguments); };
+        try { go().click(); await sleep(100); } finally { C.openAreaSave = keepO; }
+        dlg = document.getElementById('area-save-back');
+        ok('…its area save puts Restrained (until the end of its next turn) on a failure', !!dlg && !!pre && pre.cond && pre.cond.cond === 'Restrained' && pre.cond.dur && pre.cond.dur.kind === 'end-next' && pre.dc === 11 && !pre.parts.length, JSON.stringify(pre));
+        if (dlg) dlg.remove();
+      } catch(e){ ok('round 699 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { document.getElementById('area-save-back')?.remove(); window.sktD = keepD; T._d = keepTD; T._ftBetween = keepF; T._pending = null; T._auraPick = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

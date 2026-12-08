@@ -2293,6 +2293,42 @@ function sktAurasOf(raw){
   });
   return out;
 }
+// A burst as it dies: "When the mephit dies, it explodes in a burst of lava.
+// Each creature within 5 feet of it must make a DC 11 Dexterity saving
+// throw, taking 7 (2d6) fire damage on a failed save, or half as much damage
+// on a successful one" (a magma mephit; 2024: "dex DC 11, each creature in a
+// 5-foot Emanation originating from the mephit. 7 (2d6) Fire damage. Half
+// damage."), a mud mephit's Restrained, a bozak draconian's Death Throes, a
+// gas spore. Only the burst itself — the save's sentence and the one that
+// says what failing it does — not a lingering cloud or acid that burns later.
+//   → [{ name, at: 'death', ft, dice?, type?, dc?, ability?, half?, cond?, dur? }]
+function sktDeathBurstsOf(raw){
+  const out = [], AB = { str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA' };
+  ((raw && raw.special_abilities) || []).forEach(t => {
+    const d = String((t && t.desc) || '').replace(/\s+/g, ' ');
+    if (!/\b(?:when|if) (?:it|the [^.,]*?|[A-Z][^.,]*?) (?:dies|is reduced to 0 hit points|drops to 0 hit points)\b|\b(?:explodes|bursts) when it (?:dies|drops to 0 hit points)\b/i.test(d)) return;
+    const fm = /\b(?:each|every|any) (?:(Tiny|Small|Medium|Large|Huge) or smaller )?creature\b[^.]*?(?:within (\d+) (?:feet|ft\.?)|in an? (\d+)-foot(?:[- ]radius)? (?:sphere|Emanation))/i.exec(d)
+      || /\b(\d+)-foot(?:[- ]radius)? (?:sphere|Emanation)\b[^.]*\.\s*(?:Each|Every|Any) creature in (?:the|that) (?:sphere|area)/i.exec(d);
+    if (!fm) return;
+    const ft = +(fm[2] || fm[3] || fm[1]), sz = fm[1] && isNaN(+fm[1]) ? fm[1] : '';
+    const s14 = /\bDC (\d+) (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/i.exec(d), s24 = /\b(str|dex|con|int|wis|cha) DC (\d+)\b/i.exec(d);
+    const sv = s14 ? { dc: +s14[1], ab: s14[2].slice(0, 3).toUpperCase(), at: s14.index } : s24 ? { dc: +s24[2], ab: AB[s24[1].toLowerCase()], at: s24.index } : null;
+    const from = sv ? sv.at : fm.index;
+    const sents = d.slice(from).split(/(?<=\.)\s+/);
+    let seg = sents[0];
+    if (sents[1] && /^(?:On a failed save|\d+ \(|The target (?:takes|has)|A creature takes)/i.test(sents[1])) seg += ' ' + sents[1];
+    const dm = /(?:\d+ \()?(\d+d\d+(?:\s*[+\-]\s*\d+)?)\)? (acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder) damage/i.exec(seg);
+    const cm = new RegExp('\\b(?:has the|have the|be|become|is) (?:knocked )?(' + SKT_HIT_CONDS + ')\\b', 'i').exec(seg);
+    if (!dm && !(cm && sv)) return;
+    const a = { name: String(t.name || '').replace(/\s*\(.*$/, ''), at: 'death', ft };
+    if (sz) a.note = sz + ' or smaller only';
+    if (dm){ a.dice = dm[1].replace(/\s+/g, ''); a.type = dm[2].toLowerCase(); }
+    if (sv){ a.dc = sv.dc; a.ability = sv.ab; a.half = !!dm && /\bhalf as much\b|(?:^|\.\s+)Half damage\b|\btakes half\b/i.test(d.slice(from)); }
+    if (cm){ a.cond = cm[1].charAt(0).toUpperCase() + cm[1].slice(1).toLowerCase(); const du = _sktCondDuration(seg, seg, !!sv); if (du.dur) a.dur = du.dur; }
+    out.push(a);
+  });
+  return out;
+}
 function sktRegenOf(raw){
   const list = (raw && raw.special_abilities) || [];
   for (const t of list){
