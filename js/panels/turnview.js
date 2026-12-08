@@ -4546,6 +4546,7 @@ registerPanel('turnview', {
     this._sentinelCheck(o, t);
     if (before > 0 && after <= 0) this._hexCurseEnds(t);
     this._hitBack(o, t);
+    this._rampageHint(o, t, before, after);
     // A character's hit: the damage their features add, one click away.
     if (o.pcAtk || o.wsAtk) this._lastPcHit = { turn: this._turnKey(), atkId: o.attackerId, tgtId: t.id, crit: !!o.crit, mode: o.mode || 0,
       ranged: !!o.ranged, thrown: !!o.thrown, spell: !!o.spellAtk, props: o.props || null, type: o.type || '', magical: !!o.magical, label: o.label, used: [], mastery: o.mastery || '',
@@ -6868,7 +6869,9 @@ registerPanel('turnview', {
     // (2014 kept one in its traits: an orc's Aggressive, "As a bonus action,
     // the orc can move up to its speed toward a hostile creature that it can
     // see" — 17 stat blocks, the orcs among them. It had no button.)
-    const tr = this._rawList(raw, ['special_abilities', 'trait']).filter(t => /^As a bonus action, [^.]*?\bcan move up to (?:its|their) speed toward\b/i.test(String(t.text || '')));
+    // (and a gnoll's Rampage, "the gnoll can take a bonus action to move up
+    // to half its speed and make a bite attack" — 13 more)
+    const tr = this._rawList(raw, ['special_abilities', 'trait']).filter(t => /^As a bonus action, [^.]*?\bcan move up to (?:its|their) speed toward\b|\bcan take a bonus action to move up to half (?:its|his|her|their) speed and make\b/i.test(String(t.text || '')));
     return this._rawList(raw, ['bonus_actions', 'bonus']).concat(tr);
   },
   _renderBonusActions(c){
@@ -6876,8 +6879,8 @@ registerPanel('turnview', {
     if (!list.length) return '';
     return `<div class="tv-multi bonus">
       <span class="tv-multi-tag">Bonus</span>
-      ${list.map((a, i) => { const off = this._bonusRecharging(c, a); return `<button class="btn" data-tv="bonusact" data-ai="${i}" ${off ? 'disabled' : ''}
-          title="${esc((off ? 'Not recharged yet. ' : '') + a.text)}">${esc(a.name)}</button>`; }).join('')}
+      ${list.map((a, i) => { const rc = this._bonusRecharging(c, a), out = this._bonusUsesLeft(c, a) === 0, off = rc || out; return `<button class="btn" data-tv="bonusact" data-ai="${i}" ${off ? 'disabled' : ''}
+          title="${esc((rc ? 'Not recharged yet. ' : out ? 'None left today. ' : '') + a.text)}">${esc(a.name)}</button>`; }).join('')}
     </div>`;
   },
   // A bonus action with a recharge (a frost giant's War Cry, 5–6) that has
@@ -6886,13 +6889,45 @@ registerPanel('turnview', {
   _recklessTrait(c){ return !!this._traitText(c, /^Reckless\b/i); },
   // Its attacks a charge improves (a parsed `charge`).
   _chargeAttacks(c){ return this._attacksFor(c).filter(a => !a.pc && a.charge); },
+  // "(2/Day)" on a bonus action — a 2024 gnoll's Rampage, a lunar dragon's
+  // Phase, a star priest's Starlight Step (76 of them): how many are left
+  // today, null when it has no count. Nothing counted them.
+  _bonusUsesLeft(c, a){ const m = /\((\d+)\/Day\)/i.exec(String((a && a.name) || '')); return m ? Math.max(0, +m[1] - (+(((c && c.usesSpent) || {})[a.name]) || 0)) : null; },
+  // Rampage: "moves up to half its speed and makes one Bite attack" — the
+  // entry, the attack it makes (its index), and what sets it off: 2014, it
+  // dropped a creature to 0 with a melee attack; 2024, it hurt one already
+  // Bloodied.
+  _rampageOf(c){
+    const a = this._bonusActionsFor(c).find(x => /\bmoves? up to half (?:its|his|her|their) speed\b/i.test(String(x.text || '')) && /\bmakes? (?:a|an|one) [^.]+? attack\b|\bmake an attack with (?:its|his|her|their) \w+/i.test(String(x.text || '')));
+    if (!a) return null;
+    const tx = String(a.text || '');
+    const m = /\bmakes? (?:a|an|one) ([^.]+?) attack\b/i.exec(tx) || /\bmake an attack with (?:its|his|her|their) (\w+)/i.exec(tx);
+    const want = m ? m[1].toLowerCase().trim() : '';
+    const L = this._attacksFor(c);
+    const ai = want ? L.findIndex(x => x && !x.ranged && String(x.name || '').toLowerCase().replace(/\s*\(.*$/, '').trim() === want) : -1;
+    return { a, ai, want, when: /\bBloodied\b/i.test(tx) ? 'bloodied' : 'drop' };
+  },
+  // A hit that sets its Rampage off: said on the hit, with the button to
+  // press. It was only read.
+  _rampageHint(o, t, before, after){
+    if (!o.hit || o.total == null) return;
+    const c = this._order().find(x => x.id === o.attackerId);
+    if (!c || c.isPC || c.id !== state.activeCombatantId || c.bonusUsed) return;
+    const rp = this._rampageOf(c); if (!rp || this._bonusUsesLeft(c, rp.a) === 0) return;
+    const go = rp.when === 'bloodied' ? before > 0 && before * 2 <= (+t.hpMax || 0) && after < before
+      : !o.ranged && !o.thrown && before > 0 && after <= 0;
+    if (!go) return;
+    this._setResultAppend(` <span class="tv-dmg-note">${esc(rp.a.name)}: ${esc(c.name)} can move up to half its Speed and make one ${esc(rp.ai >= 0 ? this._attacksFor(c)[rp.ai].name : (rp.want || 'attack'))} — its Bonus row</span>`);
+  },
   _bonusRecharging(c, a){ return !!(a && /\(Recharge \d/i.test(a.name) && sktRuleOn('recharge') && (c.rechargeSpent || []).includes(a.name)); },
   _useBonusAction(ai){
     const c = this._active(); if (!c) return;
     const a = this._bonusActionsFor(c)[ai]; if (!a) return;
     if (this._bonusRecharging(c, a)){ this._setResult(`<span class="dim">${esc(c.name)}’s ${esc(a.name)} hasn’t recharged.</span>`, true); this._render(); return; }
+    if (this._bonusUsesLeft(c, a) === 0){ this._setResult(`<span class="dim">${esc(c.name)} has no ${esc(a.name)} left today.</span>`, true); this._render(); return; }
     this._snapshot(`${c.name} · ${a.name}`);
     this._spend(c, 'bonusUsed');
+    if (this._bonusUsesLeft(c, a) != null) c.usesSpent = Object.assign({}, c.usesSpent, { [a.name]: (+((c.usesSpent || {})[a.name]) || 0) + 1 });
     if (/\(Recharge \d/i.test(a.name)) this._markRechargeSpent(c, a.name);
     // War Cry (a 2024 frost giant): "The giant or one creature of its choice
     // that can see or hear it gains 16 (2d10 + 5) Temporary Hit Points and
@@ -6910,6 +6945,21 @@ registerPanel('turnview', {
       const live = state.combatants.find(y => y.id === who.id); if (live) live.warCry = { by: c.id, name: c.name };
       got = ' — <strong>' + esc(who.name) + '</strong>: ' + (r.total > had ? '<strong>' + r.total + '</strong> temporary hit points' : 'keeps its ' + had + ' temporary hit points') + ' <span class="dim">(' + esc(r.detail || wc[1]) + ')</span> and advantage on attack rolls until the start of ' + esc(c.name) + '’s next turn';
       if (who.isPC) panelDefs.party?._render?.();
+    }
+    // Rampage: half its Speed more this turn (as Instinctive Pounce's is
+    // counted), and its Bite — a Multiattack still running gets it last, or
+    // it is one attack of its own, a target to click. The Action is not
+    // spent. Only the Bonus Action was.
+    else if ((rp => rp && rp.a.name === a.name)(this._rampageOf(c))){
+      const rp = this._rampageOf(c), L = this._attacksFor(c);
+      if (typeof sktMoveKey === 'function') c.pounce = sktMoveKey();
+      const mi = this._moveNow(c);
+      got = ' — up to half its Speed more' + (mi && mi.budget != null ? ' (<strong>' + mi.budget + ' ft</strong> in all' + (mi.moved ? ', ' + mi.moved + ' ft used' : '') + ')' : '');
+      if (rp.ai >= 0){
+        const it = { ai: rp.ai, name: L[rp.ai].name + ' (' + a.name.replace(/\s*\(.*$/, '') + ')' };
+        if (this._queue && this._queue.srcId === c.id){ this._queue.items.push(it); got += ', and one ' + esc(L[rp.ai].name) + ' after the rest'; }
+        else { this._queue = { srcId: c.id, name: c.name, items: [it], i: 0, hits: 0, misses: 0, bonus: true, label: a.name.replace(/\s*\(.*$/, '') }; got += ', and one ' + esc(L[rp.ai].name) + ': pick a target'; }
+      }
     }
     // Aggressive: up to its Speed more this turn, toward a foe — the map's
     // ruler counts it as it does a Dash, and the Action is still there.

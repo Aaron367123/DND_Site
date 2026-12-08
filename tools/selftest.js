@@ -33347,6 +33347,58 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 700 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 701: a gnoll's Rampage. 2014 ("When the gnoll reduces a creature to 0 hit points with a melee attack on its turn, the gnoll can take a bonus action to move up to half its speed and make a bite attack"): a button in its Bonus row, said on the melee hit that drops someone (not on a bow's); pressed, the Bonus Action is spent and not the Action, half its Speed more, and one Bite to aim. 2024 ("Rampage (1/Day)", after hurting one already Bloodied): said on that hit only, its Rend, and once a day — the button greyed after. It had no button (2014), and the 2024 one did nothing and was never counted --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        state.combatants = [{ id: 'p701', name: 'p701', isPC: true, hp: 3, hpMax: 30, ac: 1, initiative: 5, conditions: [] },
+                            { id: 'q701', name: 'q701', isPC: true, hp: 300, hpMax: 300, ac: 1, initiative: 4, conditions: [] }];
+        C.addMonster(find('Gnoll', 'MM')); let m = state.combatants[2]; m.id = 'g701'; m.name = 'Gnoll r701'; m.initiative = 20;
+        C.addMonster(find('Gnoll Warrior', 'XMM')); m = state.combatants[3]; m.id = 'w701'; m.name = 'Warrior r701'; m.initiative = 15;
+        C.addMonster(find('Goblin', 'MM')); m = state.combatants[4]; m.id = 'k701'; m.name = 'Goblin r701'; m.initiative = 10;
+        state.combatRound = 1; state.activeCombatantId = 'g701'; T._pending = null; T._queue = null; save();
+        openPanel('turnview'); await sleep(200);
+        window.sktD = n => (n === 20 ? 15 : 2); T._d = window.sktD;
+        const hit = (src, tgt, re) => { T._pending = null; T._queue = null; const ai = T._attacksFor(get(src)).findIndex(a => re.test(a.name)); T._rollAttack(ai, { attacker: get(src), target: get(tgt), mode: 0 }); if (T._pending) T._commit(T._pending, ''); return String(T._result || '').replace(/<[^>]+>/g, ''); };
+        const rb = () => [...document.querySelectorAll('[data-tv="bonusact"]')].find(b => /Rampage/.test(b.textContent));
+        T._render(); await sleep(50);
+        ok('a 2014 gnoll’s turn: Rampage in its Bonus row', !!rb(), [...document.querySelectorAll('[data-tv="bonusact"]')].map(b => b.textContent).join(','));
+        let r = hit('g701', 'p701', /^Bite/);
+        ok('…its Bite drops p701: “Rampage: … half its Speed and make one Bite”', get('p701').hp === 0 && /Rampage: Gnoll r701 can move up to half its Speed and make one Bite/.test(r), r);
+        get('p701').hp = 3; r = hit('g701', 'p701', /^Longbow/);
+        ok('…its Longbow drops p701: nothing (a melee attack only)', get('p701').hp === 0 && !/Rampage/.test(r), r);
+        get('p701').hp = 3; r = hit('g701', 'q701', /^Bite/);
+        ok('…a Bite that drops no one: nothing', !/Rampage/.test(r), r);
+        const g = get('g701'); g.actionUsed = false; g.bonusUsed = false; T._queue = null; T._render(); await sleep(30);
+        const b0 = sktMoveBudget(30, g);
+        rb().click(); await sleep(50);
+        const q = T._queue;
+        ok('…pressed: the Bonus Action spent, not the Action; half its Speed more; one Bite to aim', g.bonusUsed && !g.actionUsed && (b0 == null || sktMoveBudget(30, g) === b0 + 15) && !!q && q.bonus && q.items.length === 1 && /^Bite/.test(q.items[0].name), JSON.stringify([g.bonusUsed, g.actionUsed, b0, sktMoveBudget(30, g), q && q.items]));
+        const h0 = get('q701').hp; T._rollQueueStep('q701'); if (T._pending) T._commit(T._pending, ''); await sleep(30);
+        ok('…the Bite rolled at q701, the Action still unspent', get('q701').hp === h0 - 4 && !g.actionUsed && !T._queue, JSON.stringify([h0, get('q701').hp, g.actionUsed, !!T._queue]));
+        // 2024: after hurting one already Bloodied; once a day.
+        state.activeCombatantId = 'w701'; save(); T._render(); await sleep(50);
+        ok('a 2024 gnoll warrior’s turn: Rampage (1/Day)', !!rb() && /1\/Day/.test(rb().textContent) && !rb().disabled, rb() && rb().outerHTML.slice(0, 120));
+        get('q701').hp = 300; r = hit('w701', 'q701', /^Rend/);
+        ok('…a Rend on q701 at full hit points: nothing', !/Rampage/.test(r), r);
+        get('p701').hp = 10; r = hit('w701', 'p701', /^Rend/);
+        ok('…a Rend on p701, already Bloodied (10/30): “Rampage (1/Day): … make one Rend”', /Rampage \(1\/Day\): Warrior r701 can move up to half its Speed and make one Rend/.test(r), r);
+        const w = get('w701'); w.bonusUsed = false; T._queue = null; T._render(); await sleep(30);
+        rb().click(); await sleep(50);
+        ok('…pressed: one Rend to aim, one use counted', !!T._queue && /^Rend/.test(T._queue.items[0].name) && (w.usesSpent || {})['Rampage (1/Day)'] === 1, JSON.stringify([T._queue && T._queue.items, w.usesSpent]));
+        T._queue = null; w.bonusUsed = false; T._render(); await sleep(30);
+        ok('…its next turn: greyed, none left today', !!rb() && rb().disabled && /None left today/.test(rb().title), rb() && rb().outerHTML.slice(0, 160));
+        get('p701').hp = 10; r = hit('w701', 'p701', /^Rend/);
+        ok('…and a Bloodied hit no longer says it', !/Rampage/.test(r), r);
+        state.activeCombatantId = 'k701'; save(); T._render(); await sleep(50);
+        ok('a goblin’s turn: no Rampage', !rb() && !T._rampageOf(get('k701')), '');
+      } catch(e){ ok('round 701 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; T._pending = null; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
