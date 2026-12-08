@@ -33506,7 +33506,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
     }
     // -- Round 704: Flyby ("The owl doesn't provoke opportunity attacks when it flies out of an enemy's reach"): an owl leaving a character's reach draws no opportunity attack, a goblin leaving it still does, and a druid wild-shaped into an owl leaving an ogre's draws none (in its own shape it does). 63 stat blocks drew them --
     if (!PLAYER){
-      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepTok = panelDefs.turnview._tokenFor;
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepTok = panelDefs.turnview._tokenFor, keepWall = panelDefs.turnview._wallCoverAt, keepSight = window.sktSightSrc;
       const T = panelDefs.turnview, C = panelDefs.combat;
       try {
         for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
@@ -33522,6 +33522,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         // (pixel centres, 50 to a square: p704 at 0,0; the ogre's two squares far off at 1000,1000)
         const pos = { p704: { x: 25, y: 25, size: 1 }, o704: { x: 75, y: 25, size: 1 }, g704: { x: 25, y: 75, size: 1 }, r704: { x: 1050, y: 1050, size: 2 }, d704: { x: 2000, y: 2000, size: 1 } };
         T._tokenFor = c => pos[c.id] || null;
+        // (the map's light and walls are not this round's: the full suite leaves them dark)
+        T._wallCoverAt = () => ''; window.sktSightSrc = () => null;
         const leave = (id, from, to) => { const keep = pos[id]; pos[id] = Object.assign({}, keep, to); const r = T._provokedBy(get(id), from).map(c => c.id); return r; };
         let r = leave('o704', { x: 75, y: 25 }, { x: 375, y: 25 }); pos.o704 = { x: 75, y: 25, size: 1 };
         ok('an owl flies out of p704’s reach: no opportunity attack (Flyby)', !r.includes('p704'), JSON.stringify(r));
@@ -33535,7 +33537,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         r = leave('d704', { x: 1125, y: 1025 }, { x: 1425, y: 1025 });
         ok('…wild-shaped into an owl, flying off: it can’t', !r.includes('r704') && !!owl._slug, JSON.stringify([r, owl._slug]));
       } catch(e){ ok('round 704 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
-      finally { T._tokenFor = keepTok; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+      finally { T._tokenFor = keepTok; T._wallCoverAt = keepWall; window.sktSightSrc = keepSight; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
     // -- Class features: represented, not just text ------------------------
     {
