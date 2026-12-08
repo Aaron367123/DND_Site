@@ -353,8 +353,45 @@ registerPanel('turnview', {
     if (/\bthe attack automatically misses\b|\binterpose the illusory duplicate between the attacker and yourself\b/i.test(t)) return Object.assign({ when: 'tohit', autoMiss: true }, where);
     return null;
   },
+  // A stat block's reaction that strikes back: "the hammerer makes a Hammer
+  // attack against that creature" (a duergar's Engine of Pain), "one Bite or
+  // Greatsword attack with advantage against the attacker" (a tanarukk's
+  // Unbridled Fury), a 2024 pirate captain's Riposte ("adds 3 to its AC …
+  // On a miss, the pirate makes one Rapier attack against the triggering
+  // creature"). What it swings (the names, or "melee"), with advantage or
+  // not, only if the attack then misses, and what sets it off: a hit, a miss,
+  // either; a melee attack only; from within so many feet. Its reaction was
+  // spent and the swing left to the DM — and most of them were never offered,
+  // their trigger worded "hits it with an attack roll", not "hit by an attack".
+  _counterOf(note){
+    const t = String(note || '').replace(/ /g, ' ');
+    const m = /\bmakes? (?:one |a |an )?([^.]{1,40}?) attack (with advantage )?against (?:the attacker|the triggering creature|that creature|that attacker|the creature)\b/i.exec(t);
+    if (!m) return null;
+    const trig = t.slice(0, m.index);
+    if (!/\bhits?\b|\bhit by\b|\bmiss(?:es)?\b|\btak(?:es|ing) damage\b|\battack roll against (?:it|him|her)\b|\battack roll that would hit\b/i.test(trig)) return null;
+    // (someone else's wound — a nosferatu's Bloodthirsty Slash, "a Bloodied
+    // creature … takes damage" — is not its own)
+    if (/\b(?:a|another) [^.]*?creature[^.]*?\b(?:takes damage|is dealt damage)\b/i.test(trig)) return null;
+    const names = m[1].replace(/^(?:a|an|one)\s+/i, '').split(/\s+or\s+/i).map(x => x.trim().toLowerCase()).filter(Boolean);
+    const hitT = /\bhits?\b|\bhit by\b|\btak(?:es|ing) damage\b|\battack roll that would hit\b/i.test(trig), missT = /\bmiss(?:es)?\b/i.test(trig) && !/\bOn a miss\b|\bIf the attack misses\b/i.test(trig);
+    const w = /\bwithin (\d+) feet of (?:it|him|her|the [a-z]+)\b/i.exec(trig);
+    return { names, adv: !!m[2], onMiss: /\bOn a miss\b|\bIf the attack misses\b/i.test(t),
+      trig: /\bhits or misses\b|\bmakes an attack roll against\b/i.test(trig) ? 'any' : missT && !hitT ? 'miss' : 'hit',
+      melee: /\bmelee (?:weapon )?attack\b/i.test(trig) && !/\bmelee or ranged\b/i.test(trig), within: w ? +w[1] : null };
+  },
+  // The attack it strikes back with: the first of the names it has, or its
+  // first melee attack for "a melee weapon attack".
+  _counterAi(c, ctr){
+    const L = this._attacksFor(c) || [];
+    for (const n of (ctr && ctr.names) || []){
+      if (/^melee(?: weapon)?$/.test(n)){ const i = L.findIndex(a => a && !a.ranged && !a.save && !a.spell && (a.pc ? a.dmgText : (a.parts || []).length)); if (i >= 0) return i; continue; }
+      const i = L.findIndex(a => a && String(a.name || '').toLowerCase().replace(/\s*\(.*$/, '').trim() === n);
+      if (i >= 0) return i;
+    }
+    return -1;
+  },
   _statBlockMech(r){
-    const x = this._statBlockMech0(r);
+    let x = this._statBlockMech0(r);
     // Only against what its trigger names: a bandit captain's or a knight's
     // Parry, a pirate captain's Riposte — "hit by a melee attack roll",
     // "against one melee attack"; a stone giant's Deflect Missile, a ranged
@@ -364,10 +401,14 @@ registerPanel('turnview', {
       if (/\b(?:hit by|against) (?:one |a |an |the )?ranged (?:weapon )?attack\b/i.test(t)) x.rangedOnly = true;
       else if (/\b(?:hit by|against) (?:one |a |an |the )?melee (?:weapon )?attack\b/i.test(t)) x.meleeOnly = true;
     }
+    const ctr = this._counterOf(r.note);
+    if (ctr){ x = Object.assign(x || {}, { counter: ctr }); if (ctr.melee) x.meleeOnly = true; }
     return x;
   },
   _statBlockMech0(r){
-    const m = /adds? (\d+) to its AC/i.exec(String(r.note || ''));
+    // (a named one's own: Duvessa Shane's, Sirac of Suzail's Parry — "adds 2
+    // to her AC", "his AC"; 25 of them were nothing)
+    const m = /adds?\s+(\d+)\s+to\s+(?:its|his|her|their)\s+AC/i.exec(String(r.note || ''));
     if (m) return { when:'tohit', ac: parseInt(m[1], 10) };
     // A 2024 mage's or lich's Protective Magic: "casts Counterspell or Shield
     // in response to the spell's trigger" — against a hit, the Shield. It
@@ -2461,8 +2502,13 @@ registerPanel('turnview', {
         if (c.reactionUsed && !r.noReaction) return;
         // Only things with mechanics or an explicit hit trigger. Opportunity
         // Attack shouldn't appear every time someone is punched.
-        if (!r.when &&
+        const ctr = r.counter && this._counterAi(c, r.counter) >= 0 ? r.counter : null;
+        if (!r.when && !ctr &&
             !/hits you|hit by an attack|takes damage|makes an attack roll|suffers a critical/i.test(r.note || '')) return;
+        // (a strike back: a hit sets it off, or a miss, or either; and from
+        // within its feet of it, when the map knows)
+        if (ctr && !r.when && (ctr.trig === 'hit' ? !o.hit : ctr.trig === 'miss' ? o.hit : false)) return;
+        if (ctr && ctr.within && isTarget && (f => f != null && f > ctr.within)(this._ftBetween(c, this._order().find(x => x.id === o.attackerId)))) return;
         const ok = isTarget ? (r.scope === 'self' || r.scope === 'both')
                             : (r.scope === 'ally' || r.scope === 'both');
         if (!ok) return;
@@ -4733,7 +4779,29 @@ registerPanel('turnview', {
     const b = this._deflectBonus(who), d = this._d(10);
     return { total: d + b.n, detail: `d10 ${d} + ${b.dex} Dex + ${b.lv} monk = ${d + b.n}` };
   },
+  // A strike back is the reaction as it always was (its AC, if it has one;
+  // the hit committed), and then its attack at the one that swung — on a
+  // miss only, when it says so.
   _useReaction(whoId, key){
+    const o = this._pending, who = this._order().find(c => c.id === whoId);
+    const r = o && o.kind === 'hit' && who ? this._reactionsFor(who).find(x => x.key === key) : null;
+    const had = !!(who && who.reactionUsed);
+    this._useReaction0(whoId, key);
+    if (!r || !r.counter || had || !who.reactionUsed || this._pending === o) return;
+    this._counterStrike(who, r, o);
+  },
+  _counterStrike(who, r, o){
+    const ctr = r.counter, atk = this._order().find(x => x.id === o.attackerId);
+    const me = this._order().find(x => x.id === who.id) || who;
+    if (!atk || (atk.hp || 0) <= 0 || (me.hp || 0) <= 0 || this._incap(me)) return;
+    const ai = this._counterAi(me, ctr); if (ai < 0) return;
+    const a = this._attacksFor(me)[ai];
+    if (ctr.onMiss && o.hit){ this._setResultAppend(` <span class="dim">· it hit: no ${esc(a.name)} back (${esc(r.name)} answers a miss)</span>`); this._render(); return; }
+    const prev = this._result;
+    this._rollAttack(ai, { attacker: me, target: atk, reaction: true, mode: ctr.adv ? 1 : 0, label: a.name + ' (' + r.name + ')' });
+    if (!this._pending && prev && this._result !== prev){ this._result = prev + '<br>' + this._result; this._render(); }
+  },
+  _useReaction0(whoId, key){
     const o = this._pending; if (!o || o.kind !== 'hit') return;
     const who = this._order().find(c => c.id === whoId);
     let r = who && this._reactionsFor(who).find(x => x.key === key);

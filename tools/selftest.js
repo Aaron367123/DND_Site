@@ -33399,6 +33399,59 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 701 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTD; T._pending = null; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 702: a stat block's reaction that strikes back. A duergar hammerer's Engine of Pain ("Immediately after a creature within 5 feet of the hammerer hits it with an attack roll, the hammerer makes a Hammer attack against that creature") is offered on the hit (never before: its trigger isn't "hit by an attack"), and used, its Hammer is rolled at the attacker without spending its Action; not on a miss. A 2024 pirate captain's Riposte (+3 AC, "On a miss, … one Rapier attack against the triggering creature"): the Rapier when the +3 turns the hit, not when it still hits, and not offered against a bow. Duvessa Shane's Parry ("adds 2 to her AC") and a high fae kindguard's ("adds 4 to its AC") are +2 and +4: they were nothing. A nosferatu's Bloodthirsty Slash (someone else's wound) is no strike back --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        state.combatants = [];
+        const add = (n, s, id, init) => { C.addMonster(find(n, s)); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = n + ' r702'; m.initiative = init; return m; };
+        add('Goblin', 'MM', 'k702', 20); add('Duergar Hammerer', 'MPMM', 'h702', 15); add('Pirate Captain', 'XMM', 'c702', 12);
+        add('Duvessa Shane', 'SKT', 'd702', 10); add('High Fae Kindguard', 'MCV4EC', 'f702', 9);
+        const g = get('k702'); g.ac = 1; g.hp = g.hpMax = 300;
+        get('c702').ac = 16;
+        state.combatRound = 1; state.activeCombatantId = 'k702'; T._pending = null; T._queue = null; save();
+        openPanel('turnview'); await sleep(200);
+        let d20 = 15; window.sktD = n => (n === 20 ? d20 : 2); T._d = window.sktD;
+        const swing = (tgt, re) => { T._pending = null; const ai = T._attacksFor(g).findIndex(a => re.test(a.name)); T._rollAttack(ai, { attacker: g, target: get(tgt), mode: 0 }); return T._pending; };
+        const offered = (o, id, re) => o ? T._gatherReactions(o).find(x => x.who.id === id && re.test(x.r.name)) : null;
+        // Engine of Pain
+        let o = swing('h702', /^Scimitar/);
+        let row = offered(o, 'h702', /Engine of Pain/);
+        ok('a goblin’s Scimitar hits the hammerer: Engine of Pain offered', !!row, JSON.stringify([!!o, o && T._gatherReactions(o).map(x => x.who.name + ':' + x.r.name)]));
+        let g0 = g.hp, h = get('h702');
+        if (row) T._useReaction('h702', row.r.key); await sleep(30);
+        ok('…used: its Hammer rolled at the goblin, the reaction spent, its Action not', g.hp < g0 && h.reactionUsed && !h.actionUsed && /Hammer \(Engine of Pain\)/.test(String(T._result || '')), JSON.stringify([g0, g.hp, h.reactionUsed, h.actionUsed, String(T._result || '').replace(/<[^>]+>/g, '').slice(0, 200)]));
+        h.reactionUsed = false;
+        ok('…a fresh reaction, a miss: not offered', !offered(Object.assign({}, o, { hit: false }), 'h702', /Engine of Pain/), JSON.stringify(T._gatherReactions(Object.assign({}, o, { hit: false })).map(x => x.r.name)));
+        // Riposte: the +3 turns it (13 + 4 = 17 vs 16, then 19)
+        d20 = 13; o = swing('c702', /^Scimitar/); row = offered(o, 'c702', /Riposte/);
+        ok('the goblin hits the pirate captain (17 vs 16): Riposte offered, AC +3', !!row && row.r.ac === 3, JSON.stringify(o && T._gatherReactions(o).map(x => x.who.name + ':' + x.r.name + ':' + x.r.ac)));
+        g0 = g.hp; const pc = get('c702'), ph = pc.hp;
+        if (row) T._useReaction('c702', row.r.key); await sleep(30);
+        ok('…used: the hit becomes a miss, and its Rapier answers', pc.hp === ph && g.hp < g0 && pc.reactionUsed && !pc.actionUsed && /Rapier \(Riposte\)/.test(String(T._result || '')), JSON.stringify([ph, pc.hp, g0, g.hp, String(T._result || '').replace(/<[^>]+>/g, '').slice(0, 240)]));
+        pc.reactionUsed = false; d20 = 18; o = swing('c702', /^Scimitar/); row = offered(o, 'c702', /Riposte/);
+        g0 = g.hp;
+        if (row) T._useReaction('c702', row.r.key); await sleep(30);
+        ok('…a hit it can’t turn (22 vs 19): no Rapier, said', !!row && g.hp === g0 && pc.hp < ph && /no Rapier back/.test(String(T._result || '')), JSON.stringify([!!row, g0, g.hp, String(T._result || '').replace(/<[^>]+>/g, '').slice(0, 240)]));
+        pc.reactionUsed = false; d20 = 13; o = swing('c702', /^Shortbow/);
+        ok('…a Shortbow hit: Riposte not offered (a melee attack only)', !offered(o, 'c702', /Riposte/) && !pc.reactionUsed, JSON.stringify(o && T._gatherReactions(o).map(x => x.r.name)));
+        T._pending = null;
+        // a witchkite's Retribution ("Immediately after taking damage from a melee attack"): a melee hit only
+        add('Witchkite', 'MCV4EC', 'w702', 8);
+        const fo = r => ({ kind: 'hit', target: get('w702'), attackerId: 'k702', attacker: g.name, hit: true, ranged: r, dmg: 4, type: 'piercing', parts: [{ amt: 4, type: 'piercing' }] });
+        ok('a witchkite’s Retribution: offered on a melee hit, not a ranged one', !!offered(fo(false), 'w702', /Retribution/) && !offered(fo(true), 'w702', /Retribution/), JSON.stringify([T._gatherReactions(fo(false)).map(x => x.r.name), T._gatherReactions(fo(true)).map(x => x.r.name)]));
+        // the his/her AC, and the non-breaking space
+        const rx = (id, re) => T._reactionsFor(get(id)).find(r => re.test(r.name));
+        ok('Duvessa Shane’s Parry: AC +2 against a hit', (rx('d702', /^Parry/) || {}).ac === 2 && rx('d702', /^Parry/).when === 'tohit', JSON.stringify(rx('d702', /^Parry/)));
+        ok('a high fae kindguard’s Parry and Riposte: AC +4, and its Fae Claymore back', (rx('f702', /Riposte/) || {}).ac === 4 && !!rx('f702', /Riposte/).counter && T._counterAi(get('f702'), rx('f702', /Riposte/).counter) >= 0, JSON.stringify(rx('f702', /Riposte/)));
+        ok('a nosferatu’s Bloodthirsty Slash, a giant’s Furious Defense: not a strike back', !T._counterOf('A Bloodied creature the nosferatu can see within 40 feet takes damage. The nosferatu moves up to its Speed without provoking Opportunity Attacks and makes a Claw attack against the triggering creature.') && !T._counterOf('After a creature the giant can see is dealt damage by a foe within 20 feet of the giant, the giant makes a chain attack against that foe.'), '');
+      } catch(e){ ok('round 702 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; T._pending = null; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
