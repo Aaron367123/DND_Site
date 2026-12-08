@@ -3134,7 +3134,8 @@ registerPanel('combat',{
     const end = [];
     Object.keys(T).forEach(k => {
       const t = T[k] || {}; if (!(c.conditions || []).includes(k)) return;
-      if (t.endsOnDamage && !t.with) end.push(k);
+      // (wake: a drow's poison sleep ends on damage, the poison stays)
+      if ((t.endsOnDamage && !t.with) || t.wake) end.push(k);
       else if (t.dmgSave && sktRuleOn('condSaves')) this._queueCondSave(c, k, t.dmgSave);
     });
     if (!end.length) return;
@@ -3144,6 +3145,22 @@ registerPanel('combat',{
     c.condTimers = Object.keys(t2).length ? t2 : undefined;
     this._condSaves = (this._condSaves || []).filter(p => !(p.cid === c.id && all.includes(p.cond)));
     this._log(c.name + ' takes damage — ' + all.join(', ') + ' ends');
+  },
+  // What failing a save by 5 or more adds (x.by5, read by sktOnHitCondition /
+  // sktSaveCondition): a drow's hand crossbow's Unconscious while the poison
+  // lasts, a mummy's Paralyzed for as long as its fear, a medusa's
+  // Petrified. Needs the save's total. → 'applied' | 'immune' | 'had' | ''.
+  _inflictBy5(c, x, total, dc){
+    const b = x && x.by5;
+    if (!b || !b.cond || !c || total == null || !(+dc > 0) || +total > +dc - 5) return '';
+    const i = state.combatants.findIndex(y => y.id === c.id); if (i < 0) return '';
+    const now = state.combatants[i];
+    if (this._condImmune(now, b.cond)) return 'immune';
+    if ((now.conditions || []).includes(b.cond)) return 'had';
+    const timer = Object.assign({}, b.with && x.cond && (now.conditions || []).includes(x.cond) ? { with: x.cond } : {}, b.dur ? b.dur : {}, b.wake ? { wake: true } : {});
+    if (Object.keys(timer).length) this._setCondTimer(i, b.cond, timer);
+    else state.combatants[i] = { ...now, conditions: [...(now.conditions || []), b.cond] };
+    return 'applied';
   },
   _inflictCond(c, x, dc, ability, src){
     if (!c || !x || !x.cond) return '';
@@ -3862,6 +3879,9 @@ registerPanel('combat',{
             const now = state.combatants.find(x => x.id === r.id);
             const got = now && (now.hp || 0) > 0 ? this._inflictCond(now, pre.cond, dc, ab, pre.src || null) : '';
             condNote = got === 'applied' ? ' — ' + pre.cond.cond.toLowerCase() : got === 'immune' ? ' — immune to ' + pre.cond.cond.toLowerCase() : '';
+            // …and by 5 or more: a mummy's paralysis with its fear
+            const g5 = now && (now.hp || 0) > 0 && !r.auto ? this._inflictBy5(now, pre.cond, r.total, dc) : '';
+            if (g5 === 'applied') condNote += ' and ' + pre.cond.by5.cond.toLowerCase() + ' (failed by 5 or more)';
           }
           this._log(`${label} — ${c.name} ${r.total} ${r.passed ? 'saved' : 'failed'}${condNote}`);
           if (c.isPC) partyTouched = true;

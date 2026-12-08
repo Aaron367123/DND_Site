@@ -33679,6 +33679,51 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 707 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { T._queue = keepQ; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 708: failing a save by 5 or more. A drow's hand crossbow ("If the saving throw fails by 5 or more, the target is also unconscious while poisoned in this way. The target wakes up if it takes damage"): a save 8 under the DC poisons and knocks out — the sleep tied to the poison, and ended by damage while the poison stays; 3 under only poisons; failed at the table, it's said. A mummy's Dreadful Glare ("also paralyzed for the same duration") paralyzes with its fear; an elder tempest's stun is its own until the end of the target's next turn. 47 stat blocks, all only read --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepO = panelDefs.turnview._onHits;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        state.combatants = [{ id: 'a708', name: 'A708', isPC: false, hp: 30, hpMax: 30, ac: 12, initiative: 15, conditions: [] },
+                            { id: 'b708', name: 'B708', isPC: false, hp: 30, hpMax: 30, ac: 12, initiative: 14, conditions: [] },
+                            { id: 'e708', name: 'E708', isPC: false, hp: 30, hpMax: 30, ac: 12, initiative: 13, conditions: [] }];
+        const add = (e, id) => { C.addMonster(e); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = e.name + ' r708'; m.initiative = 10; return m; };
+        add(find('Drow', 'MM'), 'd708'); add(find('Mummy', 'MM'), 'm708');
+        state.combatRound = 1; state.activeCombatantId = 'd708'; save();
+        const hc = (T._attacksFor(get('d708')) || []).find(a => /Hand Crossbow/i.test(a.name)), oh = hc && hc.onHit;
+        ok('a drow’s hand crossbow: poisoned, and by 5 or more unconscious while poisoned — waking if hurt', !!oh && oh.cond === 'Poisoned' && oh.dc === 13 && oh.by5 && oh.by5.cond === 'Unconscious' && oh.by5.with === true && oh.by5.wake === true, JSON.stringify(oh));
+        const line = (id, rolled) => { T._onHits = [Object.assign({ turn: T._turnKey(), srcId: 'd708', srcName: 'Drow r708', tgtId: id, tgtName: id, name: 'Drow r708’s Hand Crossbow' }, JSON.parse(JSON.stringify(oh)), rolled ? { rolled } : {})]; T._onHitAct('fail', 0); };
+        line('a708', { total: 5, passed: false, detail: '5' });
+        const a = get('a708');
+        ok('…a save of 5 vs DC 13: poisoned and unconscious, the sleep tied to the poison', (a.conditions || []).includes('Poisoned') && (a.conditions || []).includes('Unconscious') && ((a.condTimers || {}).Unconscious || {}).with === 'Poisoned', JSON.stringify([a.conditions, a.condTimers]));
+        ok('…the result says so', /unconscious — failed by 5 or more/.test(String(T._result || '')), String(T._result || '').slice(0, 300));
+        C._condsOnDamage(get('a708'));
+        ok('…hurt: it wakes, still poisoned', !(get('a708').conditions || []).includes('Unconscious') && (get('a708').conditions || []).includes('Poisoned'), JSON.stringify(get('a708').conditions));
+        line('b708', { total: 10, passed: false, detail: '10' });
+        ok('…a save of 10 (3 under): poisoned only', (get('b708').conditions || []).includes('Poisoned') && !(get('b708').conditions || []).includes('Unconscious'), JSON.stringify(get('b708').conditions));
+        line('e708', null);
+        ok('…failed at the table: poisoned, and the line says what 5 under would add', (get('e708').conditions || []).includes('Poisoned') && !(get('e708').conditions || []).includes('Unconscious') && /if it failed by 5 or more, unconscious too/.test(String(T._result || '')), String(T._result || '').slice(0, 300));
+        // a mummy's Dreadful Glare, as the save dialog applies it
+        const dg = (T._attacksFor(get('m708')) || []).find(x => /Dreadful Glare/i.test(x.name));
+        ok('a mummy’s Dreadful Glare: frightened, and by 5 or more paralyzed with it', !!dg && dg.cond && dg.cond.cond === 'Frightened' && dg.cond.by5 && dg.cond.by5.cond === 'Paralyzed' && dg.cond.by5.with === true, JSON.stringify(dg && dg.cond));
+        state.combatants.find(x => x.id === 'b708').conditions = [];
+        state.combatants.find(x => x.id === 'b708').condTimers = undefined;
+        C._inflictCond(get('b708'), dg.cond, 11, 'wis', get('m708'));
+        const g5 = C._inflictBy5(get('b708'), dg.cond, 6, 11);
+        ok('…a save of 6 vs DC 11: paralyzed while frightened', g5 === 'applied' && ((get('b708').condTimers || {}).Paralyzed || {}).with === 'Frightened', JSON.stringify([g5, get('b708').conditions, get('b708').condTimers]));
+        ok('…7 vs DC 11: not', C._inflictBy5(get('e708'), dg.cond, 7, 11) === '' && !(get('e708').conditions || []).includes('Paralyzed'), JSON.stringify(get('e708').conditions));
+        const et = _sktFailBy5('If a target’s saving throw fails by 5 or more, the creature is also stunned until the end of its next turn.');
+        ok('an elder tempest’s stun: until the end of its next turn, its own', et && et.cond === 'Stunned' && !et.with && et.dur && et.dur.kind === 'end-next', JSON.stringify(et));
+        ok('a ghost’s ageing, a bodak’s 0 hit points: not conditions', _sktFailBy5('If the save fails by 5 or more, the target also ages 1d4 × 10 years.') === null && _sktFailBy5('If the saving throw fails by 5 or more, the creature is reduced to 0 hit points unless it is immune to the frightened condition.') === null, 'non');
+        const lo = _sktFailBy5('If the target fails the save by 5 or more, it also has the Unconscious condition while Poisoned in this way.');
+        ok('2024’s “it also has the Unconscious condition while Poisoned in this way” (a drow of Lolth’s)', lo && lo.cond === 'Unconscious' && lo.with === true, JSON.stringify(lo));
+        ok('Yeenoghu’s “also knocked prone”: prone, on its own', JSON.stringify(_sktFailBy5('If the saving throw fails by 5 or more, the target is also knocked prone.')) === '{"cond":"Prone","with":false}', JSON.stringify(_sktFailBy5('If the saving throw fails by 5 or more, the target is also knocked prone.')));
+      } catch(e){ ok('round 708 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { T._onHits = keepO; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

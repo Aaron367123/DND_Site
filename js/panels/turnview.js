@@ -6049,7 +6049,8 @@ registerPanel('turnview', {
     this._onHits.splice(i, 1);
     const t = this._order().find(c => c.id === x.tgtId);
     if (kind === 'x' || !t){ this._render(); return; }
-    let fail = true, why = 'failed at the table', snapped = false;
+    // (tot: the save's total, when it was rolled here — failing by 5 or more can add more)
+    let fail = true, why = 'failed at the table', snapped = false, tot = null;
     const C = panelDefs.combat;
     // Undo puts the line back to answer: the snapshot is taken with it in.
     const snap = label => { this._onHits.splice(i, 0, x); this._snapshot(label); this._onHits.splice(i, 1); snapped = true; };
@@ -6070,7 +6071,7 @@ registerPanel('turnview', {
     } else if (kind === 'roll'){
       const sv = C && typeof C.rollSave === 'function' ? C.rollSave(t, x.ability, x.dc, { cond: x.cond }) : null;
       if (!sv){ this._render(); return; }
-      fail = !sv.passed;
+      fail = !sv.passed; tot = sv.auto ? null : sv.total;
       why = x.ability + ' save ' + (sv.auto ? sv.detail : sv.total + ' vs DC ' + x.dc + ' (' + sv.detail + ')');
       // A character's failure that a die might still turn: asked first.
       const row = { total: sv.auto ? null : sv.total, nat: sv.nat, passed: sv.passed, detail: sv.detail, used: [], cond: x.cond };
@@ -6080,7 +6081,7 @@ registerPanel('turnview', {
         this._setResult(txt, true); this._log.unshift(txt);
         this._render(); return;
       }
-    } else if (x.rolled) why = x.ability + ' save ' + x.rolled.total + ' vs DC ' + x.dc + ' (' + x.rolled.detail + ')';
+    } else if (x.rolled){ why = x.ability + ' save ' + x.rolled.total + ' vs DC ' + x.dc + ' (' + x.rolled.detail + ')'; tot = x.rolled.total; }
     else if (!x.dc) why = '';
     if (!snapped) snap(`${x.name} → ${t.name}: ${this._ohWhat(x)}`);
     if (x.drain){
@@ -6120,6 +6121,16 @@ registerPanel('turnview', {
       if (x.also && C && typeof C._setCondTimer === 'function' && ti >= 0 && add.includes(x.also) && add.includes(x.cond) && (x.alsoTimed ? !!x.dur : x.cond !== 'Grappled'))
         C._setCondTimer(ti, x.also, Object.assign({}, x.alsoTimed ? x.dur : {}, { with: x.cond }));
     }
+    // Failed by 5 or more: "the target is also unconscious while poisoned in
+    // this way" (a drow's hand crossbow), "also paralyzed while poisoned" (a
+    // thri-kreen's bite). Only read, it was; failed at the table, it's said.
+    let by5 = '';
+    if (fail && x.by5 && C && typeof C._inflictBy5 === 'function'){
+      const g = tot != null ? C._inflictBy5(t, x, tot, x.dc) : '';
+      by5 = g === 'applied' ? ', and ' + esc(x.by5.cond.toLowerCase()) + ' — failed by 5 or more' + (x.by5.with ? ' (while ' + esc(x.cond.toLowerCase()) + ')' : '')
+        : g === 'immune' ? ', but can’t be ' + esc(x.by5.cond.toLowerCase())
+        : tot == null ? ' <span class="dim">— if it failed by 5 or more, ' + esc(x.by5.cond.toLowerCase()) + ' too</span>' : '';
+    }
     // pushed straight away from the one whose hit it was, square by square
     let pushed = '';
     if (fail && x.push){
@@ -6130,7 +6141,7 @@ registerPanel('turnview', {
     const got = [x.cond].concat(x.also ? [x.also] : []).filter(n => n && !immune.includes(n));
     const condTxt = !x.cond ? '' : fail && immune.length ? (got.length ? 'is ' + esc(got.join(' and ').toLowerCase()) + ' but ' : '') + 'can’t be ' + esc(immune.join(' or ').toLowerCase()) + (C0._condImmune(t, immune[0]) !== 'immune' ? ' (' + esc(C0._condImmune(t, immune[0])) + ')' : '')
       : 'is ' + esc(x.cond.toLowerCase()) + (x.also ? ' and ' + esc(x.also.toLowerCase()) : '');
-    const txt = `<strong>${esc(t.name)}</strong> ${fail ? [pushed ? 'is ' + esc(pushed) : '', condTxt].filter(Boolean).join(' and ') : 'resists — not ' + esc(this._ohWhat(x)) + (x.onSave ? ', but ' + esc(x.onSave) : '')}`
+    const txt = `<strong>${esc(t.name)}</strong> ${fail ? [pushed ? 'is ' + esc(pushed) : '', condTxt + by5].filter(Boolean).join(' and ') :'resists — not ' + esc(this._ohWhat(x)) + (x.onSave ? ', but ' + esc(x.onSave) : '')}`
       + (why ? ` <span class="dim">(${esc(why)})</span>` : '') + ` <span class="dim">· ${esc(x.name)}</span>`;
     this._setResult(txt, true);
     this._log.unshift(txt);
@@ -7286,6 +7297,8 @@ registerPanel('turnview', {
       const got = C._inflictCond(t, a.cond, a.save.dc, a.save.ability, c);
       condNote = got === 'applied' ? ' — ' + (typeof sktCondText === 'function' ? sktCondText(a.cond) : a.cond.cond).toLowerCase()
         : got === 'immune' ? ' — immune to ' + a.cond.cond.toLowerCase() : got === 'had' ? ' — already ' + a.cond.cond.toLowerCase() : '';
+      // (rolled at the table: by how much isn't known here)
+      if (a.cond.by5 && got !== 'immune') condNote += ' (if it failed by 5 or more, ' + a.cond.by5.cond.toLowerCase() + ' too)';
     }
     this._resolve({
       attackerId: c.id, attacker: c.name, target: this._order().find(x => x.id === t.id) || t, save: true,

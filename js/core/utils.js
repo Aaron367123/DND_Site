@@ -1770,6 +1770,8 @@ function sktOnHitCondition(desc){
     const also = alsoRe.exec(sentences.slice(k).join(' ')) || alsoAfterRe.exec(sentences.slice(k).join(' '));
     if (also && cap(also[1]) !== out.cond) out.also = cap(also[1]);
     if (!out.also && out.cond){ const w = _sktWhileCond(sentences.slice(k, k + 3).join(' '), out.cond); if (w) out.also = w; }
+    // …and what failing it by 5 or more adds (a drow's hand crossbow: unconscious while poisoned)
+    if (out.dc && out.cond){ const b5 = _sktFailBy5(sentences.slice(k, k + 4).join(' ')); if (b5 && b5.cond !== out.cond && b5.cond !== out.also) out.by5 = b5; }
     // Two at once, for as long: a 2024 storm giant's Thunderbolt — "the
     // target has the Blinded and Deafened conditions until the start of the
     // giant's next turn". Only the first was read.
@@ -1802,6 +1804,29 @@ function _sktWhileCond(text, cond){
   const m = new RegExp('\\b(?:While ' + st + '(?: (?:in )?this way)?|Until (?:this|the) (?:effect|' + noun + ') ends),? (?:the target|the creature|it) (?:is|has the) (?:also )?(' + SKT_HIT_CONDS + ')\\b', 'i').exec(String(text || ''));
   const w = m ? m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase() : '';
   return w && w !== cond ? w : '';
+}
+// What failing by 5 or more adds: "If the saving throw fails by 5 or more,
+// the target is also unconscious while poisoned in this way" (a drow's hand
+// crossbow), "If the target fails the saving throw by 5 or more, it is also
+// paralyzed for the same duration" (a mummy's Dreadful Glare), "the creature
+// is instantly petrified" (a medusa's gaze), 2024's "it also has the
+// Unconscious condition while Poisoned in this way", a homunculus's "is
+// instead poisoned for 5 (1d10) minutes and unconscious while poisoned in
+// this way", a pseudodragon's "falls unconscious for the same duration".
+// Not ageing, dropping to 0 or other damage — said, not done.
+//   → { cond, with: bool } — `with`: it lasts while the first condition does. Null for none.
+function _sktFailBy5(text){
+  const C = SKT_HIT_CONDS;
+  const m = new RegExp('\\bfails? (?:the saving throw |the save |it )?(?:against [^,.]+? )?by 5 or more,? (?:the (?:target|creature) |it )?(?:is |has the |also has the |falls |becomes )?(?:also |instead )?(?:instantly |knocked )?(?:(?:' + C + ')[^.]*? and (?:is )?)?(' + C + ')\\b([^.]*)', 'i').exec(String(text || ''));
+  if (!m) return null;
+  const cond = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
+  // (knocked prone: no duration; an elder tempest's "also stunned until the end of its next turn": its own)
+  if (cond === 'Prone') return { cond, with: false };
+  const own = /\buntil the (end|start) of its next turn\b/i.exec(m[2]);
+  if (own) return { cond, with: false, dur: { kind: own[1].toLowerCase() + '-next' } };
+  // (a drow's: "The target wakes up if it takes damage"; a pseudodragon's "or until it takes damage")
+  const wake = cond === 'Unconscious' && /\bwakes? up if it takes damage\b|\buntil it takes damage\b/i.test(String(text).slice(m.index));
+  return { cond, ...(wake ? { wake: true } : {}), with: /\bwhile (?:poisoned|grappled|restrained|frightened|charmed)(?: in this way)?\b|\bfor the same duration\b/i.test(m[2]) || /\balso\b/i.test(m[0].slice(0, m[0].length - m[1].length - m[2].length)) };
 }
 function _sktCondDuration(sen, near, hasDc){
   const out = {};
@@ -1852,6 +1877,8 @@ function sktSaveCondition(desc, saveAt){
         || new RegExp('\\b(?:' + C + ')\\s+or\\s+$', 'i').test(sen.slice(0, m.index + m[0].length - m[1].length))) return null;
       const out = { cond: m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase() };
       const w = _sktWhileCond(sentences.slice(k, k + 4).join(' '), out.cond); if (w) out.also = w;
+      // (a mummy's Dreadful Glare: "fails the saving throw by 5 or more, it is also paralyzed for the same duration")
+      const b5 = _sktFailBy5(sentences.slice(k, k + 4).join(' ')); if (b5 && b5.cond !== out.cond && b5.cond !== out.also) out.by5 = b5;
       // (the repeat save can come a sentence later: a ghost's ageing sits between)
       return Object.assign(out, _sktCondDuration(sen, sentences.slice(k, k + 3).join(' '), true));
     }
