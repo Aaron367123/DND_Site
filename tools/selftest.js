@@ -33504,6 +33504,39 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 703 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { T._ftBetween = keepFt; C.openAreaSave = keepOAS; T._auraPick = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 704: Flyby ("The owl doesn't provoke opportunity attacks when it flies out of an enemy's reach"): an owl leaving a character's reach draws no opportunity attack, a goblin leaving it still does, and a druid wild-shaped into an owl leaving an ogre's draws none (in its own shape it does). 63 stat blocks drew them --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepTok = panelDefs.turnview._tokenFor;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        const owl = find('Owl', 'MM');
+        state.party.push({ id: 'd704', name: 'Dru704', cls: 'druid', level: 4, rules: '2014', hp: 30, hpMax: 30, ac: 12, build: { edition: '2014' }, sheet: {} });
+        state.combatants = [{ id: 'p704', name: 'p704', isPC: true, hp: 30, hpMax: 30, ac: 12, initiative: 5, conditions: [] },
+                            { id: 'd704', name: 'Dru704', isPC: true, hp: 30, hpMax: 30, ac: 12, initiative: 4, conditions: [] }];
+        const add = (e, id) => { C.addMonster(e); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = e.name + ' r704'; m.initiative = 10; return m; };
+        add(owl, 'o704'); add(find('Goblin', 'MM'), 'g704'); add(find('Ogre', 'MM'), 'r704');
+        state.combatRound = 1; state.activeCombatantId = 'o704'; save();
+        // (pixel centres, 50 to a square: p704 at 0,0; the ogre's two squares far off at 1000,1000)
+        const pos = { p704: { x: 25, y: 25, size: 1 }, o704: { x: 75, y: 25, size: 1 }, g704: { x: 25, y: 75, size: 1 }, r704: { x: 1050, y: 1050, size: 2 }, d704: { x: 2000, y: 2000, size: 1 } };
+        T._tokenFor = c => pos[c.id] || null;
+        const leave = (id, from, to) => { const keep = pos[id]; pos[id] = Object.assign({}, keep, to); const r = T._provokedBy(get(id), from).map(c => c.id); return r; };
+        let r = leave('o704', { x: 75, y: 25 }, { x: 375, y: 25 }); pos.o704 = { x: 75, y: 25, size: 1 };
+        ok('an owl flies out of p704’s reach: no opportunity attack (Flyby)', !r.includes('p704'), JSON.stringify(r));
+        state.activeCombatantId = 'g704'; r = leave('g704', { x: 25, y: 75 }, { x: 25, y: 375 }); pos.g704 = { x: 25, y: 75, size: 1 };
+        ok('…a goblin walking out of it: p704 can', r.includes('p704'), JSON.stringify(r));
+        // the druid beside the ogre, then away — in its own shape, then as an owl
+        pos.d704 = { x: 1125, y: 1025, size: 1 }; state.activeCombatantId = 'd704';
+        r = leave('d704', { x: 1125, y: 1025 }, { x: 1425, y: 1025 }); pos.d704 = { x: 1125, y: 1025, size: 1 };
+        ok('Dru704 walks away from the ogre: the ogre can', r.includes('r704'), JSON.stringify(r));
+        state.party.find(p => p.id === 'd704').wildshape = { name: 'Owl', slug: owl._slug, hp: 1, hpMax: 1, ac: 11 };
+        r = leave('d704', { x: 1125, y: 1025 }, { x: 1425, y: 1025 });
+        ok('…wild-shaped into an owl, flying off: it can’t', !r.includes('r704') && !!owl._slug, JSON.stringify([r, owl._slug]));
+      } catch(e){ ok('round 704 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { T._tokenFor = keepTok; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

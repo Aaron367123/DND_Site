@@ -2306,6 +2306,11 @@ registerPanel('turnview', {
       && (f => f != null && f <= 5)(this._ftBetween(o, target))) || null;
   },
   // A trait's text off the stat block ("Martial Advantage" → its sentence).
+  _flyby(c){
+    if (!c) return false;
+    if (c.isPC){ const raw = this._wsRaw(this._wsOf(c)); return !!raw && this._rawList(raw, ['special_abilities', 'trait']).some(t => /^Flyby\b/i.test(String(t.name || ''))); }
+    return !!this._traitText(c, /^Flyby\b/i);
+  },
   _traitText(c, re){
     const C = panelDefs.combat; if (!c || c.isPC || !C || typeof C.statBlockFor !== 'function') return '';
     const e = C.statBlockFor(c), raw = e && (e._raw || e);
@@ -7400,6 +7405,10 @@ registerPanel('turnview', {
     // Tactical Shift: the move after Second Wind, up to half its Speed.
     const ts = mover.tshift, tsMi = ts && typeof sktMoveKey === 'function' && ts.k === sktMoveKey() ? this._moveNow(mover) : null;
     if (tsMi && tsMi.moved <= (+ts.from || 0) + (ts.ft != null ? ts.ft : Math.floor((tsMi.speed || 0) / 2))) return [];
+    // Flyby: "The owl doesn't provoke opportunity attacks when it flies out
+    // of an enemy's reach" — an owl, a peryton, a dragonnel, a 2024 dragon
+    // (63 stat blocks), and a druid wild-shaped into one. It drew them.
+    if (this._flyby(mover)) return [];
     return this._order().filter(c => {
       if (mover.disengaged && !this._hasSentinel(c)) return false;
       if (c.id === mover.id || (c.hp || 0) <= 0 || c.reactionUsed || this._incap(c) || this._surprisedNow(c)) return false;
