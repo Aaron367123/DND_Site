@@ -33541,6 +33541,49 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 704 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { T._tokenFor = keepTok; T._wallCoverAt = keepWall; window.sktSightSrc = keepSight; T._map = keepMap; T._mapCache = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 705: what lasts while the first does. A 2024 chuul's Paralyzing Tentacles ("The target has the Poisoned condition and repeats the save at the end of each of its turns … After 1 minute, it succeeds automatically. While Poisoned, the target has the Paralyzed condition") and a 2014 one's ("poisoned for 1 minute. Until this poison ends, the target is paralyzed"): poisoned and paralyzed, a minute, a save each turn; its Poisoned chip's ✕ takes the Paralyzed with it. A couatl's bite ("Until this poison ends, the target is unconscious"): unconscious while poisoned. A 2024 crocodile's bite: grappled and restrained. A carrion crawler's repeat save, two sentences on, is read. Only the first was read: a chuul's poison paralyzed no one --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        const get = id => state.combatants.find(x => x.id === id);
+        state.combatants = [{ id: 'p705', name: 'p705', isPC: true, hp: 300, hpMax: 300, ac: 1, initiative: 5, conditions: [] }];
+        const add = (n, s, id) => { C.addMonster(find(n, s)); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = n + ' r705'; m.initiative = 10; return m; };
+        add('Chuul', 'XMM', 'c705'); add('Chuul', 'MM', 'h705'); add('Couatl', 'MM', 'q705'); add('Crocodile', 'XMM', 'k705'); add('Carrion Crawler', 'MM', 'w705');
+        state.combatRound = 1; state.activeCombatantId = 'c705'; T._pending = null; T._onHits = []; save();
+        openPanel('turnview'); await sleep(200);
+        const at = (id, re) => T._attacksFor(get(id)).find(a => re.test(a.name)) || {};
+        const c24 = at('c705', /Tentacles/).cond || {}, c14 = at('h705', /Tentacles/).cond || {};
+        ok('a 2024 chuul’s Paralyzing Tentacles: poisoned and paralyzed, a minute, a save at the end of each turn', c24.cond === 'Poisoned' && c24.also === 'Paralyzed' && c24.dur && c24.dur.left === 10 && c24.repeat === true, JSON.stringify(c24));
+        ok('…a 2014 chuul’s (“Until this poison ends, the target is paralyzed”): the same', c14.cond === 'Poisoned' && c14.also === 'Paralyzed' && c14.dur && c14.dur.left === 10 && c14.repeat === true, JSON.stringify(c14));
+        const pi = () => state.combatants.findIndex(x => x.id === 'p705');
+        C._inflictCond(get('p705'), c24, 13, 'con', get('c705'));
+        ok('…failed: p705 is poisoned and paralyzed', ['Poisoned', 'Paralyzed'].every(k => (get('p705').conditions || []).includes(k)), JSON.stringify(get('p705').conditions));
+        C._removeCond(pi(), 'Poisoned');
+        ok('…its Poisoned taken off (the chip’s ✕): the Paralyzed goes with it', !(get('p705').conditions || []).includes('Paralyzed') && !(get('p705').conditions || []).includes('Poisoned') && !((get('p705').condTimers || {}).Paralyzed), JSON.stringify([get('p705').conditions, get('p705').condTimers]));
+        C._inflictCond(get('p705'), c24, 13, 'con', get('c705'));
+        C._toggleCondAtIdx(pi(), 'Poisoned');
+        ok('…and toggled off: the same', !(get('p705').conditions || []).includes('Paralyzed'), JSON.stringify(get('p705').conditions));
+        get('p705').conditions = []; get('p705').condTimers = undefined;
+        // the couatl's bite, failed: unconscious while poisoned
+        const oq = at('q705', /^Bite/).onHit || {};
+        ok('a couatl’s Bite: poisoned, and unconscious while it lasts', oq.cond === 'Poisoned' && oq.also === 'Unconscious' && oq.dc === 13, JSON.stringify(oq));
+        window.sktD = n => (n === 20 ? 15 : 1); T._d = window.sktD;
+        state.activeCombatantId = 'q705'; save();
+        const ai = T._attacksFor(get('q705')).findIndex(a => /^Bite/.test(a.name));
+        T._rollAttack(ai, { attacker: get('q705'), target: get('p705'), mode: 0 }); if (T._pending) T._commit(T._pending, '');
+        const i = (T._onHits || []).findIndex(x => x.tgtId === 'p705');
+        if (i >= 0) T._onHitAct('fail', i);
+        ok('…failed: p705 unconscious, tied to the poison', (get('p705').conditions || []).includes('Unconscious') && ((get('p705').condTimers || {}).Unconscious || {}).with === 'Poisoned', JSON.stringify([i, get('p705').conditions, get('p705').condTimers]));
+        const cw = at('w705', /^Tentacles/).onHit || {};
+        ok('a 2014 carrion crawler’s Tentacles: poisoned a minute, paralyzed while it lasts, a save each turn (two sentences on)', cw.cond === 'Poisoned' && cw.also === 'Paralyzed' && cw.dur && cw.dur.left === 10 && cw.repeat === true, JSON.stringify(cw));
+        const ok2 = at('k705', /^Bite/).onHit || {};
+        ok('a 2024 crocodile’s Bite (“While Grappled, the target has the Restrained condition”): grappled and restrained', ok2.cond === 'Grappled' && ok2.also === 'Restrained', JSON.stringify(ok2));
+      } catch(e){ ok('round 705 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTD; T._pending = null; T._onHits = []; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

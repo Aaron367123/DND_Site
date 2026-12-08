@@ -1769,6 +1769,7 @@ function sktOnHitCondition(desc){
     // the Stunned condition until the grapple ends" — a mind flayer's)
     const also = alsoRe.exec(sentences.slice(k).join(' ')) || alsoAfterRe.exec(sentences.slice(k).join(' '));
     if (also && cap(also[1]) !== out.cond) out.also = cap(also[1]);
+    if (!out.also && out.cond){ const w = _sktWhileCond(sentences.slice(k, k + 3).join(' '), out.cond); if (w) out.also = w; }
     // Two at once, for as long: a 2024 storm giant's Thunderbolt — "the
     // target has the Blinded and Deafened conditions until the start of the
     // giant's next turn". Only the first was read.
@@ -1778,7 +1779,9 @@ function sktOnHitCondition(desc){
     }
     // How long, and whether it can be shaken off: "paralyzed for 1 minute.
     // The target can repeat the saving throw at the end of each of its turns".
-    Object.assign(out, _sktCondDuration(sen, sentences.slice(k, k + 2).join(' '), !!out.dc));
+    // (two on: a carrion crawler's "Until this poison ends, the target is
+    // paralyzed" sits between the poison and its repeat save)
+    Object.assign(out, _sktCondDuration(sen, sentences.slice(k, k + 3).join(' '), !!out.dc));
     return out;
   }
   return null;
@@ -1787,9 +1790,23 @@ function sktOnHitCondition(desc){
 // (`near`): "for 1 minute", "for 3 rounds", "until the end of its next turn"
 // (the target's), "until the end of the otyugh's next turn" (`src`: timed on
 // the attacker's turns), and whether the save is repeated each turn.
+// What lasts while the first does: "Until this poison ends, the target is
+// paralyzed" (a carrion crawler, a 2014 chuul), "While poisoned in this way,
+// the target is also paralyzed" (a hellwasp), 2024's "While Poisoned, the
+// target has the Paralyzed condition" (a chuul) and "While Grappled, the
+// target has the Restrained condition" (a crocodile) — 50 of them. Only the
+// first was read: a chuul's poison paralyzed no one.
+function _sktWhileCond(text, cond){
+  if (!cond) return '';
+  const st = String(cond).toLowerCase(), noun = { poisoned: 'poison', grappled: 'grapple' }[st] || 'effect';
+  const m = new RegExp('\\b(?:While ' + st + '(?: (?:in )?this way)?|Until (?:this|the) (?:effect|' + noun + ') ends),? (?:the target|the creature|it) (?:is|has the) (?:also )?(' + SKT_HIT_CONDS + ')\\b', 'i').exec(String(text || ''));
+  const w = m ? m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase() : '';
+  return w && w !== cond ? w : '';
+}
 function _sktCondDuration(sen, near, hasDc){
   const out = {};
-  const mins = /\bfor (\d+) minutes?\b/i.exec(near), rds = /\bfor (\d+) rounds?\b/i.exec(near);
+  // ("After 1 minute, it succeeds automatically": a 2024 chuul's poison)
+  const mins = /\bfor (\d+) minutes?\b/i.exec(near) || /\bAfter (\d+) minutes?, (?:it|the target|the creature) succeeds automatically\b/i.exec(near), rds = /\bfor (\d+) rounds?\b/i.exec(near);
   const own = /\buntil the (end|start) of (?:its|the target['’]s|the creature['’]s|that creature['’]s) next turn\b/i.exec(sen);
   const src = own ? null : /\buntil the (end|start) of the [a-z][a-z ,'’-]*?['’]s next turn\b/i.exec(sen);
   if (own) out.dur = { kind: own[1].toLowerCase() + '-next' };
@@ -1797,7 +1814,8 @@ function _sktCondDuration(sen, near, hasDc){
   else if (rds) out.dur = { kind: 'rounds', left: +rds[1] };
   else if (mins && +mins[1] <= 10) out.dur = { kind: 'rounds', left: 10 * +mins[1] };
   // (Hold Person: "At the end of each of its turns, the target can make another Wisdom saving throw")
-  if (hasDc && /\b(?:repeat|repeating) the sav(?:ing throw|e) at the end of each of its turns|\bat the end of each of its turns,? (?:repeating|(?:it|the target|the creature) (?:can )?repeats?) the sav|\bat the end of each of its turns,? (?:the target|it|the creature) can make another (?:[a-z]+ )?saving throw/i.test(near)) out.repeat = true;
+  // ("repeats the save at the end of each of its turns": a 2024 chuul's)
+  if (hasDc && /\b(?:repeats?|repeating) the sav(?:ing throw|e) at the end of each of its turns|\bat the end of each of its turns,? (?:repeating|(?:it|the target|the creature) (?:can )?repeats?) the sav|\bat the end of each of its turns,? (?:the target|it|the creature) can make another (?:[a-z]+ )?saving throw/i.test(near)) out.repeat = true;
   return out;
 }
 // What a FAILED save inflicts, for a save action: "or become Frightened for 1
@@ -1833,6 +1851,7 @@ function sktSaveCondition(desc, saveAt){
       if (new RegExp('^\\s*(?:condition\\s+)?or (?:the )?(?:' + C + ')\\b', 'i').test(sen.slice(m.index + m[0].length))
         || new RegExp('\\b(?:' + C + ')\\s+or\\s+$', 'i').test(sen.slice(0, m.index + m[0].length - m[1].length))) return null;
       const out = { cond: m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase() };
+      const w = _sktWhileCond(sentences.slice(k, k + 4).join(' '), out.cond); if (w) out.also = w;
       // (the repeat save can come a sentence later: a ghost's ageing sits between)
       return Object.assign(out, _sktCondDuration(sen, sentences.slice(k, k + 3).join(' '), true));
     }

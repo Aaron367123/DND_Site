@@ -2625,9 +2625,18 @@ registerPanel('combat',{
     if (concDropped || ci < 0 || !this._patchHp(ci)) this._render();
   },
 
+  // A condition taken off, and what came with it and lasts only while it
+  // does (Hypnotic Pattern's Incapacitated with its Charmed, a chuul's
+  // Paralyzed with its Poisoned). Its ✕ left the second on.
+  _dropCondWith(c, cond){
+    const linked = Object.keys((c && c.condTimers) || {}).filter(k => (c.condTimers[k] || {}).with === cond);
+    let tm = this._withoutTimer(c, cond);
+    linked.forEach(k => { if (tm){ tm = Object.assign({}, tm); delete tm[k]; if (!Object.keys(tm).length) tm = undefined; } });
+    return { conditions: ((c && c.conditions) || []).filter(x => x !== cond && !linked.includes(x)), condTimers: tm };
+  },
   _removeCond(i,cond){
     const c = state.combatants[i];
-    state.combatants[i] = {...c, conditions:(c.conditions||[]).filter(x => x !== cond), condTimers: this._withoutTimer(c, cond)};
+    state.combatants[i] = {...c, ...this._dropCondWith(c, cond)};
     save(); this._render();
     // Party panel renders condition chips by cross-referencing combatants by
     // id, but it doesn't subscribe to combat changes — without this nudge,
@@ -3957,8 +3966,8 @@ registerPanel('combat',{
     const has=conds.includes(cond);
     const next=has?conds.filter(x=>x!==cond):[...conds,cond];
     // Toggled either way it starts plain: a timer from an earlier application
-    // must not come back with it.
-    state.combatants[i]={...c,conditions:next,condTimers:this._withoutTimer(c, cond)};
+    // must not come back with it. (Off: what lasted only while it did goes too.)
+    state.combatants[i]=has?{...c,...this._dropCondWith(c, cond)}:{...c,conditions:next,condTimers:this._withoutTimer(c, cond)};
     save();this._render();
     // Mirror to the party panel so PC condition chips stay in sync without
     // waiting for the next party-panel render. Safe when party is closed —

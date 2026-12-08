@@ -6107,8 +6107,10 @@ registerPanel('turnview', {
         C._setCondTimer(ti, x.cond, Object.assign({}, x.dur || {}, x.repeat ? { save: { ab: x.ability.toLowerCase(), dc: x.dc } } : {}, x.concSpell && x.srcId ? { conc: { id: x.srcId, spell: x.concSpell } } : {}));
       // (the second of two, for as long: Deafened with a Thunderbolt's
       // Blinded — it stayed on with no end)
-      if (x.alsoTimed && x.dur && C && typeof C._setCondTimer === 'function' && ti >= 0 && add.includes(x.also))
-        C._setCondTimer(ti, x.also, Object.assign({}, x.dur, { with: x.cond }));
+      // (or for as long as the first lasts — a couatl's Unconscious while its
+      // poison does, a hellwasp's Paralyzed; a grapple's goes with the grapple)
+      if (x.also && C && typeof C._setCondTimer === 'function' && ti >= 0 && add.includes(x.also) && add.includes(x.cond) && (x.alsoTimed ? !!x.dur : x.cond !== 'Grappled'))
+        C._setCondTimer(ti, x.also, Object.assign({}, x.alsoTimed ? x.dur : {}, { with: x.cond }));
     }
     // pushed straight away from the one whose hit it was, square by square
     let pushed = '';
