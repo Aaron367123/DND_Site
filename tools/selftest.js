@@ -33401,12 +33401,14 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
     }
     // -- Round 702: a stat block's reaction that strikes back. A duergar hammerer's Engine of Pain ("Immediately after a creature within 5 feet of the hammerer hits it with an attack roll, the hammerer makes a Hammer attack against that creature") is offered on the hit (never before: its trigger isn't "hit by an attack"), and used, its Hammer is rolled at the attacker without spending its Action; not on a miss. A 2024 pirate captain's Riposte (+3 AC, "On a miss, … one Rapier attack against the triggering creature"): the Rapier when the +3 turns the hit, not when it still hits, and not offered against a bow. Duvessa Shane's Parry ("adds 2 to her AC") and a high fae kindguard's ("adds 4 to its AC") are +2 and +4: they were nothing. A nosferatu's Bloodthirsty Slash (someone else's wound) is no strike back --
     if (!PLAYER){
-      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d, keepFt = panelDefs.turnview._ftBetween;
       const T = panelDefs.turnview, C = panelDefs.combat;
       try {
         for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
         const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
         const get = id => state.combatants.find(x => x.id === id);
+        // (where the map stands is not this round's: unknown, unless set)
+        let ftNow = null; T._ftBetween = () => ftNow;
         state.combatants = [];
         const add = (n, s, id, init) => { C.addMonster(find(n, s)); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = n + ' r702'; m.initiative = init; return m; };
         add('Goblin', 'MM', 'k702', 20); add('Duergar Hammerer', 'MPMM', 'h702', 15); add('Pirate Captain', 'XMM', 'c702', 12);
@@ -33426,6 +33428,9 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         if (row) T._useReaction('h702', row.r.key); await sleep(30);
         ok('…used: its Hammer rolled at the goblin, the reaction spent, its Action not', g.hp < g0 && h.reactionUsed && !h.actionUsed && /Hammer \(Engine of Pain\)/.test(String(T._result || '')), JSON.stringify([g0, g.hp, h.reactionUsed, h.actionUsed, String(T._result || '').replace(/<[^>]+>/g, '').slice(0, 200)]));
         h.reactionUsed = false;
+        ftNow = 10;
+        ok('…10 ft away on the map (“within 5 feet of the hammerer”): not offered', !offered(o, 'h702', /Engine of Pain/), JSON.stringify(T._gatherReactions(o).map(x => x.r.name)));
+        ftNow = null;
         ok('…a fresh reaction, a miss: not offered', !offered(Object.assign({}, o, { hit: false }), 'h702', /Engine of Pain/), JSON.stringify(T._gatherReactions(Object.assign({}, o, { hit: false })).map(x => x.r.name)));
         // Riposte: the +3 turns it (13 + 4 = 17 vs 16, then 19)
         d20 = 13; o = swing('c702', /^Scimitar/); row = offered(o, 'c702', /Riposte/);
@@ -33450,7 +33455,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('a high fae kindguard’s Parry and Riposte: AC +4, and its Fae Claymore back', (rx('f702', /Riposte/) || {}).ac === 4 && !!rx('f702', /Riposte/).counter && T._counterAi(get('f702'), rx('f702', /Riposte/).counter) >= 0, JSON.stringify(rx('f702', /Riposte/)));
         ok('a nosferatu’s Bloodthirsty Slash, a giant’s Furious Defense: not a strike back', !T._counterOf('A Bloodied creature the nosferatu can see within 40 feet takes damage. The nosferatu moves up to its Speed without provoking Opportunity Attacks and makes a Claw attack against the triggering creature.') && !T._counterOf('After a creature the giant can see is dealt damage by a foe within 20 feet of the giant, the giant makes a chain attack against that foe.'), '');
       } catch(e){ ok('round 702 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
-      finally { window.sktD = keepD; T._d = keepTD; T._pending = null; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+      finally { window.sktD = keepD; T._d = keepTD; T._ftBetween = keepFt; T._pending = null; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
     // -- Class features: represented, not just text ------------------------
     {
