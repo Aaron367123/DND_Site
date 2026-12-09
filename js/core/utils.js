@@ -2457,6 +2457,21 @@ function sktDeathBurstsOf(raw){
   });
   return out;
 }
+// Sunlight Hypersensitivity (a vampire's, a bodak's, a nosferatu's): "The
+// vampire takes 20 radiant damage when it starts its turn in sunlight. While
+// in sunlight, it has disadvantage on attack rolls and ability checks."
+// → { name, dmg, dis } or null.
+function sktSunHyperOf(raw){
+  const list = (raw && raw.special_abilities) || [];
+  for (const t of list){
+    const txt = (typeof sktPlainEntries === 'function' ? sktPlainEntries(String(t.desc || '')) : String(t.desc || '')).replace(/[\x01-\x07]/g, '');
+    const a = /\btakes (\d+) radiant damage (?:when|whenever|if) (?:it|he|she|the [\w ]+?) starts? (?:its|his|her) turn in sunlight/i.exec(txt)
+      || /\bWhile in sunlight, [^.]*?\btakes (\d+) radiant damage at the start of (?:its|his|her) turn/i.exec(txt);
+    const d = /\bWhile in sunlight, [^.]*?\bhas disadvantage on attack rolls and ability checks/i.test(txt);
+    if (a || d) return { name: /sunlight hypersensitivity/i.test(String(t.name || '')) ? 'Sunlight Hypersensitivity' : 'sunlight', dmg: a ? +a[1] : 0, dis: d };
+  }
+  return null;
+}
 function sktRegenOf(raw){
   const list = (raw && raw.special_abilities) || [];
   for (const t of list){

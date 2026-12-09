@@ -2358,7 +2358,16 @@ registerPanel('turnview', {
     if (!c) return false;
     if (c.isPC) return (((this._partyOf(c) || {}).sheet || {}).featureList || []).some(f => /^Sunlight Sensitivity\b/i.test(f.name || ''));
     const C = panelDefs.combat;
-    return !!(C && typeof C._hasTrait === 'function' && C._hasTrait(c, /^Sunlight Sensitivity\b/i));
+    return !!(C && typeof C._hasTrait === 'function' && C._hasTrait(c, /^Sunlight Sensitivity\b/i))
+      || !!(this._sunHyper(c) || {}).dis;
+  },
+  // Sunlight Hypersensitivity (a vampire's, a bodak's): disadvantage on
+  // attack rolls and ability checks while in sunlight, and its radiant
+  // damage as its turn starts (the tracker's). → { name, dmg, dis } or null.
+  _sunHyper(c){
+    const C = panelDefs.combat;
+    const h = c && !c.isPC && C && typeof C._sunHyper === 'function' ? C._sunHyper(c) : null;
+    return h && (h.dis || h.dmg) ? h : null;
   },
   // Light Sensitivity (a cloaker, a shadow demon, a darkling, a meenlock):
   // "While in bright light, the cloaker has disadvantage on attack rolls"
@@ -6896,7 +6905,7 @@ registerPanel('turnview', {
     const sg = n => (n < 0 ? '−' : '+') + Math.abs(n);
     const ex = !p && typeof sktMonsterExh === 'function' ? sktMonsterExh(c, 'check') : { bonus: 0, dis: false };
     const fx = p && typeof csRollEffects === 'function' ? csRollEffects(p, 'check:' + skill)
-      : { adv: [], dis: ['poisoned', 'frightened'].filter(n => this._hasCond(c, n)).concat(ex.dis ? ['exhaustion'] : [], (av => av ? [av.name] : [])(((state.combatants || []).find(x => x.id === c.id) || c).averse), (ls => ls && ls.checks && this._inBrightLight(c) ? ['light sensitivity'] : [])(this._lightSensitive(c))), bonus: ex.bonus };
+      : { adv: [], dis: ['poisoned', 'frightened'].filter(n => this._hasCond(c, n)).concat(ex.dis ? ['exhaustion'] : [], (av => av ? [av.name] : [])(((state.combatants || []).find(x => x.id === c.id) || c).averse), (ls => ls && ls.checks && this._inBrightLight(c) ? ['light sensitivity'] : [])(this._lightSensitive(c)), state.combatSunlight && (this._sunHyper(c) || {}).dis ? ['sunlight'] : []), bonus: ex.bonus };
     const mode = fx.adv.length && !fx.dis.length ? 1 : fx.dis.length && !fx.adv.length ? -1 : 0;
     const a = sktD20Lucky(c, n => this._d(n)), b = mode ? sktD20Lucky(c, n => this._d(n)) : null;
     const rolled = b == null ? a : mode > 0 ? Math.max(a, b) : Math.min(a, b), nat = this._reliable(c, skill, rolled);

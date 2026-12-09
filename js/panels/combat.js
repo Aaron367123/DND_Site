@@ -1860,6 +1860,21 @@ registerPanel('combat',{
     if (!this._regenCache.has(raw)) this._regenCache.set(raw, sktRegenOf(raw));
     return this._regenCache.get(raw);
   },
+  // Sunlight Hypersensitivity → { name, dmg, dis } (sktSunHyperOf) or null.
+  _sunHyper(c){
+    const raw = c && !c.isPC && ((this.statBlockFor(c) || {})._raw);
+    return raw && typeof sktSunHyperOf === 'function' ? sktSunHyperOf(raw) : null;
+  },
+  // Its turn starting in the scene's sunlight (the Turn View's In sunlight
+  // switch): the radiant damage it takes.
+  _sunStart(id){
+    if (!state.combatSunlight) return;
+    const i = state.combatants.findIndex(x => x.id === id), c = state.combatants[i];
+    if (!c || c.isPC || c.dead) return;
+    const h = this._sunHyper(c); if (!h || !h.dmg) return;
+    this._log(`${c.name} starts its turn in sunlight — ${h.dmg} radiant (${h.name})`);
+    this._applyHpDelta(i, -h.dmg, 'radiant');
+  },
   _noteRegenHamper(c, dmgType){
     const r = this._regenFor(c); if (!r) return;
     const t = String(dmgType || '').toLowerCase();
@@ -1872,6 +1887,8 @@ registerPanel('combat',{
     const hp = +c.hp || 0, max = +c.hpMax || 0;
     if (r.needHp && hp <= 0) return;
     if (r.bloodied && !(hp <= max / 2)) return;
+    // ("isn't in sunlight": not while the scene's In sunlight switch is on)
+    if (state.combatSunlight && /\bisn'?t in [^;]*\bsunlight\b/i.test(r.ifText || '')){ this._log(`${c.name} doesn't regenerate (${r.name}) — it's in sunlight`); return; }
     const amt = hampered ? r.reduced : r.hp;
     const by = [r.types.length && r.types.join(' or ') + ' damage', r.magic && 'a magic weapon', r.crit && 'a critical hit'].filter(Boolean).join(', ');
     if (hampered && !amt){
@@ -1927,7 +1944,7 @@ registerPanel('combat',{
       state.activeCombatantId = state.combatants[0].id;
       state.combatRound = Math.max(1, state.combatRound || 0);
       this._refreshTurnEconomy(state.activeCombatantId);
-      this._regenerate(state.activeCombatantId);
+      this._regenerate(state.activeCombatantId); this._sunStart(state.activeCombatantId);
     } else {
       const prevInit = +state.combatants[cur].initiative || 0;
       // Past the dead: a monster at 0 HP has no turn to take (even a troll
@@ -1946,7 +1963,7 @@ registerPanel('combat',{
       const nextInit = +state.combatants[ni].initiative || 0;
       if ((wrapped || prevInit >= 20) && nextInit < 20) this._lairCheck();
       this._refreshTurnEconomy(state.activeCombatantId);
-      this._regenerate(state.activeCombatantId);
+      this._regenerate(state.activeCombatantId); this._sunStart(state.activeCombatantId);
     }
     save();this._render();
   },
@@ -1989,7 +2006,7 @@ registerPanel('combat',{
     }
     state.activeCombatantId = state.combatants[ni].id;
     this._refreshTurnEconomy(state.activeCombatantId);
-    this._regenerate(state.activeCombatantId);
+    this._regenerate(state.activeCombatantId); this._sunStart(state.activeCombatantId);
     this._log(`${c.name} removed — turn passes to ${state.combatants[ni].name}`);
   },
 

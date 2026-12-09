@@ -33990,6 +33990,55 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; T._d = keepTd; T._tokenFor = keepTok; T._wallCoverAt = keepWall; T._map = keepMap; T._mapCache = null; T._pending = null; T._queue = null;
         state.combatSunlight = keepSun; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 716: Sunlight Hypersensitivity. "The vampire takes 20 radiant damage when it starts its turn in sunlight. While in sunlight, it has disadvantage on attack rolls and ability checks" — a vampire and its spawn (2014 and 2024), a bodak, a nosferatu, a vampiric mist: with the Turn View's In sunlight switch on (offered on its turn now), its turn starts with the radiant damage, its Regeneration ("isn't in sunlight") doesn't work, and its attacks and checks are at disadvantage. Off, nothing. It was a line in the stat block --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepSun = state.combatSunlight;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepTd = T._d, keepTok = T._tokenFor, keepWall = T._wallCoverAt, keepMap = T._map;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        state.combatants = [{ id: 'p716', name: 'P716', isPC: true, hp: 500, hpMax: 500, ac: 5, initiative: 30, conditions: [] }];
+        C.addMonster(find('Vampire Spawn', 'MM')); C.addMonster(find('Bodak', 'VGM')); C.addMonster(find('Ogre', 'MM')); await sleep(20);
+        const ids = state.combatants.slice(1).map(c => c.id), vsId = ids[0], bdId = ids[1], ogId = ids[2], get = id => state.combatants.find(c => c.id === id);
+        [vsId, bdId, ogId].forEach((id, k) => Object.assign(get(id), { hp: 50, hpMax: 100, initiative: 20 - k }));
+        state.combatants.sort((a, b) => b.initiative - a.initiative);
+        const pos = { p716: { x: 25, y: 25, size: 1, cid: 'p716', isPC: true, label: 'P716' } };
+        pos[vsId] = { x: 75, y: 25, size: 1, cid: vsId }; pos[bdId] = { x: 25, y: 75, size: 1, cid: bdId }; pos[ogId] = { x: 75, y: 75, size: 1, cid: ogId };
+        T._tokenFor = c => pos[c.id] || null;
+        T._map = () => ({ cs: 50, ftPerCell: 5, gridType: 'square', light: 'bright', drawings: [], tokens: [] });
+        T._wallCoverAt = () => '';
+        window.sktD = n => (n === 20 ? 12 : 3); T._d = n => window.sktD(n);
+        state.combatSunlight = false; state.combatRound = 1; state.activeCombatantId = 'p716'; save();
+        const hy = (n, src) => { const e = find(n, src); return e && sktSunHyperOf(e._raw || e); };
+        const hx = [hy('Vampire', 'XMM'), hy('Vampiric Mist', 'MPMM'), hy('Kas the Betrayer', 'VEoR'), hy('Vampire Nightbringer', 'XMM'), hy('Ogre', 'MM')];
+        ok('read: a 2024 vampire (“if it starts”) 20, a vampiric mist (“whenever”) 10, Kas (“While in sunlight, Kas takes 20 radiant damage at the start of his turn”) 20, a nightbringer 10; an ogre none', hx[0] && hx[0].dmg === 20 && hx[0].dis && hx[1] && hx[1].dmg === 10 && hx[2] && hx[2].dmg === 20 && hx[2].dis && hx[3] && hx[3].dmg === 10 && !hx[4], JSON.stringify(hx));
+        C._nextTurn();
+        ok('no sunlight: the vampire spawn’s turn — it regenerates (50 → 60), no radiant', state.activeCombatantId === vsId && get(vsId).hp === 60, JSON.stringify([state.activeCombatantId === vsId, get(vsId).hp]));
+        C._nextTurn();
+        ok('…the bodak’s: nothing (50)', get(bdId).hp === 50, JSON.stringify(get(bdId).hp));
+        state.combatSunlight = true; state.activeCombatantId = 'p716';
+        C._nextTurn();
+        ok('in sunlight: the vampire spawn doesn’t regenerate and takes 20 radiant (60 → 40)', get(vsId).hp === 40 && get(vsId).regenHampered === true, JSON.stringify([get(vsId).hp, get(vsId).regenHampered]));
+        const atk = who => { T._mapCache = null; T._pending = null; T._queue = null; T._adv = 0; const as = T._attacksFor(get(who)); T._rollAttack(as.findIndex(a => !a.save && !a.spell), { attacker: get(who), target: get('p716'), mode: 0 }); T._pending = null; T._queue = null; return String(T._result || ''); };
+        let r = atk(vsId);
+        ok('…its attack at disadvantage', /sunlight/.test(r), r.slice(0, 300));
+        const chk = T._rollCheck(get(vsId), 'stealth', 3);
+        ok('…and its ability check', /disadvantage: [^)]*sunlight/.test(chk.detail), chk.detail);
+        openPanel('turnview'); T._render(); await sleep(50);
+        ok('…the In sunlight switch is on its turn', !!document.querySelector('[data-tv="sun"]'));
+        C._nextTurn();
+        ok('…the bodak takes its 5 (50 → 45)', get(bdId).hp === 45, JSON.stringify(get(bdId).hp));
+        C._nextTurn();
+        ok('…the ogre nothing (50)', get(ogId).hp === 50, JSON.stringify(get(ogId).hp));
+        r = atk(ogId);
+        ok('…nor its attack', !/sunlight/.test(r), r.slice(0, 300));
+        state.combatSunlight = false; state.activeCombatantId = 'p716';
+        C._nextTurn();
+        ok('out of the sun, the turn after the radiant: Regeneration hampered (40)', get(vsId).hp === 40, JSON.stringify(get(vsId).hp));
+      } catch(e){ ok('round 716 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._tokenFor = keepTok; T._wallCoverAt = keepWall; T._map = keepMap; T._mapCache = null; T._pending = null; T._queue = null;
+        state.combatSunlight = keepSun; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
