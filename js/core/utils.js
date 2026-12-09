@@ -2273,6 +2273,37 @@ function sktOngoingOf(desc){
   if (/\bfor 1 minute\b/i.test(s)) out.left = 10;
   return out;
 }
+// A hit that attaches the attacker to its target: a stirge's ("the stirge
+// attaches to the target. While attached, the stirge doesn't attack.
+// Instead, at the start of each of the stirge's turns, the target loses 5
+// (1d4 + 3) hit points due to blood loss … It does so after it drains 10 hit
+// points of blood from the target or the target dies. A creature, including
+// the target, can use its action to detach the stirge"), a 2024 stirge's 5
+// (2d4) necrotic, a wretched's, a space eel's; a giant tick's or a
+// darkmantle's, which hurt nothing more but take "a successful DC 13
+// Strength check" to pull off (the darkmantle "has advantage on its attack
+// rolls" against it meanwhile).
+// → { parts, lose?, cap?, check?: { dc, ab }, adv?, noAtk } or null.
+function sktAttachOf(desc){
+  const s = String(desc || '').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1').replace(/\s+/g, ' ');
+  if (!/\battaches to the target\b/i.test(s)) return null;
+  const T = '(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)';
+  const D = '\\b(\\d+)(?: \\((\\d*d\\d+(?:\\s*[+−-]\\s*\\d+)?)\\))? ' + T + ' damage';
+  const part = (avg, dice, type) => ({ avg: +avg, dice: String(dice || avg).replace(/\s+/g, '').replace(/−/g, '-'), type: String(type || '').toLowerCase() });
+  const out = { parts: [] };
+  let m = new RegExp('\\btakes ' + D + ' at the start of each of (?:the [^.,]+?[\'’]s|its) turns\\b', 'i').exec(s)
+       || new RegExp('\\bat the start of each of the [^.,]+?[\'’]s turns, the target takes ' + D, 'i').exec(s);
+  if (m) out.parts = [part(m[1], m[2], m[3])];
+  // (a 2014 stirge's: hit points lost, not damage — nothing resists it)
+  else if ((m = /\bat the start of each of the [^.,]+?[’']s turns, the target loses (\d+) \((\d*d\d+(?:\s*[+−-]\s*\d+)?)\) hit points\b/i.exec(s))){ out.parts = [part(m[1], m[2], '')]; out.lose = true; }
+  const cap = /\bafter it drains (\d+) hit points\b/i.exec(s); if (cap) out.cap = +cap[1];
+  const ck = /\bsuccessful (?:DC )?(\d+) (Strength|Dexterity)(?: \((?:Athletics|Acrobatics)\))? check\b/i.exec(s);
+  if (ck) out.check = { dc: +ck[1], ab: ck[2].slice(0, 3).toLowerCase() };
+  if (/\bWhile attached to (?:the|a) target, the [^.,]+? can attack (?:no other creature except|only) the target but has advantage on its attack rolls\b/i.test(s)) out.adv = true;
+  out.noAtk = /\bWhile attached, the [^.,]+? (?:doesn['’]t attack|can['’]t attack)\b/i.test(s) ? 'all'
+    : /\bWhile attached, the [^.,]+? can['’]t make ([A-Z][\w ]*?) attacks\b/.test(s) ? /\bWhile attached, the [^.,]+? can['’]t make ([A-Z][\w ]*?) attacks\b/.exec(s)[1] : '';
+  return out;
+}
 // What a swallow does, off its text: a behir's ("the target is also swallowed,
 // and the grapple ends. While swallowed, the target is blinded and
 // restrained, it has Cover against attacks and other effects outside the
@@ -2367,6 +2398,9 @@ function sktParseMonsterAttacks(raw){
         if (parsed.swallowHit){ parsed.onHit = parsed.swallowHit; delete parsed.swallowHit; }
         // …and damage that goes on each turn (sktOngoingOf: on fire, burning,
         // covered in acid): the hit's, or a failed save's
+        // …or it latches on (sktAttachOf: a stirge, a tick, a darkmantle)
+        const at = parsed.toHit && !parsed.save ? sktAttachOf(a.desc) : null;
+        if (at) parsed.onHit = Object.assign({}, parsed.onHit || {}, { attach: at });
         const og = sktOngoingOf(a.desc);
         if (og && !(parsed.cond && (parsed.cond.dot || parsed.cond.swallow)) && !(parsed.onHit && (parsed.onHit.dot || parsed.onHit.swallow))){
           if (parsed.toHit && !parsed.save) parsed.onHit = Object.assign({}, parsed.onHit || {}, { ongoing: og });

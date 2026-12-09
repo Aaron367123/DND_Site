@@ -629,7 +629,47 @@ registerPanel('combat',{
     this._log(t.name + ' — ' + og.label + ': ' + og.parts.map(p => p.avg + ' ' + p.type).join(' + ') + ' at the start of each of its turns' + (og.left ? ', for 1 minute' : ''));
     return t;
   },
+  // Latched on (sktAttachOf): the target carries what it takes on the
+  // attacker's turns (ongoing, 'att:' + its id), the attacker what it's on.
+  _attach(t, at, src, name){
+    if (!t || !at || !src || t.dead || (!t.isPC && (t.hp || 0) <= 0)) return t;
+    const s = state.combatants.find(x => x.id === src.id); if (!s) return t;
+    if (s.attachedTo && s.attachedTo.id !== t.id) this._detach(s, 'moved on');
+    const key = 'att:' + s.id;
+    t.ongoing = Object.assign({}, t.ongoing, { [key]: { key, label: s.name + ' attached', attach: true, name: name || (s.name + ' attached'), parts: (at.parts || []).map(p => Object.assign({}, p)),
+      whose: 'source', at: 'start', byId: s.id, by: s.name, lose: at.lose || undefined, cap: at.cap || undefined, drained: 0, check: at.check || undefined } });
+    s.attachedTo = { id: t.id, name: t.name, adv: !!at.adv, noAtk: at.noAtk || '' };
+    this._log(s.name + ' attaches to ' + t.name + ((at.parts || []).length ? ' — ' + at.parts.map(p => p.avg + ' ' + (p.type || 'hit points')).join(' + ') + ' at the start of each of its turns' : ''));
+    return t;
+  },
+  // Off: pulled off, let go, drained its fill, or either of them gone.
+  _detach(s, why){
+    if (!s || !s.attachedTo) return;
+    const t = state.combatants.find(x => x.id === s.attachedTo.id), key = 'att:' + s.id;
+    if (t && t.ongoing){ delete t.ongoing[key]; if (!Object.keys(t.ongoing).length) t.ongoing = undefined; }
+    this._log(s.name + ' detaches from ' + s.attachedTo.name + (why ? ' (' + why + ')' : ''));
+    s.attachedTo = null;
+  },
+  _releaseAttached(){
+    if (document.body.classList.contains('player-mode')) return false;
+    let changed = false;
+    const down = x => !x || x.dead || (!x.isPC && (x.hp || 0) <= 0);
+    (state.combatants || []).forEach(s => {
+      if (!s || !s.attachedTo) return;
+      const t = state.combatants.find(x => x.id === s.attachedTo.id);
+      if (down(s) || !t || t.dead || (!t.isPC && (t.hp || 0) <= 0) || !(t.ongoing && t.ongoing['att:' + s.id])){ this._detach(s, down(s) ? s.name + ' is down' : !t ? t === undefined ? 'gone' : '' : (t.dead || (t.hp || 0) <= 0) ? t.name + ' is down' : 'pulled off'); changed = true; }
+    });
+    // (a target's leftover, its attacker gone)
+    (state.combatants || []).forEach(t => {
+      if (!t || !t.ongoing) return;
+      Object.keys(t.ongoing).forEach(k => { if (!/^att:/.test(k)) return; const s = state.combatants.find(x => x.id === k.slice(4)); if (!s || !s.attachedTo || s.attachedTo.id !== t.id){ delete t.ongoing[k]; changed = true; } });
+      if (t.ongoing && !Object.keys(t.ongoing).length) t.ongoing = undefined;
+    });
+    if (changed) save();
+    return changed;
+  },
   _endOngoing(t, key, why){
+    if (t && /^att:/.test(String(key))){ const s = state.combatants.find(x => x.id === String(key).slice(4)); if (s && s.attachedTo && s.attachedTo.id === t.id){ this._detach(s, why); return; } }
     if (!t || !t.ongoing || !t.ongoing[key]) return;
     const d = t.ongoing[key];
     delete t.ongoing[key];
@@ -677,6 +717,7 @@ registerPanel('combat',{
   _render(){
     this._releaseGrapples();
     this._releaseSwallowed();
+    this._releaseAttached();
     this._syncExtras();
     this._takeSummonRequests();
     this._endConcOnIncap();
@@ -3618,6 +3659,7 @@ registerPanel('combat',{
         const d = x.ongoing[k];
         if (d.whose === 'target' ? x.id !== c.id : d.byId !== c.id) return;
         if (d.left){ d.turns = (d.turns || 0) + 1; if (d.turns > d.left){ this._endOngoing(x, k, 'a minute is up'); return; } }
+        if (!(d.parts || []).length) return;
         this._condSaves = (this._condSaves || []).filter(q => !(q.cid === x.id && q.dot && q.dot.ongoing === k));
         this._condSaves.push({ k: (typeof uid === 'function' ? uid() : String(Date.now()) + x.id + k), cid: x.id, cond: '__dot', dot: Object.assign({}, d, { ongoing: k }) });
         any = true;
@@ -3721,14 +3763,14 @@ registerPanel('combat',{
       if (p.dot){
         const parts = p.dot.parts || [];
         return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="${esc(p.dot.name)}">
-        <div class="cond-save-what">${p.dot.cond || p.dot.ongoing ? '' : '⛓ '}<b>${esc(c.name)}</b> — ${p.dot.ongoing ? esc(p.dot.name) + (p.dot.name === p.dot.label ? '' : ' (' + esc(p.dot.label) + ')') : p.dot.cond ? esc(p.dot.name) + ' (' + esc(p.dot.label || p.dot.cond.toLowerCase()) + ')' : 'held by ' + esc(p.dot.name)}: <b>${parts.map(x => x.avg + (String(x.dice) === String(x.avg) ? '' : ' (' + esc(x.dice) + ')') + ' ' + esc(x.type)).join(' + ')}</b></div>
+        <div class="cond-save-what">${p.dot.cond || p.dot.ongoing ? '' : '⛓ '}<b>${esc(c.name)}</b> — ${p.dot.ongoing ? esc(p.dot.name) + (p.dot.name === p.dot.label ? '' : ' (' + esc(p.dot.label) + ')') : p.dot.cond ? esc(p.dot.name) + ' (' + esc(p.dot.label || p.dot.cond.toLowerCase()) + ')' : 'held by ' + esc(p.dot.name)}: <b>${parts.map(x => x.avg + (String(x.dice) === String(x.avg) ? '' : ' (' + esc(x.dice) + ')') + ' ' + esc(x.type || 'hit points lost')).join(' + ')}</b></div>
         <div class="cond-save-btns">
           <button class="btn small primary" data-csp="roll">🎲 Roll</button>
           ${parts.map((x, j) => `<input type="number" class="cs-their" data-part="${j}" min="0" placeholder="${esc(x.dice)}" aria-label="The table's roll, ${esc(x.type)}" style="width:5.5em">`).join('')}
           <button class="btn small" data-csp="their">Typed</button>
           <button class="btn small" data-csp="avg">${parts.reduce((n, x) => n + x.avg, 0)}</button>
           <button class="btn small" data-csp="fail">Skip</button>
-          ${p.dot.ongoing ? `<button class="btn small" data-csp="end" title="${p.dot.key === 'covered' ? 'Scraped or washed off' : 'Put out: doused, or rolled out'} before it hurt — no damage, and it's over">${p.dot.key === 'covered' ? 'Scraped off' : 'Put out'}</button>` : ''}
+          ${p.dot.ongoing ? `<button class="btn small" data-csp="end" title="${p.dot.attach ? 'Pulled off, or let go' : p.dot.key === 'covered' ? 'Scraped or washed off' : 'Put out: doused, or rolled out'} before it hurt — no damage, and it's over">${p.dot.attach ? 'Detached' : p.dot.key === 'covered' ? 'Scraped off' : 'Put out'}</button>` : ''}
         </div></div>`;
       }
       const bonus = this.saveBonus(c, p.ab);
@@ -3767,7 +3809,7 @@ registerPanel('combat',{
       // escaped, saved, cleared by hand: nothing to deal)
       if (!this._condSaveLive(p)){ this._condSaves = this._condSaves.filter(x => x.k !== k); this._renderCondSaves(); return; }
       // (put out, scraped off — by anyone — before it hurt: over, nothing dealt)
-      if (how === 'end' && p.dot.ongoing){ this._condSaves = this._condSaves.filter(x => x.k !== k); if (c){ this._endOngoing(c, p.dot.ongoing, p.dot.key === 'covered' ? 'scraped off' : 'put out'); save(); this._render(); panelDefs.turnview?._render?.(); } this._renderCondSaves(); return; }
+      if (how === 'end' && p.dot.ongoing){ this._condSaves = this._condSaves.filter(x => x.k !== k); if (c){ this._endOngoing(c, p.dot.ongoing, p.dot.attach ? 'pulled off' : p.dot.key === 'covered' ? 'scraped off' : 'put out'); save(); this._render(); panelDefs.turnview?._render?.(); } this._renderCondSaves(); return; }
       const parts = p.dot.parts || [];
       let rs = null;
       if (how === 'their'){
@@ -3784,11 +3826,14 @@ registerPanel('combat',{
         parts.forEach((x, j) => {
           const j2 = state.combatants.findIndex(y => y.id === p.cid); if (j2 < 0) return;
           this._applyHpDelta(j2, -(+rs[j].total || 0), x.type);
-          said.push(rs[j].total + ' ' + x.type + ' (' + (rs[j].detail || x.dice) + ')' + (this._lastDamageNote && this._lastDamageNote !== '(' + x.type + ')' ? ' ' + this._lastDamageNote : ''));
+          said.push(rs[j].total + ' ' + (x.type || 'hit points lost') + ' (' + (rs[j].detail || x.dice) + ')' + (this._lastDamageNote && this._lastDamageNote !== '(' + x.type + ')' ? ' ' + this._lastDamageNote : ''));
         });
         const now = state.combatants.find(x => x.id === p.cid) || c;
         // (a 2024 frog's, once: "If that damage doesn't kill it, the frog disgorges it")
         if (p.dot.once && now.swallowedBy && (now.hp || 0) > 0 && !now.dead) this._unswallow(now, 'disgorged');
+        // (a stirge's: "after it drains 10 hit points of blood from the target", it lets go)
+        const og = p.dot.ongoing && now.ongoing && now.ongoing[p.dot.ongoing];
+        if (og && og.attach && og.cap){ og.drained = (og.drained || 0) + rs.reduce((n, r) => n + (+r.total || 0), 0); if (og.drained >= og.cap) this._endOngoing(now, p.dot.ongoing, 'drained ' + og.drained + ' hit points'); }
         const line = `${p.dot.name}: ${said.join(' + ')} · ${now.hp} HP`;
         this._log(`${c.name} — ${line}`);
         const T = panelDefs.turnview;

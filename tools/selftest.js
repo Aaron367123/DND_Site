@@ -34350,6 +34350,64 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 723 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; C._condSaves = keepSaves; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 724: latched on. A stirge's Blood Drain ("the stirge attaches to the target. While attached, the stirge doesn't attack. Instead, at the start of each of the stirge's turns, the target loses 5 (1d4 + 3) hit points due to blood loss … after it drains 10 hit points of blood from the target or the target dies"), a 2024 stirge's 5 (2d4) necrotic, a wretched's, a space eel's; a giant tick's or a darkmantle's DC 13 Strength check to pull off, the darkmantle's advantage meanwhile: 15 stat blocks. It was only text --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepTd = T._d, keepSaves = (C._condSaves || []).slice(), keepArm = T._armed;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        const row = (n, src, an) => sktParseMonsterAttacks(find(n, src)._raw || find(n, src)).find(a => a.name.startsWith(an));
+        const st = row('Stirge', 'MM', 'Blood Drain'), sx = row('Stirge', 'XMM', 'Proboscis'), dm = row('Darkmantle', 'XMM', 'Crush'), og = row('Ogre', 'MM', 'Greatclub');
+        const at = r => r && r.onHit && r.onHit.attach;
+        ok('a stirge’s Blood Drain: attaches, 5 (1d4+3) hit points lost a turn, until 10 drained; a 2024 stirge’s 2d4 necrotic', at(st) && at(st).lose && at(st).cap === 10 && at(st).parts[0].dice === '1d4+3' && at(sx) && at(sx).parts[0].type === 'necrotic' && /latched on/.test(T._ohWhat(st.onHit)), JSON.stringify([at(st), at(sx)]));
+        ok('a darkmantle’s Crush: a DC 13 STR check to pull off, advantage on it; an ogre’s greatclub: nothing', at(dm) && at(dm).check && at(dm).check.dc === 13 && at(dm).check.ab === 'str' && at(dm).adv && !at(og), JSON.stringify([at(dm), og && og.onHit]));
+        state.combatants = [];
+        C.addMonster(find('Stirge', 'MM')); C.addMonster(find('Ogre', 'MM')); C.addMonster(find('Darkmantle', 'XMM')); await sleep(20);
+        const [sid, oid, did] = state.combatants.map(c => c.id), get = id => state.combatants.find(c => c.id === id);
+        Object.assign(get(sid), { initiative: 20 }); Object.assign(get(oid), { initiative: 15, hp: 100, hpMax: 100 }); Object.assign(get(did), { initiative: 10 });
+        state.combatRound = 1; state.activeCombatantId = sid; C._condSaves = []; save();
+        window.sktD = n => (n === 20 ? 2 : 4); T._d = n => window.sktD(n);
+        T._onHits = []; T._queueOnHit({ onHit: st.onHit, target: get(oid), attacker: 'Stirge', attackerId: sid, label: 'Blood Drain' }); T._onHitAct('ok', 0);
+        ok('it hits: the stirge on the ogre — “has Stirge attached — 1d4+3 hit points at the start of each of its turns”', !!(get(sid).attachedTo || {}).id && !!(get(oid).ongoing || {})['att:' + sid] && /has Stirge attached — 1d4\+3 hit points/.test(T._log[0] || ''), JSON.stringify([get(sid).attachedTo, T._log[0]]));
+        ok('…the stirge’s bar: “Attached to Ogre”, Detach; the ogre’s: Detach Stirge', /Attached to Ogre/.test(T._renderEconomy(get(sid))) && /data-tv="selfdetach"/.test(T._renderEconomy(get(sid))) && /Detach Stirge/.test(T._renderEconomy(get(oid))), '');
+        C._nextTurn(); C._nextTurn(); C._nextTurn();
+        let card = (C._condSaves || []).find(p => p.dot && p.cid === oid);
+        ok('…the stirge’s next turn: a card on the ogre, “5 (1d4+3) hit points lost”, Detached on it', state.activeCombatantId === sid && !!card && /hit points lost/.test(C._condSaveCards()) && /Detached/.test(C._condSaveCards()), JSON.stringify(C._condSaves));
+        const hp0 = get(oid).hp;
+        if (card) C._answerCondSave(card.k, 'roll');
+        ok('…rolled: 7 lost (4+3); still attached (7 of 10)', get(oid).hp === hp0 - 7 && !!get(sid).attachedTo, JSON.stringify([hp0, get(oid).hp, get(oid).ongoing]));
+        C._nextTurn(); C._nextTurn(); C._nextTurn();
+        card = (C._condSaves || []).find(p => p.dot && p.cid === oid); if (card) C._answerCondSave(card.k, 'avg');
+        ok('…another 5, 12 drained: it lets go', !get(sid).attachedTo && !(get(oid).ongoing || {})['att:' + sid], JSON.stringify([get(sid).attachedTo, get(oid).ongoing]));
+        T._onHits = []; T._queueOnHit({ onHit: st.onHit, target: get(oid), attacker: 'Stirge', attackerId: sid, label: 'Blood Drain' }); T._onHitAct('ok', 0);
+        get(oid).ongoing['att:' + sid].drained = 7;
+        T._onHits = []; T._queueOnHit({ onHit: st.onHit, target: get(oid), attacker: 'Stirge', attackerId: sid, label: 'Blood Drain' }); T._onHitAct('ok', 0);
+        ok('a hit while already attached: not attached again (7 drained, still)', get(oid).ongoing['att:' + sid].drained === 7, JSON.stringify(get(oid).ongoing));
+        get(sid).stood = 0; T._selfDetach(get(sid));
+        ok('the stirge lets go on its own: off, 5 ft of its movement', !get(sid).attachedTo && !(get(oid).ongoing || {})['att:' + sid] && get(sid).stood === 5, JSON.stringify([get(sid).attachedTo, get(sid).stood]));
+        T._onHits = []; T._queueOnHit({ onHit: st.onHit, target: get(oid), attacker: 'Stirge', attackerId: sid, label: 'Blood Drain' }); T._onHitAct('ok', 0);
+        get(oid).actionUsed = false; await T._putOut(get(oid), 'att:' + sid, 'act');
+        ok('the ogre pulls it off: its action, the stirge detached', !get(sid).attachedTo && !!get(oid).actionUsed, JSON.stringify([get(sid).attachedTo, get(oid).actionUsed]));
+        T._onHits = []; T._queueOnHit({ onHit: dm.onHit, target: get(oid), attacker: 'Darkmantle', attackerId: did, label: 'Crush' }); T._onHitAct('ok', 0);
+        const mods = T._condMods(get(did), get(oid)), mods2 = T._condMods(get(sid), get(oid)), mods3 = T._condMods(get(did), get(sid));
+        ok('a darkmantle attached: advantage on its attacks against the ogre (not a stirge’s, nor its against anyone else)', mods.adv.includes('attached to it') && !mods2.adv.includes('attached to it') && !mods3.adv.includes('attached to it'), JSON.stringify([mods.adv, mods2.adv, mods3.adv]));
+        C._condSaves = []; state.activeCombatantId = oid; C._nextTurn();
+        ok('…its turn: no damage card (a darkmantle drains nothing)', state.activeCombatantId === did && !(C._condSaves || []).some(p => p.dot && p.cid === oid), JSON.stringify(C._condSaves));
+        get(oid).actionUsed = false; await T._putOut(get(oid), 'att:' + did, 'check');
+        ok('…the DC 13 STR check failed (rolled 2): still attached', !!get(did).attachedTo && /still attached/.test(T._log[0] || ''), T._log[0]);
+        await T._putOut(get(oid), 'att:' + did, 'check', 15);
+        ok('…15 typed: off', !get(did).attachedTo, JSON.stringify(get(did).attachedTo));
+        T._onHits = []; T._queueOnHit({ onHit: dm.onHit, target: get(oid), attacker: 'Darkmantle', attackerId: did, label: 'Crush' }); T._onHitAct('ok', 0);
+        T._onHits = []; T._queueOnHit({ onHit: dm.onHit, target: get(oid), attacker: 'Darkmantle', attackerId: did, label: 'Crush' }); T._onHitAct('ok', 0);
+        C._endOngoing(get(oid), 'att:' + did, 'pulled off');
+        ok('ended from the target’s side: the darkmantle let go at once', !get(did).attachedTo, JSON.stringify(get(did).attachedTo));
+        T._onHits = []; T._queueOnHit({ onHit: dm.onHit, target: get(oid), attacker: 'Darkmantle', attackerId: did, label: 'Crush' }); T._onHitAct('ok', 0);
+        get(did).hp = 0; C._render();
+        ok('…the darkmantle killed: no longer attached', !get(did).attachedTo && !(get(oid).ongoing || {})['att:' + did], JSON.stringify([get(did).attachedTo, get(oid).ongoing]));
+      } catch(e){ ok('round 724 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; C._condSaves = keepSaves; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
