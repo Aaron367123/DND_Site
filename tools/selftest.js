@@ -34125,6 +34125,36 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 718 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; C._condSaves = keepSaves; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 719: a water elemental's Freeze. "If the elemental takes cold damage, it partially freezes; its speed is reduced by 20 feet until the end of its next turn" (2024: "its Speed decreases by 20 feet"): cold damage it takes now takes 20 ft off its move budget through the end of its next turn. Other damage doesn't. It was a line --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepTok = T._tokenFor, keepMap = T._map;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        state.combatants = [];
+        C.addMonster(find('Water Elemental', 'MM')); C.addMonster(find('Water Elemental', 'XMM')); C.addMonster(find('Ogre', 'MM')); await sleep(20);
+        const [eid, xid, oid] = state.combatants.map(c => c.id), get = id => state.combatants.find(c => c.id === id), ix = id => state.combatants.findIndex(c => c.id === id);
+        [eid, xid, oid].forEach((id, k) => Object.assign(get(id), { initiative: 20 - k, hp: 100, hpMax: 100 }));
+        const pos = {}; pos[eid] = { x: 25, y: 25, size: 2, cid: eid }; pos[xid] = { x: 225, y: 25, size: 2, cid: xid }; pos[oid] = { x: 425, y: 25, size: 2, cid: oid };
+        T._tokenFor = c => pos[c.id] || null;
+        T._map = () => ({ cs: 50, ftPerCell: 5, gridType: 'square', light: 'bright', drawings: [], tokens: [] });
+        state.combatRound = 1; state.activeCombatantId = oid; save();
+        const budget = id => { const keep = state.activeCombatantId; state.activeCombatantId = id; T._mapCache = null; const b = (T._moveNow(get(id)) || {}).budget; state.activeCombatantId = keep; return b; };
+        const b0 = budget(eid);
+        C._applyHpDelta(ix(eid), -5, 'fire'); C._applyHpDelta(ix(oid), -5, 'cold');
+        ok('fire on a water elemental, cold on an ogre: neither slowed', !get(eid).slowed && !get(oid).slowed, JSON.stringify([get(eid).slowed, get(oid).slowed]));
+        C._applyHpDelta(ix(eid), -5, 'cold'); C._applyHpDelta(ix(xid), -5, 'cold');
+        ok('cold on both water elementals (2014, 2024): 20 ft slower through the end of their next turns', (get(eid).slowed || {}).ft === 20 && get(eid).slowed.left === 1 && (get(xid).slowed || {}).ft === 20, JSON.stringify([get(eid).slowed, get(xid).slowed]));
+        const b1 = budget(eid);
+        ok('…its move budget ' + b0 + ' → ' + b1 + ' ft', b0 === 30 && b1 === 10, JSON.stringify([b0, b1]));
+        C._nextTurn();
+        ok('…still on its turn', state.activeCombatantId === eid && (get(eid).slowed || {}).ft === 20, JSON.stringify(get(eid).slowed));
+        C._nextTurn();
+        ok('…gone when that turn ends', !get(eid).slowed && budget(eid) === 30, JSON.stringify(get(eid).slowed));
+      } catch(e){ ok('round 719 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { T._tokenFor = keepTok; T._map = keepMap; T._mapCache = null; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

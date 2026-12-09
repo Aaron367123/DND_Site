@@ -3288,6 +3288,14 @@ registerPanel('combat',{
         c.averse = { name: String(t.name || 'Aversion'), left: c.id === state.activeCombatantId ? 2 : 1 };
         return;
       }
+      // A water elemental's Freeze: "If the elemental takes cold damage, it
+      // partially freezes; its speed is reduced by 20 feet until the end of
+      // its next turn" (2024: "its Speed decreases by 20 feet").
+      const f = /\btakes (\w+) damage, (?:it [^;.]*; )?its speed (?:is reduced|decreases) by (\d+) feet until the end of its next turn/i.exec(txt);
+      if (f && f[1].toLowerCase() === String(type).toLowerCase()){
+        c.slowed = { endBy: c.id, left: c.id === state.activeCombatantId ? 2 : 1, ft: +f[2], why: String(t.name || '') };
+        return;
+      }
     }
   },
   _hasTrait(c, re){
