@@ -6189,7 +6189,8 @@ registerPanel('turnview', {
       t.conditions = [...new Set([...(t.conditions || []), ...add])];
       // Who holds it: a grapple ends with them, and (2024) the grappled
       // creature's attacks on anyone else are at disadvantage.
-      if (add.includes('Grappled')) t.grappledBy = { id: x.srcId, name: x.srcName, escape: x.escape || null, also: x.also || null };
+      // (and what it deals each turn while it holds: x.dot, as the tracker's turns start)
+      if (add.includes('Grappled')) t.grappledBy = Object.assign({ id: x.srcId, name: x.srcName, escape: x.escape || null, also: x.also || null }, x.dot ? { dot: Object.assign({ name: x.name }, x.dot) } : {});
       if (add.includes('Charmed') && x.srcId) t.charmedBy = { id: x.srcId, name: x.srcName };
       if (add.includes('Frightened') && x.srcId) t.frightenedBy = { id: x.srcId, name: x.srcName };
       // Its duration and its repeat save, on the tracker's own condition
@@ -7380,7 +7381,7 @@ registerPanel('turnview', {
     // What the failed save inflicts besides damage (Frightful Presence's fear).
     let condNote = '';
     if (!half && !rider && a.cond && C && typeof C._inflictCond === 'function'){
-      const got = C._inflictCond(t, a.cond, a.save.dc, a.save.ability, c);
+      const got = C._inflictCond(t, a.cond.dot ? Object.assign({ name: c.name + '’s ' + a.name }, a.cond) : a.cond, a.save.dc, a.save.ability, c);
       condNote = got === 'applied' ? ' — ' + (typeof sktCondText === 'function' ? sktCondText(a.cond) : a.cond.cond).toLowerCase()
         : got === 'immune' ? ' — immune to ' + a.cond.cond.toLowerCase() : got === 'had' ? ' — already ' + a.cond.cond.toLowerCase() : '';
       // (rolled at the table: by how much isn't known here)

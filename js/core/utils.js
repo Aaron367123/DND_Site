@@ -1739,6 +1739,30 @@ function sktParseMonsterAttack(action){
 // ends, the target is restrained"). A condition the sentence only TESTS for
 // ("If the target is prone, …") is not one it inflicts.
 const SKT_HIT_CONDS = 'blinded|charmed|deafened|frightened|grappled|incapacitated|paralyzed|petrified|poisoned|prone|restrained|stunned|unconscious';
+// Damage a grapple deals each turn, while it lasts: "takes 10 (2d6 + 3)
+// slashing damage at the start of each of the gaj's turns" (`whose`:
+// 'source', on the grappler's turns) or "…of its turns" ('target'). Only
+// what ends with the grapple ("until the grapple ends", "Until this grapple
+// ends", or a rug of smothering's "In addition, at the start of each of the
+// target's turns, the target takes 10 (2d6 + 3) bludgeoning damage" after
+// its grapple). Two at once: a trapper's "17 (4d6 + 3) bludgeoning damage
+// plus 3 (1d6) acid damage". → { parts: [{ avg, dice, type }], whose } or null.
+function _sktGrappleDot(text){
+  const s = String(text || '');
+  const T = '(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)';
+  const D = '(\\d+) \\((\\d*d\\d+(?:\\s*[+−-]\\s*\\d+)?)\\) ' + T + ' damage';
+  const W = '(its|the target[\'’]s|[^.,]+?[\'’]s) turns?\\b';
+  let m = new RegExp('\\btakes ' + D + '(?: plus ' + D + ')? at the start of each of ' + W, 'i').exec(s), whose, at;
+  if (m){ whose = m[7]; at = 1; }
+  else if ((m = new RegExp('\\bat the start of each of ' + W + ',? (?:the target|it|the creature) takes ' + D + '(?: plus ' + D + ')?', 'i').exec(s))){ whose = m[1]; at = 2; }
+  else return null;
+  // (ends with the grapple: said so, or said of a grapple's target)
+  if (!/\buntil (?:this|the) grapple ends\b|\bgrappled\b|\bgrapple\b/i.test(s)) return null;
+  const parts = [];
+  for (let k = at; k + 2 < m.length && k <= at + 3; k += 3) if (m[k] != null) parts.push({ avg: +m[k], dice: m[k + 1].replace(/\s+/g, '').replace(/−/g, '-'), type: m[k + 2].toLowerCase() });
+  if (!parts.length) return null;
+  return { parts, whose: /^(its|the target)/i.test(whose) ? 'target' : 'source' };
+}
 function sktOnHitCondition(desc){
   const s = String(desc || '');
   const at = s.search(/\bHit:/i); if (at < 0) return null;
@@ -1762,6 +1786,8 @@ function sktOnHitCondition(desc){
     if (m){ out = { cond: null, drain: { type: (m[3] || '').toLowerCase() } }; if (m[1]){ out.dc = +m[1]; out.ability = AB[m[2].toLowerCase()]; } }
     else if ((m = saveRe.exec(body))) out = { cond: cap(m[3]), dc: +m[1], ability: AB[m[2].toLowerCase()] };
     else if ((m = flatRe.exec(body))){ out = { cond: cap(m[1]) }; if (m[2]) out.escape = +m[2]; }
+    // (no verb: "and the target Grappled (escape DC 13)" — Miros Xelbrin's Bear Hug)
+    else if ((m = /\bthe target (grappled) \(escape DC (\d+)\)/i.exec(body))) out = { cond: 'Grappled', escape: +m[2] };
     if (!out) continue;
     const when = ifM ? ifM[1].trim() : '';
     if (when && !/^the target is a creature$/i.test(when)) out.when = when;
@@ -1770,6 +1796,10 @@ function sktOnHitCondition(desc){
     const also = alsoRe.exec(sentences.slice(k).join(' ')) || alsoAfterRe.exec(sentences.slice(k).join(' '));
     if (also && cap(also[1]) !== out.cond) out.also = cap(also[1]);
     if (!out.also && out.cond){ const w = _sktWhileCond(sentences.slice(k, k + 3).join(' '), out.cond); if (w) out.also = w; }
+    // …and what the grapple does each turn: "Until the grapple ends, the
+    // target takes 10 (2d6 + 3) slashing damage at the start of each of the
+    // gaj's turns" (a tree blight's root, an aboleth spawn's tentacle).
+    if (out.cond === 'Grappled'){ const d = _sktGrappleDot(sentences.slice(k, k + 4).join(' ')); if (d) out.dot = d; }
     // …and what failing it by 5 or more adds (a drow's hand crossbow: unconscious while poisoned)
     if (out.dc && out.cond){ const b5 = _sktFailBy5(sentences.slice(k, k + 4).join(' ')); if (b5 && b5.cond !== out.cond && b5.cond !== out.also) out.by5 = b5; }
     // Two at once, for as long: a 2024 storm giant's Thunderbolt — "the
@@ -1877,6 +1907,11 @@ function sktSaveCondition(desc, saveAt){
         || new RegExp('\\b(?:' + C + ')\\s+or\\s+$', 'i').test(sen.slice(0, m.index + m[0].length - m[1].length))) return null;
       const out = { cond: m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase() };
       const w = _sktWhileCond(sentences.slice(k, k + 4).join(' '), out.cond); if (w) out.also = w;
+      // (a grapple that hurts each turn: a 2024 tree blight's root, a trapper)
+      if (out.cond === 'Grappled'){
+        const d = _sktGrappleDot(sentences.slice(k, k + 4).join(' ')); if (d) out.dot = d;
+        const e = /\(escape DC (\d+)\)/i.exec(sen); if (e) out.escape = +e[1];
+      }
       // (a mummy's Dreadful Glare: "fails the saving throw by 5 or more, it is also paralyzed for the same duration")
       const b5 = _sktFailBy5(sentences.slice(k, k + 4).join(' ')); if (b5 && b5.cond !== out.cond && b5.cond !== out.also) out.by5 = b5;
       // (the repeat save can come a sentence later: a ghost's ageing sits between)

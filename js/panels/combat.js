@@ -1761,6 +1761,7 @@ registerPanel('combat',{
     c.legOnce = undefined;
     this._tickCondTimers(c, 'start');
     this._tickByTimers(c, 'start');
+    this._grappleDots(c);
     // A Shield cast through the Turn View on someone without a sheet switch
     // for it: its +5 ends now.
     if (c.shieldAc){ c.ac = Math.max(0, (+c.ac || 0) - c.shieldAc); c.shieldAc = undefined; }
@@ -3237,6 +3238,9 @@ registerPanel('combat',{
       this._setCondTimer(i, x.also, Object.assign({}, dur || {}, conc, { with: x.cond }, x.endsOnDamage ? { endsOnDamage: true } : {}));
     // Who charmed it: "can't attack the charmer or target it with harmful abilities".
     if (low === 'charmed' && src) state.combatants[i] = { ...state.combatants[i], charmedBy: { id: src.id, name: src.name } };
+    // …and who holds it (the grapple ends with them), with what the grapple
+    // deals each turn (a trapper's, a 2024 tree blight's: _grappleDots).
+    if (low === 'grappled' && src) state.combatants[i] = { ...state.combatants[i], grappledBy: Object.assign({ id: src.id, name: src.name, escape: x.escape || null, also: x.also || null }, x.dot ? { dot: Object.assign({ name: x.name || (src.name + '’s grapple') }, x.dot) } : {}) };
     // …and what frightened it: it can't willingly move closer.
     if (low === 'frightened' && src) state.combatants[i] = { ...state.combatants[i], frightenedBy: { id: src.id, name: src.name } };
     return 'applied';
@@ -3475,6 +3479,27 @@ registerPanel('combat',{
   // "until the start of YOUR next turn" — the monk's — and Physician's Touch
   // poisons "until the end of your next turn". The timer carries `by` (the
   // source's id); this runs as the source's turn starts or ends.
+  // A grapple that hurts each turn (grappledBy.dot, from the hit): "Until the
+  // grapple ends, the target takes 10 (2d6 + 3) slashing damage at the start
+  // of each of the gaj's turns". As that turn starts — the grappler's, or the
+  // held creature's own ("of its turns") — a card asks for the damage:
+  // rolled here, the table's roll typed in, or its average. Not once the
+  // grapple has ended or the grappler is down.
+  _grappleDots(c){
+    if (!c) return;
+    let any = false;
+    (state.combatants || []).forEach(x => {
+      const gb = x && x.grappledBy, d = gb && gb.dot;
+      if (!d || x.dead || !(x.conditions || []).some(k => /^grappled$/i.test(String(k)))) return;
+      const src = (state.combatants || []).find(y => y.id === gb.id);
+      if (!src || src.dead || (+src.hp || 0) <= 0) return;
+      if (d.whose === 'target' ? x.id !== c.id : gb.id !== c.id) return;
+      this._condSaves = (this._condSaves || []).filter(q => !(q.cid === x.id && q.dot));
+      this._condSaves.push({ k: (typeof uid === 'function' ? uid() : String(Date.now()) + x.id), cid: x.id, cond: '__dot', dot: Object.assign({ by: gb.name, byId: gb.id }, d) });
+      any = true;
+    });
+    if (any) setTimeout(() => this._renderCondSaves(), 0);
+  },
   _tickByTimers(src, phase){
     if (!src) return;
     (state.combatants || []).forEach(x => {
@@ -3520,6 +3545,7 @@ registerPanel('combat',{
   _condSaveLive(p){
     const c = this._condSaveWho(p); if (!c) return false;
     if (p.heal) return !c.dead;
+    if (p.dot) return !c.dead && (c.conditions || []).some(k => /^grappled$/i.test(String(k))) && !!c.grappledBy && c.grappledBy.id === p.dot.byId;
     if (p.conc){
       if (!c.isPC) return c.concentration === p.conc;
       const pc = state.party.find(x => x.id === c.id);
@@ -3565,6 +3591,18 @@ registerPanel('combat',{
           <button class="btn small" data-csp="their">Their roll</button>
           <button class="btn small" data-csp="fail">Skip</button>
         </div></div>`;
+      if (p.dot){
+        const parts = p.dot.parts || [];
+        return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="${esc(p.dot.name)}">
+        <div class="cond-save-what">⛓ <b>${esc(c.name)}</b> — held by ${esc(p.dot.name)}: <b>${parts.map(x => x.avg + ' (' + esc(x.dice) + ') ' + esc(x.type)).join(' + ')}</b></div>
+        <div class="cond-save-btns">
+          <button class="btn small primary" data-csp="roll">🎲 Roll</button>
+          ${parts.map((x, j) => `<input type="number" class="cs-their" data-part="${j}" min="0" placeholder="${esc(x.dice)}" aria-label="The table's roll, ${esc(x.type)}" style="width:5.5em">`).join('')}
+          <button class="btn small" data-csp="their">Typed</button>
+          <button class="btn small" data-csp="avg">${parts.reduce((n, x) => n + x.avg, 0)}</button>
+          <button class="btn small" data-csp="fail">Skip</button>
+        </div></div>`;
+      }
       const bonus = this.saveBonus(c, p.ab);
       if (p.conc) return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="Concentration save">
         <div class="cond-save-what">🌀 <b>${esc(c.name)}</b> — took damage: CON save DC ${p.dc} to keep <b>${esc(p.conc)}</b></div>
@@ -3596,6 +3634,36 @@ registerPanel('combat',{
     const i = state.combatants.findIndex(c => c.id === p.cid);
     const c = state.combatants[i];
     if (p.conc){ this._answerConcSave(p, this._condSaveWho(p), how); return; }
+    if (p.dot){
+      const parts = p.dot.parts || [];
+      let rs = null;
+      if (how === 'their'){
+        const card = Array.from(document.querySelectorAll('.cond-save[data-k]')).find(x => x.dataset.k === k);
+        const typed = key != null && key !== '' ? String(key).split(',') : parts.map((x, j) => { const inp = card && card.querySelector('.cs-their[data-part="' + j + '"]'); return inp ? inp.value : ''; });
+        const bad = parts.findIndex((x, j) => typed[j] == null || String(typed[j]).trim() === '' || !(Math.floor(+typed[j]) >= 0));
+        if (bad >= 0){ const inp = card && card.querySelector('.cs-their[data-part="' + bad + '"]'); if (inp) inp.focus(); return; }
+        rs = parts.map((x, j) => ({ total: Math.floor(+typed[j]), detail: x.dice + ' ' + Math.floor(+typed[j]) + ' (rolled)' }));
+      } else if (how === 'roll') rs = parts.map(x => sktRollDice(x.dice));
+      else if (how === 'avg') rs = parts.map(x => ({ total: x.avg, detail: 'average' }));
+      this._condSaves = this._condSaves.filter(x => x.k !== k);
+      if (rs && c && i >= 0){
+        const said = [];
+        parts.forEach((x, j) => {
+          const j2 = state.combatants.findIndex(y => y.id === p.cid); if (j2 < 0) return;
+          this._applyHpDelta(j2, -(+rs[j].total || 0), x.type);
+          said.push(rs[j].total + ' ' + x.type + ' (' + (rs[j].detail || x.dice) + ')' + (this._lastDamageNote && this._lastDamageNote !== '(' + x.type + ')' ? ' ' + this._lastDamageNote : ''));
+        });
+        const now = state.combatants.find(x => x.id === p.cid) || c;
+        const line = `${p.dot.name}: ${said.join(' + ')} · ${now.hp} HP`;
+        this._log(`${c.name} — ${line}`);
+        const T = panelDefs.turnview;
+        if (T && Array.isArray(T._log)) T._log.unshift('<strong>' + esc(c.name) + '</strong> — ' + esc(line));
+        if (typeof showToast === 'function') showToast(c.name + ' — ' + line);
+        save(); this._render(); panelDefs.party?._render?.();
+      }
+      this._renderCondSaves();
+      return;
+    }
     if (p.heal){
       let n = null;
       if (how === 'their'){

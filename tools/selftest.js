@@ -34039,6 +34039,63 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; T._d = keepTd; T._tokenFor = keepTok; T._wallCoverAt = keepWall; T._map = keepMap; T._mapCache = null; T._pending = null; T._queue = null;
         state.combatSunlight = keepSun; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 717: a grapple that hurts each turn. "Until the grapple ends, the target takes 10 (2d6 + 3) slashing damage at the start of each of the gaj's turns" — Miros Xelbrin's Bear Hug (SKT), a tree blight's root (2014 and 2024), a rug of smothering ("at the start of each of the target's turns, the target takes"), a trapper's 17 bludgeoning plus 3 acid, 56 attacks: the grapple (from a hit or a failed save) now remembers it, and as that turn starts — the grappler's or the held creature's — a card asks for the damage: rolled, the table's roll typed, or the average. Not once the grapple has ended. A save's grapple didn't say who held it at all --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepSaves = (C._condSaves || []).slice();
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        const act = (n, src, an) => { const r = find(n, src), raw = r && (r._raw || r); return [].concat((raw && raw.actions) || []).find(a => a.name.startsWith(an)); };
+        const bh = sktOnHitCondition(act('Miros Xelbrin', 'SKT', 'Bear Hug').desc);
+        ok('Miros’s Bear Hug (“the target Grappled (escape DC 13) and takes 5 (1d4 + 3) … at the start of each of Miros’s turns”): grappled, 5 on his turns', bh && bh.cond === 'Grappled' && bh.escape === 13 && bh.dot && bh.dot.whose === 'source' && bh.dot.parts.length === 1 && bh.dot.parts[0].dice === '1d4+3' && bh.dot.parts[0].type === 'bludgeoning', JSON.stringify(bh));
+        const rug = sktOnHitCondition(act('Rug of Smothering', 'MM', 'Smother').desc);
+        ok('a rug of smothering (“at the start of each of the target’s turns, the target takes 10 (2d6 + 3)”): on the target’s turns', rug && rug.dot && rug.dot.whose === 'target' && rug.dot.parts[0].avg === 10, JSON.stringify(rug && rug.dot));
+        const tp = (sktParseMonsterAttack(act('Trapper', 'VGM', 'Smother')) || {}).cond;
+        ok('a trapper’s save: grappled (escape 14), 17 bludgeoning plus 3 acid on its own turns', tp && tp.cond === 'Grappled' && tp.escape === 14 && tp.dot && tp.dot.parts.length === 2 && tp.dot.parts[1].type === 'acid' && tp.dot.whose === 'target', JSON.stringify(tp));
+        const ogre = sktOnHitCondition(act('Ogre', 'MM', 'Greatclub').desc);
+        ok('…an ogre’s club: nothing', !ogre || !ogre.dot, JSON.stringify(ogre));
+        state.combatants = [];
+        C.addMonster(find('Miros Xelbrin', 'SKT')); C.addMonster(find('Ogre', 'MM')); C.addMonster(find('Trapper', 'VGM')); await sleep(20);
+        const [mid, oid, tid] = state.combatants.map(c => c.id), get = id => state.combatants.find(c => c.id === id);
+        Object.assign(get(mid), { initiative: 20, hp: 60, hpMax: 60 }); Object.assign(get(oid), { initiative: 15, hp: 100, hpMax: 100 }); Object.assign(get(tid), { initiative: 10, hp: 60, hpMax: 60 });
+        state.combatRound = 1; state.activeCombatantId = mid; C._condSaves = []; save();
+        T._onHits = []; T._queueOnHit({ onHit: bh, target: get(oid), attacker: 'Miros Xelbrin', attackerId: mid, label: 'Bear Hug' });
+        T._onHitAct('ok', 0);
+        ok('Miros’s hit: the ogre is grappled, held by him, with the hug’s damage', (get(oid).conditions || []).includes('Grappled') && (get(oid).grappledBy || {}).id === mid && !!(get(oid).grappledBy.dot), JSON.stringify(get(oid).grappledBy));
+        C._nextTurn();
+        ok('…the ogre’s own turn: no card (it’s on Miros’s)', !(C._condSaves || []).some(p => p.dot), JSON.stringify(C._condSaves));
+        C._nextTurn(); C._nextTurn();
+        let card = (C._condSaves || []).find(p => p.dot && p.cid === oid);
+        ok('…Miros’s next turn: a card for the ogre', state.activeCombatantId === mid && !!card && /⛓/.test(C._condSaveCards()), JSON.stringify([state.activeCombatantId === mid, C._condSaves]));
+        if (card) C._answerCondSave(card.k, 'avg');
+        ok('…its average: 5 bludgeoning (100 → 95)', get(oid).hp === 95, JSON.stringify(get(oid).hp));
+        C._nextTurn(); C._nextTurn(); C._nextTurn();
+        card = (C._condSaves || []).find(p => p.dot && p.cid === oid);
+        if (card) C._answerCondSave(card.k, 'their', '3');
+        ok('…the table’s 3 typed (95 → 92)', !!card && get(oid).hp === 92, JSON.stringify([!!card, get(oid).hp]));
+        window.sktD = () => 2;
+        C._nextTurn(); C._nextTurn(); C._nextTurn();
+        card = (C._condSaves || []).find(p => p.dot && p.cid === oid);
+        if (card) C._answerCondSave(card.k, 'roll');
+        ok('…rolled here: 1d4 (2) + 3 (92 → 87)', !!card && get(oid).hp === 87, JSON.stringify([!!card, get(oid).hp]));
+        const oi = state.combatants.findIndex(c => c.id === oid);
+        state.combatants[oi] = Object.assign({}, get(oid), { conditions: [] });   // (its chip's ✕: the record may stay)
+        C._nextTurn(); C._nextTurn(); C._nextTurn();
+        ok('…the grapple ended (the condition off): no card', !(C._condSaves || []).some(p => p.dot), JSON.stringify(C._condSaves));
+        // A save's grapple: the trapper's, on its target's own turns.
+        C._condSaves = [];
+        C._inflictCond(get(oid), tp, 14, 'Dexterity', get(tid));
+        ok('the trapper’s failed save: grappled, held by the trapper (escape 14), with its damage', (get(oid).grappledBy || {}).id === tid && get(oid).grappledBy.escape === 14 && !!get(oid).grappledBy.dot, JSON.stringify(get(oid).grappledBy));
+        state.activeCombatantId = mid; C._nextTurn();
+        card = (C._condSaves || []).find(p => p.dot && p.cid === oid);
+        const html = C._condSaveCards();
+        ok('…the ogre’s turn: a card, a box for each die', state.activeCombatantId === oid && !!card && (html.match(/cs-their/g) || []).length === 2, JSON.stringify([state.activeCombatantId === oid, !!card]));
+        if (card) C._answerCondSave(card.k, 'their', '10,2');
+        ok('…10 bludgeoning and 2 acid typed (87 → 75)', get(oid).hp === 75, JSON.stringify(get(oid).hp));
+      } catch(e){ ok('round 717 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; C._condSaves = keepSaves; T._onHits = []; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
