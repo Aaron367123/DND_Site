@@ -33906,6 +33906,48 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 713 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
+    // -- Round 714: Aversion to Fire. "If the golem takes fire damage, it has disadvantage on attack rolls and ability checks until the end of its next turn" — a flesh golem (2014 "Aversion of Fire", 2024), an oblex, a tomb guardian, a gibberling: fire damage taken now puts its attacks and checks at disadvantage, named, through the end of its next turn (taken on its own turn, through the one after). Other damage doesn't; undo keeps it. It was a line in the stat block --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepTd = T._d, keepTok = T._tokenFor, keepWall = T._wallCoverAt, keepSight = window.sktSightSrc, keepMap = T._map;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        state.combatants = [{ id: 'p714', name: 'P714', isPC: true, hp: 500, hpMax: 500, ac: 5, initiative: 20, conditions: [] }];
+        C.addMonster(find('Flesh Golem', 'MM')); C.addMonster(find('Ogre', 'MM')); await sleep(20);
+        const fgId = state.combatants[1].id, ogId = state.combatants[2].id, get = id => state.combatants.find(c => c.id === id), ix = id => state.combatants.findIndex(c => c.id === id);
+        Object.assign(get(fgId), { hp: 200, hpMax: 200 }); Object.assign(get(ogId), { hp: 200, hpMax: 200 });
+        const pos = { p714: { x: 25, y: 25, size: 1, cid: 'p714', isPC: true, label: 'P714' } };
+        pos[fgId] = { x: 75, y: 25, size: 1, cid: fgId }; pos[ogId] = { x: 25, y: 75, size: 1, cid: ogId };
+        T._tokenFor = c => pos[c.id] || null;
+        T._map = () => ({ cs: 50, ftPerCell: 5, gridType: 'square', light: 'bright', drawings: [], tokens: [] });
+        T._wallCoverAt = () => ''; window.sktSightSrc = () => ({ on: false });
+        state.combatRound = 1; state.activeCombatantId = 'p714'; save();
+        window.sktD = n => (n === 20 ? 12 : 3); T._d = n => window.sktD(n);
+        const slam = who => { T._pending = null; T._queue = null; const as = T._attacksFor(get(who)); T._rollAttack(as.findIndex(a => !a.save && !a.spell), { attacker: get(who), target: get('p714'), mode: 0 }); T._pending = null; T._queue = null; return String(T._result || ''); };
+        C._applyHpDelta(ix(fgId), -6, 'cold'); C._applyHpDelta(ix(ogId), -6, 'fire');
+        ok('cold on a flesh golem, fire on an ogre: neither averse', !get(fgId).averse && !get(ogId).averse, JSON.stringify([get(fgId).averse, get(ogId).averse]));
+        C._applyHpDelta(ix(fgId), -6, 'fire');
+        ok('fire on the flesh golem off its turn: averse through the end of its next turn', (get(fgId).averse || {}).left === 1 && /Aversion of Fire/.test(get(fgId).averse.name), JSON.stringify(get(fgId).averse));
+        state.activeCombatantId = fgId;
+        let r = slam(fgId);
+        ok('…its attack is at disadvantage, named', /disadvantage|Aversion of Fire/i.test(r) && /Aversion of Fire/.test(r), r.slice(0, 300));
+        const chk = T._rollCheck(get(fgId), 'athletics', 5);
+        ok('…so is an ability check', /disadvantage: [^)]*Aversion of Fire/.test(chk.detail), chk.detail);
+        r = slam(ogId);
+        ok('…the ogre’s isn’t', !/Aversion/.test(r), r.slice(0, 300));
+        C._endTurnEconomy(fgId);
+        ok('…gone at the end of its turn', !get(fgId).averse, JSON.stringify(get(fgId).averse));
+        C._applyHpDelta(ix(fgId), -6, 'fire');
+        ok('fire on its own turn: that turn and its next (2)', (get(fgId).averse || {}).left === 2, JSON.stringify(get(fgId).averse));
+        C._endTurnEconomy(fgId);
+        ok('…still at the end of this one', (get(fgId).averse || {}).left === 1, JSON.stringify(get(fgId).averse));
+        C._endTurnEconomy(fgId);
+        ok('…gone after the next', !get(fgId).averse, JSON.stringify(get(fgId).averse));
+      } catch(e){ ok('round 714 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._tokenFor = keepTok; T._wallCoverAt = keepWall; window.sktSightSrc = keepSight; T._map = keepMap; T._mapCache = null; T._pending = null; T._queue = null;
+        state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

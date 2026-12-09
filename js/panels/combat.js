@@ -1817,6 +1817,8 @@ registerPanel('combat',{
     if (c && c.vex){ c.vex.left = (c.vex.left || 1) - 1; if (c.vex.left <= 0) c.vex = undefined; }
     // A displacer beast's Displacement, disrupted by a hit "until the end of its next turn".
     if (c && c.dispOff){ c.dispOff.left = (c.dispOff.left || 1) - 1; if (c.dispOff.left <= 0) c.dispOff = undefined; }
+    // Aversion to Fire: "until the end of its next turn".
+    if (c && c.averse){ c.averse.left = (c.averse.left || 1) - 1; if (c.averse.left <= 0) c.averse = undefined; }
     // Vicious Mockery's disadvantage lasts "before the end of its next turn".
     if (c && c.mocked) c.mocked = undefined;
     // A slowing hit that lasts "until the end of its next turn" (or the attacker's).
@@ -2527,6 +2529,7 @@ registerPanel('combat',{
         if (c.hp > 0 && c.dead) delete c.dead;
         this._log(c.name + ' healed ' + (c.hp - hb) + ' HP');
       }
+      if (!c.isPC && damageForConc > 0 && dmgType) this._noteAversion(c, dmgType);
       // Concentration save prompt — 5e rule: when a concentrating creature
       // takes damage, they roll a Con save vs DC max(10, half the damage).
       // We just toast the reminder; rolling itself stays at the table.
@@ -3249,6 +3252,22 @@ registerPanel('combat',{
       if (m && m[1].toLowerCase() === String(type).toLowerCase()) return { name: String(t.name || 'Absorption'), mult: m[2] ? 0.5 : 1 };
     }
     return null;
+  },
+  // A flesh golem's Aversion to Fire: "If the golem takes fire damage, it
+  // has disadvantage on attack rolls and ability checks until the end of its
+  // next turn" (an oblex, a tomb guardian, a gibberling). Taken on its own
+  // turn, that turn and the next.
+  _noteAversion(c, type){
+    if (!c || c.isPC || !type) return;
+    const e = this.statBlockFor(c), raw = e && (e._raw || e);
+    for (const t of [].concat((raw && raw.special_abilities) || [], (raw && raw.trait) || [])){
+      const txt = String((t && (t.desc || t.text || (Array.isArray(t.entries) ? t.entries.join(' ') : ''))) || '').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1');
+      const m = /\btakes (\w+) damage, (?:it|he|she) has disadvantage on attack rolls and ability checks until the end of (?:its|his|her) next turn/i.exec(txt);
+      if (m && m[1].toLowerCase() === String(type).toLowerCase()){
+        c.averse = { name: String(t.name || 'Aversion'), left: c.id === state.activeCombatantId ? 2 : 1 };
+        return;
+      }
+    }
   },
   _hasTrait(c, re){
     const e = c && !c.isPC ? this.statBlockFor(c) : null;
