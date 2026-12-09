@@ -33812,7 +33812,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
     // -- Round 711: Remarkable Athlete (a 2024 Champion): "Immediately after you score a Critical Hit, you can move up to half your Speed without provoking Opportunity Attacks." A critical on its turn adds half its Speed to the move budget; one off its turn (an opportunity attack) lets it walk that far from where it stood with no opportunity attack drawn — further does. A hit that isn't critical, or a fighter without it, gets nothing. It was a note --
     if (!PLAYER){
       const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepP = JSON.stringify(state.party);
-      const T = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepTok = T._tokenFor, keepWall = T._wallCoverAt, keepSight = window.sktSightSrc, keepMap = T._map;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepTd = T._d, keepTok = T._tokenFor, keepWall = T._wallCoverAt, keepSight = window.sktSightSrc, keepMap = T._map;
       try {
         for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
         const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
@@ -33830,14 +33830,14 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         T._map = () => ({ cs: 50, ftPerCell: 5, gridType: 'square', light: 'bright', drawings: [], tokens: [] });
         T._wallCoverAt = () => ''; window.sktSightSrc = () => ({ on: false });
         state.combatRound = 1; state.activeCombatantId = 'w711'; save();
-        const atk = (who, d20) => { window.sktD = n => (n === 20 ? d20 : 3); T._pending = null;
+        const atk = (who, d20) => { window.sktD = n => (n === 20 ? d20 : 3); T._d = n => window.sktD(n); T._pending = null;
           T._rollAttack(T._attacksFor(get(who)).findIndex(a => a.name === 'Longsword'), { attacker: get(who), target: get(ogId), mode: 0 }); T._pending = null; };
         const b0 = (T._moveNow(get('w711')) || {}).budget;
         atk('w711', 15);
         ok('W711’s hit that isn’t critical: no move', !get('w711').freeMove && (T._moveNow(get('w711')) || {}).budget === b0, JSON.stringify([b0, get('w711').freeMove]));
         atk('w711', 19);
         const b1 = (T._moveNow(get('w711')) || {}).budget;
-        ok('…a critical on its turn (19): half its Speed more — ' + b0 + ' → ' + b1 + ' ft', b0 === 30 && b1 === 45, JSON.stringify([b0, b1, get('w711').freeMove]));
+        ok('…a critical on its turn (19): half its Speed more — ' + b0 + ' → ' + b1 + ' ft', b0 === 30 && b1 === 45, JSON.stringify([b0, b1, get('w711').freeMove, T._attacksFor(get('w711')).map(a => a.name), T._adv, !!T._queue, T._actAs || null, String(T._result || '').replace(/\s+/g, ' ').slice(0, 400), (T._log || []).slice(0, 3)]));
         ok('…and the line says so', /Remarkable Athlete: it can move up to 15 ft without provoking/.test(String(T._result || '')), String(T._result || '').slice(0, 300));
         // off its turn: an opportunity attack that crits, then the walk away from the ogre
         get('w711').freeMove = undefined;
@@ -33852,7 +33852,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         atk('f711', 20);
         ok('a fighter without it: a critical moves nothing', !get('f711').freeMove, JSON.stringify(get('f711').freeMove));
       } catch(e){ ok('round 711 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
-      finally { window.sktD = keepD; T._tokenFor = keepTok; T._wallCoverAt = keepWall; window.sktSightSrc = keepSight; T._map = keepMap; T._mapCache = null; T._pending = null;
+      finally { window.sktD = keepD; T._d = keepTd; T._tokenFor = keepTok; T._wallCoverAt = keepWall; window.sktSightSrc = keepSight; T._map = keepMap; T._mapCache = null; T._pending = null;
         state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
     // -- Class features: represented, not just text ------------------------
