@@ -34155,6 +34155,28 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 719 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { T._tokenFor = keepTok; T._map = keepMap; T._mapCache = null; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 720: damage that comes each turn isn't the hit's. "Hit: 5 (1d4 + 3) bludgeoning damage, and the target Grappled … and takes 5 (1d4 + 3) bludgeoning damage at the start of each of Miros's turns" rolled 5 + 5 on the hit; an ice spider's Icy Web ("Restrained by webbing, and takes 1 cold damage at the start of each of its turns"), an aboleth spawn's tentacle, a vrock's spores, a 2024 tree blight's root dealt their per-turn damage at once though they deal none; a trapper's 3 acid each turn was added to its first. 37 actions; every other parse is unchanged --
+    if (!PLAYER){
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const P = (n, src, an) => { const r = _5eData.find(x => x.cat === 'monster' && x.name === n && x._source === src), raw = r && (r._raw || r); const a = raw && [].concat(raw.actions || []).find(x => x.name.startsWith(an)); return a ? sktParseMonsterAttack(a) : null; };
+        const pt = p => p ? (p.parts || []).map(x => x.avg + ' ' + x.type).join(' + ') : 'none';
+        const bh = P('Miros Xelbrin', 'SKT', 'Bear Hug');
+        ok('Miros’s Bear Hug: 5 bludgeoning on the hit, not 5 + 5', bh && pt(bh) === '5 bludgeoning', pt(bh));
+        const iw = P('Ice Spider', 'SKT', 'Icy Web'), iq = P('Ice Spider Queen', 'SKT', 'Icy Web');
+        ok('an ice spider’s Icy Web (and its queen’s): an attack that deals nothing on the hit', iw && iw.toHit === '+5' && !(iw.parts || []).length && iq && !(iq.parts || []).length, JSON.stringify([iw, iq]));
+        const ab = P('Aboleth Spawn', 'CRCotN', 'Tentacle'), da = P('Duergar Alchemist', 'OotA', 'Alchemist');
+        ok('…an aboleth spawn’s tentacle, a duergar alchemist’s fire (“Hit: 2 (1d4) fire damage at the start of each of the target’s turns”): none on the hit', ab && !(ab.parts || []).length && da && !(da.parts || []).length, JSON.stringify([ab && ab.parts, da && da.parts]));
+        const vr = P('Vrock', 'MM', 'Spores'), tb = P('Tree Blight', 'XMM', 'Grasping Root');
+        ok('a vrock’s spores: poisoned, no damage at once; a 2024 tree blight’s root: grappled, none at once', vr && vr.cond && vr.cond.cond === 'Poisoned' && !(vr.parts || []).length && tb && tb.cond && tb.cond.cond === 'Grappled' && !(tb.parts || []).length, JSON.stringify([vr, tb]));
+        const tp = P('Trapper', 'VGM', 'Smother');
+        ok('a trapper’s smother: 17 bludgeoning at once, its 3 acid only each turn', pt(tp) === '17 bludgeoning' && tp.cond && tp.cond.dot && tp.cond.dot.parts.length === 2, JSON.stringify(tp));
+        const sy = sktParseMonsterAttack({ name: 'Claw', desc: 'Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 7 (2d6) slashing damage, and at the start of each of its turns it bleeds.' });
+        ok('…a hit whose damage is followed by some other each-turn clause keeps its damage', pt(sy) === '7 slashing', pt(sy));
+        const gj = P('Gaj', 'BAM', 'Mandibles'), og = P('Ogre', 'MM', 'Greatclub'), fe = P('Fire Elemental', 'MM', 'Touch');
+        ok('…a gaj’s mandibles (10 on the hit and each turn), an ogre’s club, a fire elemental’s touch: as before', pt(gj) === '10 slashing' && pt(og) === '13 bludgeoning' && pt(fe) === '10 fire', JSON.stringify([pt(gj), pt(og), pt(fe)]));
+      } catch(e){ ok('round 720 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

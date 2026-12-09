@@ -1425,7 +1425,11 @@ function _sktDamageClauses(segment){
   // A flat number: a marut's "Hit: 60 force damage", a tiny griffon's "1 piercing damage".
   const reFlat = new RegExp('(?:^|[^\\w)(+])(\\d+)\\s+(' + T + ')\\s+damage', 'gi');
   while ((m = reFlat.exec(segment))) if (free(m.index, m.index + m[0].length)) push(m, parseInt(m[1]), m[1], m[2]);
-  return out.sort((a, b) => a.at - b.at);
+  // Not damage that comes later, each turn: "and takes 5 (1d4 + 3)
+  // bludgeoning damage at the start of each of Miros's turns" (the grapple's,
+  // _sktGrappleDot), an ice spider's web's "1 cold damage at the start of
+  // each of its turns". It was added to the hit, or was the whole of it.
+  return out.filter(o => !/^\s*at the (?:start|end) of each of\b/i.test(segment.slice(o.end, o.end + 40))).sort((a, b) => a.at - b.at);
 }
 
 // Cut a description down to just the clause that carries the damage. Riders
@@ -1676,7 +1680,9 @@ function sktParseMonsterAttack(action){
   // 7 (2d6) damage. Roll 1d4 to determine the damage type".
   if (!clauses.length){
     const tl = /\bHit:\s*(\d+)\s*\(([^)]*?\d+d\d+[^)]*?)\)/i.exec(seg);
-    if (tl) clauses.push({ avg: parseInt(tl[1], 10), dice: tl[2].replace(/\s+/g, ''), type: '', at: tl.index });
+    // (not "Hit: 2 (1d4) fire damage at the start of each of the target's
+    // turns" — a duergar alchemist's fire, which deals nothing on the hit)
+    if (tl && !/^\s*[a-z]*\s*damage at the (?:start|end) of each of\b/i.test(seg.slice(tl.index + tl[0].length))) clauses.push({ avg: parseInt(tl[1], 10), dice: tl[2].replace(/\s+/g, ''), type: '', at: tl.index });
   }
   // "+14 to hit" (2014), "Melee Attack Roll: +7," (2024), a marut's "automatic
   // hit", a summoned spirit's "Bonus equals your spell attack modifier" (the
