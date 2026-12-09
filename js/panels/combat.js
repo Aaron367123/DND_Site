@@ -2252,6 +2252,7 @@ registerPanel('combat',{
     let logParts = [];
     let typeSuffix = '';
     let concDropped = false;
+    let absorbHeal = 0;
     if (delta < 0){
       // Apply 5e resist / vulnerable / immune. For PCs, we union the party
       // slot's resist/immune/vuln (DM-authored) PLUS the beast's lists when
@@ -2341,7 +2342,13 @@ registerPanel('combat',{
             const idx = this.statBlockFor(c);
             if (idx) src = idx;
           }
-          if (has(src._immune)){
+          const absorb = this._absorbOf(c, t);
+          if (absorb){
+            // No damage, and that much healed (below, once the blow is logged).
+            absorbHeal = Math.floor(-delta * absorb.mult);
+            remaining = 0;
+            typeSuffix = ` (${dmgType} — ${absorb.name}: regains ${absorbHeal})`;
+          } else if (has(src._immune)){
             remaining = 0;
             typeSuffix = ` (${dmgType} — immune)` + cav(src._immune);
           } else if (hasR(src._resist) || petri || c._resistOnce){
@@ -2514,6 +2521,12 @@ registerPanel('combat',{
       // Turn View can say the same thing rather than deriving it again.
       this._lastDamageNote = String(typeSuffix || '').trim();
       this._log(c.name + ' took ' + logParts.join(' + ') + ' damage' + typeSuffix);
+      if (absorbHeal > 0){
+        const hb = Math.max(0, c.hp || 0);
+        c.hp = Math.min(c.hpMax || hb, hb + absorbHeal);
+        if (c.hp > 0 && c.dead) delete c.dead;
+        this._log(c.name + ' healed ' + (c.hp - hb) + ' HP');
+      }
       // Concentration save prompt — 5e rule: when a concentrating creature
       // takes damage, they roll a Con save vs DC max(10, half the damage).
       // We just toast the reminder; rolling itself stays at the table.
@@ -3220,6 +3233,20 @@ registerPanel('combat',{
       const txt = String((t && (t.desc || t.text || (Array.isArray(t.entries) ? t.entries.join(' ') : ''))) || '').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1');
       const m = /\bWhile Bloodied, [^.]*?\bhas Advantage on attack rolls( and saving throws)?/i.exec(txt);
       if (m) return { name: String(t.name || 'Bloodied'), atk: true, save: !!m[1] };
+    }
+    return null;
+  },
+  // A golem's Absorption: "Whenever the golem is subjected to lightning
+  // damage, it takes no damage and instead regains a number of hit points
+  // equal to the lightning damage dealt" (a giant strider's fire: half of
+  // it). → { name, mult } for that damage type, or null.
+  _absorbOf(c, type){
+    if (!c || c.isPC || !type) return null;
+    const e = this.statBlockFor(c), raw = e && (e._raw || e);
+    for (const t of [].concat((raw && raw.special_abilities) || [], (raw && raw.trait) || [])){
+      const txt = String((t && (t.desc || t.text || (Array.isArray(t.entries) ? t.entries.join(' ') : ''))) || '').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1');
+      const m = /\bsubjected to (\w+) damage, (?:it|he|she) (?:takes no damage,? and (?:instead )?)?regains a number of hit points equal to (half )?the \w+ damage/i.exec(txt);
+      if (m && m[1].toLowerCase() === String(type).toLowerCase()) return { name: String(t.name || 'Absorption'), mult: m[2] ? 0.5 : 1 };
     }
     return null;
   },

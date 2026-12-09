@@ -33874,6 +33874,38 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('a 2024 aasimar’s Celestial Revelation, Heavenly Wings: a fly speed equal to its speed; Inner Radiance: none', w.speeds.fly === w.speeds.walk && !ir.speeds.fly, JSON.stringify([w.speeds, ir.speeds]));
       } catch(e){ ok('round 712 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
     }
+    // -- Round 713: Absorption. "Whenever the golem is subjected to lightning damage, it takes no damage and instead regains a number of hit points equal to the lightning damage dealt" — a flesh golem (2014 and 2024), an iron golem's fire, a clay golem's acid, a shambling mound's lightning, a giant strider's fire (half of it): such a blow now heals it by that much, named in the log and the Turn View's note. They were only immune --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId;
+      const C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && (!src || r._source === src));
+        state.combatants = [];
+        const add = (n, src) => { C.addMonster(find(n, src)); const m = state.combatants[state.combatants.length - 1]; m.hpMax = 100; m.hp = 50; return m.id; };
+        const by = id => state.combatants.find(x => x.id === id);
+        const fg = add('Flesh Golem', 'MM'), fx = add('Flesh Golem', 'XMM'), ig = add('Iron Golem', 'MM'), sm = add('Shambling Mound', 'MM'), gs = add('Giant Strider', 'VGM'), og = add('Ogre');
+        const ix = id => state.combatants.findIndex(x => x.id === id);
+        save();
+        C._applyHpDelta(ix(fg), -12, 'lightning');
+        ok('a flesh golem hit by 12 lightning: no damage, 12 hit points back (50 → 62)', by(fg).hp === 62 && /Lightning Absorption: regains 12/.test(C._lastDamageNote || ''), JSON.stringify([by(fg).hp, C._lastDamageNote]));
+        C._applyHpDelta(ix(fg), -12, 'cold');
+        ok('…cold hurts it as ever (62 → 50)', by(fg).hp === 50, JSON.stringify([by(fg).hp, C._lastDamageNote]));
+        C._applyHpDelta(ix(fx), -9, 'lightning');
+        ok('…the 2024 flesh golem (“it regains”) too', by(fx).hp === 59, JSON.stringify([by(fx).hp, C._lastDamageNote]));
+        by(fg).hp = 95; C._applyHpDelta(ix(fg), -12, 'lightning');
+        ok('…not past its maximum (95 → 100)', by(fg).hp === 100, JSON.stringify(by(fg).hp));
+        C._applyHpDelta(ix(ig), -10, 'fire'); const ig1 = by(ig).hp; C._applyHpDelta(ix(ig), -10, 'lightning');
+        ok('an iron golem drinks fire (50 → 60), not lightning (60 → 50)', ig1 === 60 && by(ig).hp === 50, JSON.stringify([ig1, by(ig).hp, C._lastDamageNote]));
+        C._applyHpDelta(ix(sm), -8, 'lightning');
+        ok('a shambling mound (“takes no damage and regains”) too', by(sm).hp === 58, JSON.stringify(by(sm).hp));
+        C._applyHpDelta(ix(gs), -9, 'fire');
+        ok('a giant strider: half the fire damage dealt (50 → 54)', by(gs).hp === 54 && /Fire Absorption: regains 4/.test(C._lastDamageNote || ''), JSON.stringify([by(gs).hp, C._lastDamageNote]));
+        C._applyHpDelta(ix(og), -8, 'lightning');
+        ok('an ogre just takes it (50 → 42)', by(og).hp === 42, JSON.stringify(by(og).hp));
+      } catch(e){ ok('round 713 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
