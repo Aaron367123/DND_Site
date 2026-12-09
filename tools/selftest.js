@@ -33855,6 +33855,25 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; T._d = keepTd; T._tokenFor = keepTok; T._wallCoverAt = keepWall; window.sktSightSrc = keepSight; T._map = keepMap; T._mapCache = null; T._pending = null;
         state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 712: wings that fly. A 2024 dragonborn's Draconic Flight ("As a Bonus Action, you sprout spectral wings … For 10 minutes, you have a Fly Speed equal to your Speed", once a long rest) is a switch now: on, a fly speed equal to its speed — the battle map's move budget reads it. A 2024 aasimar's Celestial Revelation in its Heavenly Wings form does the same; Inner Radiance doesn't. Both said "a fly speed" and gave none --
+    if (!PLAYER){
+      try {
+        const R = await sktRulesLoad('2024');
+        const ab = { method: 'manual', base: { str: 10, dex: 16, con: 14, int: 10, wis: 16, cha: 10 } };
+        const mk = (extra, prior) => sktComputeCharacter(Object.assign(sktBlankBuild('2024'), { abilities: JSON.parse(JSON.stringify(ab)) }, extra), R, prior);
+        const db = { cls: 'monk', level: 6, species: 'Dragonborn', speciesChoice: { ancestry: 'Red' } };
+        const d0 = mk(db), d1 = mk(db, { active: { 'Draconic Flight': true } });
+        ok('a 2024 dragonborn monk 6: Draconic Flight is a switch, using its use', ((d0.sheet.states || []).find(s => s.key === 'Draconic Flight') || {}).resource === 'Draconic Flight', JSON.stringify((d0.sheet.states || []).map(s => s.key)));
+        ok('…off: no fly speed', !d0.speeds.fly, JSON.stringify(d0.speeds));
+        ok('…on: a fly speed equal to its speed (' + d1.speeds.walk + ' ft)', d1.speeds.fly === d1.speeds.walk && d1.speeds.walk >= 40, JSON.stringify(d1.speeds));
+        const d4 = mk(Object.assign({}, db, { level: 4 }));
+        ok('…at level 4 it hasn’t the wings yet', !(d4.sheet.states || []).some(s => s.key === 'Draconic Flight'), JSON.stringify((d4.sheet.states || []).map(s => s.key)));
+        const aa = { cls: 'fighter', level: 5, species: 'Aasimar' };
+        const w = mk(aa, { active: { 'Celestial Revelation': true, 'Celestial Revelation:opt': 'Heavenly Wings' } });
+        const ir = mk(aa, { active: { 'Celestial Revelation': true, 'Celestial Revelation:opt': 'Inner Radiance' } });
+        ok('a 2024 aasimar’s Celestial Revelation, Heavenly Wings: a fly speed equal to its speed; Inner Radiance: none', w.speeds.fly === w.speeds.walk && !ir.speeds.fly, JSON.stringify([w.speeds, ir.speeds]));
+      } catch(e){ ok('round 712 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

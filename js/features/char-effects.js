@@ -1097,7 +1097,14 @@
     desc: (ctx, v) => (v === 'Necrotic Shroud' ? 'Creatures within 10 ft make a Charisma save or are frightened of you; ' : v === 'Inner Radiance' ? 'Bright light, and each creature within 10 ft takes ' + ctx.pb + ' radiant at the end of your turns; ' : 'A fly speed equal to your speed; ')
       + 'once on each of your turns, +' + ctx.pb + ' ' + (v === 'Necrotic Shroud' ? 'necrotic' : 'radiant') + ' damage to one target.',
     // (its damage: offered on a hit by the Turn View while it is on)
-    apply: () => {} });
+    // (Heavenly Wings: the fly speed it says — it gave none)
+    apply: (ctx, v) => { if (v === 'Heavenly Wings') ctx.moveExtra.fly = 'walk'; } });
+  // A 2024 dragonborn's Draconic Flight (level 5): "As a Bonus Action, you
+  // sprout spectral wings on your back that last for 10 minutes … you have a
+  // Fly Speed equal to your Speed." Once a long rest. It was a line.
+  st({ key: 'Draconic Flight', label: 'Draconic Flight', resource: 'Draconic Flight', edition: '2024', has: ctx => has(ctx, 'Draconic Flight') && (ctx.build.level || ctx.level) >= 5,
+    desc: 'Spectral wings for 10 minutes: a fly speed equal to your speed.',
+    apply: ctx => { ctx.moveExtra.fly = 'walk'; } });
   st({ key: 'Innate Sorcery', label: 'Innate Sorcery', resource: 'Innate Sorcery', edition: '2024', has: ctx => has(ctx, 'Innate Sorcery'),
     desc: '+1 to your sorcerer spell save DC and advantage on sorcerer spell attacks, for 1 minute.',
     apply: ctx => { ctx.spellDcBonus += 1; ctx.rollAdv.push({ on: ['attack:spell'], label: 'Innate Sorcery' }); } });
