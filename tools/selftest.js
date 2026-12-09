@@ -20483,7 +20483,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       ok('heal: Healing Touch is a heal of 4d8+2, on another creature', !!ht && ht.heal && ht.heal.dice === '4d8+2' && !ht.heal.self, JSON.stringify(ht && ht.heal));
       const hs = A('Heal Self (Costs 3 Actions)', 'The unicorn magically regains 11 (2d8 + 2) hit points.');
       ok('heal: Heal Self is its own', !!hs && hs.heal && hs.heal.self === true, JSON.stringify(hs && hs.heal));
-      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, TV = panelDefs.turnview, r0 = TV._roll;
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, TV = panelDefs.turnview, r0 = TV._roll, d0 = TV._d;
       try {
         state.combatants = [{ id: 'r335m', name: 'r335m', isPC: false, hp: 20, hpMax: 60, ac: 12, initiative: 20, initBonus: 0, conditions: [] }, { id: 'r335a', name: 'r335a', isPC: false, hp: 10, hpMax: 50, ac: 12, initiative: 5, initBonus: 0, conditions: [] },
                             { id: 'r335t', name: 'r335t', isPC: false, hp: 300, hpMax: 300, ac: 5, initiative: 1, initBonus: 0, conditions: [] }];
@@ -20509,7 +20509,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           ok('bonus action: a Bonus Action attack too', m().bonusUsed === true && !m().actionUsed, JSON.stringify([m().actionUsed, m().bonusUsed]));
         } finally { TV._attacksFor = orig; }
       } catch(e){ ok('round 335 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
-      finally { TV._roll = r0; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); TV && TV._body && TV._render(); }
+      finally { TV._roll = r0; TV._d = d0; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); TV && TV._body && TV._render(); }
     }
 
     // -- Round 336: a legendary action that heals (a unicorn's Heal Self) heals the creature itself, at once --
