@@ -34096,6 +34096,35 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 717 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; C._condSaves = keepSaves; T._onHits = []; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 718: a 2014 water elemental's Whelm. "On a failure, a target takes 13 (2d8 + 4) bludgeoning damage. If it is Large or smaller, it is also grappled (escape DC 14). Until this grapple ends, the target is restrained" and, a paragraph on, "At the start of each of the elemental's turns, each target grappled by it takes 13 (2d8 + 4) bludgeoning damage": a failed save now grapples and restrains it, held by the elemental, and the elemental's turns bring the damage card. The grapple was in its own sentence and wasn't read; nothing else in the bestiary reads differently --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepTd = T._d, keepSaves = (C._condSaves || []).slice(), keepArm = T._armed;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        const wh = src => { const r = find('Water Elemental', src), raw = r._raw || r; return sktParseMonsterAttack(raw.actions.find(a => /Whelm/.test(a.name))) || {}; };
+        const w14 = wh('MM').cond, w24 = wh('XMM').cond;
+        ok('a 2014 water elemental’s Whelm: grappled (escape 14) and restrained, 13 (2d8+4) bludgeoning on its turns', w14 && w14.cond === 'Grappled' && w14.also === 'Restrained' && w14.escape === 14 && w14.dot && w14.dot.whose === 'source' && w14.dot.parts[0].dice === '2d8+4', JSON.stringify(w14));
+        ok('…the 2024 one’s as before: 9 (2d8)', w24 && w24.cond === 'Grappled' && w24.dot && w24.dot.parts[0].avg === 9, JSON.stringify(w24));
+        state.combatants = [];
+        C.addMonster(find('Water Elemental', 'MM')); C.addMonster(find('Ogre', 'MM')); await sleep(20);
+        const [eid, oid] = state.combatants.map(c => c.id), get = id => state.combatants.find(c => c.id === id);
+        Object.assign(get(eid), { initiative: 20 }); Object.assign(get(oid), { initiative: 10, hp: 100, hpMax: 100 });
+        state.combatRound = 1; state.activeCombatantId = eid; C._condSaves = []; T._armed = oid; save();
+        window.sktD = n => (n === 20 ? 2 : 4); T._d = n => window.sktD(n);
+        const ai = T._attacksFor(get(eid)).findIndex(a => /Whelm/.test(a.name));
+        T._rollSave(ai, false);
+        const gb = get(oid).grappledBy || {};
+        ok('the ogre fails: grappled and restrained, held by the elemental, its damage named', (get(oid).conditions || []).includes('Grappled') && (get(oid).conditions || []).includes('Restrained') && gb.id === eid && gb.escape === 14 && gb.dot && /Whelm/.test(gb.dot.name), JSON.stringify([get(oid).conditions, gb]));
+        C._nextTurn(); C._nextTurn();
+        const card = (C._condSaves || []).find(p => p.dot && p.cid === oid);
+        const hp0 = get(oid).hp;
+        if (card) C._answerCondSave(card.k, 'avg');
+        ok('…the elemental’s next turn: the card, 13 bludgeoning', state.activeCombatantId === eid && !!card && get(oid).hp === hp0 - 13, JSON.stringify([state.activeCombatantId === eid, !!card, hp0, get(oid).hp]));
+      } catch(e){ ok('round 718 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; C._condSaves = keepSaves; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

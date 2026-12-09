@@ -1754,7 +1754,7 @@ function _sktGrappleDot(text){
   const W = '(its|the target[\'’]s|[^.,]+?[\'’]s) turns?\\b';
   let m = new RegExp('\\btakes ' + D + '(?: plus ' + D + ')? at the start of each of ' + W, 'i').exec(s), whose, at;
   if (m){ whose = m[7]; at = 1; }
-  else if ((m = new RegExp('\\bat the start of each of ' + W + ',? (?:the target|it|the creature) takes ' + D + '(?: plus ' + D + ')?', 'i').exec(s))){ whose = m[1]; at = 2; }
+  else if ((m = new RegExp('\\bat the start of each of ' + W + ',? (?:the target|it|the creature|each (?:target|creature) grappled by it) takes ' + D + '(?: plus ' + D + ')?', 'i').exec(s))){ whose = m[1]; at = 2; }
   else return null;
   // (ends with the grapple: said so, or said of a grapple's target)
   if (!/\buntil (?:this|the) grapple ends\b|\bgrappled\b|\bgrapple\b/i.test(s)) return null;
@@ -1883,12 +1883,15 @@ function _sktCondDuration(sen, near, hasDc){
 function sktSaveCondition(desc, saveAt){
   const s = String(desc || '');
   if (/\bone of the following\b/i.test(s)) return null;
-  const sentences = s.slice(Math.max(0, saveAt || 0)).split(/(?<=\.)\s+/).slice(0, 4);
+  const all = s.slice(Math.max(0, saveAt || 0)).split(/(?<=\.)\s+/), sentences = all.slice(0, 4);
   const C = SKT_HIT_CONDS;
   const res = [
     new RegExp('saving throw[^.]*?\\b(?:or|and)\\s+(?:take[^.]*?\\s+and\\s+)?(?:be |become |is |fall |be knocked |have the )?(?:magically |\\w+ly )?(?:knocked )?(' + C + ')\\b', 'i'),
     new RegExp('\\bOn a fail(?:ed save|ure),?[^.]*?\\b(?:is|be|becomes?|has the|falls?|falling)\\s+(?:magically\\s+)?(?:knocked\\s+)?(' + C + ')\\b', 'i'),
     new RegExp('\\bFailure:[^.]*?\\b(' + C + ')\\b', 'i'),
+    // (a sentence after the failure's: "If it is Large or smaller, it is also
+    // grappled (escape DC 14)" — a 2014 water elemental's Whelm)
+    new RegExp('^(?:If [^,.]*, )?(?:it|the target) is also (' + C + ')\\b', 'i'),
   ];
   // The 2024 stat blocks as converted here: "dex DC 13, one creature… The
   // target has the Restrained condition until…" — the "Failure:" is gone, so
@@ -1909,7 +1912,9 @@ function sktSaveCondition(desc, saveAt){
       const w = _sktWhileCond(sentences.slice(k, k + 4).join(' '), out.cond); if (w) out.also = w;
       // (a grapple that hurts each turn: a 2024 tree blight's root, a trapper)
       if (out.cond === 'Grappled'){
-        const d = _sktGrappleDot(sentences.slice(k, k + 4).join(' ')); if (d) out.dot = d;
+        // (a paragraph on, in a 2014 water elemental's: "At the start of each
+        // of the elemental's turns, each target grappled by it takes 13")
+        const d = _sktGrappleDot(all.slice(k, k + 7).join(' ')); if (d) out.dot = d;
         const e = /\(escape DC (\d+)\)/i.exec(sen); if (e) out.escape = +e[1];
       }
       // (a mummy's Dreadful Glare: "fails the saving throw by 5 or more, it is also paralyzed for the same duration")
