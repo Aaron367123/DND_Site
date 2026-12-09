@@ -36344,7 +36344,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           ok('player: and this phone becomes that character', !!pc && paMe().pcId === pc.id && paTab === 'you');
           ok('player: with a Level up button on its own sheet', !!document.querySelector('#pa-screen #cs-root [data-cs="levelup"]'));
           ok('player: its actions come from the builder, not from parsed text',
-             Array.isArray(pc.sheet.activations) && pc.sheet.activations.every((a, i) => paActivations(pc)[i] === a));
+             Array.isArray(pc.sheet.activations) && pc.sheet.activations.every((a, i) => sktActivationsOf(pc)[i] === a));
         } catch(e){ ok('player: the build-your-own checks ran to completion', false, e.message); }
         finally {
           document.getElementById('cb-root')?.remove(); if (typeof CB !== 'undefined') CB = null;
@@ -36518,7 +36518,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){
           ok('player: the condition checks ran to completion', false, e.message);
         } finally {
-          paCondOpen = null; if (CS) CS.condOpen = null; paTab = tab0;
+          if (CS) CS.condOpen = null; paTab = tab0;
           if (me0 == null) localStorage.removeItem('skt-me-v1'); else localStorage.setItem('skt-me-v1', me0);
           paRender();
         }
@@ -37193,27 +37193,6 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         if (state.party[0]) paSetPc(state.party[0].id); paTab = tab0; paRender(); await sleep(200);
       }
     }
-    // -- Round 232: the phone's attack card adds a raging barbarian's Rage Damage --
-    if (PLAYER){
-      const party0 = JSON.stringify(state.party), tab0 = paTab, keepD = window.sktD;
-      try {
-        state.party.push({ id: 'r232b', name: 'R232 Ulf', cls: 'barbarian', level: 6, rules: '2024', hp: 60, hpMax: 60, ac: 14, rage: true,
-          sheet: { classLevels: [{ cls: 'barbarian', level: 6 }], attacks: [{ name: 'Greataxe', atkBonus: '+6', damage: '1d12+3 slashing', props: ['H', '2H'], str: true }] } });
-        paSetPc('r232b'); paTab = 'you'; paRender(); await sleep(300);
-        window.sktD = n => (n === 20 ? 12 : 3);
-        paRollAttack(0); await sleep(60);
-        const dmg = document.querySelector('#pa-roll .pa-roll-dmg');
-        ok('phone: a raging Greataxe hit’s damage — 3 + 3 + 2 rage = 8', !!dmg && parseInt(dmg.textContent, 10) === 8, dmg ? dmg.textContent : 'no card');
-        state.party.find(p => p.id === 'r232b').rage = false;
-        paRollAttack(0); await sleep(60);
-        const dmg2 = document.querySelector('#pa-roll .pa-roll-dmg');
-        ok('phone: …and calm, 6', !!dmg2 && parseInt(dmg2.textContent, 10) === 6, dmg2 ? dmg2.textContent : 'no card');
-      } catch(e){ ok('round 232 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
-      finally {
-        window.sktD = keepD; state.party = JSON.parse(party0);
-        if (state.party[0]) paSetPc(state.party[0].id); paTab = tab0; paRender(); await sleep(200);
-      }
-    }
     // -- Round 237: the phone's failed concentration save offers what might still hold it — Aberrant Dragonmark, a Luck Point; a real die typed --
     if (PLAYER){
       const party0 = JSON.stringify(state.party), comb0 = JSON.stringify(state.combatants), tab0 = paTab, keepD = window.sktD;
@@ -37269,29 +37248,6 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally {
         window.sktD = keepD; document.getElementById('pa-conc-save')?.remove();
         state.party = JSON.parse(party0); state.combatants = JSON.parse(comb0);
-        if (state.party[0]) paSetPc(state.party[0].id); paTab = tab0; paRender(); await sleep(200);
-      }
-    }
-    // -- Round 243: the phone's attack card — a Champion's 19 is a critical --
-    if (PLAYER){
-      const party0 = JSON.stringify(state.party), tab0 = paTab, keepD = window.sktD;
-      try {
-        state.party.push({ id: 'r243w', name: 'R243 Will', cls: 'fighter', subclass: 'Champion', level: 6, rules: '2024', hp: 50, hpMax: 50, ac: 18,
-          sheet: { critRange: 19, attacks: [{ name: 'Longsword', atkBonus: '+7', damage: '1d8+4 slashing', props: ['V'] }, { name: 'Fire Bolt', spell: true, atkBonus: '+5', damage: '1d10 fire' }] } });
-        paSetPc('r243w'); paTab = 'you'; paRender(); await sleep(300);
-        const card = () => document.querySelector('#pa-roll .pa-roll-in');
-        window.sktD = n => (n === 20 ? 19 : 3);
-        paRollAttack(0); await sleep(60);
-        ok('phone: a Champion’s 19 — “crit”, and the dice doubled: 3 + 3 + 4 = 10',
-          !!card() && card().classList.contains('crit') && /crit/.test(card().textContent) && parseInt(card().querySelector('.pa-roll-dmg').textContent, 10) === 10, card() && card().textContent);
-        paRollAttack(1); await sleep(60);
-        ok('phone: a Fire Bolt’s 19 — no crit, 3', !!card() && !card().classList.contains('crit') && parseInt(card().querySelector('.pa-roll-dmg').textContent, 10) === 3, card() && card().textContent);
-        window.sktD = n => (n === 20 ? 18 : 3);
-        paRollAttack(0); await sleep(60);
-        ok('phone: an 18 — no crit, 7', !!card() && !card().classList.contains('crit') && parseInt(card().querySelector('.pa-roll-dmg').textContent, 10) === 7, card() && card().textContent);
-      } catch(e){ ok('round 243 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
-      finally {
-        window.sktD = keepD; state.party = JSON.parse(party0);
         if (state.party[0]) paSetPc(state.party[0].id); paTab = tab0; paRender(); await sleep(200);
       }
     }

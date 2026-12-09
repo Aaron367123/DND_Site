@@ -70,7 +70,7 @@ const window = {};
       await dm.ev("const i = state.party.findIndex(p=>p.id==='zoey'); const card = document.querySelector('.window[data-panel=\"party\"]'); const amt = card.querySelector('.party-hp-amt[data-idx=\"'+i+'\"]'); amt.value = 4; amt.dispatchEvent(new Event('input',{bubbles:true})); amt.dispatchEvent(new Event('change',{bubbles:true})); card.querySelector('[data-act=\"hp-damage\"][data-idx=\"'+i+'\"]').click(); return 1");
       const want = await dm.ev('return ' + hpOf('zoey'));
       if (want === before) return { ok: false, why: 'DM click did nothing (' + before + ')' };
-      return lat(await W(pl, 'return ' + hpOf('zoey') + ' === ' + want + " && document.querySelector('#pa-screen .cs-hp-n, #pa-screen .pa-hp-n')?.textContent.includes('" + want + "')"));
+      return lat(await W(pl, 'return ' + hpOf('zoey') + ' === ' + want + " && document.querySelector('#pa-screen .cs-hp-n')?.textContent.includes('" + want + "')"));
     });
     await step('phone Damage button → DM party + combat', async () => {
       const before = await dm.ev('return ' + hpOf('zoey'));
@@ -156,7 +156,7 @@ const window = {};
       await dm.ev("const i = " + pidx('zoey') + "; state.party[i] = { ...state.party[i], hp: 2, deathSaves: null, stable: false, dead: false }; save(); panelDefs.party._applyHpDelta(i, -5, 'slashing'); return 1");
       await pl.ev("paTab='you'; paRender(); return 1");
       // The phone's own screen is the character sheet: its Death saves Roll.
-      const DS = "#pa-screen [data-cs=\"death\"], #pa-screen [data-pa-death=\"roll\"]";
+      const DS = "#pa-screen [data-cs=\"death\"]";
       const t = await W(pl, "paTab='you'; return !!document.querySelector('" + DS + "')", 15000);
       if (t == null) return { ok: false, why: 'no death save on the phone: ' + await pl.ev("const z = state.party.find(p=>p.id==='zoey'); return JSON.stringify({ hp: z.hp, ds: z.deathSaves, dead: z.dead, stable: z.stable, tab: paTab, me: (paPc()||{}).id, inFight: (state.combatants||[]).some(c=>c.id==='zoey') })") + ' · the DM has ' + await dm.ev("const z = state.party.find(p=>p.id==='zoey'); return JSON.stringify({ hp: z.hp, ds: z.deathSaves, conc: z.concentration, cc: z.concCheck, inFight: (state.combatants||[]).some(c=>c.id==='zoey') })") };
       await pl.ev("document.querySelector('" + DS + "').click(); return 1");

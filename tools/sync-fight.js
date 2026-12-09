@@ -192,7 +192,7 @@ const WATCH = "if (!window.__seen){ window.__seen = new Set(); window.__moves = 
     await agree('Zindle’s phone caught up after the dropout, everything agrees', 30000);
 
     // ── Each phone's own sheet shows the hit points everyone agreed on ────
-    const shown = await Promise.all(PCS.map(id => phone[id].ev("paTab = 'you'; paRender(); await new Promise(r=>setTimeout(r,500)); const p = paPc(); const el = document.querySelector('#pa-screen .cs-hp-n, #pa-screen .pa-hp-n'); return [p.hp, el ? el.textContent : null]")));
+    const shown = await Promise.all(PCS.map(id => phone[id].ev("paTab = 'you'; paRender(); await new Promise(r=>setTimeout(r,500)); const p = paPc(); const el = document.querySelector('#pa-screen .cs-hp-n'); return [p.hp, el ? el.textContent : null]")));
     const bad = shown.map((s, i) => [PCS[i], s]).filter(([, s]) => !(s[1] && s[1].includes(String(s[0]))));
     log(!bad.length, 'each phone’s sheet shows its agreed hit points', { why: JSON.stringify(bad) });
 

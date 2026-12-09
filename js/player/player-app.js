@@ -455,7 +455,6 @@ function paBackStep(){
   if (btn){ btn.click(); return true; }
   if (document.getElementById('pa-roll-req') || document.getElementById('pa-conc-save') || document.getElementById('pa-rest')) return true;
   if (document.body.classList.contains('pa-searching')){ const d = document.getElementById('pa-search-close'); if (d) d.click(); else paEndSearch(); return true; }
-  if (paFeatOpen != null){ paFeatOpen = null; paRender(); return true; }
   if (paTab === 'more' && paMoreSub){ paMoreSub = null; paRenderScreen(); return true; }
   while (paTabTrail.length){
     const t = paTabTrail.pop();
@@ -911,7 +910,7 @@ function paRenderSheet(el){
   el.innerHTML = '<div class="pa-sheet"></div>';
   paSheetSig = '';
   if (typeof openCharSheet === 'function') openCharSheet(pc.id, { host: el.firstChild });
-  else el.innerHTML = paYouScreen();
+  else el.innerHTML = '<div class="pa-card"><div class="pa-empty">The character sheet couldn&#8217;t load.</div></div>';
 }
 
 // What's half-typed on the screen survives a redraw: the DM changing someone's
@@ -1261,284 +1260,11 @@ function paRefreshMount(tab){
   try { def && def._render && def._render(); } catch(e){}
 }
 
-// ─── You ─────────────────────────────────────────────────────────────────────
-// The character's own activatable features, off their imported sheet. Same
-// derivation the Turn View uses — see sktDeriveActivations in js/core/utils.js.
-//
-// Only the resource is spent here, not the action economy: a player on this
-// screen is often not in an initiative order at all, and marking their bonus
-// action used out of combat would be wrong. The pool lives in state.party, so
-// the DM's Turn View shows the same number a moment later.
-function paActivations(pc){
-  let list = [];
-  if (pc && typeof sktActivationsOf === 'function'){ try { list = sktActivationsOf(pc) || []; } catch(e){ list = []; } }
-  else if (pc && typeof sktDeriveActivations === 'function'){
-    try { list = sktDeriveActivations((pc.sheet && pc.sheet.bio && pc.sheet.bio.features) || '') || []; } catch(e){ list = []; }
-  }
-  return list.concat(paPoolOnly(pc, list));
-}
-// A feature with uses to spend but nothing that spends them — a wizard's
-// Arcane Ward, a warlock's Steps of the Fey, a sorcerer's points — had its
-// pips under Resources and no button anywhere. Each gets one here, with the
-// feature's own text, spending one use.
-function paPoolOnly(pc, list){
-  if (!pc || !Array.isArray(pc.resources)) return [];
-  const used = new Set(list.map(a => a.resource || a.name));
-  const feats = (pc.sheet && pc.sheet.featureList) || [];
-  return pc.resources.filter(r => r && r.name && !used.has(r.name) && (r.max || 0) > 0).map(r => {
-    const f = feats.find(x => x.name === r.name);
-    return { name: r.name, action: '', resource: r.name, amount: 1, feature: r.name, desc: f && f.text ? String(f.text).slice(0, 900) : '', poolOnly: true };
-  });
-}
-function paPoolFor(pc, a){
-  const name = a.resource || a.name;
-  return (Array.isArray(pc.resources) ? pc.resources : []).find(r => r.name === name) || null;
-}
-// Which feature's description is open, by index. Tapping a chip used to
-// spend it outright, which made a mis-tap cost a Focus Point and left
-// nowhere to answer "what does this one do again".
-let paFeatOpen = null;
-function paPickActivation(i){
-  paFeatOpen = (paFeatOpen === i) ? null : i;
-  paRecPick = null;
-  paRender();
-}
-
-// ─── Arcane Recovery / Natural Recovery: which slots ─────────────────────────
-// "Regain spent slots with a combined level up to half your wizard level,
-// none 6th or higher." The player picks which: a 3rd and a 1st, or three
-// 1sts. It starts filled in the way the full sheet would do it — the highest
-// slots first — so one tap of Recover still does the sensible thing.
-let paRecPick = null;                 // { level: count } while the panel is open
-const paIsRecovery = a => !!a && /^(Arcane|Natural) Recovery$/.test(a.resource || a.name);
-function paRecBudget(pc){
-  if (typeof csRecoveryBudget === 'function') return csRecoveryBudget(pc);
-  const r = (pc.resources || []).find(x => /^(Arcane|Natural) Recovery$/.test(x.name) && (x.current || 0) > 0);
-  return r ? { res: r, budget: Math.ceil((pc.level || 1) / 2) } : null;
-}
-function paRecSpent(pc){
-  const slots = (pc.sheet && pc.sheet.spellSlots) || {};
-  return Object.keys(slots).map(Number).filter(l => l >= 1 && l < 6 && (slots[l].expended || 0) > 0).sort((a, b) => a - b)
-    .map(l => ({ l, spent: slots[l].expended || 0, total: slots[l].total || 0 }));
-}
-function paRecSuggest(pc, budget){
-  const pick = {}; let left = budget;
-  paRecSpent(pc).slice().reverse().forEach(({ l, spent }) => {
-    let n = 0; while (n < spent && left >= l){ n++; left -= l; }
-    if (n) pick[l] = n;
-  });
-  return pick;
-}
-const paRecUsed = pick => Object.keys(pick || {}).reduce((s, l) => s + l * pick[l], 0);
-function paRecoveryHtml(pc, a){
-  const rec = paRecBudget(pc);
-  if (!rec) return `<span class="pa-dim">Used — it comes back after a long rest</span>`;
-  const spent = paRecSpent(pc);
-  if (!spent.length) return `<span class="pa-dim">No spent slots of 5th level or lower to get back</span>`;
-  if (!paRecPick) paRecPick = paRecSuggest(pc, rec.budget);
-  const used = paRecUsed(paRecPick), left = rec.budget - used;
-  const rows = spent.map(({ l, spent: sp }) => {
-    const n = paRecPick[l] || 0;
-    return `<div class="pa-rec-row"><span class="pa-rec-l">${PA_ORD[l]} level <i>${sp} spent</i></span>`
-      + `<button class="pa-rec-b" data-pa-recstep="${l}:-1" aria-label="One fewer ${PA_ORD[l]}"${n ? '' : ' disabled'}>−</button>`
-      + `<b class="pa-rec-n">${n}</b>`
-      + `<button class="pa-rec-b" data-pa-recstep="${l}:1" aria-label="One more ${PA_ORD[l]}"${n < sp && left >= l ? '' : ' disabled'}>+</button></div>`;
-  }).join('');
-  return `<div class="pa-rec">
-    <div class="pa-rec-h">Get back up to <b>${rec.budget}</b> levels of slots · <b>${left}</b> left</div>
-    ${rows}
-    <button class="btn primary pa-rec-go" data-pa-recgo="1"${used ? '' : ' disabled'}>Recover ${used ? used + ' level' + (used === 1 ? '' : 's') : ''}</button>
-  </div>`;
-}
-function paRecStep(l, d){
-  const pc = paPc(); if (!pc) return;
-  const rec = paRecBudget(pc); if (!rec) return;
-  const s = paRecSpent(pc).find(x => x.l === l); if (!s) return;
-  const pick = Object.assign({}, paRecPick || {}), n = (pick[l] || 0) + d;
-  if (n < 0 || n > s.spent) return;
-  if (d > 0 && paRecUsed(pick) + l > rec.budget) return;
-  if (n) pick[l] = n; else delete pick[l];
-  paRecPick = pick; paTick(); paRenderScreen();
-}
-function paRecover(){
-  const i = paMyIdx(); if (i < 0) return;
-  const pc = state.party[i], rec = paRecBudget(pc); if (!rec || !paRecPick) return;
-  const pick = paRecPick, used = paRecUsed(pick);
-  if (!used || used > rec.budget) return;
-  const slots = Object.assign({}, (pc.sheet && pc.sheet.spellSlots) || {});
-  for (const l of Object.keys(pick)){
-    const s = slots[l]; if (!s || (s.expended || 0) < pick[l] || +l >= 6) return;
-    slots[l] = Object.assign({}, s, { expended: (s.expended || 0) - pick[l] });
-  }
-  const resources = (pc.resources || []).map(r => r.name === rec.res.name ? Object.assign({}, r, { current: Math.max(0, (r.current || 0) - 1) }) : r);
-  const run = () => {
-    state.party[i] = Object.assign({}, pc, { resources, sheet: Object.assign({}, pc.sheet, { spellSlots: slots }) });
-    save(); paTick(); paRecPick = null; paFeatOpen = null; paRender();
-  };
-  const undo = typeof sktUndoable === 'function' && typeof sktUndo === 'function';
-  if (undo) sktUndoable(rec.res.name, run, { quiet: true }); else run();
-  const got = Object.keys(pick).map(Number).sort((a, b) => b - a).map(l => (pick[l] > 1 ? pick[l] + ' × ' : '') + PA_ORD[l]).join(', ');
-  paShowRoll(`<div class="pa-roll-in"><span class="pa-roll-l">${paEsc(rec.res.name)}</span><span class="pa-roll-hit">${used}<i> levels back</i></span>`
-    + `<span class="pa-roll-d">${paEsc(got)}</span>${undo ? '<button class="pa-roll-undo" data-pa-undo="1">Undo</button>' : ''}</div>`);
-}
-function paUseActivation(i){
-  const pc = paPc(); if (!pc) return;
-  const a = paActivations(pc)[i]; if (!a) return;
-  // Bardic Inspiration goes to someone: ask who, and the grant spends the use.
-  if (a.name === 'Bardic Inspiration' && typeof sktAskBardic === 'function'){
-    sktAskBardic({ from: pc.id, after: () => { paFeatOpen = null; if (paMarkEcon('bonus')) save(); paRender(); } });
-    return;
-  }
-  const pool = paPoolFor(pc, a);
-  const n = a.amount || 1;
-  const short = pool && pool.current < n;
-  if (!short && pool) pool.current = Math.max(0, pool.current - n);
-  if (!short){ paMarkEcon(paActKind(a.action)); save(); paFeatOpen = null; }
-  paRender();
-  paShowRoll(short
-    ? `<div class="pa-roll-in fumble"><span class="pa-roll-l">${paEsc(a.name)}</span>
-         <span class="pa-roll-d">no ${paEsc(String(pool.name).toLowerCase())} left</span></div>`
-    : `<div class="pa-roll-in"><span class="pa-roll-l">${paEsc(a.name)}</span>
-         <span class="pa-roll-d">${paEsc(a.action || '')}</span>
-         ${pool ? `<span class="pa-roll-hit">${pool.current}<i>/${pool.max} ${paEsc(pool.name)}</i></span>` : ''}</div>`);
-}
-function paYouScreen(){
-  const pc = paPc();
-  if (!pc) return paPickerScreen();
-  const c = paCombatant();
-  const hp = c ? c.hp : pc.hp, hpMax = c ? c.hpMax : pc.hpMax;
-  const pct = hpMax ? Math.max(0, (hp / hpMax) * 100) : 0;
-  const col = pct <= 0 ? '#5a3a3a' : pct < 35 ? 'var(--danger)' : pct < 75 ? 'var(--warning)' : 'var(--success)';
-  // Exhaustion is a LEVEL on the character sheet (0–6), not a tag, so it
-  // never showed here unless someone also added it as a condition. Shown
-  // first, with its level; tapping it opens the rule like any condition.
-  const exh = Math.max(0, Math.min(6, +pc.exhaustion || 0));
-  const condNames = (c && c.conditions || []).filter(x => !(exh && /^exhaustion\b/i.test(x)));
-  const chip = (x, label) => `<button class="pa-cond${paCondOpen === x ? ' on' : ''}" data-pa-cond="${paEsc(x)}" aria-expanded="${paCondOpen === x}">${paEsc(label || x)}<span class="pa-cond-i" aria-hidden="true">?</span></button>`;
-  const conds = (exh ? chip('Exhaustion', 'Exhaustion ' + exh) : '') + condNames.map(x => chip(x)).join('');
-  const condDet = condNames.includes(paCondOpen) ? paConditionDetail(paCondOpen)
-                : (paCondOpen === 'Exhaustion' && exh) ? paConditionDetail('Exhaustion', 'Level ' + exh + ' of 6') : '';
-  // Down in a fight (the combatant holds the saves) or out of one (the party
-  // slot does — see sktRollDeathSave).
-  const down = c ? !!(c.isPC && (c.hp || 0) <= 0) : (pc.hp || 0) <= 0 && pc.hpMax > 0;
-
-  // Tap a lit pip to spend one, an empty one to get one back — one at a
-  // time, so a fat-fingered tap on a phone never spends three.
-  const res = (pc.resources || []).map((r, ri) => {
-    const max = Math.max(0, Math.min(24, r.max || 0));
-    let pips = '';
-    for (let i = 0; i < max; i++) pips += `<button class="pa-res-pip ${i < r.current ? '' : 'off'}" data-pa-res="${ri}" aria-label="${i < r.current ? 'Use one ' + paEsc(sktResLabel(pc, r.name)) : 'Get one ' + paEsc(sktResLabel(pc, r.name)) + ' back'}"></button>`;
-    return `<div class="pa-res"><span class="pa-res-n">${paEsc(sktResLabel(pc, r.name))}</span>
-      <span class="pa-res-pips">${pips}</span>
-      <span class="pa-res-c">${r.current}/${r.max}</span></div>`;
-  }).join('');
-
-  // Two daggers are one row reading "Dagger ×2" — the sheet lists each
-  // weapon carried, and identical rows read like a mistake.
-  const atkRows = [];
-  (pc.sheet && Array.isArray(pc.sheet.attacks) ? pc.sheet.attacks : []).forEach((a, i) => {
-    if (!a || !a.name) return;
-    const k = [a.name, a.atkBonus || '', a.damage || ''].join('|').toLowerCase();
-    const same = atkRows.find(r => r.k === k);
-    if (same) same.n++; else atkRows.push({ k, a, i, n: 1 });
-  });
-  const atks = atkRows.map(({ a, i, n }) => `
-      <button class="pa-atk" data-pa-atk="${i}">
-        <span class="pa-atk-n">${paEsc(a.name)}${n > 1 ? ' <span class="pa-atk-x">×' + n + '</span>' : ''}</span>
-        <span class="pa-atk-d">${paEsc(a.atkBonus || '')}${a.atkBonus ? ' · ' : ''}${paEsc(a.damage || '')}</span>
-        ${typeof ICO === 'function' ? ICO('i-dice') : '🎲'}
-      </button>`).join('');
-
-  const feats = paActivations(pc).map((a, i) => {
-    const pool = paPoolFor(pc, a);
-    const n = a.amount || 1;
-    // "1 Focus Point", not "1 Focus Points" — the pool is named in the plural
-    // because that is how it is tracked, but a cost of one reads wrong.
-    const unit = pool ? (n === 1 ? String(pool.name).replace(/s$/, '') : pool.name) : '';
-    const cost = pool ? `${n} ${unit} · ${pool.current}/${pool.max}` : (a.uses || '');
-    const dry = !!(pool && pool.current < n);
-    return `<button class="pa-feat${dry ? ' off' : ''}${paFeatOpen === i ? ' on' : ''}" data-pa-feat="${i}">
-      <span class="pa-feat-n">${paEsc(a.name)}</span>
-      <span class="pa-feat-d">${paEsc(a.action || '')}${cost ? ' · ' + paEsc(cost) : ''}</span>
-    </button>`;
-  }).join('');
-
-  const featDet = (() => {
-    const a = paActivations(pc)[paFeatOpen];
-    if (!a) return '';
-    const pool = paPoolFor(pc, a);
-    const n = a.amount || 1;
-    const unit = pool ? (n === 1 ? String(pool.name).replace(/s$/, '') : pool.name) : '';
-    const meta = [a.feature && a.feature !== a.name ? a.feature : '', a.action,
-                  pool ? `${n} ${unit} · ${pool.current}/${pool.max}` : (a.uses || '')]
-                 .filter(Boolean).join(' · ');
-    const dry = !!(pool && pool.current < n);
-    return `<div class="pa-featdet">
-      <div class="pa-featdet-h"><b>${paEsc(a.name)}</b><span>${paEsc(meta)}</span>
-        <button class="pa-featdet-x" data-pa-featclose="1" aria-label="Close">✕</button></div>
-      ${a.desc ? `<p>${paEsc(a.desc)}</p>` : '<p class="pa-dim">The sheet doesn\'t describe this one.</p>'}
-      <div class="pa-featdet-f">${paIsRecovery(a) ? paRecoveryHtml(pc, a) : dry
-        ? `<span class="pa-dim">No ${paEsc(String(pool.name).toLowerCase())} left</span>`
-        : `<button class="btn primary" data-pa-featuse="${paFeatOpen}">Use</button>`}</div>
-    </div>`;
-  })();
-
-  return `
-    <div class="pa-card pa-you">
-      <div class="pa-you-head pa-hero" style="--hero:${paHeroColor(pc)}">${paHeroArt(pc)}
-        <div class="pa-avatar">${paFace(pc)}</div>
-        <div class="pa-you-id">
-          <div class="pa-you-name">${paEsc(pc.name)}</div>
-          <div class="pa-you-sub">${paEsc([pc.cls, pc.subclass, pc.level ? 'level ' + pc.level : ''].filter(Boolean).join(' · ') || 'Your character')}</div>
-        </div>
-        <button class="pa-swap" data-pa-swap="1" title="Play a different character">Change</button>
-      </div>
-
-      <div class="pa-hp">
-        <div class="pa-hp-row">
-          <span class="pa-hp-n">${hp}</span><span class="pa-hp-max">/ ${hpMax}</span>
-          ${pc.tempHp > 0 ? `<span class="pa-hp-temp" title="Temporary HP — absorbs damage first">+${pc.tempHp}</span>` : ''}
-          <span class="pa-hp-sp"></span>
-          <span class="pa-stat">AC <b>${pc.ac ?? '–'}</b></span>
-          <span class="pa-stat">Speed <b>${pc.spd ?? '–'}</b></span>
-        </div>
-        <div class="pa-hp-bar"><i style="width:${paBarW(c || pc, pct)}%;background:${col}"></i>${paLostSeg(c || pc)}</div>
-        ${paMaxLossLine(pc)}
-        <div class="pa-hp-ctl">
-          <button class="btn" data-pa-hp="-1">− Damage</button>
-          <input class="pa-in" id="pa-hp-amt" type="number" value="5" aria-label="Amount">
-          <button class="btn" data-pa-hp="1">+ Heal</button>
-          <button class="btn" data-pa-temp="1" title="Temporary hit points — the higher of the two stays">Temp</button>
-        </div>
-        <select class="pa-in pa-hp-type" id="pa-hp-type" aria-label="Damage type">
-          <option value="">Damage type…</option>${PA_DMG_TYPES.map(t => `<option value="${t}">${t[0].toUpperCase() + t.slice(1)}</option>`).join('')}
-        </select>
-        ${pc.inspiration ? '<button class="pa-insp" data-pa-insp="1" title="Spend it to give yourself advantage">✦ Heroic Inspiration — tap to spend</button>' : ''}
-      </div>
-
-      ${paEconHtml()}
-      ${conds ? `<div class="pa-conds">${conds}</div>${condDet}` : ''}
-      ${paConcRow(pc)}
-      ${down ? paDeathBlock(c || pc) : ''}
-      ${atks ? `<div class="pa-sec"><h4>Attacks</h4><div class="pa-atks">${atks}</div></div>` : ''}
-      ${paSpellsHtml(pc)}
-      ${feats ? `<div class="pa-sec"><h4>Features</h4><div class="pa-feats">${feats}</div>${featDet}</div>` : ''}
-      ${paChecksHtml(pc)}
-      ${res ? `<div class="pa-sec"><h4>Resources</h4>${res}</div>` : ''}
-      ${pc.hitDice && pc.hitDice.max ? `<div class="pa-sec pa-rest-row"><span>Hit dice <b>${Math.max(0, pc.hitDice.current ?? pc.hitDice.max)}/${pc.hitDice.max}</b> ${paEsc(pc.hitDice.dieType || 'd8')}</span>
-        <button class="btn" data-pa-rest="open">💤 Short rest</button><button class="btn" data-pa-longrest="1">🛌 Long rest</button></div>` : `<div class="pa-sec pa-rest-row"><span></span><button class="btn" data-pa-longrest="1">🛌 Long rest</button></div>`}
-      ${pc.build && (pc.build.level || 1) < 20 && typeof openCharBuilder === 'function'
-        ? '<button class="btn pa-levelup" data-pa-build="levelup">⬆ Level up to ' + ((pc.build.level || 1) + 1) + '</button>' : ''}
-      <button class="btn primary pa-sheet-t" data-pa-sheet="${paEsc(pc.id)}">📜 Character sheet</button>
-    </div>`;
-}
-
 // ─── What a condition does ────────────────────────────────────────────────────
-// "PRONE" on a phone told the player they were prone and nothing else. Tap it
-// and the rule text opens underneath, from the same 5e data the search uses.
+// The rules entry for a condition, from the same 5e data the search uses; the
+// sheet's condition chips open it (char-sheet.js).
 // The DM's own label may carry a level or a note ("Exhaustion 2",
 // "Frightened (dragon)"), so the lookup tries the leading words.
-let paCondOpen = null;
 function paConditionEntry(name){
   if (typeof _5eData === 'undefined' || !Array.isArray(_5eData)) return null;
   const words = String(name || '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^a-z ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
@@ -1553,21 +1279,9 @@ function paConditionEntry(name){
   }
   return null;
 }
-function paConditionDetail(name, extra){
-  const d = paConditionEntry(name);
-  const loaded = typeof _5eLoaded !== 'undefined' && _5eLoaded;
-  let body;
-  if (d && typeof renderConditionFull === 'function') body = renderConditionFull(d);
-  else body = '<p class="pa-dim">' + (loaded ? 'No rules entry for this one — ask your DM.' : 'Loading the rules…') + '</p>';
-  return `<div class="pa-conddet">
-      <div class="pa-conddet-h"><b>${paEsc(name)}${extra ? ' <span class="pa-conddet-x">' + paEsc(extra) + '</span>' : ''}</b>
-        <button class="pa-featdet-x" data-pa-condclose="1" aria-label="Close">✕</button></div>
-      <div class="pa-conddet-b">${body}</div>
-    </div>`;
-}
 
 // A lowered maximum: the bar is measured against the NORMAL maximum and the
-// part taken away shows as a striped end; the You screen says it in words.
+// part taken away shows as a striped end (the Party tab's hit point bars).
 function paBarW(rec, pct){
   const g = (typeof sktHpBarParts === 'function') ? sktHpBarParts(rec || {}) : null;
   return (g && g.loss) ? g.pct : pct;
@@ -1576,70 +1290,14 @@ function paLostSeg(rec){
   const g = (typeof sktHpBarParts === 'function') ? sktHpBarParts(rec || {}) : null;
   return (g && g.loss) ? '<b class="pa-hp-lost" style="width:' + g.lostPct + '%"></b>' : '';
 }
-function paMaxLossLine(pc){
-  const loss = (typeof sktMaxHpLoss === 'function') ? sktMaxHpLoss(pc) : 0;
-  if (!loss) return '';
-  return '<div class="pa-hp-loss">Max HP lowered by ' + loss + ' until a long rest (normally ' + pc.hpMaxNormal + ')'
-    + (pc.hpMaxNote ? ' — ' + paEsc(pc.hpMaxNote) : '') + '</div>';
-}
 
 // ─── The player's own bookkeeping ─────────────────────────────────────────────
-// Spending a slot, a Ki point or a hit die, and saying what you concentrate
-// on, used to mean asking the DM to tap it on their screen. These write the
-// character's own party record — the sync merges it field by field, so a
-// player marking a slot and the DM changing HP at the same moment both land.
+// Which party slot is this phone's character, and a small buzz when a tap
+// writes to it. The writes go to the character's own party record — the sync
+// merges it field by field, so a player and the DM changing it at the same
+// moment both land.
 function paMyIdx(){ const id = paMe().pcId; return id ? (state.party || []).findIndex(p => p.id === id) : -1; }
 function paTick(){ try { navigator.vibrate && navigator.vibrate(12); } catch(e){} }
-function paTapResource(ri, refund){
-  const i = paMyIdx(); if (i < 0) return;
-  const pc = state.party[i], list = (pc.resources || []).slice(), r = list[ri]; if (!r) return;
-  const max = Math.max(0, r.max || 0);
-  const cur = Math.max(0, Math.min(max, (r.current || 0) + (refund ? 1 : -1)));
-  if (cur === r.current) return;
-  list[ri] = { ...r, current: cur };
-  state.party[i] = { ...pc, resources: list };
-  save(); paTick(); paRenderScreen();
-}
-function paTapSlot(level, refund){
-  const i = paMyIdx(); if (i < 0) return;
-  const pc = state.party[i];
-  const slots = (pc.sheet && pc.sheet.spellSlots) || {}, s = slots[level]; if (!s) return;
-  const total = s.total || 0;
-  const exp = Math.max(0, Math.min(total, (s.expended || 0) + (refund ? -1 : 1)));
-  if (exp === (s.expended || 0)) return;
-  state.party[i] = { ...pc, sheet: { ...pc.sheet, spellSlots: { ...slots, [level]: { ...s, expended: exp } } } };
-  save(); paTick(); paRenderScreen();
-}
-// Concentration lives on the party record — the combat card reads it there,
-// so setting it here shows on the DM's tracker too.
-function paConcRow(pc){
-  if (pc.concentration){
-    return '<div class="pa-conc">🌀 Concentrating on <b>' + paEsc(pc.concentration) + '</b>'
-      + '<button class="btn small" data-pa-conc="drop">Drop</button></div>';
-  }
-  const caster = !!(pc.sheet && ((pc.sheet.spellSlots && Object.keys(pc.sheet.spellSlots).length) || (Array.isArray(pc.sheet.spells) && pc.sheet.spells.length)));
-  return caster ? '<button class="pa-conc-set" data-pa-conc="set">🌀 Concentrate on a spell…</button>' : '';
-}
-function paSetConcentration(name){
-  const i = paMyIdx(); if (i < 0) return;
-  const pc = state.party[i], was = pc.concentration;
-  state.party[i] = { ...pc, concentration: name || null };
-  save(); paRenderScreen();
-  try { panelDefs.combat && panelDefs.combat._render && panelDefs.combat._render(); } catch(e){}
-  if (typeof showToast === 'function'){
-    if (!name && was) showToast('🌀 ' + was + ' ends');
-    else if (name) showToast('🌀 Concentrating on ' + name + (was && was !== name ? ' — ' + was + ' ends' : ''));
-  }
-}
-function paPromptConcentration(){
-  if (typeof showModal !== 'function') return;
-  showModal('🌀 Concentrate on…', [
-    { id: 'spell', label: 'Spell', type: 'text', value: '', placeholder: 'Bless, Hex, Hold Person…' },
-  ], 'Concentrate').then(r => {
-    const n = r && String(r.spell || '').trim();
-    if (n) paSetConcentration(n);
-  });
-}
 // Short rest: spend hit dice one at a time (the party sheet's own roll, so
 // the house ruling on minimum healing is the same everywhere), then finish
 // the rest — short-rest resources and Pact Magic come back, concentration
@@ -1716,20 +1374,6 @@ function paOpenShortRest(req){
   document.body.appendChild(ov);
 }
 
-const PA_DMG_TYPES = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'];
-function paDeathBlock(c){
-  if (c.dead) return '<div class="pa-death"><span class="pa-death-l">You have died.</span></div>';
-  if (c.stable) return '<div class="pa-death"><span class="pa-death-l">Stable at 0 HP.</span></div>';
-  const ds = c.deathSaves || { success:0, fail:0 };
-  const row = kind => Array.from({ length:3 }, (_, i) =>
-    `<span class="pa-ds-pip ${kind} ${(ds[kind] || 0) > i ? 'on' : ''}"></span>`).join('');
-  return `<div class="pa-death">
-    <span class="pa-death-l">Death saves</span>
-    <span class="pa-ds">✓ ${row('success')}</span>
-    <span class="pa-ds">✗ ${row('fail')}</span>
-    <button class="btn primary" data-pa-death="roll">Roll</button>
-  </div>`;
-}
 
 // First run: pick who you are. Also reachable later via Change, because a
 // shared tablet passed round the table is one device and several players.
@@ -1901,73 +1545,6 @@ function paPartyScreen(){
   }).join('')}</div>`;
 }
 
-// ─── Interaction ─────────────────────────────────────────────────────────────
-// A player may change their OWN hit points and nobody else's. That is the
-// single biggest reduction in the DM's bookkeeping, it is their character, and
-// the write goes through the Combat Tracker's own _applyHpDelta so resistances
-// and death saves behave exactly as they do on the DM's screen.
-function paApplyHp(sign){
-  const pc = paPc(); if (!pc) return;
-  const el = document.getElementById('pa-hp-amt');
-  const n = Math.abs(parseInt(el && el.value, 10) || 0); if (!n) return;
-  // A phone is the easiest place to hit the wrong button, so the same undo
-  // the DM gets is on the toast here too.
-  if (typeof sktUndoable === 'function'){
-    const label = (sign < 0 ? 'Took ' : 'Healed ') + n;
-    return sktUndoable(label, () => _paApplyHp(sign, n));
-  }
-  return _paApplyHp(sign, n);
-}
-function _paApplyHp(sign, n){
-  const pc = paPc(); if (!pc) return;
-  const c = paCombatant();
-  const C = panelDefs.combat, P = panelDefs.party;
-  const type = (document.getElementById('pa-hp-type') || {}).value || null;
-  const pi = (state.party || []).indexOf(pc);
-  if (c && C && typeof C._applyHpDelta === 'function'){
-    const i = (state.combatants || []).indexOf(c);
-    if (i >= 0) C._applyHpDelta(i, sign < 0 ? -n : n, sign < 0 ? type : null);
-  } else if (P && typeof P._applyHpDelta === 'function' && pi >= 0){
-    // Out of a fight the party card's own rules: temporary hit points soak
-    // first and resistances apply. This used to subtract straight from hp.
-    P._applyHpDelta(pi, sign < 0 ? -n : n, sign < 0 ? type : null);
-  } else {
-    // Not in the fight — write to the party slot directly, then mirror. The
-    // mirror is not dead code just because paCombatant() found nothing:
-    // paCombatant() matches on id only, while syncPartyToCombat falls back to
-    // a normalized name, so a PC added to the tracker by hand under a
-    // slightly different id lands here and MUST still update their combat
-    // card. Without it the two records drift and never converge.
-    const before = pc.hp;
-    pc.hp = Math.max(0, Math.min(pc.hpMax, before + (sign < 0 ? -n : n)));
-    const pi = (state.party || []).indexOf(pc);
-    if (pi >= 0 && typeof syncPartyToCombat === 'function') syncPartyToCombat(pi);
-  }
-  save(); paRender();
-}
-
-// Temporary hit points don't stack: the higher of the two stays.
-function paSetTemp(){
-  const pc = paPc(); if (!pc) return;
-  const n = Math.abs(parseInt((document.getElementById('pa-hp-amt') || {}).value, 10) || 0);
-  const run = () => { pc.tempHp = Math.max(pc.tempHp || 0, n); save(); paRender(); };
-  if (typeof sktUndoable === 'function') return sktUndoable('Temp HP ' + n, run);
-  run();
-}
-function paLongRest(){
-  const pc = paPc(); if (!pc) return;
-  const pi = state.party.indexOf(pc), P = panelDefs.party;
-  if (pi < 0 || !P) return;
-  const go = () => {
-    const run = () => { P._longRestOne(pc, pi); save(); paRender(); };
-    if (typeof sktUndoable === 'function') sktUndoable(pc.name + ' took a long rest', run); else run();
-    if (typeof showToast === 'function') showToast('🛌 Long rest: hit points, slots and features back');
-  };
-  if (typeof showConfirm === 'function')
-    showConfirm('Hit points to full, ' + sktHdRestWords([pc]).replace(/^half the hit dice back$/, 'half your hit dice back') + ', every spell slot and feature back, one level of exhaustion gone.', { title: 'Long rest', confirmLabel: 'Rest' }).then(ok => { if (ok) go(); });
-  else go();
-}
-
 // ─── The roll card ───────────────────────────────────────────────────────────
 // A result floats just above the tab bar, wherever the screen is scrolled.
 // It sat at the bottom of the You screen: tap an attack near the top and
@@ -2029,70 +1606,20 @@ function paD20Html(label, r, extraHtml){
     ${extraHtml || ''}</div>`;
 }
 
-// ─── Checks and saves ────────────────────────────────────────────────────────
-// Any roll nobody asked for: "I want to look for traps", a save the DM
-// called out loud. Saves and ability checks always in view, the skills a tap
-// away. The bonus is the sheet's; the roll goes on the card and into the
-// character's recent rolls, where the DM's party card shows it.
-const PA_AB6 = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
-const PA_SK = [['acrobatics', 'dex'], ['animal_handling', 'wis'], ['arcana', 'int'], ['athletics', 'str'], ['deception', 'cha'], ['history', 'int'],
-  ['insight', 'wis'], ['intimidation', 'cha'], ['investigation', 'int'], ['medicine', 'wis'], ['nature', 'int'], ['perception', 'wis'],
-  ['performance', 'cha'], ['persuasion', 'cha'], ['religion', 'int'], ['sleight_of_hand', 'dex'], ['stealth', 'dex'], ['survival', 'wis']];
-const paSkName = k => k.split('_').map(w => w === 'of' ? w : w[0].toUpperCase() + w.slice(1)).join(' ');
-let paRollMode = 'normal', paSkOpen = false;
+// ─── A save's modifier ─────────────────────────────────────────────────────
+// The sheet's own save bonus, else the ability modifier plus proficiency.
+// The concentration save uses it.
 function paAbMod(pc, k){ const v = (pc.abilities || {})[k]; return typeof v === 'number' ? Math.floor((v - 10) / 2) : 0; }
 function paSaveMod(pc, k){
   const sh = pc.sheet || {};
   if (sh.saves && sh.saves[k] != null && !isNaN(parseInt(sh.saves[k], 10))) return parseInt(sh.saves[k], 10);
   return paAbMod(pc, k) + ((sh.saveProf || []).includes(k) ? (sh.profBonus || 2) : 0);
 }
-function paSkillMod(pc, k, ab){
-  const v = typeof csSkillVal === 'function' ? csSkillVal(pc.sheet, k) : null;
-  return v != null ? +v : paAbMod(pc, ab);
-}
 // A character's face on the phone: their picture or their species' portrait,
 // else the first letter of their name.
 function paFace(pc){
   const ic = typeof sktPcIcon === 'function' ? sktPcIcon(pc) : '';
   return /^(data:image\/|img\/|https?:\/\/)/.test(ic) && typeof renderIcon === 'function' ? renderIcon(ic, pc.name) : paEsc(String(pc.name || '?').trim().charAt(0).toUpperCase());
-}
-// The You screen's banner: the class's colour across it, the character's
-// picture (their own, or their species' portrait) large behind their name.
-function paHeroColor(pc){
-  return (typeof panelDefs !== 'undefined' && panelDefs.party && typeof panelDefs.party._classColor === 'function') ? panelDefs.party._classColor(pc) : 'var(--accent)';
-}
-function paHeroArt(pc){
-  const ic = typeof sktPcIcon === 'function' ? sktPcIcon(pc) : '';
-  if (!/^(data:image\/|img\/|https?:\/\/)/.test(ic)) return '';
-  const url = typeof assetUrl === 'function' ? assetUrl(ic) : ic;
-  const f = typeof sktPortraitFocus === 'function' ? sktPortraitFocus(ic) : null;
-  return `<div class="pa-hero-art" aria-hidden="true" style="background-image:url('${String(url).replace(/'/g, '%27')}');background-position:${f ? f.x + '% ' + Math.max(0, f.y - 6) + '%' : '50% 15%'}"></div>`;
-}
-function paChecksHtml(pc){
-  const sg = n => (n >= 0 ? '+' : '') + n;
-  const prof = (pc.sheet || {}).skillProf || {}, saveProf = (pc.sheet || {}).saveProf || [];
-  const seg = ['dis', 'normal', 'adv'].map(m => `<button class="${paRollMode === m ? 'on' : ''}" data-pa-rmode="${m}">${m === 'dis' ? 'Disadvantage' : m === 'adv' ? 'Advantage' : 'Normal'}</button>`).join('');
-  const abs = PA_AB6.map(k => `<div class="pa-ab"><span class="pa-ab-k">${k.toUpperCase()}</span>`
-    + `<button class="pa-ab-b" data-pa-chk="abcheck:${k}" aria-label="${PA_ABS[k.toUpperCase()]} check">${sg(paAbMod(pc, k))}</button>`
-    + `<button class="pa-ab-b pa-ab-s${saveProf.includes(k) ? ' prof' : ''}" data-pa-chk="save:${k}" aria-label="${PA_ABS[k.toUpperCase()]} save">save ${sg(paSaveMod(pc, k))}</button></div>`).join('');
-  const sks = paSkOpen ? `<div class="pa-sks">${PA_SK.map(([k, ab]) => `<button class="pa-sk" data-pa-chk="check:${k}">`
-    + `<span class="pa-sk-dot${prof[k] >= 2 ? ' exp' : prof[k] ? ' on' : ''}"></span><span class="pa-sk-n">${paSkName(k)}</span><b>${sg(paSkillMod(pc, k, ab))}</b></button>`).join('')}</div>` : '';
-  return `<div class="pa-sec pa-checks"><h4>Checks &amp; saves</h4>
-    <div class="pa-rmode" role="group" aria-label="Roll with">${seg}</div>
-    <div class="pa-abs">${abs}</div>
-    <button class="pa-sk-t" data-pa-sktoggle="1" aria-expanded="${paSkOpen}">${paSkOpen ? 'Hide skills' : 'Skills ▾'}</button>${sks}</div>`;
-}
-function paRollCheck(kind){
-  const pc = paPc(); if (!pc) return;
-  const [t, k] = kind.split(':');
-  const skill = t === 'check' ? PA_SK.find(x => x[0] === k) : null;
-  const mod = t === 'save' ? paSaveMod(pc, k) : t === 'abcheck' ? paAbMod(pc, k) : paSkillMod(pc, k, skill ? skill[1] : 'str');
-  const label = t === 'save' ? PA_ABS[k.toUpperCase()] + ' save' : t === 'abcheck' ? PA_ABS[k.toUpperCase()] + ' check' : paSkName(k);
-  const r = paRollD20(pc, mod, kind, paRollMode);
-  paRollMode = 'normal';
-  if (typeof sktKeepRoll === 'function') sktKeepRoll(pc, r.autoFail ? 'automatic failure' : String(r.total) + (r.mode !== 'normal' ? ' (' + r.mode + ')' : ''), { label, total: r.total });
-  paRenderScreen();
-  paShowRoll(paD20Html(label, r));
 }
 
 // ─── Concentration saves ─────────────────────────────────────────────────────
@@ -2212,208 +1739,14 @@ function paToggleEcon(k){
   c[k] = !c[k]; save(); paTick(); paRenderScreen();
 }
 
-// ─── Spells ──────────────────────────────────────────────────────────────────
-// A caster's spells on the home screen. They were only in the full sheet: to
-// cast Healing Word a bard opened the sheet, found the Spells tab, cast, and
-// closed it again. Here: the slots on top, the spells by level under them,
-// tap one to read it, cast at any level you have a slot for. Casting spends
-// the slot, starts concentration (ending the old one), marks the action or
-// bonus action, and rolls what there is to roll — the attack, the damage,
-// the healing — on the roll card.
-const PA_ORD = ['Cantrips', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
-const paRulesBy = {};
-let paSpLv = 'all', paSpOpen = null;
-function paRules(pc){
-  const ed = (pc.build && pc.build.edition) || pc.rules || '2024';
-  const got = paRulesBy[ed];
-  if (got && got !== 'loading') return got;
-  if (!got && typeof sktRulesLoad === 'function'){
-    paRulesBy[ed] = 'loading';
-    sktRulesLoad(ed).then(R => { paRulesBy[ed] = R; if (paTab === 'you') paRenderScreen(); }, () => { delete paRulesBy[ed]; });
-  }
-  return null;
-}
-function paSpell(pc, name){
-  const own = pc.build && (pc.build.customSpells || []).find(s => s.name === name);
-  if (own) return { name: own.name, level: +own.level || 0, entries: [own.text || ''], concentration: !!own.concentration, ritual: !!own.ritual,
-    time: [{ number: 1, unit: own.time || 'action' }], custom: true, entriesDamage: own.damage || '' };
-  const R = paRules(pc);
-  return R && typeof sktRulesSpell === 'function' ? sktRulesSpell(R, name) : null;
-}
-const paSlotsLeft = (slots, l) => slots[l] ? (slots[l].total || 0) - (slots[l].expended || 0) : 0;
-function paSpellsHtml(pc){
-  const sh = pc.sheet || {}, slots = sh.spellSlots || {};
-  const names = [...new Set(sh.spells || [])];
-  const lvls = Object.keys(slots).map(Number).filter(l => l >= 1 && (slots[l].total || 0) > 0).sort((a, b) => a - b);
-  if (!names.length && !lvls.length) return '';
-  const slotRows = lvls.map(l => {
-    const s = slots[l], total = s.total || 0, left = paSlotsLeft(slots, l);
-    let pips = '';
-    for (let i = 0; i < total; i++) pips += `<button class="pa-res-pip ${i < left ? '' : 'off'}" data-pa-slot="${l}" aria-label="${i < left ? 'Use a level ' + l + ' slot' : 'Get a level ' + l + ' slot back'}"></button>`;
-    return `<div class="pa-res"><span class="pa-res-n">${PA_ORD[l]} level${typeof sktSlotPactTag === 'function' ? sktSlotPactTag(s) : (s.pact ? ' (pact)' : '')}</span><span class="pa-res-pips">${pips}</span><span class="pa-res-c">${left}/${total}</span></div>`;
-  }).join('');
-  const atk = typeof csAtkText === 'function' ? csAtkText(sh.spellAtkBonus) : (sh.spellAtkBonus || '');
-  const stats = [sh.spellSaveDc ? `Save DC <b>${paEsc(sh.spellSaveDc)}</b>` : '', atk ? `Attack <b>${paEsc(atk)}</b>` : ''].filter(Boolean).join('<span class="pa-dot">·</span>');
-  const items = names.map(n => { const s = paSpell(pc, n); return { n, s, l: s ? (+s.level || 0) : null }; });
-  const known = [...new Set(items.map(x => x.l).filter(l => l != null))].sort((a, b) => a - b);
-  const filt = items.length > 6 && known.length > 1
-    ? `<div class="pa-splv">${['all'].concat(known).map(v => `<button class="${String(paSpLv) === String(v) ? 'on' : ''}" data-pa-splv="${v}">${v === 'all' ? 'All' : PA_ORD[v]}</button>`).join('')}</div>` : '';
-  const shown = items.filter(x => paSpLv === 'all' || x.l === +paSpLv);
-  const by = {};
-  shown.forEach(x => { const k = x.l == null ? 'x' : x.l; (by[k] = by[k] || []).push(x); });
-  const order = Object.keys(by).sort((a, b) => (a === 'x' ? 99 : +a) - (b === 'x' ? 99 : +b));
-  const rows = order.map(k => (order.length > 1 || paSpLv === 'all' ? `<div class="pa-sp-h">${k === 'x' ? 'Spells' : PA_ORD[k] === 'Cantrips' ? 'Cantrips' : PA_ORD[k] + ' level'}</div>` : '')
-    + by[k].sort((a, b) => a.n.localeCompare(b.n)).map(({ n, s, l }) => {
-      const avail = l ? lvls.filter(x => x >= l && paSlotsLeft(slots, x) > 0) : [];
-      const tags = (s && s.concentration ? '<i class="pa-sp-tag" title="Concentration">C</i>' : '') + (s && s.ritual ? '<i class="pa-sp-tag" title="Ritual">R</i>' : '');
-      const t = s && [].concat(s.time || [])[0];
-      // "Bonus action", "Reaction", "1 minute", "10 minutes".
-      const when = !t ? '' : /^(action|bonus|reaction)$/.test(t.unit) ? String(t.unit).replace('bonus', 'bonus action')
-                 : t.number + ' ' + t.unit + (t.number > 1 ? 's' : '');
-      const cast = l == null ? ''
-        : l === 0 ? `<button class="pa-sp-cast" data-pa-cast="${paEsc(n)}:0">Cast</button>`
-        : avail.length ? `<button class="pa-sp-cast" data-pa-cast="${paEsc(n)}:${avail[0]}">Cast${avail[0] > l ? ' ' + PA_ORD[avail[0]] : ''}</button>`
-        : (s && s.ritual ? `<button class="pa-sp-cast" data-pa-cast="${paEsc(n)}:ritual">Ritual</button>` : '<span class="pa-sp-none">no slots</span>');
-      const open = paSpOpen === n;
-      let det = '';
-      if (open){
-        const meta = s && typeof csSpellMeta === 'function' ? csSpellMeta(s) : '';
-        const text = s ? (typeof csSpellText === 'function' ? csSpellText(s) : typeof sktRulesText === 'function' ? sktRulesText(s.entries) : '') : paRules(pc) ? 'This spell isn’t in the rules data here (a newer book, or homebrew).' : 'Loading the rules…';
-        // Each level with what it rolls there ("2nd · 3d8"), as the sheet shows it.
-        const atkB = parseInt((pc.sheet || {}).spellAtkBonus, 10) || 0, scMod = atkB - ((pc.sheet || {}).profBonus || 0);
-        const rollAt = x => (s && typeof csSpellDamage === 'function' && csSpellDamage(s, x)) || (s && typeof csSpellHeal === 'function' && csSpellHeal(s, x, scMod) ? 'heal ' + csSpellHeal(s, x, scMod) : '');
-        const up = avail.length > 1 ? `<div class="pa-sp-up"><span>Cast at</span>${avail.map(x => `<button class="btn" data-pa-cast="${paEsc(n)}:${x}">${PA_ORD[x]}${rollAt(x) ? ` <i class="pa-sp-dice">· ${paEsc(rollAt(x))}</i>` : ''}</button>`).join('')}</div>` : '';
-        const rit = l && s && s.ritual && avail.length ? `<button class="btn" data-pa-cast="${paEsc(n)}:ritual">As a ritual</button>` : '';
-        det = `<div class="pa-sp-det">${meta ? `<div class="pa-sp-meta">${paEsc(meta)}</div>` : ''}<p>${paEsc(text).replace(/\n/g, '<br>')}</p>${up}${rit}</div>`;
-      }
-      return `<div class="pa-sp${open ? ' on' : ''}"><button class="pa-sp-n" data-pa-spell="${paEsc(n)}" aria-expanded="${open}">`
-        + `<b>${paEsc(n)}</b>${tags}${when ? `<span class="pa-sp-w">${paEsc(when)}</span>` : ''}</button>${cast}${det}</div>`;
-    }).join('')).join('');
-  return `<div class="pa-sec pa-spells"><h4>Spells${stats ? `<span class="pa-sp-stats">${stats}</span>` : ''}</h4>${slotRows}${filt}${rows}</div>`;
-}
-// What a spell rolls when it's cast: an attack, a save the targets make, the
-// damage at the slot it was cast with, or the healing.
-function paCastRollHtml(pc, s, name, lv, how){
-  const sh = pc.sheet || {};
-  const bits = [];
-  const atkB = parseInt(sh.spellAtkBonus, 10) || 0;
-  const lvTxt = how === 'ritual' ? 'as a ritual' : lv > 0 ? PA_ORD[lv] + '-level slot' : 'cantrip';
-  let crit = false, cls = '';
-  if (s && (s.spellAttack || []).length){
-    const nat = sktD(20); crit = nat === 20;
-    cls = nat === 20 ? ' crit' : nat === 1 ? ' fumble' : '';
-    bits.push(`<span class="pa-roll-hit">${nat + atkB}<i> to hit</i></span><span class="pa-roll-d">d20 ${nat} ${atkB >= 0 ? '+ ' + atkB : '− ' + Math.abs(atkB)}</span>`);
-  } else if (s && (s.savingThrow || [])[0]){
-    bits.push(`<span class="pa-roll-hit">${paEsc(String(s.savingThrow[0]).slice(0, 3).toUpperCase())}<i> save · DC ${paEsc(sh.spellSaveDc || '?')}</i></span>`);
-  }
-  let expr = '';
-  if (s && lv === 0){
-    const row = (sh.attacks || []).find(a => a.name === name);
-    if (row && row.damage) expr = row.damage;
-    else if (s.scalingLevelDice && s.scalingLevelDice.scaling){
-      const sc = s.scalingLevelDice.scaling, k = Object.keys(sc).map(Number).filter(x => x <= (pc.level || 1)).sort((a, b) => b - a)[0];
-      if (k) expr = sc[k];
-    }
-  } else if (s && typeof csSpellDamage === 'function') expr = csSpellDamage(s, lv || s.level);
-  if (expr && typeof sktDamageRoll === 'function'){
-    const type = /[a-z]{3,}/i.test(expr) ? '' : ' ' + ((s.damageInflict || [])[0] || '');
-    const r = sktDamageRoll(expr + type, crit);
-    bits.push(`<span class="pa-roll-dmg">${r.total}<i> ${paEsc(r.type || '')}</i></span><span class="pa-roll-d">${paEsc(expr)}</span>`);
-  }
-  if (s && typeof csSpellHeal === 'function'){
-    const h = csSpellHeal(s, lv || s.level, atkB - (sh.profBonus || 0));
-    if (h && typeof sktDamageRoll === 'function'){ const r = sktDamageRoll(h, false); bits.push(`<span class="pa-roll-heal">${r.total}<i> healed</i></span><span class="pa-roll-d">${paEsc(h)}</span>`); }
-  }
-  return `<div class="pa-roll-in${cls}"><span class="pa-roll-l">${paEsc(name)} · ${paEsc(lvTxt)}</span>${bits.join('')}${crit ? '<span class="pa-roll-tag">crit</span>' : ''}</div>`;
-}
-function paCast(name, how){
-  const i = paMyIdx(); if (i < 0) return;
-  const pc = state.party[i], sh = pc.sheet || {};
-  const s = paSpell(pc, name);
-  const lv = /^\d+$/.test(how) ? +how : 0;
-  const slots = Object.assign({}, sh.spellSlots || {});
-  if (lv > 0){
-    if (paSlotsLeft(slots, lv) <= 0) return;
-    slots[lv] = Object.assign({}, slots[lv], { expended: (slots[lv].expended || 0) + 1 });
-  }
-  const was = pc.concentration;
-  const conc = s && s.concentration ? name : pc.concentration;
-  // A spell that turns on one of the sheet's states (Shield of Faith's AC…).
-  const tg = (sh.states || []).find(x => x.spell === name && !x.conc);
-  const t = s && [].concat(s.time || [])[0];
-  const run = () => {
-    state.party[i] = Object.assign({}, pc, { concentration: conc || null, sheet: Object.assign({}, sh, { spellSlots: slots }) },
-      tg ? { active: Object.assign({}, pc.active, { [tg.key]: true }) } : {});
-    if (t && how !== 'ritual') paMarkEcon(paActKind(t.unit));
-    save(); paTick(); paRender();
-  };
-  // Quietly: the roll card carries the Undo, rather than a toast on top of it.
-  const undo = typeof sktUndoable === 'function' && typeof sktUndo === 'function';
-  if (undo) sktUndoable('Cast ' + name, run, { quiet: true }); else run();
-  paShowRoll(paCastRollHtml(state.party[i], s, name, lv, how)
-    .replace(/<\/div>$/, (undo ? '<button class="pa-roll-undo" data-pa-undo="1">Undo</button>' : '') + '</div>'));
-  if (s && s.concentration && was && was !== name && typeof showToast === 'function') showToast('🌀 ' + was + ' ends');
-  try { panelDefs.combat && panelDefs.combat._render && panelDefs.combat._render(); } catch(e){}
-}
-
-function paRollAttack(i){
-  const pc = paPc(); if (!pc) return;
-  const a = (pc.sheet && pc.sheet.attacks || [])[i]; if (!a) return;
-  const d = sktD;                       // shared roller, see js/core/utils.js
-  const bonus = parseInt(String(a.atkBonus || '').replace(/[^\d+-]/g, ''), 10) || 0;
-  const nat = d(20), total = nat + bonus;
-  // A Champion's weapon crits on 19 (the sheet's critRange); a spell on 20.
-  const crit = nat >= (a.spell ? 20 : Math.min(20, +((pc.sheet || {}).critRange) || 20));
-  // Damage off the sheet, every term of it ("2d6+1d4+3 slashing").
-  let dmg = '', type = '';
-  if (a.damage && /\d*d\d+/.test(a.damage) && typeof sktDamageRoll === 'function'){
-    // (the sheet's own options: Rage, Great Weapon Fighting, extra crit dice)
-    const r = sktDamageRoll(a.damage, crit, typeof csDamageOpts === 'function' ? csDamageOpts(pc, a, false) : {});
-    dmg = String(r.total); type = r.type;
-  }
-  if (typeof sktKeepRoll === 'function') sktKeepRoll(pc, total + ' to hit' + (dmg ? ', ' + dmg + ' ' + type : '') + (crit ? ' (crit)' : nat === 1 ? ' (nat 1)' : ''), { label: a.name, total });
-  // Attacking is taking the Attack action, however many swings it gives.
-  if (paMarkEcon('action')) { save(); paRenderScreen(); }
-  // Shown, not applied. The player reads it out; the DM decides whether it
-  // hit. Applying a player's damage to a monster from here would be the
-  // player running the DM's side of the table.
-  paShowRoll(`<div class="pa-roll-in${crit ? ' crit' : nat === 1 ? ' fumble' : ''}">
-    <span class="pa-roll-l">${paEsc(a.name)}</span>
-    <span class="pa-roll-hit">${total}<i> to hit</i></span>
-    <span class="pa-roll-d">d20 ${nat}${bonus ? (bonus > 0 ? ' + ' + bonus : ' − ' + Math.abs(bonus)) : ''}</span>
-    ${dmg ? `<span class="pa-roll-dmg">${dmg}<i> ${paEsc(type)}</i></span>` : ''}
-    ${crit ? '<span class="pa-roll-tag">crit</span>' : nat === 1 ? '<span class="pa-roll-tag">nat 1</span>' : ''}
-  </div>`);
-}
-
-function paRollDeathSave(){
-  const pc = paPc(); if (!pc || typeof sktRollDeathSave !== 'function') return;
-  const msg = sktRollDeathSave(pc).msg;
-  save();
-  paRender();
-  paShowRoll(`<div class="pa-roll-in"><span class="pa-roll-l">Death save</span>
-    <span class="pa-roll-hit">${paEsc(msg)}</span></div>`);
-}
 
 function paOnClick(e){
-  const chk = e.target.closest('[data-pa-chk]');
-  if (chk){ paRollCheck(chk.dataset.paChk); return; }
-  const rm = e.target.closest('[data-pa-rmode]');
-  if (rm){ paRollMode = rm.dataset.paRmode; paRenderScreen(); return; }
-  if (e.target.closest('[data-pa-sktoggle]')){ paSkOpen = !paSkOpen; paRenderScreen(); return; }
   if (e.target.closest('[data-pa-me]')){ paCenterOnMe(true, true); return; }
-  if (e.target.closest('[data-pa-undo]')){ if (typeof sktUndo === 'function') sktUndo(); paHideRoll(); paRender(); return; }
   // (a tap on the card puts it away — but not the one asking what the die showed:
   // tapping its box to type made the question vanish)
   if (e.target.closest('#pa-roll')){ if (!e.target.closest('.cs-ask')) paHideRoll(); return; }
   const ec = e.target.closest('[data-pa-econ]');
   if (ec){ paToggleEcon(ec.dataset.paEcon); return; }
-  const cast = e.target.closest('[data-pa-cast]');
-  if (cast){ const v = cast.dataset.paCast, k = v.lastIndexOf(':'); paCast(v.slice(0, k), v.slice(k + 1)); return; }
-  const spn = e.target.closest('[data-pa-spell]');
-  if (spn){ paSpOpen = paSpOpen === spn.dataset.paSpell ? null : spn.dataset.paSpell; paRenderScreen(); return; }
-  const splv = e.target.closest('[data-pa-splv]');
-  if (splv){ paSpLv = splv.dataset.paSplv === 'all' ? 'all' : +splv.dataset.paSplv; paRenderScreen(); return; }
   const ho = e.target.closest('[data-pa-ho]');
   if (ho){ paShowHandout(ho.dataset.paHo, false); return; }
   const tab = e.target.closest('[data-pa-tab]');
@@ -2423,47 +1756,10 @@ function paOnClick(e){
   // The picker lives on the You tab: from More (or anywhere) go there, or
   // "Change character" just emptied the current tab and showed nothing.
   if (e.target.closest('[data-pa-swap]')){ paSetPc(null); if (paTab !== 'you'){ paTabTrail.push(paTab); paTab = 'you'; } paRender(); return; }
-  const bld = e.target.closest('[data-pa-build]');
-  if (bld && typeof openCharBuilder === 'function'){
-    if (bld.dataset.paBuild === 'new'){
-      openCharBuilder({ welcome: true, onDone: rec => { if (rec && rec.id){ paSetPc(rec.id); paTab = 'you'; paRender(); } } });
-    } else {
-      const i = paMyIdx();
-      if (i >= 0) openCharBuilder({ idx: i, levelup: true, onDone: () => paRender() });
-    }
+  if (e.target.closest('[data-pa-build="new"]') && typeof openCharBuilder === 'function'){
+    openCharBuilder({ welcome: true, onDone: rec => { if (rec && rec.id){ paSetPc(rec.id); paTab = 'you'; paRender(); } } });
     return;
   }
-  const hp = e.target.closest('[data-pa-hp]');
-  if (hp){ paApplyHp(+hp.dataset.paHp); return; }
-  const atk = e.target.closest('[data-pa-atk]');
-  if (atk){ paRollAttack(+atk.dataset.paAtk); return; }
-  const feat = e.target.closest('[data-pa-feat]');
-  if (feat){ paPickActivation(+feat.dataset.paFeat); return; }
-  const featUse = e.target.closest('[data-pa-featuse]');
-  if (featUse){ paUseActivation(+featUse.dataset.paFeatuse); return; }
-  if (e.target.closest('[data-pa-featclose]')){ paFeatOpen = null; paRecPick = null; paRender(); return; }
-  const rs = e.target.closest('[data-pa-recstep]');
-  if (rs){ const [l, d] = rs.dataset.paRecstep.split(':').map(Number); paRecStep(l, d); return; }
-  if (e.target.closest('[data-pa-recgo]')){ paRecover(); return; }
-  const rp = e.target.closest('[data-pa-res]');
-  if (rp){ paTapResource(+rp.dataset.paRes, rp.classList.contains('off')); return; }
-  const sp = e.target.closest('[data-pa-slot]');
-  if (sp){ paTapSlot(sp.dataset.paSlot, sp.classList.contains('off')); return; }
-  const cc = e.target.closest('[data-pa-conc]');
-  if (cc){ cc.dataset.paConc === 'drop' ? paSetConcentration(null) : paPromptConcentration(); return; }
-  if (e.target.closest('[data-pa-rest]')){ paOpenShortRest(); return; }
-  if (e.target.closest('[data-pa-longrest]')){ paLongRest(); return; }
-  if (e.target.closest('[data-pa-temp]')){ paSetTemp(); return; }
-  if (e.target.closest('[data-pa-insp]')){
-    const pc = paPc(); if (!pc) return;
-    const run = () => { pc.inspiration = false; save(); paRender(); };
-    if (typeof sktUndoable === 'function') sktUndoable('Spent Heroic Inspiration', run, { quiet: true }); else run();
-    return;
-  }
-  const cond = e.target.closest('[data-pa-cond]');
-  if (cond){ paCondOpen = paCondOpen === cond.dataset.paCond ? null : cond.dataset.paCond; paRenderScreen(); return; }
-  if (e.target.closest('[data-pa-condclose]')){ paCondOpen = null; paRenderScreen(); return; }
-  if (e.target.closest('[data-pa-death]')){ paRollDeathSave(); return; }
   const sheetBtn = e.target.closest('[data-pa-sheet]');
   if (sheetBtn && typeof openCharSheet === 'function'){ openCharSheet(sheetBtn.dataset.paSheet); return; }
   const mate = e.target.closest('[data-pa-mate]');

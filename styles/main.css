@@ -4645,46 +4645,18 @@ body.player-app .panel-dock, body.player-app .zoom-controls, body.player-app .pv
   position:relative}
 .pa-card{padding:12px; display:flex; flex-direction:column; gap:12px}
 .pa-empty{padding:28px 16px; text-align:center; color:var(--text-muted)}
-.pa-sec h4{margin:0 0 6px; font-size:var(--fs-2xs); color:var(--text-muted);
-  text-transform:uppercase; letter-spacing:.08em; font-weight:600}
 
-/* ── You ─────────────────────────────────────────────────────────────────── */
-.pa-you-head{display:flex; align-items:center; gap:12px}
+/* ── Faces and hit point bars (the picker, the Party tab) ───────────────── */
 .pa-avatar{width:52px; height:52px; border-radius:var(--r-full); flex-shrink:0;
   background:linear-gradient(135deg,#4a3d2a,#6b5439); border:2px solid var(--accent);
   display:flex; align-items:center; justify-content:center;
   font-size:var(--fs-2xl); font-weight:600}
 .pa-avatar.sm{width:34px; height:34px; font-size:var(--fs-lg)}
-.pa-you-id{flex:1; min-width:0}
-.pa-you-name{font-size:var(--fs-3xl); font-weight:600; letter-spacing:-.01em}
-.pa-you-sub{font-size:var(--fs-sm); color:var(--text-muted); margin-top:1px}
-.pa-swap{flex-shrink:0; background:none; border:1px solid var(--border);
-  color:var(--text-muted); border-radius:var(--r-pill); padding:4px 11px;
-  font:inherit; font-size:var(--fs-2xs); cursor:pointer}
-.pa-swap:hover{border-color:var(--accent); color:var(--text)}
 
-.pa-hp{display:flex; flex-direction:column; gap:7px}
-.pa-hp-row{display:flex; align-items:baseline; gap:6px; flex-wrap:wrap}
-.pa-hp-n{font-size:var(--fs-5xl); font-weight:700; line-height:1;
-  font-variant-numeric:tabular-nums}
-.pa-hp-max{font-size:var(--fs-xl); color:var(--text-muted)}
-.pa-hp-temp{font-size:var(--fs-xl); color:var(--success); font-weight:600}
-.pa-hp-sp{flex:1}
-.pa-stat{font-size:var(--fs-sm); color:var(--text-muted); white-space:nowrap}
-.pa-stat b{color:var(--text); font-size:var(--fs-lg); font-weight:600}
 .pa-hp-bar{display:block; height:9px; border-radius:5px; background:var(--panel-3);
   overflow:hidden}
 .pa-hp-bar.sm{height:5px}
 .pa-hp-bar i{display:block; height:100%; transition:width .2s ease}
-/* Your own hit points, and nobody else's. The single biggest reduction in the
-   DM's bookkeeping, and it is your character. Writes go through the Combat
-   Tracker's _applyHpDelta so resistances and death saves behave identically. */
-.pa-hp-ctl{display:flex; align-items:center; gap:8px}
-.pa-hp-ctl .btn{flex:1; padding:11px 8px; font-size:var(--fs-md)}
-.pa-in{width:64px; flex-shrink:0; text-align:center; background:var(--panel-3);
-  border:1px solid var(--border); color:var(--text); border-radius:var(--r-sm);
-  padding:10px 6px; font:inherit; font-size:var(--fs-lg);
-  font-variant-numeric:tabular-nums}
 
 .pa-conds{display:flex; gap:5px; flex-wrap:wrap}
 .pa-cond{font-size:var(--fs-2xs); text-transform:uppercase; letter-spacing:.05em;
@@ -4692,64 +4664,6 @@ body.player-app .panel-dock, body.player-app .zoom-controls, body.player-app .pv
   border-radius:var(--r-pill)}
 .pa-cond.sm{font-size:10px; padding:1px 6px}
 
-.pa-death{display:flex; align-items:center; gap:10px; flex-wrap:wrap;
-  padding:10px 12px; background:var(--panel-2);
-  border:1px solid var(--danger); border-radius:var(--r-md)}
-.pa-death-l{font-size:var(--fs-2xs); text-transform:uppercase; letter-spacing:.07em;
-  color:var(--danger); font-weight:600}
-.pa-ds{display:inline-flex; align-items:center; gap:4px; font-size:var(--fs-sm);
-  color:var(--text-muted)}
-.pa-ds-pip{width:11px; height:11px; border-radius:var(--r-full);
-  border:1px solid var(--border)}
-.pa-ds-pip.success.on{background:var(--success); border-color:var(--success)}
-.pa-ds-pip.fail.on{background:var(--danger); border-color:var(--danger)}
-
-.pa-res{display:flex; align-items:center; gap:8px; padding:3px 0}
-.pa-res-n{flex:1; min-width:0; font-size:var(--fs-sm); color:var(--text-muted);
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.pa-res-pips{display:flex; gap:3px; flex-wrap:wrap; justify-content:flex-end}
-.pa-res-pip{width:10px; height:10px; border-radius:2px; background:var(--accent)}
-.pa-res-pip.off{background:var(--panel-3)}
-.pa-res-c{font-size:var(--fs-2xs); color:var(--text-dim); min-width:34px;
-  text-align:right; font-variant-numeric:tabular-nums}
-
-/* Attacks roll and SHOW. They don't apply — the player reads the number out,
-   the DM decides whether it hit. Applying a player's damage to a monster from
-   here would be the player running the other side of the table. */
-.pa-atks{display:flex; flex-direction:column; gap:6px}
-.pa-atk{display:flex; align-items:center; gap:10px; width:100%; text-align:left;
-  padding:11px 12px; background:var(--panel-2); border:1px solid var(--border);
-  border-radius:var(--r-md); color:inherit; font:inherit; cursor:pointer}
-.pa-atk:hover{border-color:var(--accent)}
-.pa-atk-n{font-size:var(--fs-lg); font-weight:600}
-.pa-atk-d{flex:1; font-size:var(--fs-sm); color:var(--text-muted)}
-.pa-atk .ico{width:18px; height:18px; flex-shrink:0; color:var(--accent)}
-/* Activatable features on the player's own screen. Two columns rather than
-   the attacks' single column — there are usually a dozen of them and one
-   per row would push everything below off the phone. */
-.pa-feats{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:6px}
-.pa-feat{display:flex; flex-direction:column; gap:2px; text-align:left;
-  padding:9px 11px; background:var(--panel-2); border:1px solid var(--border);
-  border-radius:var(--r-md); color:inherit; font:inherit; cursor:pointer;
-  /* A comfortable thumb target — this is the phone screen. */
-  min-height:46px; justify-content:center}
-.pa-feat:hover:not(:disabled){border-color:var(--accent)}
-.pa-feat:disabled,.pa-feat.off{opacity:.45; cursor:default}
-.pa-feat-n{font-size:var(--fs-md); font-weight:600; line-height:1.2}
-.pa-feat-d{font-size:var(--fs-2xs); color:var(--text-muted); text-transform:uppercase; letter-spacing:.04em}
-.pa-feat.on{border-color:var(--accent)}
-/* What the feature does, off the character's own sheet, and the only place
-   it is actually spent — so a mis-tap on a chip costs nothing. */
-.pa-featdet{margin-top:8px; padding:10px 12px; border:1px solid var(--accent);
-  border-radius:var(--r-md); background:var(--panel-2)}
-.pa-featdet-h{display:flex; align-items:baseline; gap:8px; flex-wrap:wrap}
-.pa-featdet-h b{font-size:var(--fs-lg)}
-.pa-featdet-h span{font-size:var(--fs-2xs); color:var(--text-muted);
-  text-transform:uppercase; letter-spacing:.04em}
-.pa-featdet-x{margin-left:auto; background:none; border:0; color:var(--text-muted);
-  cursor:pointer; font:inherit; padding:0 4px}
-.pa-featdet p{margin:6px 0 0; font-size:var(--fs-md); line-height:1.5}
-.pa-featdet-f{margin-top:10px; display:flex; justify-content:flex-end; align-items:center}
 .pa-dim{color:var(--text-muted)}
 /* Activatable list on the Party panel Features tab — reference, not buttons:
    spending happens in the Turn View and on the player's own screen. */
@@ -4991,12 +4905,6 @@ body.player-app .panel-dock, body.player-app .zoom-controls, body.player-app .pv
 .pa-mate-atk{display:flex; align-items:baseline; gap:8px; font-size:var(--fs-sm);
   color:var(--text-muted); padding:2px 0}
 .pa-mate-atk b{color:var(--text); font-weight:600}
-.pa-sheet-t{align-self:flex-start; background:none; border:1px solid var(--border);
-  border-radius:var(--r-pill); color:var(--text-muted); font:inherit;
-  font-size:var(--fs-2xs); padding:5px 12px; cursor:pointer;
-  text-transform:uppercase; letter-spacing:.06em}
-.pa-sheet-t:hover{border-color:var(--accent); color:var(--text)}
-.pa-you .pa-mate-body{border-top:1px solid var(--border); padding:0 0 4px}
 
 /* Reaction picker, opened from a target's R pip. The DM has to be able to
    spend a player's reaction themselves — not every table has every player on
@@ -5044,18 +4952,6 @@ body.player-app .panel-dock, body.player-app .zoom-controls, body.player-app .pv
 .cp-foot{display:flex; gap:16px; padding:8px 14px; border-top:1px solid var(--border); font-size:var(--fs-xs); color:var(--text-dim)}
 .cp-foot kbd{margin-right:3px}
 
-/* Player "You" screen: a condition chip opens what it does (player-app.js). */
-button.pa-cond{font:inherit; cursor:pointer; display:inline-flex; align-items:center; gap:6px}
-.pa-cond-i{display:inline-flex; align-items:center; justify-content:center; width:15px; height:15px;
-  border-radius:50%; border:1px solid currentColor; font-size:10px; font-weight:700; opacity:.75}
-button.pa-cond.on{outline:2px solid currentColor; outline-offset:1px}
-.pa-conddet{margin:8px 0 4px; padding:12px 14px; background:var(--panel-2); border:1px solid var(--border);
-  border-left:3px solid var(--danger); border-radius:var(--r-md)}
-.pa-conddet-h{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px;
-  text-transform:capitalize; font-size:var(--fs-lg)}
-.pa-conddet-b{font-size:var(--fs-md); line-height:1.5; color:var(--text)}
-.pa-conddet-b p{margin:0 0 6px}
-.pa-conddet-b ul{margin:4px 0; padding-left:18px}
 
 /* ─── Lowered maximum HP (sktReduceMaxHp) ─────────────────────────────────
    The part of the bar a reduction took away: a striped segment at the end,
@@ -5084,7 +4980,6 @@ button.pa-cond.on{outline:2px solid currentColor; outline-offset:1px}
 .char-hp-big:has(.char-hpmax-loss){padding-bottom:22px}
 .party-grid.compact .char-hp-big-num .char-hpmax-loss{position:static; transform:none; margin-left:4px}
 .party-grid.compact .char-hp-big:has(.char-hpmax-loss){padding-bottom:0}
-.pa-hp-loss{margin-top:6px; font-size:var(--fs-sm); color:var(--danger)}
 
 /* ─── Combat: legendary resistance, lair, timed conditions, end-of-turn saves */
 .lr-row .legendary-label{color:var(--info-text)}
@@ -5193,23 +5088,12 @@ button.pa-cond.on{outline:2px solid currentColor; outline-offset:1px}
 .pa-init-type input{font:inherit; font-size:var(--fs-2xl); padding:10px 12px; text-align:center}
 .pa-init-send{padding:14px; font-size:var(--fs-lg)}
 
-/* ─── Player's own bookkeeping (player-app.js) ───────────────────────────── */
-button.pa-res-pip{border:0; padding:0; cursor:pointer; font:inherit}
-/* A bigger target than it looks: pips are small, fingers are not. */
-button.pa-res-pip{position:relative}
-button.pa-res-pip::after{content:''; position:absolute; inset:-7px -3px}
-.pa-conc{display:flex; align-items:center; gap:8px; margin:8px 0; padding:8px 12px; border:1px solid rgba(90,140,220,.55);
-  border-radius:var(--r-md); background:rgba(90,140,220,.12); font-size:var(--fs-md)}
-.pa-conc .btn{margin-left:auto}
-.pa-conc-set{display:block; margin:8px 0; padding:8px 12px; width:100%; text-align:left; font:inherit; font-size:var(--fs-md);
-  color:var(--text-muted); background:transparent; border:1px dashed var(--border); border-radius:var(--r-md); cursor:pointer}
-.pa-rest-row{display:flex; align-items:center; justify-content:space-between; gap:10px}
+/* ─── The player's short rest (player-app.js) ───────────────────────────── */
 .pa-rest-hp{margin-bottom:12px; font-size:var(--fs-lg)}
 .pa-rest-spend{width:100%; padding:14px; font-size:var(--fs-lg)}
 .pa-rest-log{margin-top:10px; font-size:var(--fs-md); color:var(--text-muted)}
 .pa-rest-btns{display:flex; gap:8px; padding:0 14px 14px}
 .pa-rest-btns .btn{flex:1; padding:12px}
-.pa-conddet-x{font-weight:400; font-size:var(--fs-sm); color:var(--text-muted); margin-left:6px; text-transform:none}
 
 /* ─────────────────────────────────────────────────────────────────────────
    CHARACTER BUILDER — js/features/char-builder.js
@@ -5326,7 +5210,6 @@ select.cb-sel{padding-right:28px}
 .cb-todo-i.soft{color:var(--text-dim)}
 .cb-done{color:var(--success);margin-top:10px;font-weight:600}
 .pa-build{width:100%;margin-top:12px}
-.pa-levelup{width:100%;margin:8px 0}
 @media (max-width: 760px){
   .cb-body{flex-direction:column}
   .cb-side{order:-1;width:auto;flex:0 0 auto;border-left:none;border-bottom:1px solid var(--border);padding:8px 12px;max-height:132px;overflow:hidden}
@@ -5486,8 +5369,6 @@ button.tv-cover-why { background:none; border:none; font:inherit; font-size:var(
 .combat-add-btn { padding:3px 10px; white-space:nowrap; }
 .combat-stats-ind { display:inline-flex; align-items:center; color:var(--text-muted); cursor:help; }
 .combat-stats-ind .ico { width:15px; height:15px; }
-/* Phone: the same weapon carried twice */
-.pa-atk-x { font-weight:400; color:var(--text-muted); font-size:var(--fs-md); }
 .ho-img-loading { min-height:80px; background:var(--panel-2); }
 /* Two deliberate rows: the turn (◀ ▶ round … End), then what you add or roll. */
 .combat-controls { flex-direction:column; align-items:stretch; gap:4px; }
@@ -5555,8 +5436,6 @@ button.tv-cover-why { background:none; border:none; font:inherit; font-size:var(
 #cb-root .cb-mc-row b { flex:1; min-width:0; }
 #cb-root .cb-counter-ctl { display:inline-flex; align-items:center; gap:6px; }
 #cb-root .cb-counter-ctl span { min-width:1.5em; text-align:center; font-weight:600; }
-.pa-hp-type { width:100%; margin-top:6px; }
-.pa-insp { display:block; width:100%; margin-top:8px; padding:8px; border:1px solid var(--accent); border-radius:8px; background:transparent; color:var(--accent); font-weight:600; }
 button.char-downed-badge { cursor:pointer; border:none; font:inherit; width:100%; text-align:left; }
 .char-downed-badge.dead { opacity:.8; }
 
@@ -5816,7 +5695,6 @@ body.player-mode .dm-only{display:none !important}
 }
 .char-sheet-btn { background:none; border:1px solid var(--border); color:var(--text-muted); border-radius:6px; padding:2px 8px; font:inherit; font-size:var(--fs-xs); cursor:pointer; }
 .char-sheet-btn:hover { color:var(--text); border-color:var(--accent); }
-.pa-sheet-t.btn { width:100%; margin-top:8px; }
 .cs-xp { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:var(--fs-xs); color:var(--text-muted); margin-top:2px; }
 .cs-xp.ready { color:var(--accent); font-weight:600; }
 .cs-xpbar { display:inline-block; width:90px; height:4px; border-radius:2px; background:var(--panel-2); overflow:hidden; }
@@ -6079,8 +5957,6 @@ body.tools-in-dock #search-wrap .search-popup { left:0; right:0; width:auto; max
 body.player-app .pa-roll { position:fixed; left:50%; transform:translateX(-50%); width:min(520px, calc(100% - 20px));
   z-index:60; bottom:76px; cursor:pointer; }
 body.player-app .pa-roll .pa-roll-in { box-shadow:var(--sh-4); background:var(--panel); padding:13px 15px; }
-.pa-roll-heal { font-size:var(--fs-2xl); font-weight:700; color:var(--success); font-variant-numeric:tabular-nums; }
-.pa-roll-heal i { font-size:var(--fs-sm); font-style:normal; color:var(--text-muted); font-weight:400; margin-left:3px; }
 /* Action / Bonus / Reaction. Lit = still yours to spend; a tick = used. */
 .pa-econ { display:flex; flex-direction:column; gap:6px; }
 .pa-econ.mine { padding:10px 12px; border:1px solid var(--accent); border-radius:var(--r-md);
@@ -6095,76 +5971,9 @@ body.player-app .pa-roll .pa-roll-in { box-shadow:var(--sh-4); background:var(--
 /* The ✓'s room only once there's a ✓: empty, it pushed "Action" off centre. */
 .pa-econ-b:not(.used) .pa-econ-m { display:none; }
 .pa-econ:not(.mine) .pa-econ-b { min-height:36px; font-size:var(--fs-sm); flex:0 0 auto; padding:4px 14px; }
-/* Spells */
-.pa-spells h4 { display:flex; align-items:baseline; gap:8px; }
-.pa-sp-stats { margin-left:auto; text-transform:none; letter-spacing:0; font-size:var(--fs-sm); color:var(--text-muted); font-weight:400; }
-.pa-sp-stats b { color:var(--text); }
-.pa-dot { margin:0 6px; color:var(--text-dim); }
-.pa-splv { display:flex; gap:6px; overflow-x:auto; padding:8px 0 2px; scrollbar-width:none; }
-.pa-splv button { flex:0 0 auto; min-height:34px; padding:4px 12px; border-radius:var(--r-pill); border:1px solid var(--border);
-  background:var(--panel-2); color:var(--text-muted); font:inherit; font-size:var(--fs-sm); cursor:pointer; }
-.pa-splv button.on { border-color:var(--accent); color:var(--accent); background:color-mix(in srgb, var(--accent) 10%, transparent); }
-.pa-sp-h { margin:10px 0 2px; font-size:var(--fs-2xs); color:var(--text-dim); text-transform:uppercase; letter-spacing:.07em; }
-.pa-sp { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; border-bottom:1px solid var(--border); }
-.pa-sp-n { flex:1; min-width:0; display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; min-height:44px; padding:8px 0;
-  background:none; border:none; color:var(--text); font:inherit; text-align:left; cursor:pointer; }
-.pa-sp-n b { font-size:var(--fs-md); font-weight:600; }
-.pa-sp-w { font-size:var(--fs-2xs); color:var(--text-muted); text-transform:uppercase; letter-spacing:.04em; }
-.pa-sp-tag { font-style:normal; font-size:var(--fs-2xs); font-weight:700; color:var(--text-muted); border:1px solid var(--border);
-  border-radius:4px; padding:0 4px; }
-.pa-sp-cast { min-height:36px; padding:4px 14px; border-radius:var(--r-md); border:1px solid var(--accent);
-  background:var(--panel-2); color:var(--accent); font:inherit; font-size:var(--fs-sm); font-weight:600; cursor:pointer; }
-.pa-sp-none { font-size:var(--fs-xs); color:var(--text-dim); }
-.pa-sp-det { flex-basis:100%; padding:0 0 12px; }
-.pa-sp-meta { font-size:var(--fs-xs); color:var(--text-muted); margin-bottom:6px; }
-.pa-sp-det p { margin:0 0 10px; font-size:var(--fs-md); line-height:1.5; color:var(--text); }
-.pa-sp-up { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
-.pa-sp-up span { font-size:var(--fs-sm); color:var(--text-muted); margin-right:2px; }
-.pa-sp-up .btn, .pa-sp-det > .btn { min-height:38px; }
-.pa-sp-up .pa-sp-dice { font-style:normal; color:var(--text-dim); margin-left:2px; }
-/* A long name takes two lines at most, at a size that leaves the screen for
-   the character's numbers. The damage type is a small picker, not a full-
-   width bar the size of a button. */
-body.player-app .pa-you-name { font-size:var(--fs-2xl); line-height:1.15; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-body.player-app .pa-hp-type { width:auto; min-height:34px; height:34px; margin-top:8px; padding:4px 28px 4px 10px;
-  font-size:var(--fs-sm); color:var(--text-muted); align-self:flex-start; }
-.pa-roll-undo { margin-left:auto; align-self:center; min-height:36px; padding:4px 14px; border-radius:var(--r-md);
-  border:1px solid var(--border); background:var(--panel-2); color:var(--text); font:inherit; font-size:var(--fs-sm); cursor:pointer; }
-/* Checks & saves */
 .pa-roll-why { flex-basis:100%; font-size:var(--fs-xs); color:var(--text-muted); }
-.pa-rmode { display:flex; border:1px solid var(--border); border-radius:var(--r-md); overflow:hidden; margin-bottom:8px; }
-.pa-rmode button { flex:1; min-height:38px; background:var(--panel-2); border:none; color:var(--text-muted); font:inherit; font-size:var(--fs-sm); cursor:pointer; }
-.pa-rmode button + button { border-left:1px solid var(--border); }
-.pa-rmode button.on { background:var(--accent); color:var(--on-accent); font-weight:600; }
 .pa-abs { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; }
 .pa-ab { display:flex; flex-direction:column; align-items:stretch; gap:3px; padding:6px; border:1px solid var(--border); border-radius:var(--r-md); background:var(--panel-2); }
-.pa-ab-k { text-align:center; font-size:var(--fs-2xs); font-weight:700; letter-spacing:.08em; color:var(--text-muted); }
-.pa-ab-b { min-height:38px; border-radius:var(--r-sm); border:1px solid var(--border); background:var(--panel); color:var(--text);
-  font:inherit; font-size:var(--fs-lg); font-weight:700; cursor:pointer; font-variant-numeric:tabular-nums; }
-.pa-ab-s { min-height:32px; font-size:var(--fs-xs); font-weight:500; color:var(--text-muted); }
-.pa-ab-s.prof { color:var(--text); border-color:var(--accent); }
-.pa-sk-t { margin-top:8px; width:100%; min-height:40px; border-radius:var(--r-md); border:1px dashed var(--border); background:none;
-  color:var(--text-muted); font:inherit; font-size:var(--fs-sm); cursor:pointer; }
-.pa-sks { display:grid; grid-template-columns:1fr 1fr; gap:4px 10px; margin-top:6px; }
-.pa-sk { display:flex; align-items:center; gap:7px; min-height:40px; padding:4px 8px; border-radius:var(--r-sm); border:1px solid var(--border);
-  background:var(--panel-2); color:var(--text); font:inherit; font-size:var(--fs-sm); text-align:left; cursor:pointer; }
-.pa-sk-n { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.pa-sk b { font-variant-numeric:tabular-nums; }
-.pa-sk-dot { width:8px; height:8px; border-radius:50%; border:1px solid var(--text-dim); flex-shrink:0; }
-.pa-sk-dot.on { background:var(--accent); border-color:var(--accent); }
-.pa-sk-dot.exp { background:var(--accent); border-color:var(--accent); box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
-/* Arcane / Natural Recovery: pick the slots */
-.pa-rec { flex:1; display:flex; flex-direction:column; gap:6px; }
-.pa-rec-h { font-size:var(--fs-sm); color:var(--text-muted); }
-.pa-rec-h b { color:var(--text); }
-.pa-rec-row { display:flex; align-items:center; gap:10px; padding:4px 0; border-bottom:1px solid var(--border); }
-.pa-rec-l { flex:1; font-size:var(--fs-md); }
-.pa-rec-l i { font-style:normal; font-size:var(--fs-xs); color:var(--text-muted); margin-left:6px; }
-.pa-rec-b { width:44px; height:40px; border-radius:var(--r-md); border:1px solid var(--border); background:var(--panel-2);
-  color:var(--text); font:inherit; font-size:var(--fs-xl); cursor:pointer; }
-.pa-rec-b:disabled { opacity:.35; cursor:default; }
-.pa-rec-n { min-width:20px; text-align:center; font-size:var(--fs-lg); font-variant-numeric:tabular-nums; }
-.pa-rec-go { margin-top:4px; min-height:44px; }
 /* The sheet as the player's home screen: in the screen, not over the page.
    It scrolls itself (cs-body / cs-main), so the screen around it doesn't. */
 .pa-screen.pa-screen-sheet { overflow:hidden; display:flex; flex-direction:column; }
