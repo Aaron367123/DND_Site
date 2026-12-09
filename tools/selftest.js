@@ -34177,6 +34177,55 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('…a gaj’s mandibles (10 on the hit and each turn), an ogre’s club, a fire elemental’s touch: as before', pt(gj) === '10 slashing' && pt(og) === '13 bludgeoning' && pt(fe) === '10 fire', JSON.stringify([pt(gj), pt(og), pt(fe)]));
       } catch(e){ ok('round 720 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
     }
+    // -- Round 721: a condition that hurts each turn while it lasts. A vrock's spores ("become Poisoned. While Poisoned in this way, a target takes 5 (1d10) poison damage at the start of each of its turns"), an ice spider's web ("The target is Restrained by webbing, and takes 1 cold damage at the start of each of its turns"), a pit fiend's bite, a star spawn larva mage's worms (on the mage's turns), 29 actions: the condition now carries it, and as the turn it names starts a card asks for the damage. Not once the condition is gone. Since round 720 the damage was dealt on no turn at all; before that, once, at once --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepTd = T._d, keepSaves = (C._condSaves || []).slice(), keepArm = T._armed;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        const act = (n, src, an) => { const r = find(n, src), raw = r && (r._raw || r); return [].concat((raw && raw.actions) || []).find(a => a.name.startsWith(an)); };
+        const vs = (sktParseMonsterAttack(act('Vrock', 'MM', 'Spores')) || {}).cond;
+        ok('a vrock’s spores: poisoned, 5 (1d10) poison on its own turns', vs && vs.cond === 'Poisoned' && vs.dot && vs.dot.cond === 'Poisoned' && vs.dot.whose === 'target' && vs.dot.parts[0].dice === '1d10', JSON.stringify(vs));
+        const iw = sktOnHitCondition(act('Ice Spider', 'SKT', 'Icy Web').desc);
+        ok('an ice spider’s Icy Web: restrained, a flat 1 cold on its turns', iw && iw.cond === 'Restrained' && iw.dot && iw.dot.parts[0].avg === 1 && iw.dot.parts[0].dice === '1' && iw.dot.whose === 'target', JSON.stringify(iw));
+        const sm = (sktParseMonsterAttack(act('Star Spawn Larva Mage', 'MPMM', 'Plague of Worms')) || {}).cond;
+        ok('a larva mage’s worms (“The affected creature takes 22 (5d8) necrotic damage at the start of each of the mage’s turns”): on the mage’s turns', sm && sm.dot && sm.dot.whose === 'source' && sm.dot.parts[0].avg === 22, JSON.stringify(sm));
+        const nl = sktOnHitCondition(act('Needle Lord', 'MFF', 'Raking Vine').desc);
+        ok('a needle lord’s grapple, its flat “11 piercing damage” each turn', nl && nl.cond === 'Grappled' && nl.dot && nl.dot.parts[0].avg === 11, JSON.stringify(nl));
+        const gs = (sktParseMonsterAttack(act('Giant Spider', 'MM', 'Web')) || {}), bh = (sktParseMonsterAttack(act('Behir', 'MM', 'Swallow')) || {}).cond;
+        ok('…a giant spider’s web, a behir’s swallow, a thessalkraken’s (blinded and restrained inside it): no such damage', !(sktOnHitCondition(act('Giant Spider', 'MM', 'Web').desc) || {}).dot && !(bh && bh.dot) && !(sktOnHitCondition(act('Thessalkraken', 'IMR', 'Bite').desc) || {}).dot, JSON.stringify([gs.cond, bh, sktOnHitCondition(act('Thessalkraken', 'IMR', 'Bite').desc)]));
+        state.combatants = [];
+        C.addMonster(find('Vrock', 'MM')); C.addMonster(find('Ogre', 'MM')); C.addMonster(find('Ice Spider', 'SKT')); await sleep(20);
+        const [vid, oid, sid] = state.combatants.map(c => c.id), get = id => state.combatants.find(c => c.id === id);
+        Object.assign(get(vid), { initiative: 20 }); Object.assign(get(oid), { initiative: 15, hp: 100, hpMax: 100 }); Object.assign(get(sid), { initiative: 10 });
+        state.combatRound = 1; state.activeCombatantId = vid; C._condSaves = []; T._armed = oid; save();
+        window.sktD = n => (n === 20 ? 2 : 4); T._d = n => window.sktD(n);
+        const ai = T._attacksFor(get(vid)).findIndex(a => /Spores/.test(a.name));
+        T._rollSave(ai, false);
+        ok('the ogre fails: poisoned, with the spores’ damage', (get(oid).conditions || []).includes('Poisoned') && !!(get(oid).condDots || {}).Poisoned, JSON.stringify([get(oid).conditions, get(oid).condDots]));
+        C._nextTurn();
+        let card = (C._condSaves || []).find(p => p.dot && p.cid === oid);
+        const hp0 = get(oid).hp;
+        ok('…its own turn: a card, “Vrock’s Spores (poisoned): 5 (1d10) poison”', state.activeCombatantId === oid && !!card && /Spores \(poisoned\)/.test(C._condSaveCards()), JSON.stringify([state.activeCombatantId === oid, C._condSaves]));
+        if (card) C._answerCondSave(card.k, 'roll');
+        ok('…rolled: 4 poison', get(oid).hp === hp0 - 4, JSON.stringify([hp0, get(oid).hp]));
+        C._nextTurn(); C._nextTurn();
+        T._onHits = []; T._queueOnHit({ onHit: iw, target: get(oid), attacker: 'Ice Spider', attackerId: sid, label: 'Icy Web' });
+        T._onHitAct('ok', 0);
+        ok('an ice spider’s web: the ogre restrained too, with its 1 cold', (get(oid).conditions || []).includes('Restrained') && !!(get(oid).condDots || {}).Restrained, JSON.stringify(get(oid).condDots));
+        get(oid).conditions = (get(oid).conditions || []).filter(k => k !== 'Poisoned'); save();
+        C._condSaves = [];
+        C._nextTurn();
+        const cards = (C._condSaves || []).filter(p => p.dot && p.cid === oid);
+        ok('…poison over: on its turn only the web’s card, 1 cold', state.activeCombatantId === oid && cards.length === 1 && cards[0].dot.cond === 'Restrained' && !(get(oid).condDots || {}).Poisoned && /\b1 cold\b/.test(C._condSaveCards()), JSON.stringify([state.activeCombatantId === oid, cards.length, C._condSaveCards().replace(/<[^>]+>/g, ' ').slice(0, 200)]));
+        const hp1 = get(oid).hp;
+        get(oid).conditions = (get(oid).conditions || []).filter(k => k !== 'Restrained'); save();
+        if (cards[0]) C._answerCondSave(cards[0].k, 'avg');
+        ok('…the web torn off before it’s answered: the card is gone, no damage', get(oid).hp === hp1 && !C._condSaveCards().includes('Icy Web'), JSON.stringify([hp1, get(oid).hp]));
+      } catch(e){ ok('round 721 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; C._condSaves = keepSaves; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

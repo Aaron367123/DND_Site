@@ -4397,7 +4397,7 @@ registerPanel('turnview', {
         // (a Help used by the roll being undone, and a hiding creature's
         // cover blown by it, come back with it)
         disengaged:c.disengaged, helping:c.helping ? {...c.helping} : null, hidden:c.hidden ? {...c.hidden} : null,
-        conditions:(c.conditions || []).slice(), grappledBy:c.grappledBy ? {...c.grappledBy} : null,
+        conditions:(c.conditions || []).slice(), grappledBy:c.grappledBy ? {...c.grappledBy} : null, condDots:c.condDots ? JSON.parse(JSON.stringify(c.condDots)) : undefined,
         // (a Life Drain's lowered maximum, and a condition's timer)
         hpMax:c.hpMax, hpMaxNormal:c.hpMaxNormal, hpMaxNote:c.hpMaxNote,
         condTimers: c.condTimers ? JSON.parse(JSON.stringify(c.condTimers)) : undefined,
@@ -6193,6 +6193,10 @@ registerPanel('turnview', {
       if (add.includes('Grappled')) t.grappledBy = Object.assign({ id: x.srcId, name: x.srcName, escape: x.escape || null, also: x.also || null }, x.dot ? { dot: Object.assign({ name: x.name }, x.dot) } : {});
       if (add.includes('Charmed') && x.srcId) t.charmedBy = { id: x.srcId, name: x.srcName };
       if (add.includes('Frightened') && x.srcId) t.frightenedBy = { id: x.srcId, name: x.srcName };
+      // What the condition deals each turn while it lasts (an ice spider's
+      // web: "Restrained by webbing, and takes 1 cold damage at the start of
+      // each of its turns"): the tracker's turns bring the card.
+      if (x.dot && x.dot.cond && !/^grappled$/i.test(x.dot.cond) && add.includes(x.dot.cond)) t.condDots = Object.assign({}, t.condDots, { [x.dot.cond]: Object.assign({ name: x.name, byId: x.srcId || null, by: x.srcName || '' }, x.dot) });
       // Its duration and its repeat save, on the tracker's own condition
       // timer: the save comes up at the end of each of the target's turns.
       const C = panelDefs.combat, ti = state.combatants.indexOf(t);

@@ -3241,6 +3241,10 @@ registerPanel('combat',{
     // …and who holds it (the grapple ends with them), with what the grapple
     // deals each turn (a trapper's, a 2024 tree blight's: _grappleDots).
     if (low === 'grappled' && src) state.combatants[i] = { ...state.combatants[i], grappledBy: Object.assign({ id: src.id, name: src.name, escape: x.escape || null, also: x.also || null }, x.dot ? { dot: Object.assign({ name: x.name || (src.name + '’s grapple') }, x.dot) } : {}) };
+    // …or what the condition itself deals each turn (a vrock's spores: "While
+    // Poisoned in this way, a target takes 5 (1d10) poison damage at the
+    // start of each of its turns"): _grappleDots brings the card.
+    if (x.dot && x.dot.cond && low !== 'grappled' && x.dot.cond.toLowerCase() === low) state.combatants[i] = { ...state.combatants[i], condDots: Object.assign({}, state.combatants[i].condDots, { [x.dot.cond]: Object.assign({ name: x.name || (src ? src.name : x.cond), byId: src ? src.id : null, by: src ? src.name : '' }, x.dot) }) };
     // …and what frightened it: it can't willingly move closer.
     if (low === 'frightened' && src) state.combatants[i] = { ...state.combatants[i], frightenedBy: { id: src.id, name: src.name } };
     return 'applied';
@@ -3502,9 +3506,27 @@ registerPanel('combat',{
       const src = (state.combatants || []).find(y => y.id === gb.id);
       if (!src || src.dead || (+src.hp || 0) <= 0) return;
       if (d.whose === 'target' ? x.id !== c.id : gb.id !== c.id) return;
-      this._condSaves = (this._condSaves || []).filter(q => !(q.cid === x.id && q.dot));
+      this._condSaves = (this._condSaves || []).filter(q => !(q.cid === x.id && q.dot && !q.dot.cond));
       this._condSaves.push({ k: (typeof uid === 'function' ? uid() : String(Date.now()) + x.id), cid: x.id, cond: '__dot', dot: Object.assign({ by: gb.name, byId: gb.id }, d) });
       any = true;
+    });
+    // …and a condition that hurts each turn while it lasts (condDots, set
+    // by _inflictCond / the Turn View's hit): a vrock's spores on the
+    // poisoned creature's turns, a gug's chew on the gug's. Gone once the
+    // condition is.
+    (state.combatants || []).forEach(x => {
+      if (!x || !x.condDots) return;
+      const has = n => (x.conditions || []).some(k => String(k).toLowerCase() === String(n).toLowerCase());
+      Object.keys(x.condDots).forEach(n => { if (!has(n)) delete x.condDots[n]; });
+      if (!Object.keys(x.condDots).length){ x.condDots = undefined; return; }
+      if (x.dead) return;
+      Object.keys(x.condDots).forEach(n => {
+        const d = x.condDots[n];
+        if (d.whose === 'target' ? x.id !== c.id : d.byId !== c.id) return;
+        this._condSaves = (this._condSaves || []).filter(q => !(q.cid === x.id && q.dot && q.dot.cond === n));
+        this._condSaves.push({ k: (typeof uid === 'function' ? uid() : String(Date.now()) + x.id + n), cid: x.id, cond: '__dot', dot: Object.assign({}, d, { cond: n }) });
+        any = true;
+      });
     });
     if (any) setTimeout(() => this._renderCondSaves(), 0);
   },
@@ -3553,6 +3575,7 @@ registerPanel('combat',{
   _condSaveLive(p){
     const c = this._condSaveWho(p); if (!c) return false;
     if (p.heal) return !c.dead;
+    if (p.dot && p.dot.cond) return !c.dead && (c.conditions || []).some(k => String(k).toLowerCase() === p.dot.cond.toLowerCase()) && !!(c.condDots && c.condDots[p.dot.cond]);
     if (p.dot) return !c.dead && (c.conditions || []).some(k => /^grappled$/i.test(String(k))) && !!c.grappledBy && c.grappledBy.id === p.dot.byId;
     if (p.conc){
       if (!c.isPC) return c.concentration === p.conc;
@@ -3602,7 +3625,7 @@ registerPanel('combat',{
       if (p.dot){
         const parts = p.dot.parts || [];
         return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="${esc(p.dot.name)}">
-        <div class="cond-save-what">⛓ <b>${esc(c.name)}</b> — held by ${esc(p.dot.name)}: <b>${parts.map(x => x.avg + ' (' + esc(x.dice) + ') ' + esc(x.type)).join(' + ')}</b></div>
+        <div class="cond-save-what">${p.dot.cond ? '' : '⛓ '}<b>${esc(c.name)}</b> — ${p.dot.cond ? esc(p.dot.name) + ' (' + esc(p.dot.cond.toLowerCase()) + ')' : 'held by ' + esc(p.dot.name)}: <b>${parts.map(x => x.avg + (String(x.dice) === String(x.avg) ? '' : ' (' + esc(x.dice) + ')') + ' ' + esc(x.type)).join(' + ')}</b></div>
         <div class="cond-save-btns">
           <button class="btn small primary" data-csp="roll">🎲 Roll</button>
           ${parts.map((x, j) => `<input type="number" class="cs-their" data-part="${j}" min="0" placeholder="${esc(x.dice)}" aria-label="The table's roll, ${esc(x.type)}" style="width:5.5em">`).join('')}
@@ -3643,6 +3666,9 @@ registerPanel('combat',{
     const c = state.combatants[i];
     if (p.conc){ this._answerConcSave(p, this._condSaveWho(p), how); return; }
     if (p.dot){
+      // (a card left on screen after the grapple or the condition ended —
+      // escaped, saved, cleared by hand: nothing to deal)
+      if (!this._condSaveLive(p)){ this._condSaves = this._condSaves.filter(x => x.k !== k); this._renderCondSaves(); return; }
       const parts = p.dot.parts || [];
       let rs = null;
       if (how === 'their'){

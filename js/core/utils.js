@@ -1756,7 +1756,8 @@ const SKT_HIT_CONDS = 'blinded|charmed|deafened|frightened|grappled|incapacitate
 function _sktGrappleDot(text){
   const s = String(text || '');
   const T = '(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)';
-  const D = '(\\d+) \\((\\d*d\\d+(?:\\s*[+−-]\\s*\\d+)?)\\) ' + T + ' damage';
+  // (or flat: a needle lord's "takes 11 piercing damage")
+  const D = '(\\d+)(?: \\((\\d*d\\d+(?:\\s*[+−-]\\s*\\d+)?)\\))? ' + T + ' damage';
   const W = '(its|the target[\'’]s|[^.,]+?[\'’]s) turns?\\b';
   let m = new RegExp('\\btakes ' + D + '(?: plus ' + D + ')? at the start of each of ' + W, 'i').exec(s), whose, at;
   if (m){ whose = m[7]; at = 1; }
@@ -1765,9 +1766,35 @@ function _sktGrappleDot(text){
   // (ends with the grapple: said so, or said of a grapple's target)
   if (!/\buntil (?:this|the) grapple ends\b|\bgrappled\b|\bgrapple\b/i.test(s)) return null;
   const parts = [];
-  for (let k = at; k + 2 < m.length && k <= at + 3; k += 3) if (m[k] != null) parts.push({ avg: +m[k], dice: m[k + 1].replace(/\s+/g, '').replace(/−/g, '-'), type: m[k + 2].toLowerCase() });
+  for (let k = at; k + 2 < m.length && k <= at + 3; k += 3) if (m[k] != null) parts.push({ avg: +m[k], dice: String(m[k + 1] || m[k]).replace(/\s+/g, '').replace(/−/g, '-'), type: m[k + 2].toLowerCase() });
   if (!parts.length) return null;
   return { parts, whose: /^(its|the target)/i.test(whose) ? 'target' : 'source' };
+}
+// Damage a condition deals each turn, while it lasts: a vrock's spores
+// ("become Poisoned. While Poisoned in this way, a target takes 5 (1d10)
+// poison damage at the start of each of its turns"), an ice spider's web
+// ("The target is Restrained by webbing, and takes 1 cold damage at the start
+// of each of its turns"), a star spawn larva mage's worms ("…be Blinded and
+// Restrained by masses of swarming worms. The affected creature takes 22
+// (5d8) necrotic damage at the start of each of the mage's turns"). The
+// sentence names the condition, or is the one right after it and speaks of
+// its target. Not a swallow's or an engulf's (that's being inside it).
+// `sentences` start at the condition's. → { parts, whose, cond } or null.
+function _sktCondDot(sentences, cond){
+  if (!cond || /^grappled$/i.test(cond)) return null;
+  const T = '(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)';
+  const D = '(\\d+)(?: \\((\\d*d\\d+(?:\\s*[+−-]\\s*\\d+)?)\\))? ' + T + ' damage';
+  const re = new RegExp('\\btakes? ' + D + '(?: (?:plus|and) ' + D + ')? at the start of each of (its|the target[\'’]s|[^.,]+?[\'’]s) turns?\\b', 'i');
+  for (let k = 0; k < Math.min(sentences.length, 4); k++){
+    const sen = String(sentences[k] || '');
+    if (/\b(?:swallow|engulf)/i.test(sen)) return null;
+    const m = re.exec(sen); if (!m) continue;
+    if (!(new RegExp('\\b' + cond + '\\b', 'i').test(sen) || (k === 1 && /^(?:The affected creature|The target|It)\b/i.test(sen)))) return null;
+    const parts = [];
+    for (let j = 1; j <= 4; j += 3) if (m[j] != null) parts.push({ avg: +m[j], dice: String(m[j + 1] || m[j]).replace(/\s+/g, '').replace(/−/g, '-'), type: m[j + 2].toLowerCase() });
+    return { parts, whose: /^(its|the target)/i.test(m[7]) ? 'target' : 'source', cond };
+  }
+  return null;
 }
 function sktOnHitCondition(desc){
   const s = String(desc || '');
@@ -1806,6 +1833,9 @@ function sktOnHitCondition(desc){
     // target takes 10 (2d6 + 3) slashing damage at the start of each of the
     // gaj's turns" (a tree blight's root, an aboleth spawn's tentacle).
     if (out.cond === 'Grappled'){ const d = _sktGrappleDot(sentences.slice(k, k + 4).join(' ')); if (d) out.dot = d; }
+    // …or what the condition does (an ice spider's web: "Restrained by
+    // webbing, and takes 1 cold damage at the start of each of its turns")
+    else { const d = _sktCondDot(sentences.slice(k, k + 4), out.cond); if (d) out.dot = d; }
     // …and what failing it by 5 or more adds (a drow's hand crossbow: unconscious while poisoned)
     if (out.dc && out.cond){ const b5 = _sktFailBy5(sentences.slice(k, k + 4).join(' ')); if (b5 && b5.cond !== out.cond && b5.cond !== out.also) out.by5 = b5; }
     // Two at once, for as long: a 2024 storm giant's Thunderbolt — "the
@@ -1923,6 +1953,8 @@ function sktSaveCondition(desc, saveAt){
         const d = _sktGrappleDot(all.slice(k, k + 7).join(' ')); if (d) out.dot = d;
         const e = /\(escape DC (\d+)\)/i.exec(sen); if (e) out.escape = +e[1];
       }
+      // (a condition that hurts each turn: a vrock's spores, a pit fiend's bite)
+      else { const d = _sktCondDot(all.slice(k, k + 4), out.cond); if (d) out.dot = d; }
       // (a mummy's Dreadful Glare: "fails the saving throw by 5 or more, it is also paralyzed for the same duration")
       const b5 = _sktFailBy5(sentences.slice(k, k + 4).join(' ')); if (b5 && b5.cond !== out.cond && b5.cond !== out.also) out.by5 = b5;
       // (the repeat save can come a sentence later: a ghost's ageing sits between)
