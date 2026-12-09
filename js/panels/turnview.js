@@ -2360,6 +2360,25 @@ registerPanel('turnview', {
     const C = panelDefs.combat;
     return !!(C && typeof C._hasTrait === 'function' && C._hasTrait(c, /^Sunlight Sensitivity\b/i));
   },
+  // Light Sensitivity (a cloaker, a shadow demon, a darkling, a meenlock):
+  // "While in bright light, the cloaker has disadvantage on attack rolls"
+  // (a 2024 shadow demon's, ability checks too). → { name, checks } or null.
+  _lightSensitive(c){
+    if (!c || c.isPC) return null;
+    const tx = this._traitText(c, /^Light Sensitivity\b/i);
+    if (!tx || !/\bbright light\b[^.]*disadvantage on [^.]*attack rolls/i.test(tx)) return null;
+    return { name: 'light sensitivity', checks: /disadvantage on ability checks/i.test(tx) };
+  },
+  // In bright light: the scene's sunlight (the switch), or the map's light
+  // where its token stands — when the map's light is set (dim or dark, or
+  // walls); a map left at its default is taken as unknown, not as lit.
+  _inBrightLight(c){
+    if (state.combatSunlight) return true;
+    if (typeof sktSightSrc !== 'function' || typeof sktLightAt !== 'function') return false;
+    const S = sktSightSrc(this._map()); if (!S || !S.on) return false;
+    const tok = this._tokenFor(c); if (!tok || tok.x == null) return false;
+    return sktLightAt(S, tok.x, tok.y, +tok.elev || 0) >= 2;
+  },
   // Whether `who` sees `other` though it is invisible: a monster's
   // blindsight or truesight, as far as it reaches (unknown distance: no).
   // (A character's too, from its sheet: Blind Fighting's 10 ft of blindsight,
@@ -3345,8 +3364,8 @@ registerPanel('turnview', {
       ${reckBtn}${chBtn}
       ${this._brutalOk(c) ? `<button class="btn ${this._brutal === this._turnKey() + '|' + c.id ? 'primary' : ''}" data-tv="brutal" aria-pressed="${this._brutal === this._turnKey() + '|' + c.id}"
           title="Brutal Strike: the next Strength attack gives up Reckless Attack's advantage; if it hits, ${esc(this._brutalOk(c).dice)} more and a blow (${esc(this._brutalOk(c).note.replace(/^.*?Hamstring Blow/, 'Forceful or Hamstring Blow'))})">Brutal Strike</button>` : ''}
-      ${this._sunSensitive(c) ? `<button class="btn tv-sun ${state.combatSunlight ? 'primary' : ''}" data-tv="sun" aria-pressed="${!!state.combatSunlight}"
-          title="Sunlight Sensitivity: in sunlight, its attack rolls (and sight-based Perception) have disadvantage. For the whole scene, until switched off.">In sunlight</button>` : ''}
+      ${this._sunSensitive(c) || this._lightSensitive(c) ? `<button class="btn tv-sun ${state.combatSunlight ? 'primary' : ''}" data-tv="sun" aria-pressed="${!!state.combatSunlight}"
+          title="${this._sunSensitive(c) ? 'Sunlight Sensitivity: in sunlight' : 'Light Sensitivity: in bright light'}, its attack rolls (and sight-based Perception) have disadvantage. For the whole scene, until switched off.${this._sunSensitive(c) ? '' : ' Without it, the map’s light where it stands, once the map’s light is set.'}">In sunlight</button>` : ''}
     </div>`;
     // The manual row sits OUTSIDE the scroller. .tv-actions gives way so the
     // result line stays on screen, which meant that on a creature with three
@@ -5113,6 +5132,7 @@ registerPanel('turnview', {
     { const bf = !a.pc && CB && typeof CB._bloodiedAdv === 'function' ? CB._bloodiedAdv(c) : null; if (bf && bf.atk) advWhy.push(bf.name.toLowerCase() + ' — bloodied'); }
     // Sunlight Sensitivity, while the scene is in sunlight (the switch by Adv).
     if (state.combatSunlight && this._sunSensitive(c)) disWhy.push('sunlight sensitivity');
+    else if (this._lightSensitive(c) && this._inBrightLight(c)) disWhy.push('light sensitivity');
     // A character's exhaustion: 2024, −2 a level on the roll; 2014, from the
     // third level, disadvantage. (Its conditions are already counted above.)
     let exhBonus = 0;
@@ -6876,7 +6896,7 @@ registerPanel('turnview', {
     const sg = n => (n < 0 ? '−' : '+') + Math.abs(n);
     const ex = !p && typeof sktMonsterExh === 'function' ? sktMonsterExh(c, 'check') : { bonus: 0, dis: false };
     const fx = p && typeof csRollEffects === 'function' ? csRollEffects(p, 'check:' + skill)
-      : { adv: [], dis: ['poisoned', 'frightened'].filter(n => this._hasCond(c, n)).concat(ex.dis ? ['exhaustion'] : [], (av => av ? [av.name] : [])(((state.combatants || []).find(x => x.id === c.id) || c).averse)), bonus: ex.bonus };
+      : { adv: [], dis: ['poisoned', 'frightened'].filter(n => this._hasCond(c, n)).concat(ex.dis ? ['exhaustion'] : [], (av => av ? [av.name] : [])(((state.combatants || []).find(x => x.id === c.id) || c).averse), (ls => ls && ls.checks && this._inBrightLight(c) ? ['light sensitivity'] : [])(this._lightSensitive(c))), bonus: ex.bonus };
     const mode = fx.adv.length && !fx.dis.length ? 1 : fx.dis.length && !fx.adv.length ? -1 : 0;
     const a = sktD20Lucky(c, n => this._d(n)), b = mode ? sktD20Lucky(c, n => this._d(n)) : null;
     const rolled = b == null ? a : mode > 0 ? Math.max(a, b) : Math.min(a, b), nat = this._reliable(c, skill, rolled);

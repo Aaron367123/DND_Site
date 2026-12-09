@@ -33948,6 +33948,48 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { window.sktD = keepD; T._d = keepTd; T._tokenFor = keepTok; T._wallCoverAt = keepWall; window.sktSightSrc = keepSight; T._map = keepMap; T._mapCache = null; T._pending = null; T._queue = null;
         state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 715: Light Sensitivity. "While in bright light, the cloaker has disadvantage on attack rolls" — a cloaker, a shadow demon (2024: ability checks too), a darkling, a meenlock, a gibberling: its attacks are at disadvantage, named, in the scene's sunlight (the In sunlight switch, shown for it now) or, once the map's light is set, where its token stands in bright light (a lamp's). A map at its default light is taken as unknown. Nothing read it --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepSun = state.combatSunlight;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepTd = T._d, keepTok = T._tokenFor, keepWall = T._wallCoverAt, keepMap = T._map;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        state.combatants = [{ id: 'p715', name: 'P715', isPC: true, hp: 500, hpMax: 500, ac: 5, initiative: 20, conditions: [] }];
+        C.addMonster(find('Cloaker', 'MM')); C.addMonster(find('Shadow Demon', 'XMM')); C.addMonster(find('Ogre', 'MM')); await sleep(20);
+        const ckId = state.combatants[1].id, sdId = state.combatants[2].id, ogId = state.combatants[3].id, get = id => state.combatants.find(c => c.id === id);
+        const pos = { p715: { x: 25, y: 25, size: 1, cid: 'p715', isPC: true, label: 'P715' } };
+        pos[ckId] = { x: 75, y: 25, size: 1, cid: ckId }; pos[sdId] = { x: 25, y: 75, size: 1, cid: sdId }; pos[ogId] = { x: 75, y: 75, size: 1, cid: ogId };
+        T._tokenFor = c => pos[c.id] || null;
+        let light = 'bright', drawings = [];
+        T._map = () => ({ cs: 50, ftPerCell: 5, gridType: 'square', light, drawings, tokens: [] });
+        T._wallCoverAt = () => '';
+        state.combatSunlight = false; state.combatRound = 1; save();
+        window.sktD = n => (n === 20 ? 12 : 3); T._d = n => window.sktD(n);
+        const atk = who => { state.activeCombatantId = who; T._mapCache = null; T._pending = null; T._queue = null; T._adv = 0; const as = T._attacksFor(get(who)); T._rollAttack(as.findIndex(a => !a.save && !a.spell), { attacker: get(who), target: get('p715'), mode: 0 }); T._pending = null; T._queue = null; return String(T._result || ''); };
+        let r = atk(ckId);
+        ok('a cloaker on a map at its default light: no light sensitivity', !/light sensitivity/.test(r), r.slice(0, 300));
+        state.combatSunlight = true;
+        r = atk(ckId);
+        ok('…in the scene’s sunlight: its attack at disadvantage, named', /light sensitivity/.test(r), r.slice(0, 300));
+        state.combatSunlight = false; light = 'dark'; drawings = [{ k: 'tpl', shape: 'lamp', x: 75, y: 25, ft: 10, w: 10 }];
+        r = atk(ckId);
+        ok('…a dark map, a lamp beside it: bright light, disadvantage', /light sensitivity/.test(r), r.slice(0, 300));
+        drawings = [{ k: 'tpl', shape: 'lamp', x: 1075, y: 1025, ft: 10, w: 10 }];
+        r = atk(ckId);
+        ok('…the lamp far off: in the dark, none', !/light sensitivity/.test(r), r.slice(0, 300));
+        light = 'bright'; drawings = [{ k: 'tpl', shape: 'darkness', x: 2000, y: 2000, ft: 15 }];
+        r = atk(ogId);
+        ok('an ogre in bright light: none', !/light sensitivity/.test(r), r.slice(0, 300));
+        T._mapCache = null;
+        const sd = T._rollCheck(get(sdId), 'stealth', 5), ck = T._rollCheck(get(ckId), 'stealth', 5);
+        ok('a 2024 shadow demon’s ability check in bright light: disadvantage; a cloaker’s (attacks only): none', /disadvantage: [^)]*light sensitivity/.test(sd.detail) && !/light sensitivity/.test(ck.detail), JSON.stringify([sd.detail, ck.detail]));
+        state.activeCombatantId = ckId; openPanel('turnview'); T._render(); await sleep(50);
+        ok('…the In sunlight switch is offered on the cloaker’s turn', !!document.querySelector('[data-tv="sun"]'));
+      } catch(e){ ok('round 715 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._tokenFor = keepTok; T._wallCoverAt = keepWall; T._map = keepMap; T._mapCache = null; T._pending = null; T._queue = null;
+        state.combatSunlight = keepSun; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
