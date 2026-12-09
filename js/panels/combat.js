@@ -601,8 +601,66 @@ registerPanel('combat',{
     return changed;
   },
 
+  // Swallowed (sktSwallowOf): blinded (as most say) and restrained, the
+  // grapple that came first over, and what the gullet deals each turn as a
+  // damage card on the swallower's turns (condDots, on Restrained). → t.
+  _swallow(t, sw, src, name){
+    if (!t || !sw || !src) return t;
+    const lc = k => String(k).toLowerCase();
+    const timers = Object.assign({}, t.condTimers);
+    Object.keys(timers).forEach(k => { if (['grappled', 'restrained', 'blinded'].includes(lc(k))) delete timers[k]; });
+    t.conditions = (t.conditions || []).filter(k => lc(k) !== 'grappled');
+    if (!t.conditions.some(k => lc(k) === 'restrained')) t.conditions.push('Restrained');
+    if (sw.blinded && !t.conditions.some(k => lc(k) === 'blinded') && !this._condImmune(t, 'blinded')) t.conditions.push('Blinded');
+    t.condTimers = Object.keys(timers).length ? timers : undefined;
+    t.grappledBy = null;
+    t.swallowedBy = { id: src.id, name: src.name, blinded: !!sw.blinded, regurg: sw.regurg || null, escapeFt: sw.escapeFt || null };
+    if ((sw.parts || []).length) t.condDots = Object.assign({}, t.condDots, { Restrained: { name: name || (src.name + '’s Swallow'), byId: src.id, by: src.name,
+      parts: sw.parts.map(p => Object.assign({}, p)), whose: sw.whose, at: sw.at, once: sw.once || undefined, label: 'swallowed', cond: 'Restrained' } });
+    this._log(t.name + ' is swallowed by ' + src.name + ((sw.parts || []).length ? ' — ' + sw.parts.map(p => p.avg + ' ' + p.type).join(' + ') + ' at the ' + sw.at + ' of each of ' + (sw.whose === 'target' ? 'its' : src.name + '’s') + ' turns' : ''));
+    return t;
+  },
+  // Out of it: regurgitated, disgorged, or crawled out of the corpse. No
+  // longer blinded or restrained by it, and prone.
+  _unswallow(t, why){
+    if (!t || !t.swallowedBy) return;
+    const lc = k => String(k).toLowerCase(), sb = t.swallowedBy;
+    const drop = ['restrained'].concat(sb.blinded ? ['blinded'] : []);
+    const timers = Object.assign({}, t.condTimers);
+    Object.keys(timers).forEach(k => { if (drop.includes(lc(k))) delete timers[k]; });
+    t.conditions = (t.conditions || []).filter(k => !drop.includes(lc(k)));
+    if ((t.hp || 0) > 0 && !t.dead && !t.conditions.some(k => lc(k) === 'prone') && !this._condImmune(t, 'prone')) t.conditions.push('Prone');
+    t.condTimers = Object.keys(timers).length ? timers : undefined;
+    if (t.condDots){ delete t.condDots.Restrained; if (!Object.keys(t.condDots).length) t.condDots = undefined; }
+    t.swallowedBy = null;
+    this._log(t.name + ' — out of ' + sb.name + (why ? ' (' + why + ')' : '') + ', prone');
+  },
+  // "If the behir dies, a swallowed creature is no longer restrained by it
+  // and can escape from the corpse by using 15 feet of movement, exiting
+  // prone." Down: no longer restrained (nor hurt by it); out is the DM's
+  // (or the player's) Get out. → true when something changed.
+  _releaseSwallowed(){
+    if (document.body.classList.contains('player-mode')) return false;
+    let changed = false;
+    (state.combatants || []).forEach(c => {
+      const sb = c && c.swallowedBy; if (!sb || sb.dead) return;
+      const g = state.combatants.find(o => o.id === sb.id);
+      if (g && (g.hp || 0) > 0 && !g.dead) return;
+      const timers = Object.assign({}, c.condTimers); delete timers.Restrained;
+      c.conditions = (c.conditions || []).filter(k => String(k).toLowerCase() !== 'restrained');
+      c.condTimers = Object.keys(timers).length ? timers : undefined;
+      if (c.condDots){ delete c.condDots.Restrained; if (!Object.keys(c.condDots).length) c.condDots = undefined; }
+      sb.dead = true; changed = true;
+      this._log(c.name + ' is no longer restrained — ' + sb.name + ' is ' + (g ? 'down' : 'gone') + (sb.escapeFt ? '; out of it with ' + sb.escapeFt + ' ft of movement, exiting prone' : ''));
+      if (c.isPC) setTimeout(() => panelDefs.party?._render?.(), 0);
+    });
+    if (changed) save();
+    return changed;
+  },
+
   _render(){
     this._releaseGrapples();
+    this._releaseSwallowed();
     this._syncExtras();
     this._takeSummonRequests();
     this._endConcOnIncap();
@@ -1818,6 +1876,9 @@ registerPanel('combat',{
     if (c && c.vex){ c.vex.left = (c.vex.left || 1) - 1; if (c.vex.left <= 0) c.vex = undefined; }
     // A displacer beast's Displacement, disrupted by a hit "until the end of its next turn".
     if (c && c.dispOff){ c.dispOff.left = (c.dispOff.left || 1) - 1; if (c.dispOff.left <= 0) c.dispOff = undefined; }
+    // Damage that comes at the end of a turn: a 2024 toad's acid "at the end
+    // of each of the toad's turns" (_grappleDots).
+    if (c) this._grappleDots(c, 'end');
     // Aversion to Fire: "until the end of its next turn".
     if (c && c.averse){ c.averse.left = (c.averse.left || 1) - 1; if (c.averse.left <= 0) c.averse = undefined; }
     // Vicious Mockery's disadvantage lasts "before the end of its next turn".
@@ -3215,6 +3276,9 @@ registerPanel('combat',{
   },
   _inflictCond(c, x, dc, ability, src){
     if (!c || !x || !x.cond) return '';
+    // Swallowed (a 2024 behir's, purple worm's): _swallow — whatever held it
+    // already (the behir's constricting grapple restrains it too).
+    if (x.swallow && src && state.combatants.includes(c)){ this._swallow(c, x.swallow, src, x.name); return 'applied'; }
     const low = x.cond.toLowerCase();
     if (this._condImmune(c, low)) return 'immune';
     if ((c.conditions || []).some(k => String(k).toLowerCase() === low)) return 'had';
@@ -3497,12 +3561,13 @@ registerPanel('combat',{
   // held creature's own ("of its turns") — a card asks for the damage:
   // rolled here, the table's roll typed in, or its average. Not once the
   // grapple has ended or the grappler is down.
-  _grappleDots(c){
+  _grappleDots(c, phase){
     if (!c) return;
     let any = false;
+    const atEnd = phase === 'end';
     (state.combatants || []).forEach(x => {
       const gb = x && x.grappledBy, d = gb && gb.dot;
-      if (!d || x.dead || !(x.conditions || []).some(k => /^grappled$/i.test(String(k)))) return;
+      if (atEnd || !d || x.dead || !(x.conditions || []).some(k => /^grappled$/i.test(String(k)))) return;
       const src = (state.combatants || []).find(y => y.id === gb.id);
       if (!src || src.dead || (+src.hp || 0) <= 0) return;
       if (d.whose === 'target' ? x.id !== c.id : gb.id !== c.id) return;
@@ -3522,6 +3587,7 @@ registerPanel('combat',{
       if (x.dead) return;
       Object.keys(x.condDots).forEach(n => {
         const d = x.condDots[n];
+        if ((d.at === 'end') !== atEnd) return;
         if (d.whose === 'target' ? x.id !== c.id : d.byId !== c.id) return;
         this._condSaves = (this._condSaves || []).filter(q => !(q.cid === x.id && q.dot && q.dot.cond === n));
         this._condSaves.push({ k: (typeof uid === 'function' ? uid() : String(Date.now()) + x.id + n), cid: x.id, cond: '__dot', dot: Object.assign({}, d, { cond: n }) });
@@ -3625,7 +3691,7 @@ registerPanel('combat',{
       if (p.dot){
         const parts = p.dot.parts || [];
         return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="${esc(p.dot.name)}">
-        <div class="cond-save-what">${p.dot.cond ? '' : '⛓ '}<b>${esc(c.name)}</b> — ${p.dot.cond ? esc(p.dot.name) + ' (' + esc(p.dot.cond.toLowerCase()) + ')' : 'held by ' + esc(p.dot.name)}: <b>${parts.map(x => x.avg + (String(x.dice) === String(x.avg) ? '' : ' (' + esc(x.dice) + ')') + ' ' + esc(x.type)).join(' + ')}</b></div>
+        <div class="cond-save-what">${p.dot.cond ? '' : '⛓ '}<b>${esc(c.name)}</b> — ${p.dot.cond ? esc(p.dot.name) + ' (' + esc(p.dot.label || p.dot.cond.toLowerCase()) + ')' : 'held by ' + esc(p.dot.name)}: <b>${parts.map(x => x.avg + (String(x.dice) === String(x.avg) ? '' : ' (' + esc(x.dice) + ')') + ' ' + esc(x.type)).join(' + ')}</b></div>
         <div class="cond-save-btns">
           <button class="btn small primary" data-csp="roll">🎲 Roll</button>
           ${parts.map((x, j) => `<input type="number" class="cs-their" data-part="${j}" min="0" placeholder="${esc(x.dice)}" aria-label="The table's roll, ${esc(x.type)}" style="width:5.5em">`).join('')}
@@ -3688,6 +3754,8 @@ registerPanel('combat',{
           said.push(rs[j].total + ' ' + x.type + ' (' + (rs[j].detail || x.dice) + ')' + (this._lastDamageNote && this._lastDamageNote !== '(' + x.type + ')' ? ' ' + this._lastDamageNote : ''));
         });
         const now = state.combatants.find(x => x.id === p.cid) || c;
+        // (a 2024 frog's, once: "If that damage doesn't kill it, the frog disgorges it")
+        if (p.dot.once && now.swallowedBy && (now.hp || 0) > 0 && !now.dead) this._unswallow(now, 'disgorged');
         const line = `${p.dot.name}: ${said.join(' + ')} · ${now.hp} HP`;
         this._log(`${c.name} — ${line}`);
         const T = panelDefs.turnview;

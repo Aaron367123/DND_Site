@@ -34226,6 +34226,71 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 721 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; C._condSaves = keepSaves; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 722: swallowed. A 2014 giant toad's Swallow ("makes one bite attack against a Medium or smaller target it is grappling. If the attack hits, the target is swallowed, and the grapple ends. The swallowed target is blinded and restrained … and it takes 10 (3d6) acid damage at the start of each of the toad's turns"), a 2014 behir's, a 2014 purple worm's bite ("must succeed on a DC 19 Dexterity saving throw or be swallowed"), a 2024 behir's save, a 2024 toad's (no roll; its acid "at the end of each of the toad's turns"), a 2024 frog's (once, then it disgorges): now swallowed — blinded and restrained, the grapple over, the acid a card on the swallower's turns; down, it no longer restrains; Get out and Regurgitate free it, prone. Nothing of it was read: a 2014 behir's or toad's Swallow wasn't even rollable, a 2024 behir's only blinded --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepTd = T._d, keepSaves = (C._condSaves || []).slice(), keepArm = T._armed;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        const atks = (n, src) => sktParseMonsterAttacks(find(n, src)._raw || find(n, src));
+        const row = (n, src, an) => atks(n, src).find(a => a.name.startsWith(an));
+        const tm = row('Giant Toad', 'MM', 'Swallow'), bx = row('Behir', 'XMM', 'Swallow'), pw = row('Purple Worm', 'MM', 'Bite'), tx = row('Giant Toad', 'XMM', 'Swallow'), fx = row('Giant Frog', 'XMM', 'Swallow'), bm = row('Behir', 'MM', 'Swallow');
+        ok('a 2014 toad’s Swallow: its bite (+4), and on a hit swallowed — 10 (3d6) acid at the start of its turns', tm && tm.toHit === '+4' && tm.onHit && tm.onHit.swallow && tm.onHit.swallow.at === 'start' && tm.onHit.swallow.parts[0].avg === 10 && tm.onHit.swallow.blinded, JSON.stringify(tm));
+        ok('…a 2014 behir’s: its bite, swallowed on a hit (30 damage from inside: DC 14 Con, or out)', bm && bm.toHit && bm.onHit && bm.onHit.swallow && bm.onHit.swallow.regurg && bm.onHit.swallow.regurg.dc === 14 && bm.onHit.swallow.escapeFt === 15, JSON.stringify(bm && bm.onHit));
+        ok('a 2014 purple worm’s bite: then DC 19 DEX or swallowed', pw && pw.onHit && pw.onHit.dc === 19 && pw.onHit.ability === 'DEX' && pw.onHit.swallow && pw.onHit.swallow.parts[0].avg === 21, JSON.stringify(pw && pw.onHit));
+        ok('a 2024 behir’s: DC 18 DEX, failed — swallowed (not just blinded)', bx && bx.save && bx.save.dc === 18 && bx.cond && bx.cond.cond === 'Restrained' && bx.cond.swallow && bx.cond.swallow.parts[0].avg === 21, JSON.stringify(bx && bx.cond));
+        ok('a 2024 toad’s: no roll, acid at the end of its turns; a 2024 frog’s: once', tx && tx.toHit === 'auto' && tx.onHit && tx.onHit.swallow.at === 'end' && fx && fx.onHit && fx.onHit.swallow.once, JSON.stringify([tx, fx && fx.onHit]));
+        const sk = row('Slarkrethel', 'SKT', 'Bite'), bf = row('Skeletal Bloodfin', 'CRCotN', 'Swallow'), og = row('Ogre', 'MM', 'Greatclub');
+        ok('Slarkrethel’s bite (“that creature is swallowed”): 42 acid on its turns; a bloodfin’s “Hit: The bloodfin swallows the target” (+9); an ogre’s club: nothing', sk && sk.onHit && sk.onHit.swallow && sk.onHit.swallow.parts[0].avg === 42 && bf && bf.toHit === '+9' && bf.onHit && bf.onHit.swallow && og && !(og.onHit && og.onHit.swallow), JSON.stringify([sk && sk.onHit, bf, og && og.onHit]));
+        const bk = row('Bakunawa', 'JttRC', 'Bite');
+        ok('a bakunawa’s (“At the start of each of the bakunawa’s turns, each swallowed creature takes 10 (3d6) lightning damage”)', bk && bk.onHit && bk.onHit.swallow && (bk.onHit.swallow.parts[0] || {}).avg === 10 && bk.onHit.swallow.parts[0].type === 'lightning', JSON.stringify(bk && bk.onHit));
+        state.combatants = [];
+        C.addMonster(find('Giant Toad', 'MM')); C.addMonster(find('Ogre', 'MM')); C.addMonster(find('Giant Toad', 'XMM')); C.addMonster(find('Giant Frog', 'XMM')); await sleep(20);
+        const [tid, oid, xid, fid] = state.combatants.map(c => c.id), get = id => state.combatants.find(c => c.id === id);
+        Object.assign(get(tid), { initiative: 20, hp: 40, hpMax: 40 }); Object.assign(get(oid), { initiative: 15, hp: 100, hpMax: 100 }); Object.assign(get(xid), { initiative: 10, hp: 40, hpMax: 40 }); Object.assign(get(fid), { initiative: 5, hp: 20, hpMax: 20 });
+        state.combatRound = 1; state.activeCombatantId = tid; C._condSaves = []; save();
+        get(oid).conditions = ['Grappled', 'Restrained']; get(oid).grappledBy = { id: tid, name: 'Giant Toad', escape: 13, also: 'Restrained' };
+        T._onHits = []; T._queueOnHit({ onHit: tm.onHit, target: get(oid), attacker: 'Giant Toad', attackerId: tid, label: 'Swallow' });
+        T._onHitAct('ok', 0);
+        const o1 = get(oid);
+        ok('…said: “Ogre is swallowed — blinded and restrained”', /Ogre<\/strong> is swallowed — blinded and restrained/.test(T._log[0] || ''), T._log[0]);
+        ok('the toad’s Swallow hits: the ogre swallowed — blinded, restrained, no longer grappled',(o1.conditions || []).includes('Blinded') && o1.conditions.includes('Restrained') && !o1.conditions.includes('Grappled') && !o1.grappledBy && (o1.swallowedBy || {}).id === tid && !!(o1.condDots || {}).Restrained, JSON.stringify([o1.conditions, o1.swallowedBy, o1.grappledBy]));
+        C._nextTurn();
+        const eco = T._renderEconomy(get(oid));
+        ok('…its own turn: “Swallowed by Giant Toad”, Get out; no acid card', state.activeCombatantId === oid && /Swallowed by Giant Toad/.test(eco) && /data-tv="unswallow"/.test(eco) && !(C._condSaves || []).some(p => p.dot), JSON.stringify([state.activeCombatantId === oid, C._condSaves]));
+        C._nextTurn(); C._nextTurn(); C._nextTurn();
+        const card = (C._condSaves || []).find(p => p.dot && p.cid === oid), hp0 = get(oid).hp;
+        ok('…the toad’s turn: Regurgitate; the card, “(swallowed): 10 (3d6) acid”', state.activeCombatantId === tid && /data-tv="regurg"/.test(T._renderEconomy(get(tid))) && !!card && /\(swallowed\)/.test(C._condSaveCards()), JSON.stringify([state.activeCombatantId === tid, C._condSaves]));
+        if (card) C._answerCondSave(card.k, 'avg');
+        ok('…10 acid', get(oid).hp === hp0 - 10, JSON.stringify([hp0, get(oid).hp]));
+        get(tid).hp = 0; C._render();
+        const o2 = get(oid);
+        ok('the toad dies: the ogre no longer restrained (still inside, blinded)', !(o2.conditions || []).includes('Restrained') && o2.conditions.includes('Blinded') && o2.swallowedBy && o2.swallowedBy.dead && !(o2.condDots || {}).Restrained, JSON.stringify([o2.conditions, o2.swallowedBy]));
+        C._unswallow(get(oid), 'out of the corpse');
+        ok('…out of the corpse: prone, not blinded', (get(oid).conditions || []).includes('Prone') && !get(oid).conditions.includes('Blinded') && !get(oid).swallowedBy, JSON.stringify(get(oid).conditions));
+        get(oid).conditions = []; get(tid).hp = 40; C._condSaves = [];
+        const by = find('Behir', 'XMM'); C.addMonster(by); await sleep(20);
+        const bid = state.combatants[state.combatants.length - 1].id;
+        C._inflictCond(get(oid), Object.assign({ name: 'Behir’s Swallow' }, bx.cond), 18, 'Dexterity', get(bid));
+        ok('a 2024 behir’s failed save: swallowed, its 21 acid on the behir’s turns', (get(oid).swallowedBy || {}).id === bid && get(oid).conditions.includes('Blinded') && ((get(oid).condDots || {}).Restrained || {}).byId === bid, JSON.stringify([get(oid).conditions, get(oid).condDots]));
+        C._unswallow(get(oid), 'regurgitated'); get(oid).conditions = [];
+        state.activeCombatantId = xid; C._condSaves = [];
+        T._onHits = []; T._queueOnHit({ onHit: tx.onHit, target: get(oid), attacker: 'Giant Toad', attackerId: xid, label: 'Swallow' }); T._onHitAct('ok', 0);
+        C._refreshTurnEconomy && C._refreshTurnEconomy(xid);
+        ok('a 2024 toad swallows it: no card as its turn starts…', !(C._condSaves || []).some(p => p.dot), JSON.stringify(C._condSaves));
+        C._nextTurn();
+        ok('…the card as its turn ends', (C._condSaves || []).some(p => p.dot && p.cid === oid && p.dot.at === 'end'), JSON.stringify(C._condSaves));
+        C._unswallow(get(oid), 'out'); get(oid).conditions = []; C._condSaves = [];
+        state.activeCombatantId = fid;
+        T._onHits = []; T._queueOnHit({ onHit: fx.onHit, target: get(oid), attacker: 'Giant Frog', attackerId: fid, label: 'Swallow' }); T._onHitAct('ok', 0);
+        C._nextTurn();
+        const fc = (C._condSaves || []).find(p => p.dot && p.cid === oid);
+        if (fc) C._answerCondSave(fc.k, 'avg');
+        ok('a 2024 frog: 5 acid as its turn ends, then disgorged, prone', !!fc && !get(oid).swallowedBy && (get(oid).conditions || []).includes('Prone') && !get(oid).conditions.includes('Restrained'), JSON.stringify([!!fc, get(oid).swallowedBy, get(oid).conditions]));
+      } catch(e){ ok('round 722 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; C._condSaves = keepSaves; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

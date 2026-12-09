@@ -2232,6 +2232,78 @@ function _sktRayTable(desc){
   }
   return out;
 }
+// What a swallow does, off its text: a behir's ("the target is also swallowed,
+// and the grapple ends. While swallowed, the target is blinded and
+// restrained, it has Cover against attacks and other effects outside the
+// behir, and it takes 21 (6d6) acid damage at the start of each of the
+// behir's turns … If the behir takes 30 damage or more on a single turn from
+// the swallowed creature, the behir must succeed on a DC 14 Constitution
+// saving throw at the end of that turn or regurgitate the creature … If the
+// behir dies, a swallowed creature is no longer restrained by it and can
+// escape from the corpse by using 15 feet of movement, exiting prone"). A
+// bakunawa's "At the start of each of the bakunawa's turns, each swallowed
+// creature takes 10 (3d6) lightning damage"; a 2024 toad's acid "at the end
+// of each of the toad's turns"; a 2024 frog's once, "At the end of the frog's
+// next turn", after which it disgorges what it swallowed. A kraken's, a
+// beanstalk wurm's: restrained, not blinded.
+// → { parts, at: 'start'|'end', whose: 'source'|'target', once?, blinded,
+//     regurg: { dmg, dc } | null, escapeFt } or null.
+function sktSwallowOf(desc){
+  const s = String(desc || '').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1').replace(/\s+/g, ' ');
+  if (!/\bswallow(?:s|ed)?\b/i.test(s) || !/\brestrained\b/i.test(s)) return null;
+  const T = '(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)';
+  const D = '(\\d+)(?: \\((\\d*d\\d+(?:\\s*[+−-]\\s*\\d+)?)\\))? ' + T + ' damage';
+  const part = (m, j) => m[j] == null ? null : { avg: +m[j], dice: String(m[j + 1] || m[j]).replace(/\s+/g, '').replace(/−/g, '-'), type: m[j + 2].toLowerCase() };
+  let m = new RegExp('\\btakes? ' + D + '(?:,? (?:and|plus) ' + D + ')? at the (start|end) of each of (its|the target[\'’]s|[^.,]+?[\'’]s) turns?\\b', 'i').exec(s), out;
+  if (m) out = { parts: [part(m, 1), part(m, 4)].filter(Boolean), at: m[7].toLowerCase(), whose: /^(its|the target)/i.test(m[8]) ? 'target' : 'source' };
+  else if ((m = new RegExp('\\bAt the (start|end) of each of (its|the [^.,]+?[\'’]s) turns, (?:each|a|the) swallowed (?:target|creature) takes ' + D + '(?:,? (?:and|plus) ' + D + ')?', 'i').exec(s)))
+    out = { parts: [part(m, 3), part(m, 6)].filter(Boolean), at: m[1].toLowerCase(), whose: 'source' };
+  else if ((m = new RegExp('\\bAt the (start|end) of (?:the [^.,]+?[\'’]s|its) next turn, the swallowed (?:target|creature) takes ' + D, 'i').exec(s)))
+    out = { parts: [part(m, 2)], at: m[1].toLowerCase(), whose: 'source', once: true };
+  else out = { parts: [], at: 'start', whose: 'source' };
+  out.blinded = /\bswallowed[^.]*\bblinded\b|\bblinded and restrained\b/i.test(s);
+  const r = /\btakes (\d+) damage or more on a single turn from (?:the swallowed creature|a swallowed creature|a creature inside it)[^.]*?\b(?:DC )?(\d+) Constitution saving throw/i.exec(s);
+  out.regurg = r ? { dmg: +r[1], dc: +r[2] } : null;
+  const e = /\busing (\d+) feet of movement\b/i.exec(s);
+  out.escapeFt = e ? +e[1] : null;
+  return out;
+}
+// A swallow, as the Turn View rolls it: a 2024 behir's or purple worm's save
+// (failed, it swallows), a 2014 purple worm's bite ("must succeed on a DC 19
+// Dexterity saving throw or be swallowed"), a 2014 behir's or toad's Swallow
+// ("makes one bite attack against a Medium or smaller target it is
+// grappling. If the attack hits, the target is swallowed": its bite, rolled),
+// a 2024 toad's ("The toad swallows a Medium or smaller target it is
+// grappling": no roll). The condition carries `swallow` (sktSwallowOf), which
+// the tracker's _swallow reads. None of it was read: a 2024 behir's only
+// blinded, the rest nothing.
+function _sktSwallowParsed(parsed, a, siblings){
+  const d = String((a && a.desc) || '').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1');
+  const sw = sktSwallowOf(d); if (!sw) return parsed;
+  const cond = () => ({ cond: 'Restrained', swallow: sw });
+  if (parsed && parsed.save && !parsed.toHit) return Object.assign(parsed, { cond: cond(), effect: 'swallowed' });
+  if (parsed && parsed.toHit){
+    const sv = /\bDC (\d+) (Strength|Dexterity|Constitution) saving throw or be swallowed\b/i.exec(d);
+    const AB = { strength: 'STR', dexterity: 'DEX', constitution: 'CON' };
+    if (sv) parsed.swallowHit = Object.assign(cond(), { dc: +sv[1], ability: AB[sv[2].toLowerCase()] });
+    // (a kraken's, Slarkrethel's: "that creature is swallowed"; a bloodfin's "Hit: The bloodfin swallows the target")
+    else if (/\b(?:the target|the creature|that creature|it) is (?:also )?swallowed\b|\bswallows the target\b/i.test(d)) parsed.swallowHit = cond();
+    return parsed;
+  }
+  // (a bloodfin's: "+9 to hit … Hit: The bloodfin swallows the target" — the
+  // regurgitating save a paragraph on read as the attack's own, and nothing parsed)
+  const th = /([+-]\s*\d+)\s+to hit\b/i.exec(d);
+  if (!parsed && th && /\bHit:\s*[^.]*\bswallow/i.test(d))
+    return { name: a.name, recharge: null, uses: 0, toHit: th[1].replace(/\s+/g, ''), save: null, parts: [], alt: null, altLabel: '', ranged: false, effect: 'Swallows the target', swallowHit: cond() };
+  if (!parsed && /\bmakes (?:one|a) bite attack\b/i.test(d) && /\bIf the attack hits\b/i.test(d)){
+    const b = (siblings || []).find(x => /^bite\b/i.test(String((x && x.name) || '')));
+    const bp = b && sktParseMonsterAttack(b);
+    if (bp && bp.toHit) return Object.assign(bp, { name: a.name, swallowHit: cond() });
+  }
+  if (!parsed && /^\s*[^.]*? swallows an? [^.]*?(?:target|creature) (?:it|she|he|they) (?:is|are) grappling\b/i.test(d))
+    return { name: a.name, recharge: null, uses: 0, toHit: 'auto', save: null, parts: [], alt: null, altLabel: '', effect: 'Swallows a creature it is grappling', swallowHit: cond() };
+  return parsed;
+}
 function sktParseMonsterAttacks(raw){
   if (!raw) return [];
   const groups = [
@@ -2243,13 +2315,15 @@ function sktParseMonsterAttacks(raw){
   const out = [];
   groups.forEach(([key, tag]) => {
     (raw[key] || []).forEach(a => {
-      const parsed = sktParseMonsterAttack(a);
+      // (a swallow: what lands it, and what it does — _sktSwallowParsed)
+      const parsed = _sktSwallowParsed(sktParseMonsterAttack(a), a, raw[key] || []);
       // (a reaction's "the attacker takes 13 (3d8) fire damage" is its
       // trigger's answer, not something to roll on its turn)
       if (parsed && !(tag === 'reaction' && parsed.autoDmg)){
         parsed.group = tag;
         // what the hit does besides damage (prone, grappled…)
         if (parsed.toHit && !parsed.save){ const oh = sktOnHitCondition(a.desc); if (oh) parsed.onHit = oh; }
+        if (parsed.swallowHit){ parsed.onHit = parsed.swallowHit; delete parsed.swallowHit; }
         // A hit that slows: "the target's Speed decreases by 10 feet until the
         // end of its next turn" (a frost giant's Great Bow), "…by 5 feet until
         // the start of the berserker's next turn". → { ft, at, whose }.
