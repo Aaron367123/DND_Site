@@ -5216,6 +5216,23 @@ registerPanel('turnview', {
     if (crit && !natCrit){
       hitNote = (hitNote ? hitNote + ' · ' : '') + 'automatic crit within 5 ft';
     }
+    // Remarkable Athlete (a 2024 Champion): "Immediately after you score a
+    // Critical Hit, you can move up to half your Speed without provoking
+    // Opportunity Attacks." Half its Speed more on the move budget, and that
+    // far draws none (each critical, another half). It was a note.
+    if (crit && c.isPC && typeof sktMoveKey === 'function' && sktMoveKey()
+        && (((this._partyOf(c) || {}).sheet || {}).featureList || []).some(f => f && f.name === 'Remarkable Athlete' && !f.info)){
+      const live = (state.combatants || []).find(x => x.id === c.id) || c, tok = this._tokenFor(c), B = this._bm();
+      const own = c.id === state.activeCombatantId, mi = own ? this._moveNow(c) : null;
+      const sp = mi && mi.speed != null ? mi.speed : tok && B && typeof B._tokenSpeed === 'function' ? B._tokenSpeed(tok) : null;
+      if (sp != null){
+        const half = Math.floor(sp / 2), fm = live.freeMove && live.freeMove.k === sktMoveKey() ? live.freeMove : null;
+        live.freeMove = fm ? Object.assign({}, fm, { ft: fm.ft == null ? null : fm.ft + half })
+          : { k: sktMoveKey(), ft: half, src: 'Remarkable Athlete', x: tok ? tok.x : null, y: tok ? tok.y : null, elev: tok ? (+tok.elev || 0) : 0, from: mi ? mi.moved : null };
+        c.freeMove = live.freeMove;
+        hitNote = (hitNote ? hitNote + ' · ' : '') + 'Remarkable Athlete: it can move up to ' + half + ' ft without provoking opportunity attacks';
+      }
+    }
     // Damage is carried as PARTS all the way to the tracker, never flattened.
     let parts = [], detail = '', wDice = null, wSum = null;
     const dbl = d => String(d).replace(/^(\d*)d/, (s, n) => (2 * (parseInt(n || '1'))) + 'd');

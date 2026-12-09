@@ -33809,6 +33809,52 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 710 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { T._armed = null; T._pending = null; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 711: Remarkable Athlete (a 2024 Champion): "Immediately after you score a Critical Hit, you can move up to half your Speed without provoking Opportunity Attacks." A critical on its turn adds half its Speed to the move budget; one off its turn (an opportunity attack) lets it walk that far from where it stood with no opportunity attack drawn — further does. A hit that isn't critical, or a fighter without it, gets nothing. It was a note --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepP = JSON.stringify(state.party);
+      const T = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepTok = T._tokenFor, keepWall = T._wallCoverAt, keepSight = window.sktSightSrc, keepMap = T._map;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        const sheet = feats => ({ critRange: 19, featureList: feats, attacks: [{ name: 'Longsword', atkBonus: '+7', damage: '1d8+4 slashing', props: ['V'] }] });
+        state.party.push({ id: 'w711', name: 'W711', cls: 'fighter', subclass: 'Champion', level: 6, rules: '2024', spd: 30, hp: 50, hpMax: 50, ac: 18, sheet: sheet([{ name: 'Remarkable Athlete' }]) });
+        state.party.push({ id: 'f711', name: 'F711', cls: 'fighter', level: 6, rules: '2024', spd: 30, hp: 50, hpMax: 50, ac: 18, sheet: sheet([]) });
+        state.combatants = [{ id: 'w711', name: 'W711', isPC: true, hp: 50, hpMax: 50, ac: 18, initiative: 20, conditions: [] },
+                            { id: 'f711', name: 'F711', isPC: true, hp: 50, hpMax: 50, ac: 18, initiative: 19, conditions: [] }];
+        C.addMonster(find('Ogre', 'MM')); await sleep(20);
+        const ogId = state.combatants[2].id, get = id => state.combatants.find(c => c.id === id);
+        Object.assign(get(ogId), { hp: 500, hpMax: 500, ac: 12 });
+        const pos = { w711: { x: 25, y: 25, size: 1, cid: 'w711', isPC: true, label: 'W711' }, f711: { x: 1025, y: 1025, size: 1, cid: 'f711', isPC: true, label: 'F711' } };
+        pos[ogId] = { x: 100, y: 50, size: 2, cid: ogId };
+        T._tokenFor = c => pos[c.id] || null;
+        T._map = () => ({ cs: 50, ftPerCell: 5, gridType: 'square', light: 'bright', drawings: [], tokens: [] });
+        T._wallCoverAt = () => ''; window.sktSightSrc = () => ({ on: false });
+        state.combatRound = 1; state.activeCombatantId = 'w711'; save();
+        const atk = (who, d20) => { window.sktD = n => (n === 20 ? d20 : 3); T._pending = null;
+          T._rollAttack(T._attacksFor(get(who)).findIndex(a => a.name === 'Longsword'), { attacker: get(who), target: get(ogId), mode: 0 }); T._pending = null; };
+        const b0 = (T._moveNow(get('w711')) || {}).budget;
+        atk('w711', 15);
+        ok('W711’s hit that isn’t critical: no move', !get('w711').freeMove && (T._moveNow(get('w711')) || {}).budget === b0, JSON.stringify([b0, get('w711').freeMove]));
+        atk('w711', 19);
+        const b1 = (T._moveNow(get('w711')) || {}).budget;
+        ok('…a critical on its turn (19): half its Speed more — ' + b0 + ' → ' + b1 + ' ft', b0 === 30 && b1 === 45, JSON.stringify([b0, b1, get('w711').freeMove]));
+        ok('…and the line says so', /Remarkable Athlete: it can move up to 15 ft without provoking/.test(String(T._result || '')), String(T._result || '').slice(0, 300));
+        // off its turn: an opportunity attack that crits, then the walk away from the ogre
+        get('w711').freeMove = undefined;
+        state.activeCombatantId = ogId;
+        atk('w711', 20);
+        const leave = (to) => { const keep = pos.w711; pos.w711 = Object.assign({}, keep, to); const r = T._provokedBy(get('w711'), { x: keep.x, y: keep.y }).map(c => c.id); pos.w711 = keep; return r; };
+        let r = leave({ x: 25, y: -125 });
+        ok('…a critical off its turn, then 15 ft out of the ogre’s reach: no opportunity attack', !r.includes(ogId) && (get('w711').freeMove || {}).ft === 15, JSON.stringify([r, get('w711').freeMove]));
+        r = leave({ x: 25, y: -225 });
+        ok('…25 ft: the ogre can', r.includes(ogId), JSON.stringify(r));
+        state.activeCombatantId = 'f711'; pos.f711 = { x: 25, y: 25, size: 1, cid: 'f711', isPC: true, label: 'F711' }; pos.w711 = { x: 2025, y: 2025, size: 1, cid: 'w711', isPC: true, label: 'W711' };
+        atk('f711', 20);
+        ok('a fighter without it: a critical moves nothing', !get('f711').freeMove, JSON.stringify(get('f711').freeMove));
+      } catch(e){ ok('round 711 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._tokenFor = keepTok; T._wallCoverAt = keepWall; window.sktSightSrc = keepSight; T._map = keepMap; T._mapCache = null; T._pending = null;
+        state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
