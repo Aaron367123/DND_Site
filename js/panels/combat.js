@@ -620,6 +620,22 @@ registerPanel('combat',{
     this._log(t.name + ' is swallowed by ' + src.name + ((sw.parts || []).length ? ' — ' + sw.parts.map(p => p.avg + ' ' + p.type).join(' + ') + ' at the ' + sw.at + ' of each of ' + (sw.whose === 'target' ? 'its' : src.name + '’s') + ' turns' : ''));
     return t;
   },
+  // Damage that goes on each turn until something ends it (sktOngoingOf): on
+  // fire, Burning, covered in acid. A card on the turn it names (_grappleDots);
+  // Put out on the card or the creature's own turn ends it. → t.
+  _ongoing(t, og, src, name){
+    if (!t || !og || !og.key || t.dead || (!t.isPC && (t.hp || 0) <= 0)) return t;
+    t.ongoing = Object.assign({}, t.ongoing, { [og.key]: Object.assign(JSON.parse(JSON.stringify(og)), { name: name || og.label, byId: src ? src.id : null, by: src ? src.name : '', turns: 0 }) });
+    this._log(t.name + ' — ' + og.label + ': ' + og.parts.map(p => p.avg + ' ' + p.type).join(' + ') + ' at the start of each of its turns' + (og.left ? ', for 1 minute' : ''));
+    return t;
+  },
+  _endOngoing(t, key, why){
+    if (!t || !t.ongoing || !t.ongoing[key]) return;
+    const d = t.ongoing[key];
+    delete t.ongoing[key];
+    if (!Object.keys(t.ongoing).length) t.ongoing = undefined;
+    this._log(t.name + ' — no longer ' + d.label + (why ? ' (' + why + ')' : ''));
+  },
   // Out of it: regurgitated, disgorged, or crawled out of the corpse. No
   // longer blinded or restrained by it, and prone.
   _unswallow(t, why){
@@ -3594,6 +3610,19 @@ registerPanel('combat',{
         any = true;
       });
     });
+    // …and what burns or eats at it until put out (ongoing: on fire, Burning,
+    // covered in acid), as its own turn starts; a minute's worth runs out.
+    if (!atEnd) (state.combatants || []).forEach(x => {
+      if (!x || !x.ongoing || x.dead || (!x.isPC && (x.hp || 0) <= 0)) return;
+      Object.keys(x.ongoing).forEach(k => {
+        const d = x.ongoing[k];
+        if (d.whose === 'target' ? x.id !== c.id : d.byId !== c.id) return;
+        if (d.left){ d.turns = (d.turns || 0) + 1; if (d.turns > d.left){ this._endOngoing(x, k, 'a minute is up'); return; } }
+        this._condSaves = (this._condSaves || []).filter(q => !(q.cid === x.id && q.dot && q.dot.ongoing === k));
+        this._condSaves.push({ k: (typeof uid === 'function' ? uid() : String(Date.now()) + x.id + k), cid: x.id, cond: '__dot', dot: Object.assign({}, d, { ongoing: k }) });
+        any = true;
+      });
+    });
     if (any) setTimeout(() => this._renderCondSaves(), 0);
   },
   _tickByTimers(src, phase){
@@ -3641,6 +3670,7 @@ registerPanel('combat',{
   _condSaveLive(p){
     const c = this._condSaveWho(p); if (!c) return false;
     if (p.heal) return !c.dead;
+    if (p.dot && p.dot.ongoing) return !c.dead && !!(c.ongoing && c.ongoing[p.dot.ongoing]);
     if (p.dot && p.dot.cond) return !c.dead && (c.conditions || []).some(k => String(k).toLowerCase() === p.dot.cond.toLowerCase()) && !!(c.condDots && c.condDots[p.dot.cond]);
     if (p.dot) return !c.dead && (c.conditions || []).some(k => /^grappled$/i.test(String(k))) && !!c.grappledBy && c.grappledBy.id === p.dot.byId;
     if (p.conc){
@@ -3691,13 +3721,14 @@ registerPanel('combat',{
       if (p.dot){
         const parts = p.dot.parts || [];
         return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="${esc(p.dot.name)}">
-        <div class="cond-save-what">${p.dot.cond ? '' : '⛓ '}<b>${esc(c.name)}</b> — ${p.dot.cond ? esc(p.dot.name) + ' (' + esc(p.dot.label || p.dot.cond.toLowerCase()) + ')' : 'held by ' + esc(p.dot.name)}: <b>${parts.map(x => x.avg + (String(x.dice) === String(x.avg) ? '' : ' (' + esc(x.dice) + ')') + ' ' + esc(x.type)).join(' + ')}</b></div>
+        <div class="cond-save-what">${p.dot.cond || p.dot.ongoing ? '' : '⛓ '}<b>${esc(c.name)}</b> — ${p.dot.ongoing ? esc(p.dot.name) + (p.dot.name === p.dot.label ? '' : ' (' + esc(p.dot.label) + ')') : p.dot.cond ? esc(p.dot.name) + ' (' + esc(p.dot.label || p.dot.cond.toLowerCase()) + ')' : 'held by ' + esc(p.dot.name)}: <b>${parts.map(x => x.avg + (String(x.dice) === String(x.avg) ? '' : ' (' + esc(x.dice) + ')') + ' ' + esc(x.type)).join(' + ')}</b></div>
         <div class="cond-save-btns">
           <button class="btn small primary" data-csp="roll">🎲 Roll</button>
           ${parts.map((x, j) => `<input type="number" class="cs-their" data-part="${j}" min="0" placeholder="${esc(x.dice)}" aria-label="The table's roll, ${esc(x.type)}" style="width:5.5em">`).join('')}
           <button class="btn small" data-csp="their">Typed</button>
           <button class="btn small" data-csp="avg">${parts.reduce((n, x) => n + x.avg, 0)}</button>
           <button class="btn small" data-csp="fail">Skip</button>
+          ${p.dot.ongoing ? `<button class="btn small" data-csp="end" title="${p.dot.key === 'covered' ? 'Scraped or washed off' : 'Put out: doused, or rolled out'} before it hurt — no damage, and it's over">${p.dot.key === 'covered' ? 'Scraped off' : 'Put out'}</button>` : ''}
         </div></div>`;
       }
       const bonus = this.saveBonus(c, p.ab);
@@ -3735,6 +3766,8 @@ registerPanel('combat',{
       // (a card left on screen after the grapple or the condition ended —
       // escaped, saved, cleared by hand: nothing to deal)
       if (!this._condSaveLive(p)){ this._condSaves = this._condSaves.filter(x => x.k !== k); this._renderCondSaves(); return; }
+      // (put out, scraped off — by anyone — before it hurt: over, nothing dealt)
+      if (how === 'end' && p.dot.ongoing){ this._condSaves = this._condSaves.filter(x => x.k !== k); if (c){ this._endOngoing(c, p.dot.ongoing, p.dot.key === 'covered' ? 'scraped off' : 'put out'); save(); this._render(); panelDefs.turnview?._render?.(); } this._renderCondSaves(); return; }
       const parts = p.dot.parts || [];
       let rs = null;
       if (how === 'their'){
@@ -4132,6 +4165,11 @@ registerPanel('combat',{
             // …and by 5 or more: a mummy's paralysis with its fear
             const g5 = now && (now.hp || 0) > 0 && !r.auto ? this._inflictBy5(now, pre.cond, r.total, dc) : '';
             if (g5 === 'applied') condNote += ' and ' + pre.cond.by5.cond.toLowerCase() + ' (failed by 5 or more)';
+          }
+          // …and what burns or eats at it each turn after (a salamander's Burning, acid rain)
+          if (!r.passed && pre.ongoing){
+            const now = state.combatants.find(x => x.id === r.id);
+            if (now && (now.hp || 0) > 0){ this._ongoing(now, pre.ongoing, pre.src || null, pre.name || ''); condNote += ' — ' + pre.ongoing.label; }
           }
           this._log(`${label} — ${c.name} ${r.total} ${r.passed ? 'saved' : 'failed'}${condNote}`);
           if (c.isPC) partyTouched = true;

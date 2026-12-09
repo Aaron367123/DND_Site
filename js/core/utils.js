@@ -2232,6 +2232,47 @@ function _sktRayTable(desc){
   }
   return out;
 }
+// Damage that goes on, each turn, until something ends it — none of it a
+// condition: 2024's Burning ("If the target is a creature or a flammable
+// object, it starts Burning": 1d4 fire at the start of each of its turns,
+// until it drops prone and rolls as an action, or is doused; a salamander's
+// "starts Burning, taking 5 (1d10) Fire damage"), a 2014 fire elemental's
+// touch ("it ignites. Until a creature takes an action to douse the fire,
+// the target takes 5 (1d10) fire damage at the start of each of its turns"),
+// alchemist's fire ("A creature can end this damage by using its action to
+// make a successful DC 10 Dexterity check"), acid or sap ("be covered in
+// acid for 1 minute … A creature covered in the acid takes 26 (4d12) acid
+// damage at the start of each of its turns. A creature can use its action to
+// scrape…"). Not what burns only an unattended object, nor what a grapple, a
+// swallow, a condition or an attached creature does (each has its own).
+// → { key, label, parts, whose, at: 'start', check?: { dc, ab }, left? } or null.
+function sktOngoingOf(desc){
+  const s = String(desc || '').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1').replace(/\s+/g, ' ');
+  const T = '(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)';
+  const D = '\\b(\\d+)(?: \\((\\d*d\\d+(?:\\s*[+−-]\\s*\\d+)?)\\))? ' + T + ' damage';
+  const part = (m, j) => ({ avg: +m[j], dice: String(m[j + 1] || m[j]).replace(/\s+/g, '').replace(/−/g, '-'), type: m[j + 2].toLowerCase() });
+  // (nor one of a table's: a kobold inventor's inventions, rolled for)
+  if (/\bswallow|\bengulf|\battache[sd]\b|\bgrappl/i.test(s) || /•/.test(s)) return null;
+  // 2024's Burning (a magmin's "a creature or a flammable object that isn't
+  // being worn or carried"; not a devil's "If the target is a flammable object
+  // that isn't being worn or carried": only an object)
+  const b = /\b(?:the target|it|each creature[^.]*?|creatures[^.]*?) starts? Burning\b(?:, taking (\d+) \((\d*d\d+)\) Fire damage at the start of each of its turns)?/i.exec(s);
+  if (b && !/\bIf the target is a flammable object that isn['’]t being worn or carried, it starts Burning\b/i.test(s))
+    return { key: 'Burning', label: 'burning', parts: [b[1] ? { avg: +b[1], dice: b[2], type: 'fire' } : { avg: 2, dice: '1d4', type: 'fire' }], whose: 'target', at: 'start', burning: true };
+  const m = new RegExp('\\btak(?:es|ing|e) ' + D + ' at the start of each of (its|the target[\'’]s) turns?\\b', 'i').exec(s)
+         || new RegExp('^(?:Hit: )?' + D + ' at the start of each of (its|the target[\'’]s) turns?\\b', 'i').exec(s.replace(/^.*?\bHit:\s*/i, ''));
+  if (!m) return null;
+  // (a bebilith's: only once a creature "drops to zero hit points because of this attack")
+  if (/\bdrops to (?:zero|0) hit points because of this attack\b/i.test(s)) return null;
+  const fire = /\bignites?\b|\bdouse\b|\bextinguish|\bflames? cling|\bcatches fire\b|\bput out the fire\b/i.test(s);
+  const cov = /\bcovered (?:in|with) ([a-z ]*?(?:acid|sap|slime))\b/i.exec(s);
+  if (!fire && !cov) return null;
+  const out = { key: fire ? 'fire' : 'covered', label: fire ? 'on fire' : 'covered in ' + cov[1].replace(/^(?:a patch of |corrosive |acidic )/i, '').toLowerCase(), parts: [part(m, 1)], whose: 'target', at: 'start' };
+  const ck = /\bDC (\d+) (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) check\b/i.exec(s);
+  if (ck) out.check = { dc: +ck[1], ab: ck[2].slice(0, 3).toLowerCase() };
+  if (/\bfor 1 minute\b/i.test(s)) out.left = 10;
+  return out;
+}
 // What a swallow does, off its text: a behir's ("the target is also swallowed,
 // and the grapple ends. While swallowed, the target is blinded and
 // restrained, it has Cover against attacks and other effects outside the
@@ -2324,6 +2365,13 @@ function sktParseMonsterAttacks(raw){
         // what the hit does besides damage (prone, grappled…)
         if (parsed.toHit && !parsed.save){ const oh = sktOnHitCondition(a.desc); if (oh) parsed.onHit = oh; }
         if (parsed.swallowHit){ parsed.onHit = parsed.swallowHit; delete parsed.swallowHit; }
+        // …and damage that goes on each turn (sktOngoingOf: on fire, burning,
+        // covered in acid): the hit's, or a failed save's
+        const og = sktOngoingOf(a.desc);
+        if (og && !(parsed.cond && (parsed.cond.dot || parsed.cond.swallow)) && !(parsed.onHit && (parsed.onHit.dot || parsed.onHit.swallow))){
+          if (parsed.toHit && !parsed.save) parsed.onHit = Object.assign({}, parsed.onHit || {}, { ongoing: og });
+          else if (parsed.save) parsed.ongoing = og;
+        }
         // A hit that slows: "the target's Speed decreases by 10 feet until the
         // end of its next turn" (a frost giant's Great Bow), "…by 5 feet until
         // the start of the berserker's next turn". → { ft, at, whose }.

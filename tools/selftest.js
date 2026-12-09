@@ -34291,6 +34291,65 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 722 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; C._condSaves = keepSaves; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 723: damage that goes on until it's put out. A 2014 fire elemental's touch ("it ignites. Until a creature takes an action to douse the fire, the target takes 5 (1d10) fire damage at the start of each of its turns"), 2024's Burning (a fire elemental's Burn, a magmin's touch: 1d4 fire a turn until it drops prone and rolls), alchemist's fire ("A creature can end this damage by using its action to make a successful DC 10 Dexterity check"), acid rain ("covered in acid for 1 minute or until a creature uses its action to remove the acid"): 18 actions. The creature now carries it; its turns bring the damage card (with Put out / Scraped off, for whoever did it); on its own turn Drop & roll, Put out, or the check. It was only text, and since round 720 dealt nowhere --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepTd = T._d, keepSaves = (C._condSaves || []).slice(), keepArm = T._armed;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        const row = (n, src, an) => sktParseMonsterAttacks(find(n, src)._raw || find(n, src)).find(a => a.name.startsWith(an));
+        const fe = row('Fire Elemental', 'MM', 'Touch'), fx = row('Fire Elemental', 'XMM', 'Burn'), mg = row('Magmin', 'XMM', 'Touch'), bd = row('Barbed Devil', 'XMM', 'Hurl Flame');
+        const og = r => r && ((r.onHit && r.onHit.ongoing) || r.ongoing);
+        ok('a 2014 fire elemental’s touch: then on fire, 5 (1d10) fire a turn', og(fe) && og(fe).key === 'fire' && og(fe).parts[0].dice === '1d10' && /on fire/.test(T._ohWhat(fe.onHit)), JSON.stringify(fe && fe.onHit));
+        ok('2024’s Burning — a fire elemental’s Burn, a magmin’s touch: 1d4 fire; a barbed devil’s Hurl Flame (only an unattended object): nothing', og(fx) && og(fx).key === 'Burning' && og(fx).parts[0].dice === '1d4' && og(mg) && og(mg).burning && !og(bd), JSON.stringify([og(fx), og(mg), og(bd)]));
+        const da = row('Duergar Alchemist', 'OotA', 'Alchemist'), sr = row('Scion of Stronmaus', 'BGG', 'Acid Rain'), ki = row('Kobold Inventor', 'MPMM', 'Weapon Invention');
+        ok('alchemist’s fire: DC 10 DEX to put out; acid rain (a save): covered in acid, 26 (4d12), for a minute; a kobold inventor’s table: nothing', og(da) && og(da).check && og(da).check.dc === 10 && og(da).check.ab === 'dex' && sr && sr.ongoing && sr.ongoing.key === 'covered' && sr.ongoing.left === 10 && !og(ki), JSON.stringify([og(da), sr && sr.ongoing, og(ki)]));
+        state.combatants = [];
+        C.addMonster(find('Fire Elemental', 'MM')); C.addMonster(find('Ogre', 'MM')); C.addMonster(find('Fire Elemental', 'XMM')); await sleep(20);
+        const [eid, oid, xid] = state.combatants.map(c => c.id), get = id => state.combatants.find(c => c.id === id);
+        Object.assign(get(eid), { initiative: 20 }); Object.assign(get(oid), { initiative: 15, hp: 100, hpMax: 100 }); Object.assign(get(xid), { initiative: 10 });
+        state.combatRound = 1; state.activeCombatantId = eid; C._condSaves = []; save();
+        window.sktD = n => (n === 20 ? 2 : 4); T._d = n => window.sktD(n);
+        T._onHits = []; T._queueOnHit({ onHit: fe.onHit, target: get(oid), attacker: 'Fire Elemental', attackerId: eid, label: 'Touch' }); T._onHitAct('ok', 0);
+        ok('the touch lands: the ogre on fire — “is on fire — 1d10 fire at the start of each of its turns”', !!(get(oid).ongoing || {}).fire && /Ogre<\/strong> is on fire — 1d10 fire at the start of each of its turns/.test(T._log[0] || ''), JSON.stringify([get(oid).ongoing, T._log[0]]));
+        C._nextTurn();
+        let card = (C._condSaves || []).find(p => p.dot && p.cid === oid); const hp0 = get(oid).hp;
+        ok('…its turn: the card, “Fire Elemental’s Touch (on fire): 5 (1d10) fire”, Put out on it; on its bar Put out', !!card && /Touch \(on fire\)/.test(C._condSaveCards()) && /data-csp="end"/.test(C._condSaveCards()) && /On fire · 1d10 fire a turn/.test(T._renderEconomy(get(oid))) && /data-tv="ogend"/.test(T._renderEconomy(get(oid))), JSON.stringify(C._condSaves));
+        if (card) C._answerCondSave(card.k, 'roll');
+        ok('…rolled: 4 fire', get(oid).hp === hp0 - 4, JSON.stringify([hp0, get(oid).hp]));
+        await T._putOut(get(oid), 'fire', 'act');
+        ok('…Put out: its action spent, no longer on fire', !(get(oid).ongoing || {}).fire && !!get(oid).actionUsed, JSON.stringify([get(oid).ongoing, get(oid).actionUsed]));
+        C._nextTurn(); C._nextTurn(); C._nextTurn();
+        ok('…its next turn: no card', state.activeCombatantId === oid && !(C._condSaves || []).some(p => p.dot && p.cid === oid), JSON.stringify(C._condSaves));
+        T._onHits = []; T._queueOnHit({ onHit: fx.onHit, target: get(oid), attacker: 'Fire Elemental', attackerId: xid, label: 'Burn' }); T._onHitAct('ok', 0);
+        get(oid).actionUsed = false;
+        await T._putOut(get(oid), 'Burning', 'roll');
+        ok('2024 Burning, then Drop & roll: prone, the fire out', !(get(oid).ongoing || {}).Burning && (get(oid).conditions || []).includes('Prone'), JSON.stringify([get(oid).ongoing, get(oid).conditions]));
+        get(oid).conditions = [];
+        T._onHits = []; T._queueOnHit({ onHit: fe.onHit, target: get(oid), attacker: 'Fire Elemental', attackerId: eid, label: 'Touch' }); T._onHitAct('ok', 0);
+        C._condSaves = []; C._nextTurn(); C._nextTurn(); C._nextTurn();
+        card = (C._condSaves || []).find(p => p.dot && p.cid === oid); const hp1 = get(oid).hp;
+        if (card) C._answerCondSave(card.k, 'end');
+        ok('…doused by someone else: Put out on the card — no damage, over', !!card && get(oid).hp === hp1 && !(get(oid).ongoing || {}).fire, JSON.stringify([!!card, hp1, get(oid).hp, get(oid).ongoing]));
+        T._onHits = []; T._queueOnHit({ onHit: da.onHit, target: get(oid), attacker: 'Duergar', attackerId: eid, label: 'Alchemist’s Fire' }); T._onHitAct('ok', 0);
+        get(oid).actionUsed = false;
+        await T._putOut(get(oid), 'fire', 'check');
+        ok('alchemist’s fire, the DC 10 DEX check failed (rolled 2): still on fire', !!(get(oid).ongoing || {}).fire && /still on fire/.test(T._log[0] || ''), T._log[0]);
+        await T._putOut(get(oid), 'fire', 'check', 12);
+        ok('…12 typed: out', !(get(oid).ongoing || {}).fire, JSON.stringify(get(oid).ongoing));
+        C._ongoing(get(oid), sr.ongoing, get(eid), 'Acid Rain'); get(oid).ongoing.covered.turns = 10;
+        C._condSaves = []; state.activeCombatantId = eid; C._nextTurn();
+        ok('covered in acid for a minute: its eleventh turn — over, no card', !(get(oid).ongoing || {}).covered && !(C._condSaves || []).some(p => p.dot && p.cid === oid), JSON.stringify([get(oid).ongoing, C._condSaves]));
+        get(oid).ongoing = undefined;
+        C.openAreaSave({ name: 'Salamander · Inferno Blast', ab: 'DEX', dc: 99, parts: [{ dice: '1d4', type: 'fire' }], half: true, targets: [oid], ongoing: row('Salamander Inferno Master', 'XMM', 'Inferno Blast').ongoing, src: { id: xid, name: 'Salamander' } });
+        const g = document.getElementById('area-save-back');
+        if (g){ g.querySelector('[data-as="roll"]').click(); await sleep(30); g.querySelector('[data-as="apply"]').click(); await sleep(120); }
+        ok('an area save failed (a salamander’s Inferno Blast): Burning, 5 (1d10) fire a turn', !!g && ((get(oid).ongoing || {}).Burning || {}).parts && get(oid).ongoing.Burning.parts[0].dice === '1d10', JSON.stringify(get(oid).ongoing));
+        { const g2 = document.getElementById('area-save-back'); if (g2) g2.remove(); }
+      } catch(e){ ok('round 723 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; C._condSaves = keepSaves; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

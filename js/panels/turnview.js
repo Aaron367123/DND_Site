@@ -4397,7 +4397,7 @@ registerPanel('turnview', {
         // (a Help used by the roll being undone, and a hiding creature's
         // cover blown by it, come back with it)
         disengaged:c.disengaged, helping:c.helping ? {...c.helping} : null, hidden:c.hidden ? {...c.hidden} : null,
-        conditions:(c.conditions || []).slice(), grappledBy:c.grappledBy ? {...c.grappledBy} : null, condDots:c.condDots ? JSON.parse(JSON.stringify(c.condDots)) : undefined, swallowedBy:c.swallowedBy ? JSON.parse(JSON.stringify(c.swallowedBy)) : null,
+        conditions:(c.conditions || []).slice(), grappledBy:c.grappledBy ? {...c.grappledBy} : null, condDots:c.condDots ? JSON.parse(JSON.stringify(c.condDots)) : undefined, swallowedBy:c.swallowedBy ? JSON.parse(JSON.stringify(c.swallowedBy)) : null, ongoing:c.ongoing ? JSON.parse(JSON.stringify(c.ongoing)) : undefined,
         // (a Life Drain's lowered maximum, and a condition's timer)
         hpMax:c.hpMax, hpMaxNormal:c.hpMaxNormal, hpMaxNote:c.hpMaxNote,
         condTimers: c.condTimers ? JSON.parse(JSON.stringify(c.condTimers)) : undefined,
@@ -5566,13 +5566,19 @@ registerPanel('turnview', {
       this._hasCond(c, 'grappled') && c.grappledBy ? 'Grappled by ' + esc(c.grappledBy.name) + (c.grappledBy.escape ? ' (escape DC ' + c.grappledBy.escape + ')' : '') : '',
       // Swallowed, and what's inside it (Get out / Regurgitate below)
       c.swallowedBy ? 'Swallowed by ' + esc(c.swallowedBy.name) + (c.swallowedBy.dead ? ' — its corpse' + (c.swallowedBy.escapeFt ? ': out with ' + c.swallowedBy.escapeFt + ' ft of movement' : '') : '') : '',
-      (w => w.length ? 'Swallowed: ' + w.map(o => esc(o.name)).join(', ') : '')(this._swallowedIn(c))].filter(Boolean);
+      (w => w.length ? 'Swallowed: ' + w.map(o => esc(o.name)).join(', ') : '')(this._swallowedIn(c)),
+      // On fire, Burning, covered in acid: what it takes each turn
+      ...Object.keys(c.ongoing || {}).map(k => { const d = c.ongoing[k]; return d ? esc(d.label.charAt(0).toUpperCase() + d.label.slice(1)) + ' · ' + esc(d.parts.map(p => (String(p.dice) === String(p.avg) ? p.avg : p.dice) + ' ' + p.type).join(' + ')) + ' a turn' : ''; })].filter(Boolean);
     return `<div class="tv-econ-bar">
       ${pip('actionUsed', 'Action', 'This turn&rsquo;s action')}
       ${pip('bonusUsed', 'Bonus', 'This turn&rsquo;s bonus action')}
       ${pip('reactionUsed', 'Reaction', 'Refreshes at the start of its own turn')}
       ${status.map(t => `<span class="tv-econ-status">${t}</span>`).join('')}
       ${c.hidden ? '<button class="tv-econ-more" data-tv="unhide" title="Found, or gave itself away">Reveal</button>' : ''}
+      ${Object.keys(c.ongoing || {}).map(k => { const d = c.ongoing[k]; return !d ? ''
+        : d.burning ? `<button class="tv-econ-more" data-tv="ogend" data-k="${esc(k)}" data-how="roll" title="Its action: it drops prone and rolls on the ground, and the fire goes out">Drop &amp; roll</button>`
+        : d.check ? `<button class="tv-econ-more" data-tv="ogend" data-k="${esc(k)}" data-how="check" title="Its action, and a DC ${d.check.dc} ${esc(d.check.ab.toUpperCase())} check: made, the fire is out">Put out (DC ${d.check.dc})</button>`
+        : `<button class="tv-econ-more" data-tv="ogend" data-k="${esc(k)}" data-how="act" title="Its action: ${d.key === 'covered' ? 'scraped or washed off' : 'the fire doused'}">${d.key === 'covered' ? 'Scrape off' : 'Put out'}</button>`; }).join('')}
       ${c.swallowedBy ? `<button class="tv-econ-more" data-tv="unswallow" title="${esc(c.swallowedBy.dead ? 'Crawls out of the corpse' + (c.swallowedBy.escapeFt ? ' (' + c.swallowedBy.escapeFt + ' ft of movement)' : '') + ', prone' : 'Regurgitated or out: no longer blinded or restrained by it, and prone')}">Get out</button>` : ''}
       ${this._swallowedIn(c).length ? `<button class="tv-econ-more" data-tv="regurg" title="${esc('Everything it swallowed comes out, prone' + ((r => r ? '. If it takes ' + r.dmg + ' damage or more on a single turn from inside, a DC ' + r.dc + ' Constitution save at the end of that turn, or this' : '')((this._swallowedIn(c)[0].swallowedBy || {}).regurg)))}">Regurgitate</button>` : ''}
       ${c.id === state.activeCombatantId && this._hasCond(c, 'prone') && !this._incap(c) && (c.hp || 0) > 0 ? '<button class="tv-econ-more" data-tv="standup" title="Standing up costs half its Speed">Stand up</button>' : ''}
@@ -5925,6 +5931,39 @@ registerPanel('turnview', {
   // through combat.rollSave), take a save rolled at the table, or apply a
   // condition that needs none — or until the turn moves on.
   // What it does, in a word or three: "prone", "max HP −7".
+  // Putting out what burns it, on its own turn, with its action: 2024's
+  // Burning by dropping prone and rolling ('roll'), alchemist's fire with a
+  // DC 10 Dexterity check ('check': a character's total is the player's,
+  // typed, or rolled here), anything else outright ('act': doused, scraped off).
+  async _putOut(c, key, how, typed){
+    const C = panelDefs.combat, d = c && c.ongoing && c.ongoing[key];
+    if (!d || !C) return false;
+    let made = true, said = '';
+    if (how === 'check' && d.check){
+      const ab = d.check.ab, AB = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+      let total = typeof typed === 'number' ? typed : null, detail = '';
+      if (total == null && c.isPC && typeof showConfirm === 'function' && typed !== 'roll'){
+        const v = await showConfirm(c.name + ' tries to put out the fire: a DC ' + d.check.dc + ' ' + AB[ab] + ' check.', { title: 'Put out', confirmLabel: 'Check',
+          input: { label: 'Their check total (blank: roll it)', min: -10, max: 60 } });
+        if (v === false) return false;
+        if (typeof v === 'number') total = v;
+      }
+      this._snapshot(`${c.name} · Put out`);
+      if (total == null){ const r = this._rollCheck(c, AB[ab].toLowerCase(), this._skillBonus(c, '', ab)); total = r.total; detail = r.detail; }
+      made = total >= d.check.dc;
+      said = `${AB[ab]} check ${total}${detail ? ' (' + detail + ')' : ''} vs DC ${d.check.dc}`;
+    } else this._snapshot(`${c.name} · ${how === 'roll' ? 'Drop and roll' : 'Put out'}`);
+    this._spend(c, 'actionUsed');
+    if (how === 'roll'){
+      const lc = k => String(k).toLowerCase();
+      if (!(c.conditions || []).some(k => lc(k) === 'prone') && !(typeof C._condImmune === 'function' && C._condImmune(c, 'prone'))) c.conditions = (c.conditions || []).concat('Prone');
+    }
+    if (made) C._endOngoing(c, key, how === 'roll' ? 'dropped and rolled' : how === 'check' ? 'put out' : d.key === 'covered' ? 'scraped off' : 'put out');
+    const txt = `<strong>${esc(c.name)}</strong> ${how === 'roll' ? 'drops prone and rolls' : d.key === 'covered' ? 'scrapes it off' : 'tries to put out the fire'}${said ? ' — ' + esc(said) : ''} — ${made ? 'no longer ' + esc(d.label) : 'still ' + esc(d.label)}`;
+    this._setResult(txt, true); this._log.unshift(txt);
+    save(); C._render?.(); if (c.isPC) panelDefs.party?._render?.(); this._render();
+    return made;
+  },
   // What a creature has swallowed, still inside it (not out of a corpse).
   _swallowedIn(c){
     return !c ? [] : (state.combatants || []).filter(o => o && o.swallowedBy && o.swallowedBy.id === c.id && !o.swallowedBy.dead);
@@ -5935,7 +5974,8 @@ registerPanel('turnview', {
     // the token moved on the map. It was only said.
     if (oh.swallow) return 'swallowed';
     const cd = String(oh.cond || '').toLowerCase(), pu = oh.push ? 'pushed ' + oh.push + ' ft away' : '';
-    return pu && cd ? pu + ' and ' + cd : cd || pu;
+    const og = oh.ongoing ? oh.ongoing.label : '';
+    return [pu, cd, og].filter(Boolean).join(' and ');
   },
   _onHitText(oh){
     return (oh.dc ? 'DC ' + oh.dc + ' ' + oh.ability + ' save or ' : '') + this._ohWhat(oh)
@@ -6004,7 +6044,8 @@ registerPanel('turnview', {
       return;
     }
     // (not a swallow: a toad's grapple already restrains what it swallows)
-    if (!oh.push && !(oh.swallow && !(t.swallowedBy && t.swallowedBy.id === o.attackerId)) && this._hasCond(t, oh.cond.toLowerCase()) && (!oh.also || this._hasCond(t, oh.also.toLowerCase()))) return;
+    if (!oh.cond && oh.ongoing && t.ongoing && t.ongoing[oh.ongoing.key]) return;
+    if (oh.cond && !oh.push && !(oh.swallow && !(t.swallowedBy && t.swallowedBy.id === o.attackerId)) && this._hasCond(t, oh.cond.toLowerCase()) && (!oh.also || this._hasCond(t, oh.also.toLowerCase()))) return;
     // Immune to it: said, not offered.
     if (!t.isPC && oh.cond && !oh.push){
       const ci = JSON.stringify(((this._entryOf(t) || {})._raw || {}).condition_immunities || '').toLowerCase();
@@ -6209,6 +6250,8 @@ registerPanel('turnview', {
       // each of its turns"): the tracker's turns bring the card.
       // …or it was swallowed (a 2014 behir's, toad's, purple worm's: _swallow)
       if (x.swallow && add.includes('Restrained') && C0 && typeof C0._swallow === 'function') C0._swallow(t, x.swallow, { id: x.srcId, name: x.srcName }, x.name);
+      // …or set on fire, Burning, covered in acid (sktOngoingOf)
+      if (x.ongoing && C0 && typeof C0._ongoing === 'function') C0._ongoing(t, x.ongoing, { id: x.srcId, name: x.srcName }, x.name);
       if (x.dot && x.dot.cond && !/^grappled$/i.test(x.dot.cond) && add.includes(x.dot.cond)) t.condDots = Object.assign({}, t.condDots, { [x.dot.cond]: Object.assign({ name: x.name, byId: x.srcId || null, by: x.srcName || '' }, x.dot) });
       // Its duration and its repeat save, on the tracker's own condition
       // timer: the save comes up at the end of each of the target's turns.
@@ -6244,7 +6287,8 @@ registerPanel('turnview', {
     const condTxt = !x.cond ? '' : fail && immune.length ? (got.length ? 'is ' + esc(got.join(' and ').toLowerCase()) + ' but ' : '') + 'can’t be ' + esc(immune.join(' or ').toLowerCase()) + (C0._condImmune(t, immune[0]) !== 'immune' ? ' (' + esc(C0._condImmune(t, immune[0])) + ')' : '')
       : x.swallow && t.swallowedBy ? 'is swallowed' + (t.swallowedBy.blinded ? ' — blinded and restrained' : ' — restrained')
       : 'is ' + esc(x.cond.toLowerCase()) + (x.also ? ' and ' + esc(x.also.toLowerCase()) : '');
-    const txt = `<strong>${esc(t.name)}</strong> ${fail ? [pushed ? 'is ' + esc(pushed) : '', condTxt + by5].filter(Boolean).join(' and ') :'resists — not ' + esc(this._ohWhat(x)) + (x.onSave ? ', but ' + esc(x.onSave) : '')}`
+    const ogTxt = fail && x.ongoing && t.ongoing && t.ongoing[x.ongoing.key] ? 'is ' + esc(x.ongoing.label) + ' — ' + esc(x.ongoing.parts.map(p => (String(p.dice) === String(p.avg) ? p.avg : p.dice) + ' ' + p.type).join(' + ')) + ' at the start of each of its turns' : '';
+    const txt = `<strong>${esc(t.name)}</strong> ${fail ? [pushed ? 'is ' + esc(pushed) : '', condTxt + by5, ogTxt].filter(Boolean).join(' and ') :'resists — not ' + esc(this._ohWhat(x)) + (x.onSave ? ', but ' + esc(x.onSave) : '')}`
       + (why ? ` <span class="dim">(${esc(why)})</span>` : '') + ` <span class="dim">· ${esc(x.name)}</span>`;
     this._setResult(txt, true);
     this._log.unshift(txt);
@@ -7405,6 +7449,8 @@ registerPanel('turnview', {
       // (rolled at the table: by how much isn't known here)
       if (a.cond.by5 && got !== 'immune') condNote += ' (if it failed by 5 or more, ' + a.cond.by5.cond.toLowerCase() + ' too)';
     }
+    // …and what burns or eats at it each turn after (Kansaldi's flames, a frond's sap)
+    if (!half && !rider && a.ongoing && C && typeof C._ongoing === 'function'){ C._ongoing(t, a.ongoing, c, c.name + '’s ' + a.name); condNote += ' — ' + a.ongoing.label; }
     this._resolve({
       attackerId: c.id, attacker: c.name, target: this._order().find(x => x.id === t.id) || t, save: true,
       label: a.name + (half ? ' (saved)' : ' (failed)') + (ev ? ' — ' + evName : '') + condNote,
@@ -7436,7 +7482,7 @@ registerPanel('turnview', {
       name: c.name + ' · ' + a.name, ab: a.save.ability, dc: a.save.dc,
       parts: (a.parts || []).map(p => ({ dice: p.dice, type: p.type })),
       half: !!a.save.half, exclude: c.id, targets: this._armed && this._armed !== c.id ? [this._armed] : [], spell: !!a.spell,
-      cond: a.cond || null, src: { id: c.id, name: c.name }, drop0: !!a.save.drop0, onSuccess: !!a.save.onSuccess,
+      cond: a.cond || null, ongoing: a.ongoing || null, src: { id: c.id, name: c.name }, drop0: !!a.save.drop0, onSuccess: !!a.save.onSuccess,
       onApplied: (rolled) => {
         // (Vicious Mockery: each that failed has disadvantage on its next attack)
         if (a.failDis){ ((rolled && rolled.rows) || []).forEach(r => { const x = state.combatants.find(y => y.id === r.id); if (!r.passed && x && (x.hp || 0) > 0) x.mocked = { by: c.id, name: c.name, spell: a.name }; }); save(); }
@@ -7868,6 +7914,7 @@ registerPanel('turnview', {
       else if (act === 'standup'){ this._standUp(this._active()); }
       else if (act === 'dmgapply' || act === 'dmgdrop'){ this._dmgRollAct(el.dataset.p, el.dataset.id, act === 'dmgapply'); }
       else if (act === 'castrun' || act === 'castdrop'){ this._castReqAct(el.dataset.p, el.dataset.id, act === 'castrun'); }
+      else if (act === 'ogend'){ this._putOut(this._active(), el.dataset.k, el.dataset.how); }
       else if (act === 'unswallow' || act === 'regurg'){
         const c = this._active(), C = panelDefs.combat;
         const who = !c ? [] : act === 'unswallow' ? (c.swallowedBy ? [c] : []) : this._swallowedIn(c);
