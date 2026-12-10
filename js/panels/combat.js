@@ -1951,6 +1951,32 @@ registerPanel('combat',{
     if (c) this._tickCondTimers(c, 'end');
     if (c) this._tickByTimers(c, 'end');
     if (c && c.isPC) this._turnEndFeatures(c);
+    if (c) this._regurgCheck(c);
+  },
+  // "If the behir takes 30 damage or more on a single turn from a creature
+  // inside it, the behir must succeed on a DC 14 Constitution saving throw at
+  // the end of that turn or regurgitate all swallowed creatures, which fall
+  // prone": what the swallowed creature (whose turn it is) dealt it, counted…
+  _noteInsideHit(g, n){
+    const a = (state.combatants || []).find(x => x && x.id === state.activeCombatantId);
+    const sb = a && a.swallowedBy;
+    if (!sb || sb.id !== g.id || sb.verb || sb.dead || !sb.regurg) return;
+    const was = g.insideHit && g.insideHit.by === a.id && g.insideHit.round === state.combatRound ? g.insideHit.dmg : 0;
+    g.insideHit = { by: a.id, round: state.combatRound, dmg: was + n };
+  },
+  // …and, as its turn ends, the swallower's save: a card (rolled, or the table's).
+  _regurgCheck(c){
+    (state.combatants || []).forEach(g => {
+      const h = g && g.insideHit; if (!h || h.by !== c.id) return;
+      g.insideHit = undefined;
+      const inside = (state.combatants || []).filter(o => o && o.swallowedBy && o.swallowedBy.id === g.id && !o.swallowedBy.dead && !o.swallowedBy.verb);
+      const r = inside.length && inside[0].swallowedBy.regurg;
+      if (!r || h.dmg < r.dmg || g.dead || (g.hp || 0) <= 0) return;
+      this._condSaves = (this._condSaves || []).filter(q => !(q.regurg && q.cid === g.id));
+      this._condSaves.push({ k: (typeof uid === 'function' ? uid() : String(Date.now()) + g.id), cid: g.id, ab: 'con', dc: r.dc, regurg: { dmg: h.dmg, min: r.dmg, by: c.name } });
+      this._log(g.name + ' took ' + h.dmg + ' damage from ' + c.name + ', inside it: a DC ' + r.dc + ' Constitution save, or it regurgitates');
+      setTimeout(() => this._renderCondSaves(), 0);
+    });
   },
   // What a character's features do as their turn ends, in a fight: Protective
   // Spirit (Oath of Redemption) — "you regain hit points equal to 1d6 + half
@@ -2565,6 +2591,7 @@ registerPanel('combat',{
         if (drain) logParts.push(drain + ' temp');
       }
       const damageDealt = remaining < 0 ? -remaining : 0;
+      if (damageDealt > 0) this._noteInsideHit(c, damageDealt);
       if (remaining < 0){
         const hpBefore = c.hp || 0;
         // Clamp at 0. HP used to run negative, and the damage was invisible
@@ -3716,6 +3743,7 @@ registerPanel('combat',{
   _condSaveLive(p){
     const c = this._condSaveWho(p); if (!c) return false;
     if (p.heal) return !c.dead;
+    if (p.regurg) return !c.dead && (c.hp || 0) > 0 && (state.combatants || []).some(o => o && o.swallowedBy && o.swallowedBy.id === c.id && !o.swallowedBy.dead && !o.swallowedBy.verb);
     if (p.dot && p.dot.ongoing) return !c.dead && !!(c.ongoing && c.ongoing[p.dot.ongoing]);
     if (p.dot && p.dot.cond) return !c.dead && (c.conditions || []).some(k => String(k).toLowerCase() === p.dot.cond.toLowerCase()) && !!(c.condDots && c.condDots[p.dot.cond]);
     if (p.dot) return !c.dead && (c.conditions || []).some(k => /^grappled$/i.test(String(k))) && !!c.grappledBy && c.grappledBy.id === p.dot.byId;
@@ -3778,6 +3806,13 @@ registerPanel('combat',{
         </div></div>`;
       }
       const bonus = this.saveBonus(c, p.ab);
+      if (p.regurg) return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="Regurgitate">
+        <div class="cond-save-what"><b>${esc(c.name)}</b> — took ${p.regurg.dmg} from ${esc(p.regurg.by)}, inside it (${p.regurg.min}+): CON save DC ${p.dc}, or it regurgitates everything it swallowed, prone</div>
+        <div class="cond-save-btns">
+          <button class="btn small primary" data-csp="roll">🎲 Roll (${bonus >= 0 ? '+' : ''}${bonus})</button>
+          <button class="btn small" data-csp="pass">Holds it down</button>
+          <button class="btn small" data-csp="fail">Regurgitates</button>
+        </div></div>`;
       if (p.conc) return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="Concentration save">
         <div class="cond-save-what">🌀 <b>${esc(c.name)}</b> — took damage: CON save DC ${p.dc} to keep <b>${esc(p.conc)}</b></div>
         ${c.isPC ? '<div class="cond-save-wait dim">📱 their phone asks them too</div>' : ''}
@@ -3808,6 +3843,20 @@ registerPanel('combat',{
     const i = state.combatants.findIndex(c => c.id === p.cid);
     const c = state.combatants[i];
     if (p.conc){ this._answerConcSave(p, this._condSaveWho(p), how); return; }
+    if (p.regurg){
+      this._condSaves = this._condSaves.filter(x => x.k !== k);
+      if (!c || !this._condSaveLive(p)){ this._renderCondSaves(); return; }
+      let passed = how === 'pass', said = '';
+      if (how === 'roll'){ const sv = this.rollSave(c, 'con', p.dc); passed = sv.passed; said = ' — CON ' + (sv.total == null ? sv.detail : sv.total + ' (' + sv.detail + ')') + ' vs DC ' + p.dc; }
+      const out = passed ? [] : state.combatants.filter(o => o && o.swallowedBy && o.swallowedBy.id === c.id && !o.swallowedBy.dead && !o.swallowedBy.verb);
+      out.forEach(o => this._unswallow(o, 'regurgitated'));
+      const line = c.name + said + (passed ? ' — holds it down' : ' — regurgitates ' + out.map(o => o.name).join(', ') + ', prone');
+      this._log(line);
+      const T = panelDefs.turnview; if (T && Array.isArray(T._log)) T._log.unshift(esc(line));
+      if (typeof showToast === 'function') showToast(line);
+      save(); this._render(); panelDefs.party?._render?.(); this._renderCondSaves(); panelDefs.turnview?._render?.();
+      return;
+    }
     if (p.dot){
       // (a card left on screen after the grapple or the condition ended —
       // escaped, saved, cleared by hand: nothing to deal)

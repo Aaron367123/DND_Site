@@ -4399,7 +4399,7 @@ registerPanel('turnview', {
         // (a Help used by the roll being undone, and a hiding creature's
         // cover blown by it, come back with it)
         disengaged:c.disengaged, helping:c.helping ? {...c.helping} : null, hidden:c.hidden ? {...c.hidden} : null,
-        conditions:(c.conditions || []).slice(), grappledBy:c.grappledBy ? {...c.grappledBy} : null, condDots:c.condDots ? JSON.parse(JSON.stringify(c.condDots)) : undefined, swallowedBy:c.swallowedBy ? JSON.parse(JSON.stringify(c.swallowedBy)) : null, ongoing:c.ongoing ? JSON.parse(JSON.stringify(c.ongoing)) : undefined,
+        conditions:(c.conditions || []).slice(), grappledBy:c.grappledBy ? {...c.grappledBy} : null, condDots:c.condDots ? JSON.parse(JSON.stringify(c.condDots)) : undefined, swallowedBy:c.swallowedBy ? JSON.parse(JSON.stringify(c.swallowedBy)) : null, ongoing:c.ongoing ? JSON.parse(JSON.stringify(c.ongoing)) : undefined, insideHit:c.insideHit ? {...c.insideHit} : undefined,
         // (a Life Drain's lowered maximum, and a condition's timer)
         hpMax:c.hpMax, hpMaxNormal:c.hpMaxNormal, hpMaxNote:c.hpMaxNote,
         condTimers: c.condTimers ? JSON.parse(JSON.stringify(c.condTimers)) : undefined,

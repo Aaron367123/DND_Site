@@ -34463,6 +34463,49 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 725 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; C._condSaves = keepSaves; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 726: the regurgitating save. "If the behir takes 30 damage or more on a single turn from a creature inside it, the behir must succeed on a DC 14 Constitution saving throw at the end of that turn or regurgitate all swallowed creatures, which fall prone" (a purple worm's, a toad's, 60-odd swallowers) was a tooltip on Regurgitate: the DM counted. The damage the swallowed creature deals it on its turn is counted now, and as that turn ends, at 30 or more, a card asks for the save (rolled, or the table's); failed, everything inside comes out prone --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepTd = T._d, keepSaves = (C._condSaves || []).slice();
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        const bs = sktParseMonsterAttacks(find('Behir', 'MM')._raw).find(a => a.name === 'Swallow');
+        const sw = bs && bs.onHit && bs.onHit.swallow;
+        ok('a behir’s Swallow: regurgitates at 30 damage from inside, DC 14 CON', sw && sw.regurg && sw.regurg.dmg === 30 && sw.regurg.dc === 14, JSON.stringify(sw));
+        state.combatants = [];
+        C.addMonster(find('Behir', 'MM')); C.addMonster(find('Ogre', 'MM')); C.addMonster(find('Goblin', 'MM')); await sleep(20);
+        const [bid, oid, gid] = state.combatants.map(c => c.id), get = id => state.combatants.find(c => c.id === id), ix = id => state.combatants.findIndex(c => c.id === id);
+        Object.assign(get(bid), { initiative: 20, hp: 168, hpMax: 168 }); Object.assign(get(oid), { initiative: 15 }); Object.assign(get(gid), { initiative: 10 });
+        state.combatRound = 1; state.activeCombatantId = bid; C._condSaves = []; save();
+        window.sktD = n => (n === 20 ? 2 : 4); T._d = n => window.sktD(n);
+        C._swallow(get(oid), sw, { id: bid, name: 'Behir' }, 'Behir’s Swallow');
+        C._nextTurn();
+        C._applyHpDelta(ix(bid), -18, 'slashing'); C._applyHpDelta(ix(bid), -11, 'slashing');
+        C._nextTurn();
+        ok('the ogre, inside, deals it 29 on its turn: no save', state.activeCombatantId === gid && !(C._condSaves || []).some(p => p.regurg), JSON.stringify(C._condSaves));
+        C._applyHpDelta(ix(bid), -40, 'slashing');
+        C._nextTurn(); C._nextTurn();
+        ok('…40 on the goblin’s turn (not from inside): no save', state.activeCombatantId === oid && !(C._condSaves || []).some(p => p.regurg), JSON.stringify(C._condSaves));
+        C._applyHpDelta(ix(bid), -18, 'slashing'); C._applyHpDelta(ix(bid), -14, 'slashing');
+        C._nextTurn();
+        let card = (C._condSaves || []).find(p => p.regurg && p.cid === bid);
+        ok('…32 from inside on its turn: as it ends, the behir’s card — “took 32 from Ogre, inside it (30+): CON save DC 14”', !!card && /took 32 from Ogre, inside it \(30\+\): CON save DC 14/.test(C._condSaveCards()), C._condSaveCards());
+        window.sktD = n => 20;
+        if (card) C._answerCondSave(card.k, 'roll');
+        ok('…rolled a 20: it holds it down — the ogre still inside', (get(oid).swallowedBy || {}).id === bid && !(C._condSaves || []).some(p => p.regurg), JSON.stringify(get(oid).swallowedBy));
+        C._nextTurn(); C._nextTurn(); C._nextTurn();
+        ok('…the ogre’s next turn, no damage dealt: no card again', state.activeCombatantId === gid && !(C._condSaves || []).some(p => p.regurg), JSON.stringify(C._condSaves));
+        window.sktD = n => (n === 20 ? 2 : 4);
+        state.activeCombatantId = oid;
+        C._applyHpDelta(ix(bid), -31, 'slashing');
+        C._nextTurn();
+        card = (C._condSaves || []).find(p => p.regurg && p.cid === bid);
+        if (card) C._answerCondSave(card.k, 'roll');
+        ok('…another 31, the save rolled 2: regurgitated — out, prone, not restrained', !!card && !get(oid).swallowedBy && (get(oid).conditions || []).includes('Prone') && !(get(oid).conditions || []).includes('Restrained'), JSON.stringify([get(oid).swallowedBy, get(oid).conditions]));
+      } catch(e){ ok('round 726 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; C._condSaves = keepSaves; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
