@@ -3862,9 +3862,13 @@
         closePanel('turnview');
         const lay0 = JSON.stringify(layout.turnview);
         layout.turnview = { ...layout.turnview, h: 420 }; openPanel('turnview'); await sleep(400);
-        const foot = TV._body.querySelector('.tv-foot').getBoundingClientRect().top;
-        const acts = TV._body.querySelector('.tv-actions').getBoundingClientRect().bottom;
-        ok('turnview: in a short window the attacks end above the footer', acts <= foot + 1, Math.round(acts) + ' vs ' + Math.round(foot));
+        // (The creature's column is the one scroller: it ends above the footer, and scrolled down its last attack sits above End turn.)
+        const foot = TV._body.querySelector('.tv-foot').getBoundingClientRect().top, col = TV._body.querySelector('.tv-actor');
+        const colEnd = col.getBoundingClientRect().bottom, scrolls = col.scrollHeight > col.clientHeight + 1;
+        const lastAct = [...TV._body.querySelectorAll('.tv-actions .tv-act')].pop();
+        col.scrollTop = col.scrollHeight; await sleep(30);
+        const actEnd = lastAct ? lastAct.getBoundingClientRect().bottom : 1e9;
+        ok('turnview: in a short window the column ends above the footer, and scrolls to the last attack', colEnd <= foot + 1 && scrolls && actEnd <= foot + 1, JSON.stringify([Math.round(colEnd), Math.round(foot), scrolls, Math.round(actEnd)]));
         closePanel('turnview'); layout.turnview = JSON.parse(lay0);
       } catch(e){ ok('turnview: the declutter checks ran to completion', false, e.message); }
       finally {
