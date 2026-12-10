@@ -34,7 +34,7 @@
  */
 'use strict';
 
-const BUILD = '755f7a7f5d';
+const BUILD = 'ccfdab3b68';
 const PRECACHE = [
   'skt-workspace.html',
   'styles/main.css?v=6f2dd8ddf8',
@@ -46,7 +46,7 @@ const PRECACHE = [
   'js/generated/token-index.js?v=2840810fc7',
   'js/generated/species-portraits.js?v=56581792b0',
   'js/core/campaign.js?v=171a617f55',
-  'js/core/utils.js?v=e47e7bf298',
+  'js/core/utils.js?v=ae74e8cb2c',
   'js/ui/dice-fx.js?v=1acff2694d',
   'js/core/state.js?v=375d5a9fcf',
   'js/core/undo.js?v=86cddb637a',
@@ -57,7 +57,7 @@ const PRECACHE = [
   'js/panels/attacks.js?v=99097afcf2',
   'js/generated/reactions.js?v=0e74ab8786',
   'js/generated/rules.js?v=8efb8beae9',
-  'js/panels/turnview.js?v=646beef2f9',
+  'js/panels/turnview.js?v=1624da1c80',
   'js/panels/party.js?v=929386ba0e',
   'js/panels/shop.js?v=9da0330813',
   'js/sync/notes-sync.js?v=7ee89969f6',

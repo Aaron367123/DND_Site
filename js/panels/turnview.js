@@ -3316,7 +3316,7 @@ registerPanel('turnview', {
       return `<div class="tv-act">
         <div class="tv-act-body">
           <div class="tv-act-name">${esc(a.name)}${a.mastery ? ` <span class="tv-mastery" title="${esc(a.masteryText || SKT_MASTERY_TEXT[a.mastery] || '')}">${esc(a.mastery)}</span>` : ''}</div>
-          <div class="tv-act-line">${line}${this._altChip(c, tgtA, a, i)}</div>
+          <div class="tv-act-line">${line}${this._altChip(c, tgtA, a, i)}${this._plusChips(c, tgtA, a, i)}</div>
         </div>
         <div class="tv-act-ctl">${ctl}</div>
       </div>`;
@@ -5077,11 +5077,45 @@ registerPanel('turnview', {
   // The damage it deals now: the other damage in place of the part of the
   // same type (the rest kept — Zariel's fire with either grip).
   _partsNow(c, t, a){
-    const base = (a && a.parts) || [];
+    // (an extra that comes only sometimes, left off when it doesn't: _plusOn)
+    const base = ((a && a.parts) || []).filter(p => !p.when || this._plusOn(c, t, a, p));
     if (!this._altActive(c, t, a)) return base;
     const out = base.map(p => Object.assign({}, p)), used = new Set();
-    a.alt.forEach(q => { const j = out.findIndex((p, k) => !used.has(k) && !p.ifAdv && p.type === q.type); if (j >= 0){ out[j] = Object.assign({}, q); used.add(j); } else out.push(Object.assign({}, q)); });
+    // (a type it already has, used: a third way of the same weapon — a staff's
+    // shillelagh after its two hands — not added on top)
+    a.alt.forEach(q => { const j = out.findIndex((p, k) => !used.has(k) && !p.ifAdv && p.type === q.type); if (j >= 0){ out[j] = Object.assign({}, q); used.add(j); } else if (!out.some(p => p.type === q.type)) out.push(Object.assign({}, q)); });
     return out;
+  },
+  // An extra damage that comes only sometimes (_sktPlusWhen): its own hit
+  // points over half (a champion's greatsword) or Bloodied (an Emerald Claw
+  // commander's flail); the target's — Bloodied, hurt at all, prone,
+  // frightened; otherwise the DM's chip (Menacing Blows, a target Large or
+  // bigger), kept on the creature.
+  _plusKey(a, p){ return a.name + '|' + p.dice + ' ' + p.type; },
+  _plusOn(c, t, a, p){
+    const w = p && p.when; if (!w) return true; if (!c) return false;
+    const half = x => !!x && (x.hpMax || 0) > 0 && (x.hp || 0) > 0 && (x.hp || 0) <= x.hpMax / 2;
+    switch (w.kind){
+      case 'selfAbove': return (c.hpMax || 0) > 0 && (c.hp || 0) > c.hpMax / 2;
+      case 'selfHalf':  return half(c);
+      case 'tgtHalf':   return half(t);
+      case 'tgtHurt':   return !!t && (t.hpMax || 0) > 0 && (t.hp || 0) < t.hpMax;
+      case 'tgtCond':   return !!t && this._hasCond(t, w.cond);
+    }
+    return !!(c.plusOn && c.plusOn[this._plusKey(a, p)]);
+  },
+  _plusChips(c, t, a, i){
+    if (!a || a.pc) return '';
+    return (a.parts || []).map(p => {
+      const w = p.when; if (!w) return '';
+      const on = this._plusOn(c, t, a, p), dmg = '+' + p.dice + ' ' + p.type;
+      const short = { selfAbove: 'over half HP', selfHalf: 'bloodied', tgtHalf: 'target bloodied', tgtHurt: 'target hurt', tgtCond: 'target ' + w.cond }[w.kind]
+        || w.label.replace(/^(?:if|when|while) /i, '').replace(/^(?:the|a|an) [a-z' -]+? (is|has|uses) /i, '').slice(0, 26);
+      const title = (p.avg ? p.avg + ' (' + p.dice + ')' : p.dice) + ' ' + p.type + ' damage ' + w.label + (w.kind === 'other' ? (on ? ' — click to leave it off' : ' — click to add it') : (on ? ' — added' : ' — not now'));
+      return w.kind !== 'other'
+        ? ` <span class="tv-save tv-alt ${on ? 'on' : ''}" title="${esc(title)}">${on ? '✓ ' : ''}${esc(dmg)} · ${esc(short)}</span>`
+        : ` <button class="tv-save tv-alt ${on ? 'on' : ''}" data-tv="plustog" data-ai="${i}" data-pk="${esc(this._plusKey(a, p))}" aria-pressed="${on}" title="${esc(title)}">${on ? '✓ ' : ''}${esc(dmg)} · ${esc(short)}</button>`;
+    }).join('');
   },
   // Its chip on the row: what the other damage is and when; a button where
   // the DM decides (two hands), a note where the app does (half its hit points).
@@ -8011,6 +8045,10 @@ registerPanel('turnview', {
       else if (act === 'ogend'){ this._putOut(this._active(), el.dataset.k, el.dataset.how); }
       else if (act === 'selfdetach'){ this._selfDetach(this._active()); }
       else if (act === 'engesc'){ this._escapeEngulf(this._active()); }
+      else if (act === 'plustog'){
+        const c = this._active(), k = el.dataset.pk;
+        if (c && k){ c.plusOn = Object.assign({}, c.plusOn, { [k]: !(c.plusOn && c.plusOn[k]) }); if (!c.plusOn[k]) delete c.plusOn[k]; if (!Object.keys(c.plusOn).length) c.plusOn = undefined; save(); this._render(); }
+      }
       else if (act === 'alttog'){
         const c = this._active(), a = c && this._attacksFor(c)[+el.dataset.ai];
         if (c && a && a.altWhen){ c.altOn = Object.assign({}, c.altOn, { [a.name]: !(c.altOn && c.altOn[a.name]) }); if (!c.altOn[a.name]) delete c.altOn[a.name]; if (!Object.keys(c.altOn).length) c.altOn = undefined; save(); this._render(); }

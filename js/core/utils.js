@@ -1391,6 +1391,26 @@ function _sktDamageRe(){
     'gi');
 }
 
+// When an extra damage on a hit comes only sometimes — the words right after
+// it: "plus 7 (2d6) Necrotic damage if the commander is Bloodied", "…if the
+// champion has more than half of its total hit points remaining", "…if the
+// target is prone", "…if the grippli had advantage on the attack roll".
+// About 60 attacks rolled it every hit. → { kind, label, cond? } or null:
+// adv | selfAbove | selfHalf | tgtHalf | tgtHurt | tgtCond | other (the DM's).
+function _sktPlusWhen(after){
+  const m = /^\s*((?:if|while|when)\b[^.;—]*)/i.exec(String(after || ''));
+  if (!m) return null;
+  const label = m[1].replace(/,\s*$/, '').trim();
+  const tc = /\bthe target (?:is|has the) (prone|frightened|grappled|restrained|poisoned|blinded|charmed|stunned|paralyzed|incapacitated|deafened)\b/i.exec(label);
+  const kind = /\b(?:had|made with|has) advantage\b|\battack roll had advantage\b|\bwas made with advantage\b/i.test(label) ? 'adv'
+    : /\bthe target is Bloodied\b|\bthe target (?:has|is at) half\b/i.test(label) ? 'tgtHalf'
+    : /\bthe target (?:doesn't|does not) have all (?:of )?its hit points\b|\bthe target is missing any hit points\b/i.test(label) ? 'tgtHurt'
+    : tc ? 'tgtCond'
+    : /\bmore than half (?:of )?(?:its|his|her|their) (?:total )?hit points\b/i.test(label) ? 'selfAbove'
+    : /\bis Bloodied\b|\bhalf (?:of )?its hit points or fewer\b/i.test(label) ? 'selfHalf'
+    : 'other';
+  return Object.assign({ kind, label }, tc ? { cond: tc[1].toLowerCase() } : {});
+}
 function _sktDamageClauses(segment){
   const out = [];
   const T = SKT_DMG_TYPE_RE.source;
@@ -1714,12 +1734,31 @@ function sktParseMonsterAttack(action){
   clauses.forEach((c, i) => {
     if (i === 0){ parts.push(c); return; }
     const between = seg.slice(clauses[i-1].at, c.at);
-    if (/\bor\b/i.test(between)){
+    // (a druid's quarterstaff: "3 (1d6) bludgeoning damage, 4 (1d8) bludgeoning
+    // damage if wielded with two hands, or 6 (1d8 + 2) … with Shillelagh" —
+    // the comma was a "plus", and the staff hit for 1d6 + 1d8)
+    const listed = !/\b(?:plus|and)\b/i.test(between) && /,\s*$/.test(between) && c.type === parts[0].type;
+    if (/\bor\b/i.test(between) || listed){
       alt.push(c);
       const tail = seg.slice(c.at).match(/damage\s+(if [^,.]*)/i);
       if (tail && !altLabel) altLabel = tail[1].trim();
+    } else if (alt.length && parts.some(p => p.type === c.type)
+               && !/^\s*(?:if|while|when|with|in)\b/i.test(seg.slice(alt[alt.length - 1].end, alt[alt.length - 1].end + 12))){
+      // The other way's own "plus": "9 (1d10 + 4) bludgeoning damage plus 5
+      // (1d10) psychic damage, or 15 (2d10 + 4) bludgeoning damage plus 5
+      // (1d10) psychic damage while enlarged" rolled the psychic twice (13
+      // attacks; Zariel's 8d8 fire), and a blistercoil weird's "…plus 14
+      // (4d6) fire damage if the weird is Large or bigger" on every hit. (Not
+      // when the other way named its own: Gunvald's "or 10 (1d10 + 5) slashing
+      // damage when used with two hands, plus 6 (1d12) slashing damage if
+      // Gunvald uses Menacing Blows" is an extra either way.)
+      alt.push(c);
     } else {
-      parts.push(c);   // "plus", "and"
+      // "plus", "and" — and only sometimes: "plus 7 (2d6) Necrotic damage if
+      // the commander is Bloodied", "…if the target is prone" (_sktPlusWhen)
+      const w = _sktPlusWhen(seg.slice(c.end, c.end + 160));
+      if (w && w.kind === 'adv') c.ifAdv = true; else if (w) c.when = w;
+      parts.push(c);
     }
   });
 
@@ -1728,7 +1767,7 @@ function sktParseMonsterAttack(action){
     toHit,
     ranged: /^\s*Ranged\b/i.test(desc),
     save: null,
-    parts: parts.map(p => ({avg:p.avg, dice:p.dice, type:p.type, ifAdv:p.ifAdv})),
+    parts: parts.map(p => Object.assign({avg:p.avg, dice:p.dice, type:p.type, ifAdv:p.ifAdv}, p.when ? { when: p.when } : {})),
     alt: alt.length ? alt.map(p => ({avg:p.avg, dice:p.dice, type:p.type, ifAdv:p.ifAdv})) : null,
     altLabel: altLabel || (alt.length ? 'alternate' : ''),
     rider,

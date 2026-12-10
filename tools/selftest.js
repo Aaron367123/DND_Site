@@ -34595,6 +34595,53 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 728 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 730: an extra damage that comes only sometimes. "plus 7 (2d6) slashing damage if the champion has more than half of its total hit points remaining", "…if the commander is Bloodied", "…if the target is Frightened", "…if Gunvald uses Menacing Blows" were rolled on every hit (about 60 attacks); a druid's quarterstaff ("3 (1d6) bludgeoning damage, 4 (1d8) bludgeoning damage if wielded with two hands, or …") hit for 1d6 + 1d8; and "…plus 36 (8d8) fire damage, or … plus 36 (8d8) fire damage when used with two hands" rolled Zariel's fire twice (13 attacks). Now the ones the app can see (its own hit points, the target's, its conditions) are dealt when they apply and the rest are a chip the DM clicks; the other way's extras stay with the other way --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepTd = T._d, keepArm = T._armed;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        const row = (n, src, an) => sktParseMonsterAttacks(find(n, src)._raw || find(n, src)).find(a => a.name.startsWith(an));
+        const sig = r => r ? (r.parts || []).map(x => x.dice + ' ' + x.type + (x.ifAdv ? '[adv]' : '') + (x.when ? '[w:' + x.when.kind + (x.when.cond ? ':' + x.when.cond : '') + ']' : '')).join(' + ') + (r.alt ? ' | ' + r.alt.map(x => x.dice + ' ' + x.type).join(' + ') : '') : '-';
+        const zr = row('Zariel', 'MTF', 'Longsword'), dq = row('Druid', 'MM', 'Quarterstaff'), bw = row('Blistercoil Weird', 'GGR', 'Slam'), gb = row('Gunvald Halraggson', 'IDRotF', 'Battleaxe');
+        ok('the other way’s extras stay with it: Zariel’s fire once, the druid’s staff 1d6 (two hands 1d8), the blistercoil weird’s 4d6 fire only when Large, Gunvald’s Menacing Blows on either grip',
+          sig(zr) === '2d8+8 slashing + 8d8 fire | 2d10+8 slashing + 8d8 fire' && sig(dq) === '1d6 bludgeoning | 1d8 bludgeoning + 1d8+2 bludgeoning'
+          && sig(bw) === '1d8+3 bludgeoning + 2d6 fire | 2d8+3 bludgeoning + 4d6 fire' && sig(gb) === '1d8+5 slashing + 1d12 slashing[w:other] | 1d10+5 slashing', JSON.stringify([zr, dq, bw, gb].map(sig)));
+        const kinds = [['Champion', 'MPMM', 'Greatsword'], ['Emerald Claw Commander', 'EFA', 'Flail'], ['Howler', 'MPMM', 'Rending Bite'], ['Warforged Titan', 'ERLW', 'Axehand'], ['Bariaur Wanderer', 'MPP', 'Shortbow'], ['Grippli Warrior', 'CM', 'Trident']].map(x => sig(row(...x)));
+        ok('when: over half its hit points, Bloodied, the target frightened, prone, hurt; with advantage', /\[w:selfAbove\]$/.test(kinds[0]) && /\[w:selfHalf\]$/.test(kinds[1]) && /\[w:tgtCond:frightened\]$/.test(kinds[2]) && /\[w:tgtCond:prone\]$/.test(kinds[3]) && /\[w:tgtHurt\]$/.test(kinds[4]) && / 1d4 piercing\[adv\]( |$)/.test(kinds[5]), JSON.stringify(kinds));
+        state.combatants = [];
+        C.addMonster(find('Champion', 'MPMM')); C.addMonster(find('Howler', 'MPMM')); C.addMonster(find('Gunvald Halraggson', 'IDRotF')); C.addMonster(find('Druid', 'MM')); C.addMonster(find('Ogre', 'MM')); await sleep(20);
+        const [cid, hid, gid, did, oid] = state.combatants.map(c => c.id), get = id => state.combatants.find(c => c.id === id);
+        state.combatants.forEach((c, i) => c.initiative = 20 - i); Object.assign(get(oid), { hp: 300, hpMax: 300 });
+        state.combatRound = 1; state.activeCombatantId = cid; T._armed = oid; save();
+        window.sktD = n => (n === 20 ? 18 : n); T._d = n => window.sktD(n);
+        openPanel('turnview'); await sleep(300); T._render(); await sleep(20);
+        const ai = n => T._attacksFor(get(state.activeCombatantId)).findIndex(a => a.name.startsWith(n));
+        const hit = n => { get(oid).hp = 300; T._pending = null; T._rollAttack(ai(n)); if (T._pending) T._commit(T._pending, null); return 300 - get(oid).hp; };
+        const body = () => (T._body || document).innerHTML;
+        ok('a champion unhurt: its greatsword’s +2d6, ticked on the row', /✓ \+2d6 slashing · over half HP/.test(body()), (body().match(/Greatsword[\s\S]{0,600}/) || [''])[0]);
+        ok('…and dealt: 17 + 12', hit('Greatsword') === 29, String(300 - get(oid).hp) + ' ' + T._result);
+        get(cid).hp = Math.floor(get(cid).hpMax / 2); T._render(); await sleep(20);
+        ok('…at half its hit points: 17, the chip not ticked', hit('Greatsword') === 17 && /\+2d6 slashing · over half HP/.test(body()) && !/✓ \+2d6 slashing/.test(body()), String(300 - get(oid).hp));
+        state.activeCombatantId = hid; T._render(); await sleep(20);
+        ok('a howler’s bite at an ogre unafraid: 15', hit('Rending Bite') === 15, String(300 - get(oid).hp) + ' ' + T._result);
+        get(oid).conditions = ['frightened']; T._render(); await sleep(20);
+        ok('…at a frightened ogre: 15 + 40 psychic', hit('Rending Bite') === 55, String(300 - get(oid).hp) + ' ' + T._result);
+        get(oid).conditions = [];
+        state.activeCombatantId = gid; T._render(); await sleep(20);
+        ok('Gunvald’s javelin: 11, Menacing Blows a chip to click', hit('Javelin') === 11 && !!document.querySelector('[data-tv="plustog"]'), String(300 - get(oid).hp));
+        const chip = Array.from(document.querySelectorAll('[data-tv="plustog"]')).find(b => /1d12 piercing/.test(b.textContent));
+        if (chip) chip.click(); await sleep(30);
+        ok('…clicked: 11 + 12, kept on Gunvald', hit('Javelin') === 23 && Object.keys(get(gid).plusOn || {}).some(k => /^Javelin\|1d12 piercing$/.test(k)), JSON.stringify([300 - get(oid).hp, get(gid).plusOn]));
+        state.activeCombatantId = did; T._render(); await sleep(20);
+        ok('a druid’s quarterstaff: 6, not 6 + 8', hit('Quarterstaff') === 6, String(300 - get(oid).hp) + ' ' + T._result);
+        const two = Array.from(document.querySelectorAll('[data-tv="alttog"]')).find(b => /two hands/.test(b.textContent));
+        if (two) two.click(); await sleep(30);
+        ok('…in two hands: 8 (its shillelagh not added on top)', !!two && hit('Quarterstaff') === 8, String(300 - get(oid).hp) + ' ' + T._result);
+      } catch(e){ ok('round 730 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; T._pending = null; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
