@@ -19997,7 +19997,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           return got;
         };
         let g = await use(life, 'Turn Undead');
-        ok('feature save: Turn Undead — Wisdom, the spell save DC, frightened', !!g && g.ab === 'WIS' && g.dc === life.sheet.spellSaveDc && g.cond && g.cond.cond === 'Frightened' && !g.parts.length, JSON.stringify(g));
+        ok('feature save: Turn Undead — Wisdom, the spell save DC, frightened; a 5th-level cleric’s Sear Undead, WIS-mod d8s radiant on a failure (round 727)', !!g && g.ab === 'WIS' && g.dc === life.sheet.spellSaveDc && g.cond && g.cond.cond === 'Frightened' && g.parts.length === 1 && g.parts[0].dice === Math.max(1, md(life, 'wis')) + 'd8' && g.parts[0].type === 'radiant' && g.half === false && g.turn === true, JSON.stringify(g));
         ok('feature save: the creature picked is ticked, the cleric left out', !!g && g.targets.includes('r318z') && g.exclude === 'r318c');
         const cd = () => (state.party.find(p => p.id === 'r318c').resources.find(r => r.name === 'Channel Divinity') || {}).current, cd0 = cd();
         ok('feature save: nothing spent until the save is applied', cd() === cd0 && !state.combatants[0].actionUsed);
@@ -34505,6 +34505,45 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('…another 31, the save rolled 2: regurgitated — out, prone, not restrained', !!card && !get(oid).swallowedBy && (get(oid).conditions || []).includes('Prone') && !(get(oid).conditions || []).includes('Restrained'), JSON.stringify([get(oid).swallowedBy, get(oid).conditions]));
       } catch(e){ ok('round 726 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTd; C._condSaves = keepSaves; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
+    // -- Round 727: Turn Undead, by its rules. It ticked only the creature picked (an ogre as readily as a zombie); undead saved as if nothing helped them — Turn Resistance ("advantage on saving throws against any effect that turns undead"), a ghast's Turn Defiance for the ghouls near it, a death knight's Marshal Undead, Turn Immunity ("immune to effects that turn undead": a revenant, a crawling claw); 2024's Sear Undead dealt nothing and 2014's Destroy Undead destroyed nothing. Now each undead within 30 ft is ticked (not the ogre); the immune can't be turned, the resistant roll with advantage; Sear Undead's WIS-mod d8s radiant land on a failure; Destroy Undead's undead at or under its CR are destroyed --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId;
+      const TV = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepArm = TV._armed;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2014');
+        await openCharBuilder({}); for (let i = 0; i < 80 && !CB.R; i++) await sleep(100);
+        CB.build = Object.assign(sktBlankBuild('2014'), { cls: 'Cleric', level: 8, subclass: 'Life', species: 'Human', name: 'r727c', sources: SKT_ALL_SOURCES }); cbQuickBuild();
+        const cl = sktComputeCharacter(CB.build, R); cl.id = 'r727c';
+        cbClose();
+        state.party = [cl];
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        state.combatants = [{ id: 'r727c', name: 'r727c', isPC: true, hp: cl.hpMax, hpMax: cl.hpMax, ac: cl.ac, initiative: 20, conditions: [] }];
+        ['Zombie', 'Ghoul', 'Ghast', 'Crawling Claw', 'Ogre'].forEach(n => C.addMonster(find(n, 'MM'))); await sleep(30);
+        const id = n => (state.combatants.find(c => c.name === n || c.baseName === n) || {}).id, get = n => state.combatants.find(c => c.id === id(n));
+        state.combatants.forEach((c, i) => { if (!c.isPC) c.initiative = 10 - i; });
+        state.activeCombatantId = 'r727c'; TV._armed = id('Ogre'); save();
+        openPanel('turnview'); await sleep(300); TV._render(); await sleep(20);
+        window.sktD = n => 2;
+        ok('Turn Resistance (a ghast’s own), Turn Defiance near it (a ghoul: advantage), Turn Immunity (a crawling claw: can’t be turned), a zombie: nothing', /Turn Defiance/.test(C.rollSave(get('Ghast'), 'wis', 15, { turn: true }).detail) && /Turn Defiance \(Ghast\)/.test(C.rollSave(get('Ghoul'), 'wis', 15, { turn: true }).detail) && C.rollSave(get('Crawling Claw'), 'wis', 15, { turn: true }).passed === true && !/Turn/.test(C.rollSave(get('Zombie'), 'wis', 15, { turn: true }).detail) && !/Turn/.test(C.rollSave(get('Ghoul'), 'wis', 15, {}).detail),
+          JSON.stringify(['Ghast', 'Ghoul', 'Crawling Claw', 'Zombie'].map(n => C.rollSave(get(n), 'wis', 15, { turn: true }).detail)));
+        ok('a challenge rating as a number: a zombie’s 1/4, a ghast’s 2', C._crNum(get('Zombie')) === 0.25 && C._crNum(get('Ghast')) === 2, JSON.stringify([C._crNum(get('Zombie')), C._crNum(get('Ghast'))]));
+        state.combatants.push({ id: 'r727x', name: 'Qqzx', isPC: false, hp: 5, hpMax: 5, ac: 10, initiative: 1, conditions: [] });
+        TV._armed = 'r727x'; const tx = TV._turnTargets(state.combatants[0]); TV._armed = id('Ogre'); const to = TV._turnTargets(state.combatants[0]);
+        ok('a creature picked of no known kind is ticked; the ogre picked is not', tx.includes('r727x') && !to.includes(id('Ogre')) && !to.includes('r727x'), JSON.stringify([tx, to]));
+        state.combatants = state.combatants.filter(c => c.id !== 'r727x');
+        const a = TV._activationsFor(state.combatants[0]).find(x => x.name === 'Turn Undead');
+        if (a) await TV._useActivation('r727c', a.i); await sleep(40);
+        const g = document.getElementById('area-save-back');
+        const ticked = g ? Array.from(g.querySelectorAll('#as-targets input:checked')).map(x => x.value || x.dataset.id) : [];
+        ok('an 8th-level 2014 cleric’s Turn Undead: the zombie, the ghoul, the ghast and the crawling claw ticked, the ogre (picked) not', !!g && ['Zombie', 'Ghoul', 'Ghast', 'Crawling Claw'].every(n => ticked.includes(id(n))) && !ticked.includes(id('Ogre')), JSON.stringify([!!a, ticked, ['Zombie', 'Ghoul', 'Ghast', 'Crawling Claw', 'Ogre'].map(id)]));
+        if (g){ g.querySelector('[data-as="roll"]').click(); await sleep(30); g.querySelector('[data-as="apply"]').click(); await sleep(150); }
+        ok('…all fail but the crawling claw: Destroy Undead (CR 1) destroys the zombie (1/4) and the ghoul (1); the ghast (2) frightened; the claw not frightened', get('Zombie').hp === 0 && get('Ghoul').hp === 0 && (get('Ghast').hp || 0) > 0 && (get('Ghast').conditions || []).includes('Frightened') && !(get('Crawling Claw').conditions || []).includes('Frightened') && (get('Ogre').hp || 0) > 0,
+          JSON.stringify(['Zombie', 'Ghoul', 'Ghast', 'Crawling Claw'].map(n => [get(n).hp, get(n).conditions])));
+        { const g2 = document.getElementById('area-save-back'); if (g2) g2.remove(); }
+      } catch(e){ ok('round 727 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; TV._armed = keepArm; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
     // -- Class features: represented, not just text ------------------------
     {

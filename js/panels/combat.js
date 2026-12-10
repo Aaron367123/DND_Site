@@ -2912,6 +2912,45 @@ registerPanel('combat',{
   // monster's Magic Resistance against a spell (opts.spell). These rolls were
   // a bare d20 + bonus — a held ogre made its Dexterity save against a fireball.
   // → { total, nat, passed, detail, auto }
+  // What a creature has against being turned: "immune to effects that turn
+  // undead" (a revenant's, a demilich's), "advantage on saving throws against
+  // any effect that turns undead" (Turn Resistance) — its own, or another's
+  // within reach of it: a death knight's Marshal Undead ("it and undead
+  // creatures of its choice within 60 feet of it", unless incapacitated), a
+  // ghast's Turn Defiance ("any ghouls within 30 feet"). → { name, immune? } or null.
+  _turnMod(c){
+    if (!c || c.isPC) return null;
+    const TV = panelDefs.turnview, txt = t => String((t && (t.desc || t.text || (Array.isArray(t.entries) ? t.entries.join(' ') : ''))) || '').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1');
+    const incap = x => ((x && x.conditions) || []).some(k => /^(incapacitated|paralyzed|petrified|stunned|unconscious)\b/i.test(String(k)));
+    let best = null;
+    for (const x of state.combatants || []){
+      if (!x || x.isPC || x.dead || (x.hp || 0) <= 0) continue;
+      const self = x.id === c.id, e = this.statBlockFor(x), raw = e && (e._raw || e);
+      for (const t of [].concat((raw && raw.special_abilities) || [], (raw && raw.trait) || [])){
+        const s = txt(t);
+        const imm = /\bimmune to (?:effects|features) that turn undead\b/i.test(s), adv = /\badvantage on saving throws against (?:any effects?|effects|features) that turns? undead\b/i.test(s);
+        if (!imm && !adv) continue;
+        if (/\bUnless [^,]+ incapacitated\b/i.test(s) && incap(x)) continue;
+        if (!self){
+          const aura = /\bwithin (\d+) feet of (?:it|him|her|them)\b/i.exec(s); if (!aura) continue;
+          if (/\bany ghouls\b/i.test(s) && !/ghoul/i.test(String(c.baseName || c.name))) continue;
+          const ft = TV && typeof TV._ftBetween === 'function' ? TV._ftBetween(x, c) : null;
+          if (ft != null && ft > +aura[1]) continue;
+        }
+        const name = String(t.name || 'Turn Resistance').replace(/\s*\(.*$/, '') + (self ? '' : ' (' + x.name + ')');
+        if (imm) return { name, immune: true };
+        if (!best) best = { name };
+      }
+    }
+    return best;
+  },
+  // A monster's challenge rating, as a number ("1/4" → 0.25), or null.
+  _crNum(c){
+    const e = c && !c.isPC ? this.statBlockFor(c) : null, v = e && (e._cr != null ? e._cr : (e._raw || {}).challenge_rating);
+    if (v == null || v === '') return null;
+    const m = /^(\d+)\s*\/\s*(\d+)$/.exec(String(v).trim());
+    return m ? +m[1] / +m[2] : (isFinite(+v) ? +v : null);
+  },
   rollSave(c, ab, dc, opts){
     ab = String(ab || '').slice(0, 3).toLowerCase();
     const bonus = this.saveBonus(c, ab);
@@ -2931,6 +2970,13 @@ registerPanel('combat',{
         if (ab === 'dex' && has('restrained')) dis.push('restrained');
       }
       if (opts && opts.spell && this._hasTrait(c, /^Magic Resistance\b/i)) adv.push('Magic Resistance');
+      // Against Turn Undead (opts.turn): Turn Resistance's advantage, Turn
+      // Immunity's nothing — its own, or a death knight's or a ghast's nearby.
+      if (opts && opts.turn){
+        const tm = this._turnMod(c);
+        if (tm && tm.immune) return { total: null, nat: null, passed: true, auto: '', detail: tm.name + ' — immune to turning' };
+        if (tm) adv.push(tm.name);
+      }
       { const bf = this._bloodiedAdv(c); if (bf && bf.save) adv.push(bf.name + ' (bloodied)'); }
       if (typeof sktMonsterExh === 'function'){ const ex = sktMonsterExh(c, 'save'); extra += ex.bonus; if (ex.dis) dis.push('exhaustion'); }
     }
@@ -4158,7 +4204,7 @@ registerPanel('combat',{
     const rollRow = (id, ab, dc) => {
       const c = state.combatants.find(x => x.id === id);
       const cover = /^dex/i.test(ab) ? covers[id] || 0 : 0;
-      const r = this.rollSave(c, ab, dc, { spell: $('#as-spell') ? $('#as-spell').checked : !!pre.spell, cover, cond: pre.cond && pre.cond.cond });
+      const r = this.rollSave(c, ab, dc, { spell: $('#as-spell') ? $('#as-spell').checked : !!pre.spell, cover, cond: pre.cond && pre.cond.cond, turn: !!pre.turn });
       // (and what it is against: Countercharm, Survivor want a charm or a fear)
       return { id, total: r.auto ? '—' : r.total, nat: r.nat, detail: r.detail, passed: r.passed, lr: false, cover: r.auto ? 0 : cover, cond: (pre.cond && pre.cond.cond) || '' };
     };
@@ -4283,6 +4329,12 @@ registerPanel('combat',{
           if (!r.passed && pre.ongoing){
             const now = state.combatants.find(x => x.id === r.id);
             if (now && (now.hp || 0) > 0){ this._ongoing(now, pre.ongoing, pre.src || null, pre.name || ''); condNote += ' — ' + pre.ongoing.label; }
+          }
+          // Destroy Undead (2014): "the creature is instantly destroyed if its
+          // challenge rating is at or below" the cleric's threshold
+          if (!r.passed && pre.destroyCr != null){
+            const j = state.combatants.findIndex(x => x.id === r.id), now = state.combatants[j], cr = now ? this._crNum(now) : null;
+            if (now && cr != null && cr <= pre.destroyCr && (now.hp || 0) > 0){ this._applyHpDelta(j, -((now.hp || 0) + (now.tempHp || 0)), null); condNote += ' — destroyed (CR ' + (cr < 1 && cr > 0 ? '1/' + Math.round(1 / cr) : cr) + ')'; }
           }
           this._log(`${label} — ${c.name} ${r.total} ${r.passed ? 'saved' : 'failed'}${condNote}`);
           if (c.isPC) partyTouched = true;

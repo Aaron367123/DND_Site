@@ -851,8 +851,33 @@ registerPanel('turnview', {
     }
     // Turned (Turn Undead): frightened, for its minute.
     if (!cond && /\b(?:are|is|be) turned\b/i.test(block)) cond = { cond: 'Frightened', dur: { kind: 'rounds', left: 10 } };
+    // Turn Undead: only undead save (_turnTargets), with what they have
+    // against it (rollSave's opts.turn); and what the cleric's level adds —
+    // 2024's Sear Undead ("roll a number of d8s equal to your Wisdom modifier
+    // … Each Undead that fails its saving throw … takes Radiant damage"),
+    // 2014's Destroy Undead (CR 1/2 at 5th level, 1 at 8th, 2 at 11th, 3 at
+    // 14th, 4 at 17th: destroyed outright on a failure).
+    const turn = /^Turn Undead\b/i.test(String(a.name || ''));
+    let destroyCr = null;
+    if (turn){
+      const has = re => fl.some(x => x && re.test(String(x.name || '')));
+      if (has(/^Sear Undead\b/i) && !dice){ dice = Math.max(1, mod('wis')) + 'd8'; type = 'radiant'; }
+      if (has(/^Destroy Undead\b/i)){ const L = lvlOf('cleric'); destroyCr = L >= 17 ? 4 : L >= 14 ? 3 : L >= 11 ? 2 : L >= 8 ? 1 : L >= 5 ? 0.5 : null; }
+    }
     if (!dice && !cond) return null;
-    return { ab: sv[1].slice(0, 3).toUpperCase(), dc, parts: dice ? [{ dice, type: type.toLowerCase() }] : [], half: /half as much|takes? half|save for half/i.test(block), cond: cond || null };
+    return Object.assign({ ab: sv[1].slice(0, 3).toUpperCase(), dc, parts: dice ? [{ dice, type: type.toLowerCase() }] : [], half: turn ? false : /half as much|takes? half|save for half/i.test(block), cond: cond || null },
+      turn ? { turn: true } : {}, destroyCr != null ? { destroyCr } : {});
+  },
+  // Who Turn Undead reaches: each undead within 30 feet (every undead, with no
+  // tokens to measure), not the cleric's allies; the creature picked, if its
+  // kind isn't known.
+  _turnTargets(who){
+    const C = panelDefs.combat;
+    const undead = c => { const e = C && C.statBlockFor ? C.statBlockFor(c) : null, ty = e && (e._type || (e._raw || {}).type); return ty == null ? null : /undead/i.test(JSON.stringify(ty)); };
+    const out = this._order().filter(c => c && !c.isPC && c.id !== who.id && !c.dead && (c.hp || 0) > 0 && undead(c) === true && (ft => ft == null || ft <= 30)(this._ftBetween(who, c))).map(c => c.id);
+    const t = this._armed && this._armed !== who.id ? this._order().find(c => c.id === this._armed) : null;
+    if (t && undead(t) === null && !out.includes(t.id)) out.push(t.id);
+    return out;
   },
   async _useActivation(id, idx, typed){
     const who = this._order().find(c => c.id === id); if (!who) return;
@@ -1219,7 +1244,7 @@ registerPanel('turnview', {
     const fsv = typed !== 'applied' && C0 && typeof C0.openAreaSave === 'function' ? this._actSave(who, a) : null;
     if (fsv){
       C0.openAreaSave(Object.assign(fsv, { name: who.name + ' · ' + a.name, exclude: who.id,
-        targets: this._armed && this._armed !== who.id ? [this._armed] : [], src: { id: who.id, name: who.name },
+        targets: fsv.turn ? this._turnTargets(who) : this._armed && this._armed !== who.id ? [this._armed] : [], src: { id: who.id, name: who.name },
         onApplied: () => this._useActivation(id, idx, 'applied') }));
       return;
     }
