@@ -6988,7 +6988,7 @@
         const R14 = await sktRulesLoad('2014');
         window._findCombatantForPartyMember = () => -1;
         const mk = (id, name) => { const r = sktComputeCharacter(Object.assign(sktBlankBuild('2014'), { name, cls: 'Cleric', subclass: 'Life', species: 'Human', level: 1, advancement: 'xp',
-          abilities: { method: 'manual', base: { str: 10, dex: 10, con: 14, int: 10, wis: 16, cha: 10 } }, cantrips: ['Light', 'Guidance', 'Sacred Flame'], spells: ['Bless'] }), R14); r.id = id; r.xp = 0; state.party.push(r); return r; };
+          abilities: { method: 'manual', base: { str: 10, dex: 10, con: 14, int: 10, wis: 16, cha: 10 } }, cantrips: ['Light', 'Guidance', 'Sacred Flame'], spells: ['Guiding Bolt'] }), R14); r.id = id; r.xp = 0; state.party.push(r); return r; };
         mk('pc_x1', 'Xa'); mk('pc_x2', 'Xb'); save();
         openPanel('party'); await sleep(200);
         const P = panelDefs.party;
@@ -27321,7 +27321,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         r = both('spellLimits', () => sktSpellExcess({ cantrips: [], spells: ['Fireball'] }, { cantrips: 2, prepared: 5, maxSpellLevel: 1 }, R).length);
         ok('…a 3rd-level spell at 1st level: still too high either way', r[0] === 1 && r[1] === 1, JSON.stringify(r));
         // the sheet's prepare list
-        ok('…the sheet’s prepare list asks too', /max != null && \(chosen \|\| \[\]\)\.length >= max && sktRuleOn\('spellLimits'\)/.test(String(csManageSpellsHtml)), '');
+        ok('…the sheet’s prepare list asks too', /max != null && \(kind === 'spells' \? pickedN : \(chosen \|\| \[\]\)\.length\) >= max && sktRuleOn\('spellLimits'\)/.test(String(csManageSpellsHtml)), '');
         ok('…and going down a level trims only when it’s on', /a\.length > n && sktRuleOn\('spellLimits'\)/.test(String(cbTrimToLevel)), '');
         // walls for the DM
         const cs = B._csScreen() || 50;

@@ -3471,6 +3471,7 @@ function sktArcanumOptions(build, R, lv){
 // Cloud before taking the Polar circle (which always prepares it) had it
 // use one of their picks, with no box to untick it.
 function sktPickedSpells(build, R, list){
+  if (!build || !R) return (list || []).slice();
   const a = new Set(sktBuildAlwaysPrepared(build, R).map(n => String(n).toLowerCase()));
   return (list || []).filter(n => !a.has(String(n).toLowerCase()));
 }
