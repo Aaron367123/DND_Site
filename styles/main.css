@@ -4525,6 +4525,11 @@ select.tv-in.wide { width:126px; }
 /* How far the picked target is, when it matters: long range, out of reach. */
 .tv-save.tv-range { color:var(--text-muted); }
 .tv-save.tv-range.out { color:var(--warning); }
+/* A monster's other damage: when it's dealt instead (two hands, at half HP). */
+.tv-save.tv-alt { color:var(--text-muted); background:none; font-family:inherit; margin-left:4px; vertical-align:1px; }
+button.tv-save.tv-alt { cursor:pointer; }
+button.tv-save.tv-alt:hover { color:var(--text); }
+.tv-save.tv-alt.on { color:var(--accent); }
 /* Temp HP absorbs damage first, so it belongs beside the HP it sits on top
    of, not in a list somewhere else. */
 .tv-temp { font-size:var(--fs-sm); color:var(--success); margin-left:3px; vertical-align:2px; }

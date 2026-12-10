@@ -2435,6 +2435,31 @@ function _sktSwallowParsed(parsed, a, siblings){
     return { name: a.name, recharge: null, uses: 0, toHit: 'auto', save: null, parts: [], alt: null, altLabel: '', effect: 'Swallows a creature it is grappling', swallowHit: cond() };
   return parsed;
 }
+// When an attack's other damage is the one dealt ("or 2 (1d4) piercing damage
+// if the swarm has half of its hit points or fewer", "…if the quaggoth is
+// Bloodied", "…if the target is Bloodied", "…when used with two hands",
+// "…at range", "…while enlarged", "…with shillelagh"): the parser kept it
+// (alt) and nothing read it — a swarm at half its hit points bit for its
+// full damage. → { kind: 'self'|'target'|'hands'|'range'|'other', label }.
+function _sktAltWhen(parsed, desc){
+  if (!parsed || !parsed.alt || !parsed.alt.length || parsed.alt.some(p => p.ifAdv)) return null;
+  const d = String(desc || '').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1').replace(/\s+/g, ' ');
+  let lab = String(parsed.altLabel || '');
+  if (!lab || lab === 'alternate'){
+    const q = parsed.alt[0], i = d.search(new RegExp('\\b' + q.avg + ' \\(' + String(q.dice).replace(/\+/g, ' ?\\+ ?').replace(/-/g, ' ?[−-] ?') + '\\)'));
+    const after = i >= 0 ? d.slice(i).replace(/^\d+ \([^)]*\) [a-z]+ damage,? ?/i, '') : '';
+    // (a bugbear chief's javelin: "9 (2d6 + 3) piercing damage in melee or 5 (1d6 + 3) piercing damage at range")
+    lab = (/^((?:if|when|while|with|in|at|for)\b[^,.;—]*)/i.exec(after) || [])[1] || '';
+  }
+  lab = lab.trim();
+  if (!lab) return null;
+  const kind = /\bthe target is Bloodied\b|\bif the target (?:has|is at) half\b/i.test(lab) ? 'target'
+    : /\bhalf (?:of )?its hit points\b|\bis Bloodied\b/i.test(lab) ? 'self'
+    : /\b(?:two|both) (?:hands|claws)\b|\bwielded with two\b/i.test(lab) ? 'hands'
+    : /^at range\b|\bto make a ranged attack\b|\bused to make a ranged\b/i.test(lab) ? 'range'
+    : 'other';
+  return { kind, label: lab.replace(/^(if|when|while) used\b/i, '$1 used') };
+}
 function sktParseMonsterAttacks(raw){
   if (!raw) return [];
   const groups = [
@@ -2455,6 +2480,8 @@ function sktParseMonsterAttacks(raw){
         // what the hit does besides damage (prone, grappled…)
         if (parsed.toHit && !parsed.save){ const oh = sktOnHitCondition(a.desc); if (oh) parsed.onHit = oh; }
         if (parsed.swallowHit){ parsed.onHit = parsed.swallowHit; delete parsed.swallowHit; }
+        // when its other damage is dealt (_sktAltWhen)
+        { const aw = _sktAltWhen(parsed, a.desc); if (aw) parsed.altWhen = aw; }
         // …and damage that goes on each turn (sktOngoingOf: on fire, burning,
         // covered in acid): the hit's, or a failed save's
         // …or it latches on (sktAttachOf: a stirge, a tick, a darkmantle)

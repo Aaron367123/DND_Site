@@ -3294,7 +3294,7 @@ registerPanel('turnview', {
       if (a.group === 'legendary' || a.group === 'lair') return '';
       const line = a.pc
         ? (a.save ? esc(a.dmgText || '—') : `${a.bonus >= 0 ? '+' : ''}${a.bonus} to hit · ${esc(this._dmgShown(c, a) || '—')}${a.beams > 1 ? ' · ' + a.beams + ' beams' : ''}`)
-        : `${a.toHit === 'auto' ? 'automatic hit · ' : a.toHit ? esc(a.toHit) + ' to hit · ' : ''}${(a.parts || []).map(pt => `${pt.avg ? pt.avg + ' (' + esc(pt.dice) + ')' : esc(pt.dice)} ${esc(pt.type)}${pt.ifAdv ? ' with advantage' : ''}`).join(' + ') || esc(a.effect || '')}`;
+        : `${a.toHit === 'auto' ? 'automatic hit · ' : a.toHit ? esc(a.toHit) + ' to hit · ' : ''}${this._partsNow(c, tgtA, a).map(pt => `${pt.avg ? pt.avg + ' (' + esc(pt.dice) + ')' : esc(pt.dice)} ${esc(pt.type)}${pt.ifAdv ? ' with advantage' : ''}`).join(' + ') || esc(a.effect || '')}`;
       const spent = (c.rechargeSpent || []).includes(a.name);
       const left = a.pc ? null : this._usesLeft(c, a);
       const usedNow = left === 0 && (c.usesRound || {})[a.name] === (state.combatRound || 0) + ':' + (state.activeCombatantId || '');
@@ -3336,7 +3336,7 @@ registerPanel('turnview', {
       return `<div class="tv-act">
         <div class="tv-act-body">
           <div class="tv-act-name">${esc(a.name)}${a.mastery ? ` <span class="tv-mastery" title="${esc(a.masteryText || SKT_MASTERY_TEXT[a.mastery] || '')}">${esc(a.mastery)}</span>` : ''}</div>
-          <div class="tv-act-line">${line}</div>
+          <div class="tv-act-line">${line}${this._altChip(c, tgtA, a, i)}</div>
         </div>
         <div class="tv-act-ctl">${ctl}</div>
       </div>`;
@@ -5081,6 +5081,41 @@ registerPanel('turnview', {
   // _applyHpDelta calls save(), so the wrong creature's id reached
   // localStorage — the turn looked right on this screen and had moved to the
   // reactor everywhere the state syncs to.
+  // A monster's other damage (sktParseMonsterAttacks' alt, altWhen): is it
+  // the one now? Its own hit points at half or fewer (a swarm) or Bloodied
+  // (a quaggoth); the target's (a blood hawk's beak); at range, when the
+  // tokens say so; otherwise the DM's chip on the row (two hands, enlarged,
+  // shillelagh), kept on the creature.
+  _altActive(c, t, a){
+    const w = a && !a.pc && a.alt && a.altWhen; if (!w || !c) return false;
+    const half = x => !!x && (x.hpMax || 0) > 0 && (x.hp || 0) > 0 && (x.hp || 0) <= x.hpMax / 2;
+    if (w.kind === 'self') return half(c);
+    if (w.kind === 'target') return half(t);
+    if (w.kind === 'range' && t){ const ft = this._ftBetween(c, t); if (ft != null) return ft > (a.reach || 5); }
+    return !!(c.altOn && c.altOn[a.name]);
+  },
+  // The damage it deals now: the other damage in place of the part of the
+  // same type (the rest kept — Zariel's fire with either grip).
+  _partsNow(c, t, a){
+    const base = (a && a.parts) || [];
+    if (!this._altActive(c, t, a)) return base;
+    const out = base.map(p => Object.assign({}, p)), used = new Set();
+    a.alt.forEach(q => { const j = out.findIndex((p, k) => !used.has(k) && !p.ifAdv && p.type === q.type); if (j >= 0){ out[j] = Object.assign({}, q); used.add(j); } else out.push(Object.assign({}, q)); });
+    return out;
+  },
+  // Its chip on the row: what the other damage is and when; a button where
+  // the DM decides (two hands), a note where the app does (half its hit points).
+  _altChip(c, t, a, i){
+    const w = a && !a.pc && a.alt && a.altWhen; if (!w) return '';
+    const on = this._altActive(c, t, a);
+    const dmg = a.alt.map(p => (p.avg && String(p.avg) !== String(p.dice) ? p.avg + ' (' + p.dice + ')' : p.dice) + ' ' + p.type).join(' + ');
+    const short = w.kind === 'self' ? (/half/i.test(w.label) ? 'at half HP' : 'bloodied') : w.kind === 'target' ? 'target bloodied' : w.kind === 'range' ? 'at range' : w.kind === 'hands' ? 'two hands'
+      : w.label.replace(/^(?:if|when|while|with|in) /i, '').replace(/^(?:the|a|an) [a-z' -]+? (is|has|uses) /i, '').slice(0, 28);
+    const auto = w.kind === 'self' || w.kind === 'target' || (w.kind === 'range' && t && this._ftBetween(c, t) != null);
+    const title = (on ? 'Dealing ' : 'Deals ') + dmg + ' ' + w.label + (auto ? '' : on ? ' — click for the other damage' : ' — click to use it');
+    return auto ? ` <span class="tv-save tv-alt ${on ? 'on' : ''}" title="${esc(title)}">${on ? '✓ ' : 'or '}${esc(short)}</span>`
+      : ` <button class="tv-save tv-alt ${on ? 'on' : ''}" data-tv="alttog" data-ai="${i}" aria-pressed="${on}" title="${esc(title)}">${on ? '✓ ' : ''}${esc(short)}</button>`;
+  },
   _rollAttack(ai, opts){
     const o = opts || {};
     const c = o.attacker || this._active();
@@ -5364,7 +5399,9 @@ registerPanel('turnview', {
       }
     } else {
       // Damage that comes only with advantage is left off a roll without it.
-      parts = (a.parts || []).filter(pt => !pt.ifAdv || mode > 0).map(pt => {
+      // (and its other damage when that's the one: a swarm at half its hit
+      // points, two hands on the haft — _partsNow)
+      parts = this._partsNow(c, t, a).filter(pt => !pt.ifAdv || mode > 0).map(pt => {
         const r = this._roll(crit ? dbl(pt.dice) : pt.dice);
         detail += (detail ? ' · ' : '') + pt.type + ' ' + r.detail;
         return { amt: r.total, type: pt.type };
@@ -7994,6 +8031,10 @@ registerPanel('turnview', {
       else if (act === 'ogend'){ this._putOut(this._active(), el.dataset.k, el.dataset.how); }
       else if (act === 'selfdetach'){ this._selfDetach(this._active()); }
       else if (act === 'engesc'){ this._escapeEngulf(this._active()); }
+      else if (act === 'alttog'){
+        const c = this._active(), a = c && this._attacksFor(c)[+el.dataset.ai];
+        if (c && a && a.altWhen){ c.altOn = Object.assign({}, c.altOn, { [a.name]: !(c.altOn && c.altOn[a.name]) }); if (!c.altOn[a.name]) delete c.altOn[a.name]; if (!Object.keys(c.altOn).length) c.altOn = undefined; save(); this._render(); }
+      }
       else if (act === 'unswallow' || act === 'regurg'){
         const c = this._active(), C = panelDefs.combat;
         const who = !c ? [] : act === 'unswallow' ? (c.swallowedBy ? [c] : []) : this._swallowedIn(c);

@@ -34545,6 +34545,50 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 727 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; TV._armed = keepArm; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
+    // -- Round 728: a monster's other damage. "Hit: 5 (2d4) piercing damage, or 2 (1d4) piercing damage if the swarm has half of its hit points or fewer" — the parser kept the other damage and nothing read it: a swarm at half its hit points bit for full, a 2024 quaggoth Bloodied for its smaller claw, a blood hawk's beak at a Bloodied target for less, and "or 6 (1d10 + 1) slashing damage if used with two hands" (345 weapons) had no way to be chosen. Now the half-HP and Bloodied ones are dealt when they apply, and the rest (two hands, enlarged, shillelagh, at range without tokens) are a chip on the row the DM clicks --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepTd = T._d, keepArm = T._armed;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        const row = (n, src, an) => sktParseMonsterAttacks(find(n, src)._raw || find(n, src)).find(a => a.name.startsWith(an));
+        const sb = row('Swarm of Bats', 'MM', 'Bites'), qg = row('Quaggoth', 'XMM', 'Claw'), bh = row('Blood Hawk', 'XMM', 'Beak'), hg = row('Hobgoblin', 'MM', 'Longsword'), bj = row('Bugbear Chief', 'MM', 'Javelin');
+        const k = r => r && r.altWhen && r.altWhen.kind;
+        ok('when the other damage is dealt: a swarm’s at half its hit points, a quaggoth’s Bloodied (its own), a blood hawk’s (its target’s), a hobgoblin’s two-handed, a bugbear chief’s javelin at range', k(sb) === 'self' && k(qg) === 'self' && k(bh) === 'target' && k(hg) === 'hands' && k(bj) === 'range', JSON.stringify([sb, qg, bh, hg, bj].map(r => r && r.altWhen)));
+        const zl = row('Zariel', 'MPMM', 'Longsword'), mi = row('Minotaur Infiltrator', 'BMT', 'Gore');
+        ok('read off the sentence: Zariel’s longsword “when used with two hands” (two hands), a minotaur infiltrator’s gore “while enlarged”', k(zl) === 'hands' && k(mi) === 'other' && /while enlarged/.test(mi.altWhen.label), JSON.stringify([zl && zl.altWhen, mi && mi.altWhen]));
+        state.combatants = [];
+        C.addMonster(find('Swarm of Bats', 'MM')); C.addMonster(find('Ogre', 'MM')); C.addMonster(find('Hobgoblin', 'MM')); C.addMonster(find('Blood Hawk', 'XMM')); await sleep(20);
+        const [sid, oid, hid, bid] = state.combatants.map(c => c.id), get = id => state.combatants.find(c => c.id === id);
+        state.combatants.forEach((c, i) => c.initiative = 20 - i); Object.assign(get(oid), { hp: 200, hpMax: 200 });
+        state.combatRound = 1; state.activeCombatantId = sid; T._armed = oid; save();
+        window.sktD = n => (n === 20 ? 18 : n); T._d = n => window.sktD(n);
+        openPanel('turnview'); await sleep(300); T._render(); await sleep(20);
+        const ai = n => T._attacksFor(state.combatants.find(c => c.id === state.activeCombatantId)).findIndex(a => a.name.startsWith(n));
+        const body = () => (T._body || document).innerHTML;
+        ok('the swarm unhurt: its bites 5 (2d4), a note “or at half HP”', /5 \(2d4\) piercing/.test(body()) && /tv-alt [^"]*"[^>]*>or at half HP</.test(body()), (body().match(/Bites[\s\S]{0,400}/) || [''])[0]);
+        T._rollAttack(ai('Bites'));
+        ok('…rolled: 2d4 (4+4)', /\[piercing 4\+4\]/.test(T._result || ''), T._result);
+        get(sid).hp = Math.floor(get(sid).hpMax / 2); T._render(); await sleep(20);
+        ok('…at half its hit points: 2 (1d4), “✓ at half HP”', /to hit · 2 \(1d4\) piercing/.test(body()) && /✓ at half HP/.test(body()), (body().match(/Bites[\s\S]{0,400}/) || [''])[0]);
+        T._rollAttack(ai('Bites'));
+        ok('…rolled: 1d4 (4)', /\[piercing 4\]/.test(T._result || ''), T._result);
+        state.activeCombatantId = hid; T._render(); await sleep(20);
+        const btn = Array.from(document.querySelectorAll('[data-tv="alttog"]')).find(b => /two hands/.test(b.textContent));
+        ok('a hobgoblin’s longsword: 1d8+1, and a “two hands” chip to click', !!btn && /5 \(1d8\+1\) slashing/.test(body()), (body().match(/Longsword[\s\S]{0,500}/) || [''])[0]);
+        if (btn) btn.click(); await sleep(30);
+        ok('…clicked: 1d10+1, kept on the hobgoblin', /to hit · 6 \(1d10\+1\) slashing/.test(body()) && !!(get(hid).altOn || {}).Longsword, JSON.stringify(get(hid).altOn));
+        T._rollAttack(ai('Longsword'));
+        ok('…rolled two-handed: 1d10 (10+1)', /\[slashing 10\+1[ \]]/.test(T._result || ''), JSON.stringify(T._result));
+        state.activeCombatantId = bid; T._render(); await sleep(20);
+        T._rollAttack(ai('Beak'));
+        ok('a blood hawk’s beak at the ogre unhurt: 1d4 (4+2)', /\[piercing 4\+2\]/.test(T._result || ''), T._result);
+        get(oid).hp = 90; T._rollAttack(ai('Beak'));
+        ok('…the ogre Bloodied: 1d8 (8+2)', /\[piercing 8\+2\]/.test(T._result || ''), T._result);
+      } catch(e){ ok('round 728 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
