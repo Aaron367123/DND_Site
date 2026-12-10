@@ -1387,7 +1387,8 @@ function cbQuickBuild(){
       const lim = sktSchoolLimit(v, R);
       let offLeft = lim ? lim.free - lim.off : Infinity;
       const ok = n => { if (!lim || !lim.outside(n)) return true; if (offLeft > 0){ offLeft--; return true; } return false; };
-      if (want && (lst.spells || []).length < want) lst.spells = (lst.spells || []).concat(src.filter(n => !(lst.spells || []).includes(n) && ok(n))).slice(0, want);
+      { const extra = (lst.spells || []).length - sktPickedSpells(v, R, lst.spells).length;
+        if (want && (lst.spells || []).length - extra < want) lst.spells = (lst.spells || []).concat(src.filter(n => !(lst.spells || []).includes(n) && ok(n))).slice(0, want + extra); }
     });
     // Another class's subclass and skill.
     sktClassLevels(b, R).slice(1).forEach(p => {
@@ -2119,7 +2120,10 @@ function cbSpellChecks(options, chosen, max, attr, valueOf, block){
   const shown = options.filter(n => cbSpellPass(n, chosen.map ? chosen.map(x => String(x).split('|').pop()) : []));
   const vals = chosen;
   // (Table rules: the limits off — as many as the player likes.)
-  const full = max != null && vals.length >= max && sktRuleOn('spellLimits');
+  // (one always prepared anyway doesn't count: see sktPickedSpells)
+  const sp = CB.R ? chosen.filter(x => attr === 'cb-spell' || (attr === 'cb-mcspell' && String(x).split('|')[1] === 'spells')).map(x => String(x).split('|').pop()) : [];
+  const counted = vals.length - (sp.length ? sp.length - sktPickedSpells(CB.build, CB.R, sp).length : 0);
+  const full = max != null && counted >= max && sktRuleOn('spellLimits');
   if (!shown.length) return '<div class="cb-dim">No spells match.</div>';
   // A spell's text opens right under it, across the list (it opened above
   // the whole list, and the step scrolled up to it — away from your place).
@@ -2154,7 +2158,7 @@ CB_RENDER.spells = () => {
     html += cbSpellRows(R, maxLv, book, lv => sktSpellOptions(R, b, lv).map(s => s.name).filter(n => !always.includes(n)), opts => cbSpellChecks(opts, book, sc.spellbook, 'cb-book'));
   }
   if (want){
-    html += '<h4>' + (sc.prepared ? 'Prepared spells' : 'Spells known') + '</h4>' + cbCounter((b.spells || []).length, want, 'chosen') + cbChosenLine(b.spells);
+    html += '<h4>' + (sc.prepared ? 'Prepared spells' : 'Spells known') + '</h4>' + cbCounter(sktPickedSpells(b, R, b.spells).length, want, 'chosen') + cbChosenLine(b.spells);
     // A 2014 Eldritch Knight or Arcane Trickster: two schools, and a few from any.
     const lim = sktSchoolLimit(b, R);
     let block = null;
@@ -2212,7 +2216,7 @@ function cbMultiSpellsHtml(){
     }
     const want = s.prepared || s.known;
     if (want){
-      h += '<h4>' + (s.prepared ? 'Prepared spells' : 'Spells known') + '</h4>' + cbCounter((m.spells || []).length, want, 'chosen') + cbChosenLine(m.spells)
+      h += '<h4>' + (s.prepared ? 'Prepared spells' : 'Spells known') + '</h4>' + cbCounter(sktPickedSpells(b, R, m.spells).length, want, 'chosen') + cbChosenLine(m.spells)
         + (lim ? '<div class="' + (lim.off > lim.free ? 'cb-warn' : 'cb-dim') + '">' + cbEsc(lim.text.charAt(0).toUpperCase() + lim.text.slice(1)) + ' spells, but for ' + lim.free + ' from any school (' + lim.off + ' chosen).</div>' : '');
       if (book) h += chk(book.filter(n => !always.includes(n)), m.spells, want, 'spells');
       else h += cbSpellRows(R, s.maxSpellLevel, m.spells, lv => sktSpellOptions(R, v, lv).map(o => o.name).filter(n => !always.includes(n)), opts => chk(opts, m.spells, want, 'spells'));
@@ -2683,7 +2687,7 @@ function cbOnChange(e){
     return cbSet(b => {
       const m = b.multi[+i]; m[kind] = m[kind] || [];
       const max = kind === 'cantrips' ? x.sc.cantrips : kind === 'spellbook' ? x.sc.spellbook : (x.sc.prepared || x.sc.known);
-      cbToggle(m[kind], name, max);
+      cbToggle(m[kind], name, kind === 'spells' && max != null ? max + m.spells.length - sktPickedSpells(b, CB.R, m.spells).length : max);
       if (kind === 'spellbook') m.spells = (m.spells || []).filter(n => m.spellbook.includes(n));
     });
   }
@@ -2756,7 +2760,7 @@ function cbOnChange(e){
   if (d.cbCantrip){ const sc = sktBuildSpellcasting(CB.build, CB.R, sktBuildAbilities(CB.build, CB.R)); return cbSet(b => cbToggle(b.cantrips, d.cbCantrip, sc.cantrips)); }
   if (d.cbSpell){
     const sc = sktBuildSpellcasting(CB.build, CB.R, sktBuildAbilities(CB.build, CB.R));
-    return cbSet(b => cbToggle(b.spells, d.cbSpell, sc.prepared || sc.known));
+    return cbSet(b => { const want = sc.prepared || sc.known; cbToggle(b.spells, d.cbSpell, want == null ? null : want + (b.spells || []).length - sktPickedSpells(b, CB.R, b.spells).length); });
   }
   if (d.cbMastery) return cbSet(b => cbToggle(b.masteries, d.cbMastery, cbMasteryCount()));
   if (d.cbBook){

@@ -2196,7 +2196,7 @@ function csSpellsHtml(pc){
     (sc && (sc.classes || [{ primary: true, sc, cls: pc.build.cls }]) || []).forEach(x => {
       const lst = x.primary ? pc.build : (x.entry || {}), want = x.sc.prepared || x.sc.known;
       if (!want) return;
-      const have = (lst.spells || []).length;
+      const have = sktPickedSpells(pc.build, CS.R, lst.spells).length;
       h += '<div class="cs-prepcount' + (have < want ? ' short' : '') + '">' + csE(_csTitle(x.cls)) + ': ' + (x.sc.prepared ? 'prepared' : 'known') + ' <b>' + have + ' / ' + want + '</b>'
         + (have < want && !CS.readOnly ? ' — <button class="cs-linkbtn" data-cs="manage">choose ' + (want - have) + ' more</button>' : '') + '</div>';
     });
@@ -2359,8 +2359,10 @@ function csManageSpellsHtml(pc){
     // couldn't read without leaving the sheet.
     // A 2014 Eldritch Knight or Arcane Trickster: two schools, and a few from any.
     const lim = typeof sktSchoolLimit === 'function' ? sktSchoolLimit(Object.assign({}, view, { spells: lst.spells || [] }), R) : null;
+    // (box() lists lst.spells for 'spells': those that count, once)
+    const pickedN = sktPickedSpells(b, R, lst.spells).length;
     const box = (opts, chosen, max, kind) => '<div class="cs-preplist">' + opts.map(n => {
-      const on = (chosen || []).includes(n), full = (max != null && (chosen || []).length >= max && sktRuleOn('spellLimits')) || (kind === 'spells' && lim && lim.off >= lim.free && lim.outside(n));
+      const on = (chosen || []).includes(n), full = (max != null && (kind === 'spells' ? pickedN : (chosen || []).length) >= max && sktRuleOn('spellLimits')) || (kind === 'spells' && lim && lim.off >= lim.free && lim.outside(n));
       const s = csSpell(n), ok = 'pp:' + kind + ':' + n, open = CS.open[ok];
       const tags = (s && s.concentration ? '<i class="cs-tag" title="Concentration">C</i>' : '') + (s && s.ritual ? '<i class="cs-tag" title="Ritual">R</i>' : '') + csSpellVerTag(pc, n);
       return '<div class="cs-spell cs-prep' + (on ? ' on' : '') + '">'
@@ -2382,7 +2384,7 @@ function csManageSpellsHtml(pc){
       }
     }
     if (want){
-      h += '<h5>' + (s.prepared ? 'Prepared' : 'Known') + ' ' + (lst.spells || []).length + ' / ' + want + '</h5>'
+      h += '<h5>' + (s.prepared ? 'Prepared' : 'Known') + ' ' + sktPickedSpells(b, R, lst.spells).length + ' / ' + want + '</h5>'
         + (lim ? '<div class="' + (lim.off > lim.free ? 'cb-warn' : 'cb-dim') + '">' + csE(lim.text.charAt(0).toUpperCase() + lim.text.slice(1)) + ' spells, but for ' + lim.free + ' from any school (' + lim.off + ' chosen).</div>' : '');
       if (book) h += box(book.filter(n => !always.includes(n)), lst.spells, want, 'spells');
       else for (let lv = 1; lv <= s.maxSpellLevel; lv++){

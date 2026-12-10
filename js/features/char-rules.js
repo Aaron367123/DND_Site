@@ -3466,6 +3466,14 @@ function sktArcanumOptions(build, R, lv){
   return p ? sktSpellOptions(R, sktClassView(build, R, p), lv).map(s => s.name) : [];
 }
 
+// The spells picked to prepare (or know) that count against the limit: not
+// one the character has always prepared anyway. A druid who prepared Fog
+// Cloud before taking the Polar circle (which always prepares it) had it
+// use one of their picks, with no box to untick it.
+function sktPickedSpells(build, R, list){
+  const a = new Set(sktBuildAlwaysPrepared(build, R).map(n => String(n).toLowerCase()));
+  return (list || []).filter(n => !a.has(String(n).toLowerCase()));
+}
 // Domain spells, oath spells and the like — always prepared, from the
 // subclass (and 2014 species) additionalSpells, up to the current level.
 function sktBuildAlwaysPrepared(build, R){
@@ -3896,8 +3904,9 @@ function sktBuildTodo(build, R){
       const want = s.prepared || s.known;
       if (s.spellbook && (lst.spellbook || []).length < s.spellbook)
         todo.push({ step: 'spells', what: pre + _sktCountOf(s.spellbook - (lst.spellbook || []).length, 'spell') + ' for the spellbook' });
-      if (want && (lst.spells || []).length < want) todo.push({ step: 'spells', what: pre + _sktCountOf(want - (lst.spells || []).length, 'spell'), soft: true });
-      sktSpellExcess(lst, s, R).forEach(x => todo.push({ step: 'spells', what: pre + x }));
+      const picked = sktPickedSpells(build, R, lst.spells);
+      if (want && picked.length < want) todo.push({ step: 'spells', what: pre + _sktCountOf(want - picked.length, 'spell'), soft: true });
+      sktSpellExcess(Object.assign({}, lst, { spells: picked }), s, R).forEach(x => todo.push({ step: 'spells', what: pre + x }));
     });
   }
   sktFeatSpells(build, R).forEach(g => { if (g.missing) todo.push({ step: 'spells', what: 'the spells from ' + g.feat }); });

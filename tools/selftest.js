@@ -34706,6 +34706,52 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 732 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { try { cbClose(); } catch(e){} }
     }
+    // -- Round 733: a spell picked to prepare that's now always prepared. A druid who prepared Fog Cloud before taking the Polar circle (which always prepares it) had it count as one of their 10 prepared spells, and neither the builder nor the sheet listed it to untick (always-prepared spells are left out of the lists). Now it doesn't count: 9 / 10, choose 1 more, and the tenth box can be ticked --
+    if (!PLAYER){
+      const keepParty = JSON.stringify(state.party);
+      try {
+        const R = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'Polar Test', cls: 'Druid', level: 6, subclass: 'Land', subclassPick: 'Polar Land', species: 'Human', background: 'Guide' });
+        const sc = sktBuildSpellcasting(b, R, sktBuildAbilities(b, R)), want = sc.prepared;
+        const always = sktBuildAlwaysPrepared(b, R);
+        ok('a 6th-level Polar druid always has Fog Cloud prepared, and prepares 10 more', always.includes('Fog Cloud') && want === 10, always.join(', ') + ' / ' + want);
+        const opts = [1, 2, 3].map(lv => sktSpellOptions(R, b, lv).map(o => o.name)).flat().filter(n => !always.includes(n));
+        b.spells = ['Fog Cloud'].concat(opts.slice(0, 9));
+        ok('Fog Cloud among 10 picks: 9 count', sktPickedSpells(b, R, b.spells).length === 9, sktPickedSpells(b, R, b.spells).length);
+        const todo = sktBuildTodo(b, R).filter(t => t.step === 'spells').map(t => t.what).join(' | ');
+        ok('…the rules’ to-do: 1 spell', todo.split(' | ').includes('1 spell') && !/remove/.test(todo), todo);
+        // The sheet: a character with it.
+        const rec = sktComputeCharacter(JSON.parse(JSON.stringify(b)), R);
+        const pc = Object.assign({ id: 'polar_t', name: 'Polar Test' }, rec, { build: JSON.parse(JSON.stringify(b)) });
+        state.party = state.party.concat([pc]);
+        openCharSheet('polar_t'); for (let k = 0; k < 60 && !(CS && CS.R); k++) await sleep(100);
+        const tab = document.querySelector('[data-cs-tab="spells"]'); if (tab) tab.click(); await sleep(150);
+        const pcnt = document.querySelector('.cs-prepcount');
+        ok('the sheet: Druid: prepared 9 / 10 — choose 1 more', !!pcnt && /prepared 9 \/ 10/.test(pcnt.textContent) && /choose 1 more/.test(pcnt.textContent), pcnt ? pcnt.textContent : 'none');
+        CS.manage = true; csRender(); await sleep(150);
+        const h5 = [...document.querySelectorAll('h5')].find(h => /^Prepared /.test(h.textContent));
+        ok('…Manage spells: Prepared 9 / 10', !!h5 && /Prepared 9 \/ 10/.test(h5.textContent), h5 ? h5.textContent : 'none');
+        const free = [...document.querySelectorAll('[data-cs-prep^="-1|spells|"]')].filter(e => !e.checked);
+        ok('…and an unticked box can still be ticked', free.length > 0 && free.every(e => !e.disabled), free.length + ' ' + free.filter(e => e.disabled).length);
+        try { csClose(); } catch(e){ const x = document.querySelector('[data-cs="close"]'); if (x) x.click(); }
+        await sleep(100);
+        // The builder.
+        await openCharBuilder({ edition: '2024' }); for (let k = 0; k < 80 && !CB.R; k++) await sleep(100);
+        Object.assign(CB.build, JSON.parse(JSON.stringify(b))); CB.welcome = false; CB.step = 'spells'; cbRender(); await sleep(100);
+        const root = document.getElementById('cb-root');
+        const cnt = [...root.querySelectorAll('h4')].find(h => /^Prepared spells/.test(h.textContent));
+        const counter = cnt && cnt.nextElementSibling;
+        ok('the builder: 9 of 10 chosen', !!counter && /\b9\b/.test(counter.textContent) && /\b10\b/.test(counter.textContent), counter ? counter.textContent : 'none');
+        const box = [...root.querySelectorAll('[data-cb-spell]')].find(e => !e.checked);
+        ok('…an unticked spell isn’t greyed out', !!box && !box.disabled, box ? 'disabled' : 'none');
+        box.click(); await sleep(60);
+        ok('…and ticking it makes 10 picks that count (11 with Fog Cloud)', CB.build.spells.length === 11 && sktPickedSpells(CB.build, CB.R, CB.build.spells).length === 10, CB.build.spells.length);
+        const box2 = [...document.getElementById('cb-root').querySelectorAll('[data-cb-spell]')].find(e => !e.checked);
+        ok('…then the list is full', !!box2 && box2.disabled, box2 ? 'enabled' : 'none');
+        try { cbClose(); } catch(e){}
+      } catch(e){ ok('round 733 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.party = JSON.parse(keepParty); save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
