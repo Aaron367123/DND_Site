@@ -5567,8 +5567,8 @@ registerPanel('turnview', {
       (h => h.length ? 'Grappling ' + h.map(o => esc(o.name)).join(', ') : '')(typeof sktHeldBy === 'function' ? sktHeldBy(c) : []),
       this._hasCond(c, 'grappled') && c.grappledBy ? 'Grappled by ' + esc(c.grappledBy.name) + (c.grappledBy.escape ? ' (escape DC ' + c.grappledBy.escape + ')' : '') : '',
       // Swallowed, and what's inside it (Get out / Regurgitate below)
-      c.swallowedBy ? 'Swallowed by ' + esc(c.swallowedBy.name) + (c.swallowedBy.dead ? ' — its corpse' + (c.swallowedBy.escapeFt ? ': out with ' + c.swallowedBy.escapeFt + ' ft of movement' : '') : '') : '',
-      (w => w.length ? 'Swallowed: ' + w.map(o => esc(o.name)).join(', ') : '')(this._swallowedIn(c)),
+      c.swallowedBy ? (c.swallowedBy.verb ? (c.swallowedBy.verb === 'trapped' ? 'Trapped in ' : 'Engulfed by ') : 'Swallowed by ') + esc(c.swallowedBy.name) + (c.swallowedBy.dead ? ' — its corpse' + (c.swallowedBy.escapeFt ? ': out with ' + c.swallowedBy.escapeFt + ' ft of movement' : '') : '') : '',
+      (w => w.length ? (w[0].swallowedBy.verb ? (w[0].swallowedBy.verb === 'trapped' ? 'Holding: ' : 'Engulfed: ') : 'Swallowed: ') + w.map(o => esc(o.name)).join(', ') : '')(this._swallowedIn(c)),
       // On fire, Burning, covered in acid: what it takes each turn
       ...Object.keys(c.ongoing || {}).map(k => { const d = c.ongoing[k]; return !d ? '' : d.attach && !d.parts.length ? esc(d.label.charAt(0).toUpperCase() + d.label.slice(1)) : esc(d.label.charAt(0).toUpperCase() + d.label.slice(1)) + ' · ' + esc(d.parts.map(p => (String(p.dice) === String(p.avg) ? p.avg : p.dice) + ' ' + (p.type || 'hit points')).join(' + ')) + ' a turn' + (d.attach ? ' (on its turns)' : ''); }),
       c.attachedTo ? 'Attached to ' + esc(c.attachedTo.name) + (c.attachedTo.adv ? ' · advantage against it' : '') + (c.attachedTo.noAtk === 'all' ? ' · it doesn’t attack' : c.attachedTo.noAtk ? ' · no ' + esc(c.attachedTo.noAtk) : '') : ''].filter(Boolean);
@@ -5584,8 +5584,9 @@ registerPanel('turnview', {
         : d.check ? `<button class="tv-econ-more" data-tv="ogend" data-k="${esc(k)}" data-how="check" title="Its action, and a DC ${d.check.dc} ${esc(d.check.ab.toUpperCase())} check: made, the fire is out">Put out (DC ${d.check.dc})</button>`
         : `<button class="tv-econ-more" data-tv="ogend" data-k="${esc(k)}" data-how="act" title="Its action: ${d.key === 'covered' ? 'scraped or washed off' : 'the fire doused'}">${d.key === 'covered' ? 'Scrape off' : 'Put out'}</button>`; }).join('')}
       ${c.attachedTo ? `<button class="tv-econ-more" data-tv="selfdetach" title="5 ft of its movement">Detach</button>` : ''}
-      ${c.swallowedBy ? `<button class="tv-econ-more" data-tv="unswallow" title="${esc(c.swallowedBy.dead ? 'Crawls out of the corpse' + (c.swallowedBy.escapeFt ? ' (' + c.swallowedBy.escapeFt + ' ft of movement)' : '') + ', prone' : 'Regurgitated or out: no longer blinded or restrained by it, and prone')}">Get out</button>` : ''}
-      ${this._swallowedIn(c).length ? `<button class="tv-econ-more" data-tv="regurg" title="${esc('Everything it swallowed comes out, prone' + ((r => r ? '. If it takes ' + r.dmg + ' damage or more on a single turn from inside, a DC ' + r.dc + ' Constitution save at the end of that turn, or this' : '')((this._swallowedIn(c)[0].swallowedBy || {}).regurg)))}">Regurgitate</button>` : ''}
+      ${c.swallowedBy && c.swallowedBy.verb && c.swallowedBy.escape ? (e => `<button class="tv-econ-more" data-tv="engesc" title="${esc(e.how === 'check' ? 'Its action: a DC ' + e.dc + ' ' + e.ab.toUpperCase() + ' check. Made, it escapes to a space within 5 ft' : 'A DC ' + e.dc + ' ' + e.ab.toUpperCase() + ' save, at the ' + (e.at || 'end') + ' of its turn. Made, it escapes')}">Escape (DC ${e.dc} ${esc(e.ab.toUpperCase())}${e.how === 'save' ? ' save' : ''})</button>`)(c.swallowedBy.escape) : ''}
+      ${c.swallowedBy ? `<button class="tv-econ-more" data-tv="unswallow" title="${esc(c.swallowedBy.dead ? 'Crawls out of the corpse' + (c.swallowedBy.escapeFt ? ' (' + c.swallowedBy.escapeFt + ' ft of movement)' : '') + ', prone' : c.swallowedBy.verb ? 'Out, however it got out: no longer ' + (c.swallowedBy.blinded ? 'blinded or ' : '') + 'restrained by it' : 'Regurgitated or out: no longer blinded or restrained by it, and prone')}">${c.swallowedBy.verb && c.swallowedBy.escape ? 'Out' : 'Get out'}</button>` : ''}
+      ${this._swallowedIn(c).length ? `<button class="tv-econ-more" data-tv="regurg" title="${esc((this._swallowedIn(c)[0].swallowedBy.verb ? 'Lets out what it holds' : 'Everything it swallowed comes out, prone') + ((r => r ? '. If it takes ' + r.dmg + ' damage or more on a single turn from inside, a DC ' + r.dc + ' Constitution save at the end of that turn, or this' : '')((this._swallowedIn(c)[0].swallowedBy || {}).regurg)))}">${this._swallowedIn(c)[0].swallowedBy.verb ? 'Release' : 'Regurgitate'}</button>` : ''}
       ${c.id === state.activeCombatantId && this._hasCond(c, 'prone') && !this._incap(c) && (c.hp || 0) > 0 ? '<button class="tv-econ-more" data-tv="standup" title="Standing up costs half its Speed">Stand up</button>' : ''}
       <button class="tv-econ-more ${this._stdOpen ? 'on' : ''}" data-tv="stdopen" aria-expanded="${this._stdOpen}"
         title="Dash, Disengage, Dodge, Help, Hide, Ready">${this._stdOpen ? '▾' : '▸'} Other actions</button>
@@ -5970,6 +5971,34 @@ registerPanel('turnview', {
     save(); C._render?.(); if (c.isPC) panelDefs.party?._render?.(); this._render();
     return made;
   },
+  // Out of what engulfed it, on its own turn: a gelatinous cube's "by taking
+  // an action to make a DC 12 Strength check" (a character's total is the
+  // player's, typed, or rolled here), a mud hulk's or a groff's save repeated
+  // at the end of its turns, a dream eater's at the start (rolled, or typed).
+  async _escapeEngulf(c, typed){
+    const C = panelDefs.combat, sb = c && c.swallowedBy, e = sb && sb.escape;
+    if (!e || !C) return false;
+    const AB = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+    let total = typeof typed === 'number' ? typed : null, detail = '';
+    if (total == null && c.isPC && typeof showConfirm === 'function' && typed !== 'roll'){
+      const v = await showConfirm(c.name + ' tries to escape ' + sb.name + ': a DC ' + e.dc + ' ' + AB[e.ab] + (e.how === 'check' ? ' check (its action).' : ' saving throw.'), { title: 'Escape', confirmLabel: e.how === 'check' ? 'Check' : 'Save',
+        input: { label: 'Their ' + (e.how === 'check' ? 'check' : 'save') + ' total (blank: roll it)', min: -10, max: 60 } });
+      if (v === false) return false;
+      if (typeof v === 'number') total = v;
+    }
+    this._snapshot(`${c.name} · Escape`);
+    if (total == null){
+      const r = e.how === 'check' ? this._rollCheck(c, AB[e.ab].toLowerCase(), this._skillBonus(c, '', e.ab)) : C.rollSave(c, e.ab, e.dc);
+      total = r.total; detail = r.detail || '';
+    }
+    if (e.how === 'check') this._spend(c, 'actionUsed');
+    const made = total != null && total >= e.dc;
+    if (made) C._unswallow(c, 'escaped');
+    const txt = `<strong>${esc(c.name)}</strong> tries to escape ${esc(sb.name)} — ${esc(AB[e.ab])} ${e.how === 'check' ? 'check' : 'save'} ${total == null ? 'fails' : total}${detail ? ' (' + esc(detail) + ')' : ''} vs DC ${e.dc} — ${made ? 'out' : 'still ' + esc(sb.verb)}`;
+    this._setResult(txt, true); this._log.unshift(txt);
+    save(); C._render?.(); if (c.isPC) panelDefs.party?._render?.(); this._render();
+    return made;
+  },
   // Letting go, on its own turn: "can detach itself by spending 5 feet of its movement".
   _selfDetach(c){
     const C = panelDefs.combat;
@@ -5990,7 +6019,7 @@ registerPanel('turnview', {
     if (oh.drain) return 'max HP ' + (oh.amt != null ? '−' + oh.amt : 'down by the ' + (oh.drain.type ? oh.drain.type + ' ' : '') + 'damage');
     // Forced movement (Thunderous Smite, Pushing Attack, an Open Hand push):
     // the token moved on the map. It was only said.
-    if (oh.swallow) return 'swallowed';
+    if (oh.swallow) return oh.swallow.verb || 'swallowed';
     const cd = String(oh.cond || '').toLowerCase(), pu = oh.push ? 'pushed ' + oh.push + ' ft away' : '';
     const og = oh.ongoing ? oh.ongoing.label : '', at = oh.attach ? 'latched on' : '';
     return [pu, cd, og, at].filter(Boolean).join(' and ');
@@ -6306,7 +6335,7 @@ registerPanel('turnview', {
     }
     const got = [x.cond].concat(x.also ? [x.also] : []).filter(n => n && !immune.includes(n));
     const condTxt = !x.cond ? '' : fail && immune.length ? (got.length ? 'is ' + esc(got.join(' and ').toLowerCase()) + ' but ' : '') + 'can’t be ' + esc(immune.join(' or ').toLowerCase()) + (C0._condImmune(t, immune[0]) !== 'immune' ? ' (' + esc(C0._condImmune(t, immune[0])) + ')' : '')
-      : x.swallow && t.swallowedBy ? 'is swallowed' + (t.swallowedBy.blinded ? ' — blinded and restrained' : ' — restrained')
+      : x.swallow && t.swallowedBy ? 'is ' + (t.swallowedBy.verb || 'swallowed') + (t.swallowedBy.blinded ? ' — blinded and restrained' : ' — restrained')
       : 'is ' + esc(x.cond.toLowerCase()) + (x.also ? ' and ' + esc(x.also.toLowerCase()) : '');
     const ogTxt = [fail && x.ongoing && t.ongoing && t.ongoing[x.ongoing.key] ? 'is ' + esc(x.ongoing.label) + ' — ' + esc(x.ongoing.parts.map(p => (String(p.dice) === String(p.avg) ? p.avg : p.dice) + ' ' + p.type).join(' + ')) + ' at the start of each of its turns' : '',
       fail && x.attach && t.ongoing && t.ongoing['att:' + x.srcId] ? 'has ' + esc(x.srcName) + ' attached' + (x.attach.parts.length ? ' — ' + esc(x.attach.parts.map(p => (String(p.dice) === String(p.avg) ? p.avg : p.dice) + ' ' + (p.type || 'hit points')).join(' + ')) + ' at the start of each of its turns' : '') : ''].filter(Boolean).join(' and ');
@@ -7466,7 +7495,8 @@ registerPanel('turnview', {
     let condNote = '';
     if (!half && !rider && a.cond && C && typeof C._inflictCond === 'function'){
       const got = C._inflictCond(t, a.cond.dot || a.cond.swallow ? Object.assign({ name: c.name + '’s ' + a.name }, a.cond) : a.cond, a.save.dc, a.save.ability, c);
-      condNote = got === 'applied' ? ' — ' + (typeof sktCondText === 'function' ? sktCondText(a.cond) : a.cond.cond).toLowerCase()
+      condNote = got === 'applied' && a.cond.swallow && t.swallowedBy ? ' — ' + (a.cond.swallow.verb || 'swallowed')
+        : got === 'applied' ? ' — ' + (typeof sktCondText === 'function' ? sktCondText(a.cond) : a.cond.cond).toLowerCase()
         : got === 'immune' ? ' — immune to ' + a.cond.cond.toLowerCase() : got === 'had' ? ' — already ' + a.cond.cond.toLowerCase() : '';
       // (rolled at the table: by how much isn't known here)
       if (a.cond.by5 && got !== 'immune') condNote += ' (if it failed by 5 or more, ' + a.cond.by5.cond.toLowerCase() + ' too)';
@@ -7938,13 +7968,14 @@ registerPanel('turnview', {
       else if (act === 'castrun' || act === 'castdrop'){ this._castReqAct(el.dataset.p, el.dataset.id, act === 'castrun'); }
       else if (act === 'ogend'){ this._putOut(this._active(), el.dataset.k, el.dataset.how); }
       else if (act === 'selfdetach'){ this._selfDetach(this._active()); }
+      else if (act === 'engesc'){ this._escapeEngulf(this._active()); }
       else if (act === 'unswallow' || act === 'regurg'){
         const c = this._active(), C = panelDefs.combat;
         const who = !c ? [] : act === 'unswallow' ? (c.swallowedBy ? [c] : []) : this._swallowedIn(c);
         if (who.length && C && typeof C._unswallow === 'function'){
           this._snapshot(`${c.name} · ${act === 'regurg' ? 'Regurgitate' : 'Out'}`);
-          who.forEach(x => { const sb = x.swallowedBy; C._unswallow(x, act === 'regurg' ? 'regurgitated' : sb.dead ? 'out of the corpse' : 'out');
-            this._log.unshift(`<strong>${esc(x.name)}</strong> — out of ${esc(sb.name)}, prone`); });
+          who.forEach(x => { const sb = x.swallowedBy; C._unswallow(x, act === 'regurg' ? (sb.verb ? 'released' : 'regurgitated') : sb.dead ? 'out of the corpse' : 'out');
+            this._log.unshift(`<strong>${esc(x.name)}</strong> — out of ${esc(sb.name)}${sb.verb ? '' : ', prone'}`); });
           save(); C._render?.(); panelDefs.party?._render?.(); this._render();
         }
       }

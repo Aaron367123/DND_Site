@@ -2340,6 +2340,48 @@ function sktSwallowOf(desc){
   out.escapeFt = e ? +e[1] : null;
   return out;
 }
+// What an engulf does, off its text — a swallow by another name: a gelatinous
+// cube's ("the creature takes 10 (3d6) acid damage and is engulfed. The
+// engulfed creature can't breathe, is restrained, and takes 21 (6d6) acid
+// damage at the start of each of the cube's turns … An engulfed creature can
+// try to escape by taking an action to make a DC 12 Strength check"), a
+// shambling mound's ("The engulfed target is blinded, restrained, and unable
+// to breathe, and it must succeed on a DC 14 Constitution saving throw at the
+// start of each of the mound's turns or take 13 (2d8 + 4) bludgeoning
+// damage"), a mud hulk's or a groff's (escaped by repeating the save at the
+// end of each of its turns), a dream eater's, a mantrap's ("trapped inside the
+// mantrap's leafy jaws"). → sktSwallowOf's, with { verb, escape?: { how:
+// 'check'|'save', dc, ab, at? }, first?: parts at once, saveEach?: { dc, ab } }.
+function sktEngulfOf(desc){
+  const s = String(desc || '').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1').replace(/\s+/g, ' ');
+  if (!/\bengulf(?:s|ed)?\b|\btrapped inside\b/i.test(s) || !/\brestrained\b/i.test(s) || /\battaches to the target\b/i.test(s)) return null;
+  const verb = /\bengulf(?:s|ed)\b/i.test(s) && !/\btrapped inside\b/i.test(s) ? 'engulfed' : 'trapped';
+  const T = '(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)';
+  const D = '(\\d+)(?: \\((\\d*d\\d+(?:\\s*[+−-]\\s*\\d+)?)\\))? ' + T + ' damage';
+  const part = (m, j) => ({ avg: +m[j], dice: String(m[j + 1] || m[j]).replace(/\s+/g, '').replace(/−/g, '-'), type: m[j + 2].toLowerCase() });
+  const AB = { strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha' };
+  const out = { verb, parts: [], at: 'start', whose: 'source' };
+  let m = new RegExp('\\btakes? (?:an additional )?' + D + ' at the (start|end) of each of (its|the target[\'’]s|[^.,]+?[\'’]s?) turns?\\b', 'i').exec(s);
+  if (m){ out.parts = [part(m, 1)]; out.at = m[4].toLowerCase(); out.whose = /^(its|the target)/i.test(m[5]) ? 'target' : 'source'; }
+  // (a shambling mound's: a save each turn, failed, the damage)
+  else if ((m = new RegExp('\\bmust succeed on a DC (\\d+) (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw at the (start|end) of each of (the [^.,]+?[\'’]s?|its) turns or take ' + D, 'i').exec(s))){
+    out.parts = [part(m, 5)]; out.at = m[3].toLowerCase(); out.whose = /^its/i.test(m[4]) ? 'target' : 'source'; out.saveEach = { dc: +m[1], ab: AB[m[2].toLowerCase()] };
+  }
+  out.blinded = s.split(/(?<=\.)\s+/).some(x => /\b(?:engulfed|trapped)\b/i.test(x) && /\bblinded\b/i.test(x));
+  // and what it takes at once: "the creature takes 10 (3d6) acid damage and is engulfed"
+  const f = new RegExp('\\b(?:takes|immediately takes) ' + D + '(?:,)? (?:and )?is engulfed\\b|\\bthe target immediately takes ' + D, 'i').exec(s);
+  if (f) out.first = [f[1] ? part(f, 1) : part(f, 4)];
+  let e = /\bescape by (?:taking an action to make|making) a DC (\d+) (Strength|Dexterity)(?: \((?:Athletics|Acrobatics)\))? check\b/i.exec(s);
+  if (e) out.escape = { how: 'check', dc: +e[1], ab: AB[e[2].toLowerCase()] };
+  else if ((e = /\bescapes at the (start|end) of its turn by making a DC (\d+) (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw\b/i.exec(s)))
+    out.escape = { how: 'save', dc: +e[2], ab: AB[e[3].toLowerCase()], at: e[1].toLowerCase() };
+  else if (/\b(?:can )?repeats? the sav(?:ing throw|e) at the end of (?:each of )?its turns\b/i.test(s)){
+    const sv = /\bDC (\d+) (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw\b/i.exec(s) || /\b(str|dex|con|int|wis|cha) DC (\d+)\b/i.exec(s);
+    if (sv) out.escape = /^\d/.test(sv[1]) ? { how: 'save', dc: +sv[1], ab: AB[sv[2].toLowerCase()], at: 'end' } : { how: 'save', dc: +sv[2], ab: sv[1].toLowerCase(), at: 'end' };
+  }
+  out.regurg = null; out.escapeFt = null;
+  return out;
+}
 // A swallow, as the Turn View rolls it: a 2024 behir's or purple worm's save
 // (failed, it swallows), a 2014 purple worm's bite ("must succeed on a DC 19
 // Dexterity saving throw or be swallowed"), a 2014 behir's or toad's Swallow
@@ -2351,16 +2393,33 @@ function sktSwallowOf(desc){
 // blinded, the rest nothing.
 function _sktSwallowParsed(parsed, a, siblings){
   const d = String((a && a.desc) || '').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1');
-  const sw = sktSwallowOf(d); if (!sw) return parsed;
+  const sw = sktSwallowOf(d) || sktEngulfOf(d); if (!sw) return parsed;
   const cond = () => ({ cond: 'Restrained', swallow: sw });
-  if (parsed && parsed.save && !parsed.toHit) return Object.assign(parsed, { cond: cond(), effect: 'swallowed' });
+  // (a shambling mound's: "engulfs a Medium or smaller creature Grappled by
+  // it" — no roll; the DC 14 save in it is each turn's, not this)
+  if (sw.verb && /\bengulfs an? [^.]*?creature grappled by (?:it|her|him|them)\b/i.test(d))
+    return { name: a.name, recharge: null, uses: 0, toHit: 'auto', save: null, parts: [], alt: null, altLabel: '', ranged: false, effect: 'Engulfs a creature it is grappling', swallowHit: cond() };
+  if (parsed && parsed.save && !parsed.toHit){
+    // (what it takes at once — a cube's 10 (3d6) acid — was the text's, not rolled)
+    if (sw.first && !(parsed.parts || []).length) parsed.parts = sw.first.map(p => Object.assign({}, p));
+    return Object.assign(parsed, { cond: cond(), effect: sw.verb || 'swallowed' });
+  }
   if (parsed && parsed.toHit){
-    const sv = /\bDC (\d+) (Strength|Dexterity|Constitution) saving throw or be swallowed\b/i.exec(d);
-    const AB = { strength: 'STR', dexterity: 'DEX', constitution: 'CON' };
+    const sv = /\bDC (\d+) (Strength|Dexterity|Constitution|Wisdom) saving throw or (?:be |become )?(?:swallowed|[^.]*?\bengulfed)\b/i.exec(d);
+    const AB = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', wisdom: 'WIS' };
     if (sv) parsed.swallowHit = Object.assign(cond(), { dc: +sv[1], ability: AB[sv[2].toLowerCase()] });
-    // (a kraken's, Slarkrethel's: "that creature is swallowed"; a bloodfin's "Hit: The bloodfin swallows the target")
-    else if (/\b(?:the target|the creature|that creature|it) is (?:also )?swallowed\b|\bswallows the target\b/i.test(d)) parsed.swallowHit = cond();
+    // (a kraken's, Slarkrethel's: "that creature is swallowed"; a bloodfin's
+    // "Hit: The bloodfin swallows the target"; a mantrap's "Hit: The target is
+    // trapped inside the mantrap's leafy jaws")
+    else if (/\b(?:the target|the creature|that creature|it) is (?:also )?(?:swallowed|trapped inside)\b|\bswallows the target\b/i.test(d)) parsed.swallowHit = cond();
     return parsed;
+  }
+  // (a blob of annihilation's: "str DC 23, each creature or object whose space
+  // the blob enters … The target is engulfed" — a save with no damage, unread)
+  const xs = !parsed && sw.verb && /\b(str|dex|con|int|wis|cha) DC (\d+)\b/i.exec(d);
+  if (xs){
+    const FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+    return { name: a.name, recharge: null, uses: 0, toHit: null, save: { dc: +xs[2], ability: FULL[xs[1].toLowerCase()], half: false }, parts: (sw.first || []).map(p => Object.assign({}, p)), alt: null, altLabel: '', effect: sw.verb, cond: cond() };
   }
   // (a bloodfin's: "+9 to hit … Hit: The bloodfin swallows the target" — the
   // regurgitating save a paragraph on read as the attack's own, and nothing parsed)

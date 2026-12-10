@@ -34408,6 +34408,61 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 724 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; C._condSaves = keepSaves; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 725: engulfed. A gelatinous cube's Engulf rolled a bare DC 12 Dexterity save that did nothing ("the creature takes 10 (3d6) acid damage and is engulfed. The engulfed creature can't breathe, is restrained, and takes 21 (6d6) acid damage at the start of each of the cube's turns … can try to escape by taking an action to make a DC 12 Strength check"); a shambling mound's rolled its each-turn DC 14 Constitution save as the engulf; a mud hulk's or a groff's ("must succeed on a DC 15 Strength saving throw or become engulfed") did nothing; a blob of annihilation's wasn't rollable. 15 stat blocks, the swallow's way: restrained (blinded where it says), its damage a card on the turns it names (a mound's with its save), Escape on the engulfed creature's turn (the check, its action; or the save), out not prone; the engulfer down, it's free --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepTd = T._d, keepSaves = (C._condSaves || []).slice(), keepArm = T._armed;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        const row = (n, src, an) => sktParseMonsterAttacks(find(n, src)._raw || find(n, src)).find(a => a.name.startsWith(an));
+        const gc = row('Gelatinous Cube', 'MM', 'Engulf'), sm = row('Shambling Mound', 'MM', 'Engulf'), gf = row('Groff', 'SCC', 'Swamp Claw'), bl = row('Blob of Annihilation', 'XMM', 'Engulf'), mt = row('Mantrap', 'ToA', 'Engulf');
+        const sw = r => r && ((r.cond && r.cond.swallow) || (r.onHit && r.onHit.swallow));
+        ok('a cube’s Engulf: a DC 12 DEX save, 10 (3d6) acid failed, then engulfed — 21 (6d6) acid on its turns, out with a DC 12 STR check', gc && gc.save && gc.save.dc === 12 && gc.parts.length === 1 && gc.parts[0].dice === '3d6' && sw(gc) && sw(gc).verb === 'engulfed' && sw(gc).parts[0].dice === '6d6' && sw(gc).escape.how === 'check' && sw(gc).escape.dc === 12, JSON.stringify(gc));
+        ok('a shambling mound’s: no roll (one it grapples), blinded, its DC 14 CON save each turn against 13 (2d8+4)', sm && sm.toHit === 'auto' && !sm.save && sw(sm).blinded && sw(sm).saveEach && sw(sm).saveEach.dc === 14 && sw(sm).saveEach.ab === 'con', JSON.stringify(sm));
+        ok('a groff’s claw: a DC 15 STR save on the hit, out by repeating it; a blob’s (a DC 23 STR save) rollable; a mantrap’s: trapped, blinded', gf && gf.onHit && gf.onHit.dc === 15 && sw(gf).escape.how === 'save' && bl && bl.save && bl.save.dc === 23 && sw(bl) && mt && sw(mt) && sw(mt).verb === 'trapped' && sw(mt).blinded, JSON.stringify([gf && gf.onHit, bl, mt && mt.onHit]));
+        state.combatants = [];
+        C.addMonster(find('Gelatinous Cube', 'MM')); C.addMonster(find('Ogre', 'MM')); C.addMonster(find('Shambling Mound', 'MM')); await sleep(20);
+        const [cid, oid, mid] = state.combatants.map(c => c.id), get = id => state.combatants.find(c => c.id === id);
+        Object.assign(get(cid), { initiative: 20 }); Object.assign(get(oid), { initiative: 15, hp: 100, hpMax: 100 }); Object.assign(get(mid), { initiative: 10 });
+        state.combatRound = 1; state.activeCombatantId = cid; C._condSaves = []; save();
+        window.sktD = n => (n === 20 ? 2 : 4); T._d = n => window.sktD(n);
+        T._armed = oid; const ai = T._attacksFor(get(cid)).findIndex(a => a.name === 'Engulf'); const hp0 = get(oid).hp;
+        T._rollSave(ai, false);
+        ok('the save failed: 12 acid (3d6), engulfed — restrained, not blinded; “— engulfed”', get(oid).hp === hp0 - 12 && (get(oid).swallowedBy || {}).verb === 'engulfed' && (get(oid).conditions || []).includes('Restrained') && !(get(oid).conditions || []).includes('Blinded') && /Engulf \(failed\) — engulfed/.test(T._result || ''), JSON.stringify([hp0, get(oid).hp, get(oid).swallowedBy, get(oid).conditions, T._result]));
+        ok('…the ogre’s bar: “Engulfed by Gelatinous Cube”, Escape (DC 12 STR); the cube’s: “Engulfed: Ogre”, Release', /Engulfed by Gelatinous Cube/.test(T._renderEconomy(get(oid))) && /Escape \(DC 12 STR\)/.test(T._renderEconomy(get(oid))) && /Engulfed: Ogre/.test(T._renderEconomy(get(cid))) && />Release</.test(T._renderEconomy(get(cid))), '');
+        C._nextTurn(); C._nextTurn(); C._nextTurn();
+        let card = (C._condSaves || []).find(p => p.dot && p.cid === oid); const hp1 = get(oid).hp;
+        ok('…the cube’s next turn: “Gelatinous Cube’s Engulf (engulfed): 21 (6d6) acid”', state.activeCombatantId === cid && !!card && /Engulf \(engulfed\): <b>21 \(6d6\) acid/.test(C._condSaveCards()), C._condSaveCards());
+        if (card) C._answerCondSave(card.k, 'roll');
+        ok('…rolled: 24', get(oid).hp === hp1 - 24, JSON.stringify([hp1, get(oid).hp]));
+        C._nextTurn();
+        get(oid).actionUsed = false; await T._escapeEngulf(get(oid), 'roll');
+        ok('its turn, Escape: the STR check (2 + 4) fails — its action spent, still engulfed', !!get(oid).swallowedBy && !!get(oid).actionUsed && /still engulfed/.test(T._log[0] || ''), JSON.stringify([get(oid).swallowedBy, T._log[0]]));
+        await T._escapeEngulf(get(oid), 14);
+        ok('…14 typed: out — not restrained, not prone', !get(oid).swallowedBy && !(get(oid).conditions || []).some(k => /restrained|prone/i.test(k)) && !(get(oid).condDots || {}).Restrained, JSON.stringify([get(oid).swallowedBy, get(oid).conditions]));
+        T._onHits = []; T._queueOnHit({ onHit: sm.onHit, target: get(oid), attacker: 'Shambling Mound', attackerId: mid, label: 'Engulf' }); T._onHitAct('ok', 0);
+        ok('a shambling mound engulfs it: blinded and restrained', (get(oid).swallowedBy || {}).id === mid && ['Blinded', 'Restrained'].every(k => (get(oid).conditions || []).includes(k)), JSON.stringify([get(oid).swallowedBy, get(oid).conditions]));
+        C._condSaves = []; state.activeCombatantId = oid; C._nextTurn();
+        card = (C._condSaves || []).find(p => p.dot && p.cid === oid); const hp2 = get(oid).hp;
+        ok('…the mound’s turn: the card, “unless it makes a DC 14 CON save”, 🎲 Save and Saved', state.activeCombatantId === mid && !!card && /unless it makes a DC 14 CON save/.test(C._condSaveCards()) && /data-csp="dotsave"/.test(C._condSaveCards()) && />Saved</.test(C._condSaveCards()), C._condSaveCards());
+        if (card) C._answerCondSave(card.k, 'dotsave');
+        ok('…its save rolled, 2 + 3 fails: 2d8+4 rolled, 12', get(oid).hp === hp2 - 12, JSON.stringify([hp2, get(oid).hp]));
+        C._condSaves = []; state.activeCombatantId = oid; C._nextTurn();
+        window.sktD = n => 20; card = (C._condSaves || []).find(p => p.dot && p.cid === oid); const hp3 = get(oid).hp;
+        if (card) C._answerCondSave(card.k, 'dotsave');
+        ok('…next turn, a 20: saved, no damage, the card gone', get(oid).hp === hp3 && !(C._condSaves || []).some(p => p.dot && p.cid === oid), JSON.stringify([hp3, get(oid).hp, C._condSaves]));
+        window.sktD = n => (n === 20 ? 2 : 4);
+        get(mid).hp = 0; C._render();
+        ok('the mound killed: the ogre free — not blinded, not restrained, not prone', !get(oid).swallowedBy && !(get(oid).conditions || []).some(k => /restrained|blinded|prone/i.test(k)), JSON.stringify([get(oid).swallowedBy, get(oid).conditions]));
+        get(mid).hp = 50;
+        T._onHits = []; T._queueOnHit({ onHit: gf.onHit, target: get(oid), attacker: 'Groff', attackerId: mid, label: 'Swamp Claw' }); T._onHitAct('fail', 0);
+        ok('a groff’s claw, the DC 15 STR save failed: engulfed; its bar: Escape (DC 15 STR save)', (get(oid).swallowedBy || {}).verb === 'engulfed' && /Escape \(DC 15 STR save\)/.test(T._renderEconomy(get(oid))), JSON.stringify(get(oid).swallowedBy));
+        get(oid).actionUsed = false; await T._escapeEngulf(get(oid), 16);
+        ok('…16 on its save: out, and no action spent', !get(oid).swallowedBy && !get(oid).actionUsed, JSON.stringify([get(oid).swallowedBy, get(oid).actionUsed]));
+      } catch(e){ ok('round 725 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; C._condSaves = keepSaves; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

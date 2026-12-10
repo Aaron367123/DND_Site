@@ -614,10 +614,12 @@ registerPanel('combat',{
     if (sw.blinded && !t.conditions.some(k => lc(k) === 'blinded') && !this._condImmune(t, 'blinded')) t.conditions.push('Blinded');
     t.condTimers = Object.keys(timers).length ? timers : undefined;
     t.grappledBy = null;
-    t.swallowedBy = { id: src.id, name: src.name, blinded: !!sw.blinded, regurg: sw.regurg || null, escapeFt: sw.escapeFt || null };
-    if ((sw.parts || []).length) t.condDots = Object.assign({}, t.condDots, { Restrained: { name: name || (src.name + '’s Swallow'), byId: src.id, by: src.name,
-      parts: sw.parts.map(p => Object.assign({}, p)), whose: sw.whose, at: sw.at, once: sw.once || undefined, label: 'swallowed', cond: 'Restrained' } });
-    this._log(t.name + ' is swallowed by ' + src.name + ((sw.parts || []).length ? ' — ' + sw.parts.map(p => p.avg + ' ' + p.type).join(' + ') + ' at the ' + sw.at + ' of each of ' + (sw.whose === 'target' ? 'its' : src.name + '’s') + ' turns' : ''));
+    // (engulfed, trapped: sktEngulfOf — out by its escape, not prone)
+    t.swallowedBy = Object.assign({ id: src.id, name: src.name, blinded: !!sw.blinded, regurg: sw.regurg || null, escapeFt: sw.escapeFt || null },
+      sw.verb ? { verb: sw.verb, escape: sw.escape ? Object.assign({}, sw.escape) : null } : {});
+    if ((sw.parts || []).length) t.condDots = Object.assign({}, t.condDots, { Restrained: { name: name || (src.name + '’s ' + (sw.verb ? 'Engulf' : 'Swallow')), byId: src.id, by: src.name,
+      parts: sw.parts.map(p => Object.assign({}, p)), whose: sw.whose, at: sw.at, once: sw.once || undefined, label: sw.verb || 'swallowed', cond: 'Restrained', save: sw.saveEach ? Object.assign({}, sw.saveEach) : undefined } });
+    this._log(t.name + ' is ' + (sw.verb || 'swallowed') + ' by ' + src.name + ((sw.parts || []).length ? ' — ' + sw.parts.map(p => p.avg + ' ' + p.type).join(' + ') + ' at the ' + sw.at + ' of each of ' + (sw.whose === 'target' ? 'its' : src.name + '’s') + ' turns' : ''));
     return t;
   },
   // Damage that goes on each turn until something ends it (sktOngoingOf): on
@@ -685,11 +687,11 @@ registerPanel('combat',{
     const timers = Object.assign({}, t.condTimers);
     Object.keys(timers).forEach(k => { if (drop.includes(lc(k))) delete timers[k]; });
     t.conditions = (t.conditions || []).filter(k => !drop.includes(lc(k)));
-    if ((t.hp || 0) > 0 && !t.dead && !t.conditions.some(k => lc(k) === 'prone') && !this._condImmune(t, 'prone')) t.conditions.push('Prone');
+    if (!sb.verb && (t.hp || 0) > 0 && !t.dead && !t.conditions.some(k => lc(k) === 'prone') && !this._condImmune(t, 'prone')) t.conditions.push('Prone');
     t.condTimers = Object.keys(timers).length ? timers : undefined;
     if (t.condDots){ delete t.condDots.Restrained; if (!Object.keys(t.condDots).length) t.condDots = undefined; }
     t.swallowedBy = null;
-    this._log(t.name + ' — out of ' + sb.name + (why ? ' (' + why + ')' : '') + ', prone');
+    this._log(t.name + ' — out of ' + sb.name + (why ? ' (' + why + ')' : '') + (sb.verb ? '' : ', prone'));
   },
   // "If the behir dies, a swallowed creature is no longer restrained by it
   // and can escape from the corpse by using 15 feet of movement, exiting
@@ -702,6 +704,8 @@ registerPanel('combat',{
       const sb = c && c.swallowedBy; if (!sb || sb.dead) return;
       const g = state.combatants.find(o => o.id === sb.id);
       if (g && (g.hp || 0) > 0 && !g.dead) return;
+      // (engulfed, trapped: nothing holds it now — out, as it was)
+      if (sb.verb){ this._unswallow(c, sb.name + ' is ' + (g ? 'down' : 'gone')); changed = true; if (c.isPC) setTimeout(() => panelDefs.party?._render?.(), 0); return; }
       const timers = Object.assign({}, c.condTimers); delete timers.Restrained;
       c.conditions = (c.conditions || []).filter(k => String(k).toLowerCase() !== 'restrained');
       c.condTimers = Object.keys(timers).length ? timers : undefined;
@@ -3763,13 +3767,13 @@ registerPanel('combat',{
       if (p.dot){
         const parts = p.dot.parts || [];
         return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="${esc(p.dot.name)}">
-        <div class="cond-save-what">${p.dot.cond || p.dot.ongoing ? '' : '⛓ '}<b>${esc(c.name)}</b> — ${p.dot.ongoing ? esc(p.dot.name) + (p.dot.name === p.dot.label ? '' : ' (' + esc(p.dot.label) + ')') : p.dot.cond ? esc(p.dot.name) + ' (' + esc(p.dot.label || p.dot.cond.toLowerCase()) + ')' : 'held by ' + esc(p.dot.name)}: <b>${parts.map(x => x.avg + (String(x.dice) === String(x.avg) ? '' : ' (' + esc(x.dice) + ')') + ' ' + esc(x.type || 'hit points lost')).join(' + ')}</b></div>
+        <div class="cond-save-what">${p.dot.cond || p.dot.ongoing ? '' : '⛓ '}<b>${esc(c.name)}</b> — ${p.dot.ongoing ? esc(p.dot.name) + (p.dot.name === p.dot.label ? '' : ' (' + esc(p.dot.label) + ')') : p.dot.cond ? esc(p.dot.name) + ' (' + esc(p.dot.label || p.dot.cond.toLowerCase()) + ')' : 'held by ' + esc(p.dot.name)}: <b>${parts.map(x => x.avg + (String(x.dice) === String(x.avg) ? '' : ' (' + esc(x.dice) + ')') + ' ' + esc(x.type || 'hit points lost')).join(' + ')}</b>${p.dot.save ? ' unless it makes a DC ' + p.dot.save.dc + ' ' + esc(String(p.dot.save.ab).toUpperCase()) + ' save' : ''}</div>
         <div class="cond-save-btns">
           <button class="btn small primary" data-csp="roll">🎲 Roll</button>
           ${parts.map((x, j) => `<input type="number" class="cs-their" data-part="${j}" min="0" placeholder="${esc(x.dice)}" aria-label="The table's roll, ${esc(x.type)}" style="width:5.5em">`).join('')}
           <button class="btn small" data-csp="their">Typed</button>
           <button class="btn small" data-csp="avg">${parts.reduce((n, x) => n + x.avg, 0)}</button>
-          <button class="btn small" data-csp="fail">Skip</button>
+          ${p.dot.save ? `<button class="btn small" data-csp="dotsave" title="Roll its DC ${p.dot.save.dc} ${esc(String(p.dot.save.ab).toUpperCase())} save: made, no damage; failed, the damage rolled">🎲 Save</button>` : ''}<button class="btn small" data-csp="fail"${p.dot.save ? ' title="It made the save (rolled at the table): no damage"' : ''}>${p.dot.save ? 'Saved' : 'Skip'}</button>
           ${p.dot.ongoing ? `<button class="btn small" data-csp="end" title="${p.dot.attach ? 'Pulled off, or let go' : p.dot.key === 'covered' ? 'Scraped or washed off' : 'Put out: doused, or rolled out'} before it hurt — no damage, and it's over">${p.dot.attach ? 'Detached' : p.dot.key === 'covered' ? 'Scraped off' : 'Put out'}</button>` : ''}
         </div></div>`;
       }
@@ -3812,6 +3816,21 @@ registerPanel('combat',{
       if (how === 'end' && p.dot.ongoing){ this._condSaves = this._condSaves.filter(x => x.k !== k); if (c){ this._endOngoing(c, p.dot.ongoing, p.dot.attach ? 'pulled off' : p.dot.key === 'covered' ? 'scraped off' : 'put out'); save(); this._render(); panelDefs.turnview?._render?.(); } this._renderCondSaves(); return; }
       const parts = p.dot.parts || [];
       let rs = null;
+      // (a shambling mound's: "must succeed on a DC 14 Constitution saving
+      // throw at the start of each of the mound's turns or take …")
+      if (how === 'dotsave' && p.dot.save && c){
+        const sv = this.rollSave(c, p.dot.save.ab, p.dot.save.dc);
+        const said = c.name + ' — ' + p.dot.name + ': ' + String(p.dot.save.ab).toUpperCase() + ' save ' + sv.total + ' (' + sv.detail + ') vs DC ' + p.dot.save.dc;
+        if (sv.passed){
+          this._condSaves = this._condSaves.filter(x => x.k !== k);
+          this._log(said + ' — saved, no damage');
+          const T = panelDefs.turnview; if (T && Array.isArray(T._log)) T._log.unshift(esc(said) + ' — saved, no damage');
+          if (typeof showToast === 'function') showToast(said + ' — saved');
+          save(); this._render(); this._renderCondSaves(); return;
+        }
+        this._log(said + ' — failed');
+        how = 'roll';
+      }
       if (how === 'their'){
         const card = Array.from(document.querySelectorAll('.cond-save[data-k]')).find(x => x.dataset.k === k);
         const typed = key != null && key !== '' ? String(key).split(',') : parts.map((x, j) => { const inp = card && card.querySelector('.cs-their[data-part="' + j + '"]'); return inp ? inp.value : ''; });
