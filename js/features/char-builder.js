@@ -1043,7 +1043,7 @@ CB_RENDER.species = () => {
       + cbChecks(skillPick.from.map(k => ({ value: k, label: SKT_SKILL_LABEL[k] })), b.speciesSkills || [], skillPick.count, 'cb-spskill');
   }
   // A bonus feat: 2014 Variant Human; 2024 Human (Versatile, an origin feat).
-  if ((R.edition === '2014' && ((sub && /variant/i.test(sub.name)) || cbSpeciesGivesFeat(sp, sub))) || (R.edition === '2024' && sp.name === 'Human')){
+  if (cbSpeciesFeatSlot(R, sp, sub)){
     const others = new Set(sktBuildFeatNames(Object.assign({}, b, { originFeat: '' }), R));
     // Taken at 1st level, so its prerequisites are checked there, the same
     // way the level-up picker checks its own. A 2014 Variant Human was offered
@@ -1060,6 +1060,11 @@ CB_RENDER.species = () => {
     { const pf = b.originFeat && sktRulesFeat(R, b.originFeat), q = pf && pre(pf); if (q && q.text) html += '<div class="' + (q.ok ? 'cb-dim' : 'cb-warn') + '">Prerequisite: ' + cbEsc(q.text) + '</div>'; }
     html += (b.originFeat ? cbFeatChoicesHtml(b.originFeat) + cbFeatureText(sktRulesText((sktRulesFeat(R, b.originFeat) || {}).entries)) : '');
   }
+  // One left from an earlier species, which this one doesn't give: it
+  // counted on the sheet (a Goblin's Tough, 12 hit points) with nothing
+  // here to show it or take it off.
+  else if (b.originFeat) html += '<div class="cb-warn"><b>' + cbEsc(b.originFeat) + '</b> is still on this character from an earlier species. A ' + cbEsc(sub ? sub.name : sp.name) + ' has no origin feat of its own. '
+    + '<button class="btn small" data-cb="drop-originfeat">Remove ' + cbEsc(b.originFeat) + '</button></div>';
   // The species' spells (a Tiefling's legacy, a High Elf's cantrip…).
   const spg = sktSpeciesSpellGrant(R, b);
   if (spg && spg.block) html += cbGrantHtml(spg, '@species', 'Spells');
@@ -1067,6 +1072,12 @@ CB_RENDER.species = () => {
     .map(e => '<div class="cb-feat"><b>' + cbEsc(sktRulesInline(e.name)) + '</b>' + cbFeatureText(sktRulesText(e.entries)) + '</div>').join('')).join('');
   return html;
 };
+// Whether the species has a feat of the player's choosing: a 2024 Human's
+// Versatile; a 2014 Variant Human, or one whose traits give any feat.
+function cbSpeciesFeatSlot(R, sp, sub){
+  if (!sp) return false;
+  return R.edition === '2014' ? !!((sub && /variant/i.test(sub.name)) || cbSpeciesGivesFeat(sp, sub)) : sp.name === 'Human';
+}
 function cbSpeciesGivesFeat(sp, sub){
   return [sp, sub].some(s => s && (s.feats || []).some(f => f && f.any));
 }
@@ -1602,7 +1613,8 @@ function cbRuleBreaks(){
       const pk = b.asi[k]; if (!pk || pk.type !== 'feat' || !pk.feat) return;
       const f = sktRulesFeat(R, pk.feat), q = f && sktFeatPrereq(R, b, f, rec); if (q && !q.ok) add('levels', pk.feat + ' needs ' + q.text);
     });
-    if (b.originFeat){ const f = sktRulesFeat(R, b.originFeat), q = f && sktFeatPrereq(R, Object.assign({}, b, { level: 1 }), f, rec); if (q && !q.ok) add('species', b.originFeat + ' needs ' + q.text); } }
+    if (b.originFeat){ const f = sktRulesFeat(R, b.originFeat), q = f && sktFeatPrereq(R, Object.assign({}, b, { level: 1 }), f, rec); if (q && !q.ok) add('species', b.originFeat + ' needs ' + q.text);
+      const sp = sktRulesSpecies(R, b.species); if (sp && !cbSpeciesFeatSlot(R, sp, sktSpeciesSub(sp, b))) add('species', b.originFeat + ' is left from an earlier species; a ' + b.species + ' has no origin feat'); } }
   // Ability increases on abilities they can't go to.
   { const sum = o => Object.values(o || {}).reduce((n, v) => n + (+v || 0), 0);
     if (R.edition === '2014'){
@@ -2461,6 +2473,7 @@ function cbOnClick(e){
   if (d.cb === 'start-back'){ CB.welcome = true; cbRender(); return; }
   if (d.cb === 'start-pdf'){ cbClose(); if (panelDefs.party && panelDefs.party._importPdf) panelDefs.party._importPdf(); return; }
   if (d.cbQcls){ CB.build.cls = d.cbQcls; cbRender(); return; }
+  if (d.cb === 'drop-originfeat') return cbSet(b => { b.originFeat = ''; });
   if (d.cb === 'start-build'){ if (!CB.build.cls) return; CB.welcome = false; cbQuickBuild(); CB.step = 'review'; CB.scrollTop = 0; CB.entered = true; cbRender(); return; }
   if (d.cbStep){ CB.step = d.cbStep; CB.scrollTop = 0; CB.entered = true; cbRender(); return; }
   const vis = cbVisibleSteps(), at = vis.findIndex(s => s.id === CB.step);
@@ -2603,7 +2616,9 @@ function cbOnChange(e){
   }
   // A feat picked from a list: the list folds to that feat's card.
   { const fl = e.target.closest && e.target.closest('[data-cb-featlist]'); if (fl && CB.featOpen) delete CB.featOpen[fl.dataset.cbFeatlist]; }
-  if (CB && e.target && 'cbQsp' in e.target.dataset){ CB.build.species = e.target.value; CB.build.subspecies = ''; return; }
+  // (and what the last species gave: a quick build's Human, changed to a
+  // Goblin and built again, kept its Versatile feat)
+  if (CB && e.target && 'cbQsp' in e.target.dataset){ const b = CB.build; if (b.species === e.target.value) return; b.species = e.target.value; b.subspecies = ''; b.speciesAsi = {}; b.speciesSkills = []; b.speciesChoice = {}; b.originFeat = ''; return; }
   if (CB && e.target && 'cbQbg' in e.target.dataset){ CB.build.background = e.target.value; return; }
   if (!CB) return;
   const t = e.target, d = t.dataset;

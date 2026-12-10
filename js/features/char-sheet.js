@@ -301,7 +301,8 @@ function csClassLine(pc){
     : [_csTitle(pc.cls || sh.class || ''), pc.subclass ? '(' + pc.subclass + ')' : '', pc.level ? 'Level ' + pc.level : ''].filter(Boolean).join(' ');
   return [pc.race || sh.race || '', cl].filter(Boolean).join(' · ');
 }
-function _csTitle(s){ s = String(s || ''); return s ? s.replace(/\b\w/g, c => c.toUpperCase()) : ''; }
+// (not after an apostrophe: "Carpenter's Tools", not "Carpenter'S")
+function _csTitle(s){ s = String(s || ''); return s ? s.replace(/(^|[^\w'’])(\w)/g, (m, p, c) => p + c.toUpperCase()) : ''; }
 // The header as a banner: the class's colour, the character's picture (their
 // own, or their species' portrait) large behind their name.
 function csHeroColor(pc){

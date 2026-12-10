@@ -34674,6 +34674,38 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 731 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; T._pending = null; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 732: an origin feat left from an earlier species. A quick build left on "Choose for me" made a Human with a Versatile feat (Tough); changing the species (to a Dwarf) and building again kept it; a goblin fighter in the campaign has Tough's 12 hit points with no step showing it or taking it off. Changing the species now clears it; one already left is shown on the species step with a Remove button and in the rule checks. And a tool's name shows as "Carpenter's Tools", not "Carpenter'S Tools" --
+    if (!PLAYER){
+      try {
+        ok('a tool’s name: Carpenter’s Tools', _csTitle("carpenter's tools") === "Carpenter's Tools" && _csTitle('thieves’ tools') === 'Thieves’ Tools' && _csTitle('half-orc') === 'Half-Orc' && _csTitle('light, medium') === 'Light, Medium', [_csTitle("carpenter's tools"), _csTitle('thieves’ tools'), _csTitle('half-orc')].join(' / '));
+        await openCharBuilder({ edition: '2024' }); for (let k = 0; k < 80 && !CB.R; k++) await sleep(100);
+        const root = () => document.getElementById('cb-root');
+        const q = s => root().querySelector(s);
+        const click = s => { const e = q(s); if (!e) throw new Error('missing ' + s); e.click(); };
+        const set = (s, v) => { const e = q(s); if (!e) throw new Error('missing ' + s); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); };
+        CB.welcome = 'quick'; cbRender(); await sleep(30);
+        click('[data-cb-qcls="Fighter"]'); await sleep(30);
+        click('[data-cb="start-build"]'); await sleep(60);
+        const feat0 = CB.build.originFeat;
+        ok('a quick build’s Human gets a Versatile feat', CB.build.species === 'Human' && !!feat0, CB.build.species + ' ' + feat0);
+        CB.welcome = 'quick'; cbRender(); await sleep(30);
+        set('[data-cb-qsp]', 'Dwarf'); await sleep(30);
+        click('[data-cb="start-build"]'); await sleep(60);
+        ok('…made a Dwarf and built again, it’s gone', CB.build.species === 'Dwarf' && !CB.build.originFeat && !sktBuildFeatNames(CB.build, CB.R).includes(feat0), CB.build.originFeat + ' / ' + sktBuildFeatNames(CB.build, CB.R).join(', '));
+        // One already left (a goblin fighter's Tough, as it is in a campaign).
+        CB.build.species = 'Goblin'; CB.build.subspecies = ''; CB.build.originFeat = 'Tough'; CB.step = 'species'; cbRender(); await sleep(30);
+        const warn = q('[data-cb="drop-originfeat"]');
+        ok('one already left is shown on the species step, with Remove', !!warn && /Tough/.test(warn.closest('.cb-warn').textContent) && /Goblin has no origin feat/.test(warn.closest('.cb-warn').textContent), warn ? warn.closest('.cb-warn').textContent : 'none');
+        ok('…and in the rule checks', cbTodo().some(t => t.rule && /Tough is left from an earlier species/.test(t.what)), cbTodo().filter(t => t.rule).map(t => t.what).join(' | '));
+        click('[data-cb="drop-originfeat"]'); await sleep(30);
+        ok('Remove takes it off', !CB.build.originFeat && !sktBuildFeatNames(CB.build, CB.R).includes('Tough') && !q('[data-cb="drop-originfeat"]'), CB.build.originFeat);
+        click('[data-cb-species="Human"]'); await sleep(30);
+        ok('a Human still has its Versatile picker, and no warning', [...root().querySelectorAll('h4')].some(h => /^Versatile/.test(h.textContent)) && !q('[data-cb="drop-originfeat"]'), '');
+        CB.build.originFeat = 'Tough'; cbRender(); await sleep(30);
+        ok('…a Human’s own Tough is no warning', !q('[data-cb="drop-originfeat"]') && !cbTodo().some(t => /left from an earlier species/.test(t.what)), '');
+      } catch(e){ ok('round 732 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { try { cbClose(); } catch(e){} }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
