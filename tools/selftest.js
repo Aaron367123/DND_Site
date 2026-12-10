@@ -34642,6 +34642,38 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 730 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; T._pending = null; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 731: an action that is one of its attacks, with more on the hit. "The myrmidon makes one Flail attack. On a hit, the target takes an extra 18 (4d8) lightning damage, and the target must succeed on a DC 13 Constitution saving throw or be Stunned…" was read as a bare DC 13 save with no damage (the flail and the lightning lost); Barachiel's Purifying Flames the same (45 fire and 45 radiant lost); Sarevok's Assassin's Strike, a sword wraith commander's Martial Fury, a jaculi's Spring weren't rows at all. Now each is its weapon's attack with the extra added, under its own name, recharge and uses, and the save after the hit --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, keepD = window.sktD, keepTd = T._d, keepArm = T._armed;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        const row = (n, src, an) => sktParseMonsterAttacks(find(n, src)._raw || find(n, src)).find(a => a.name === an);
+        const sig = r => r ? [r.toHit, r.save ? 'DC' + r.save.dc : '', (r.parts || []).map(x => x.dice + ' ' + x.type + (x.ifAdv ? '[adv]' : '')).join(' + '), r.recharge || '', r.onHit ? r.onHit.dc + ' ' + r.onHit.ability + ' ' + r.onHit.cond : ''].join(' | ') : '-';
+        const ls = row('Air Elemental Myrmidon', 'MPMM', 'Lightning Strike'), pf = row('Barachiel', 'CoA', 'Purifying Flames'), as = row('Sarevok', 'MaBJoV', 'Assassin\'s Strike'), mf = row('Sword Wraith Commander', 'MPMM', 'Martial Fury');
+        ok('a myrmidon’s Lightning Strike: its flail’s +7 and 1d8+4, the 4d8 lightning, recharging, then DC 13 Con or stunned', sig(ls) === '+7 |  | 1d8+4 force + 4d8 lightning | 6–6 | 13 CON Stunned', sig(ls));
+        ok('Barachiel’s Purifying Flames: the greatsword with 7d12 fire and 7d12 radiant', sig(pf) === '+9 |  | 2d6+4 slashing + 5d8 radiant + 7d12 fire + 7d12 radiant | 4–6 | 18 CHA Stunned', sig(pf));
+        ok('Sarevok’s Assassin’s Strike: the longsword, its 6d6 poison only with advantage; a sword wraith commander’s Martial Fury, a row now', sig(as) === '+10 |  | 1d8+5 slashing + 6d6 poison[adv] |  | 16 CON Poisoned' && sig(mf) === '+7 |  | 1d8+4 slashing + 2d8 necrotic |  | ', JSON.stringify([sig(as), sig(mf)]));
+        state.combatants = [];
+        C.addMonster(find('Air Elemental Myrmidon', 'MPMM')); C.addMonster(find('Sarevok', 'MaBJoV')); C.addMonster(find('Ogre', 'MM')); await sleep(20);
+        const [mid, sid, oid] = state.combatants.map(c => c.id), get = id => state.combatants.find(c => c.id === id);
+        state.combatants.forEach((c, i) => c.initiative = 20 - i); Object.assign(get(oid), { hp: 300, hpMax: 300, conditions: [] });
+        state.combatRound = 1; state.activeCombatantId = mid; T._armed = oid; save();
+        window.sktD = n => (n === 20 ? 18 : n); T._d = n => window.sktD(n);
+        openPanel('turnview'); await sleep(300); T._render(); await sleep(20);
+        const ai = n => T._attacksFor(get(state.activeCombatantId)).findIndex(a => a.name === n);
+        ok('…on the myrmidon’s row: Roll, its recharge, then DC 13 CON', ai('Lightning Strike') >= 0 && /Lightning Strike[\s\S]{0,900}data-tv="roll"/.test(T._body.innerHTML) && /Lightning Strike[\s\S]{0,1400}then DC 13 CON/.test(T._body.innerHTML), (T._body.innerHTML.match(/Lightning Strike[\s\S]{0,900}/) || [''])[0]);
+        T._pending = null; T._rollAttack(ai('Lightning Strike')); if (T._pending) T._commit(T._pending, null); await sleep(20);
+        ok('…rolled at the ogre: 12 force + 32 lightning, and spent', 300 - get(oid).hp === 44 && (get(mid).rechargeSpent || []).includes('Lightning Strike'), JSON.stringify([300 - get(oid).hp, get(mid).rechargeSpent, T._result]));
+        state.activeCombatantId = sid; get(oid).hp = 300; T._render(); await sleep(20);
+        T._pending = null; T._rollAttack(ai('Assassin\'s Strike'), { mode: 0 }); if (T._pending) T._commit(T._pending, null); await sleep(20);
+        ok('Sarevok’s Assassin’s Strike, straight: 13, no poison', 300 - get(oid).hp === 13, JSON.stringify([300 - get(oid).hp, T._result]));
+        get(oid).hp = 300; T._pending = null; T._rollAttack(ai('Assassin\'s Strike'), { mode: 1 }); if (T._pending) T._commit(T._pending, null); await sleep(20);
+        ok('…with advantage: 13 + 36 poison', 300 - get(oid).hp === 49, JSON.stringify([300 - get(oid).hp, T._result]));
+      } catch(e){ ok('round 731 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = keepD; T._d = keepTd; T._armed = keepArm; T._pending = null; state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

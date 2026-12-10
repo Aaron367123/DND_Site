@@ -2597,6 +2597,38 @@ function sktParseMonsterAttacks(raw){
       a.charge = ch;
     });
   });
+  // An action that is one of its attacks with more on the hit: "The myrmidon
+  // makes one Flail attack. On a hit, the target takes an extra 18 (4d8)
+  // lightning damage, and the target must succeed on a DC 13 Constitution
+  // saving throw or be Stunned…", Barachiel's Purifying Flames (+45 fire, +45
+  // radiant), Sarevok's Assassin's Strike. Read as a bare save, the flail and
+  // its lightning lost, or not read at all (12 actions). → the weapon's row
+  // with the extra added, under the action's own name, recharge and uses.
+  groups.slice(0, 2).forEach(([key, tag]) => (raw[key] || []).forEach(a => {
+    const d = String((a && a.desc) || '').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1').replace(/\s+/g, ' ');
+    if (/^Multiattack/i.test(String(a.name || '')) || /\bHit:/.test(d)) return;
+    const m = /\bmakes? (?:one|a|an) ([A-Za-z][\w' -]*?)(?: or [A-Za-z][\w' -]*?)? attack\b/i.exec(d);
+    const xs = m && /\b(?:extra|additional) (\d+ \(\d+d\d+[^)]*\) [A-Za-z]+ damage(?:,? (?:plus|and) \d+ \(\d+d\d+[^)]*\) [A-Za-z]+ damage)?)/i.exec(d);
+    if (!xs) return;
+    const base = out.find(o => o.toHit && !o.save && o.group !== 'legendary' && o.group !== 'reaction' && norm(o.name) === norm(m[1]));
+    if (!base) return;
+    // (the name, its recharge and uses, read as any action's are)
+    const head = sktParseMonsterAttack({ name: a.name, desc: 'Melee Weapon Attack: +0 to hit, reach 5 ft., one target. Hit: 1 (1d4) piercing damage.' });
+    if (!head) return;
+    // ("If he hits the target and has advantage on the attack roll, then he deals an additional 21 (6d6) poison damage")
+    const sen = d.slice(d.lastIndexOf('.', xs.index) + 1, xs.index), adv = /\badvantage on the attack roll\b/i.test(sen) || undefined;
+    const extra = _sktDamageClauses(xs[1]).map(p => ({ avg: p.avg, dice: p.dice, type: p.type, ifAdv: adv }));
+    if (!extra.length) return;
+    // (what the hit does besides: the text from its extra damage on, read as a hit's)
+    const oh = sktOnHitCondition('Hit: ' + d.slice(xs.index));
+    const row = Object.assign({}, base, {
+      name: head.name, recharge: head.recharge, uses: head.uses, group: tag, via: base.name,
+      parts: (base.parts || []).map(p => Object.assign({}, p)).concat(extra),
+    });
+    if (oh) row.onHit = Object.assign({}, base.onHit || {}, oh);
+    const i = out.findIndex(o => o.group === tag && o.name === head.name);
+    if (i >= 0) out[i] = row; else out.push(row);
+  }));
   return out;
 }
 const _SKT_EXTRA_RE = /\btakes? an extra (?:\d+ \()?(\d+d\d+(?:\s*[+\-]\s*\d+)?)\)?(?: (acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder))? damage/i;
