@@ -34752,6 +34752,27 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 733 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.party = JSON.parse(keepParty); save(); }
     }
+    // -- Round 734: a 2024 rogue's and monk's martial weapons. "Simple weapons and Martial weapons that have the Finesse or Light property" was kept (attacks were proficient) but the sheet's Proficiencies line showed only "Weapons Simple", as if they had none. And a Gloom Stalker's Umbral Sight, which adds 60 feet to darkvision, is marked applied --
+    if (!PLAYER){
+      const keepParty = JSON.stringify(state.party);
+      try {
+        const R = await sktRulesLoad('2024');
+        const mk = (id, cls) => { const r = sktComputeCharacter(Object.assign(sktBlankBuild('2024'), { name: id, cls, level: 3, species: 'Human', background: 'Guide' }), R); r.id = id; state.party.push(r); return r; };
+        const ro = mk('wp_rogue', 'Rogue'), mo = mk('wp_monk', 'Monk'), fi = mk('wp_fighter', 'Fighter');
+        ok('the text: a rogue', csWeaponProfText(ro.sheet.proficiencies) === 'Simple, Martial weapons with the Finesse or Light property', csWeaponProfText(ro.sheet.proficiencies));
+        ok('…a monk', csWeaponProfText(mo.sheet.proficiencies) === 'Simple, Martial weapons with the Light property', csWeaponProfText(mo.sheet.proficiencies));
+        ok('…a fighter, as before', csWeaponProfText(fi.sheet.proficiencies) === 'Simple, Martial', csWeaponProfText(fi.sheet.proficiencies));
+        ok('…an imported sheet’s words, kept', csWeaponProfText({ weapons: 'Simple Weapons, Hand Crossbows' }) === 'Simple Weapons, Hand Crossbows', '');
+        const gs = sktComputeCharacter(Object.assign(sktBlankBuild('2024'), { name: 'gs', cls: 'Ranger', subclass: 'Gloom Stalker', level: 3, species: 'Elf', subspecies: 'Wood Elf', background: 'Guide' }), R);
+        const us = (gs.sheet.featureList || []).find(f => f.name === 'Umbral Sight');
+        ok('Umbral Sight: darkvision 120 ft, and marked applied', /Darkvision 120/.test(gs.sheet.senses || '') && !!us && !!us.mech, (gs.sheet.senses || '') + ' ' + JSON.stringify(us && { mech: us.mech }));
+        openCharSheet('wp_rogue'); for (let k = 0; k < 60 && !(CS && CS.R); k++) await sleep(100); await sleep(150);
+        const line = [...document.querySelectorAll('#cs-root .cs-prof')].find(e => /^Weapons/.test(e.textContent));
+        ok('the sheet: Weapons Simple, Martial weapons with the Finesse or Light property', !!line && /Martial weapons with the Finesse or Light property/.test(line.textContent), line ? line.textContent : 'none');
+        csClose(); await sleep(50);
+      } catch(e){ ok('round 734 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.party = JSON.parse(keepParty); save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

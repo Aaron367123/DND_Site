@@ -103,7 +103,7 @@ function csPrintSheet(pc){
   const adv = cpAdvLines(pc), mods = sh.saveMods || [];
   if (def.length || adv.length || mods.length) h += '<div class="cp-block"><h3>Defenses &amp; advantages</h3>' + def.map(([l, v]) => line(l, v)).join('')
     + adv.map(t => '<div class="cp-kv">' + csE(t) + '</div>').join('') + mods.map(m => '<div class="cp-kv">' + csE(m.text) + ' (' + csE(m.src) + ')</div>').join('') + '</div>';
-  h += '<div class="cp-block"><h3>Proficiencies &amp; languages</h3>' + line('Armor', pr.armor) + line('Weapons', pr.weapons) + line('Tools', pr.tools) + line('Languages', sh.languages) + '</div>';
+  h += '<div class="cp-block"><h3>Proficiencies &amp; languages</h3>' + line('Armor', pr.armor) + line('Weapons', csWeaponProfText(pr)) + line('Tools', pr.tools) + line('Languages', sh.languages) + '</div>';
   [['personality', 'Personality traits'], ['ideals', 'Ideals'], ['bonds', 'Bonds'], ['flaws', 'Flaws']].forEach(([k, l]) => {
     h += '<div class="cp-block cp-write"><h3>' + l + '</h3>' + (d[k] ? '<div>' + cpText(d[k]) + '</div>' : '<div class="cp-lines"></div>') + '</div>';
   });

@@ -301,6 +301,15 @@ function csClassLine(pc){
     : [_csTitle(pc.cls || sh.class || ''), pc.subclass ? '(' + pc.subclass + ')' : '', pc.level ? 'Level ' + pc.level : ''].filter(Boolean).join(' ');
   return [pc.race || sh.race || '', cl].filter(Boolean).join(' · ');
 }
+// The weapons a character is proficient with, as words: the categories and
+// names, and a 2024 rogue's or monk's "Martial weapons with the Finesse or
+// Light property" (only "Simple" showed, as if they had none of those).
+const CS_WPROP = { F: 'Finesse', L: 'Light', T: 'Thrown', V: 'Versatile', R: 'Reach', H: 'Heavy' };
+function csWeaponProfText(pr){
+  const list = (Array.isArray(pr.weapons) ? pr.weapons.map(_csTitle) : pr.weapons ? [String(pr.weapons)] : [])
+    .concat((pr.weaponRules || []).map(r => _csTitle(r.cat) + ' weapons with the ' + (r.props || []).map(p => CS_WPROP[p] || p).join(' or ') + ' property'));
+  return list.join(', ');
+}
 // (not after an apostrophe: "Carpenter's Tools", not "Carpenter'S")
 function _csTitle(s){ s = String(s || ''); return s ? s.replace(/(^|[^\w'’])(\w)/g, (m, p, c) => p + c.toUpperCase()) : ''; }
 // The header as a banner: the class's colour, the character's picture (their
@@ -608,7 +617,7 @@ function csSide(pc){
   const langs = csPdfProfs(sh.languages).languages || sh.languages;
   const line = (l, v) => v && v.length ? '<div class="cs-prof"><b>' + l + '</b> ' + csE(Array.isArray(v) ? v.map(_csTitle).join(', ') : v) + '</div>' : '';
   const fromItems = pc.build ? null : csItemProfs(pc);
-  h += '<h5>Proficiencies &amp; languages</h5>' + line('Armor', pr.armor) + line('Weapons', pr.weapons) + line('Tools', pr.tools) + line('Languages', langs)
+  h += '<h5>Proficiencies &amp; languages</h5>' + line('Armor', pr.armor) + line('Weapons', csWeaponProfText(pr)) + line('Tools', pr.tools) + line('Languages', langs)
     + (fromItems ? line('From items', fromItems) : '')
     + (!pr.armor && !pr.weapons && !langs ? '<div class="cb-dim">None recorded.</div>' : '');
   const def = [['Resistant', pc.resistances], ['Immune', pc.immunities], ['Vulnerable', pc.vulnerabilities]].filter(([, v]) => v && v.length);

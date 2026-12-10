@@ -2927,7 +2927,7 @@ function sktComputeCharacter(build, R, prior){
         // "If you already have darkvision, its range increases by 60 feet"
         // (Umbral Sight; 30 in 2014): a boost, not a flat 60.
         const dvMore = /if you already have darkvision[^.]*?increases by (\d+) feet/i.exec(String(f.text || '').replace(/\s+/g, ' '));
-        if (dvMore) _fxDarkvision60(ctx, +dvMore[1]);
+        if (dvMore){ _fxDarkvision60(ctx, +dvMore[1]); ctx.applied.add(f.name); }
         else if (g.darkvision) ctx.senses.darkvision = Math.max(ctx.senses.darkvision || 0, g.darkvision);
         Object.keys(g.senses || {}).forEach(k => { ctx.senses[k] = Math.max(ctx.senses[k] || 0, g.senses[k]); });
         if (g.speed) ctx.speedBonus += g.speed;
