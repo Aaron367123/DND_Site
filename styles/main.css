@@ -5368,8 +5368,13 @@ button.tv-cover-why { background:none; border:none; font:inherit; font-size:var(
    the grid's one row grew to fit its content. */
 .tv-main { grid-template-rows:minmax(0, 1fr); }
 .tv-actbody { display:flex; flex-direction:column; min-height:0; flex:0 1 auto; }
-/* The traits and the log give way first; the attacks only once they're gone. */
-.tv-tail { min-height:0; overflow-y:auto; flex-shrink:2000; }
+/* One scroll for the whole column. The traits and the log were their own
+   scroller that gave way first: with a dragon's actions it came out 0px tall,
+   its speed, senses, languages and traits out of reach of any scrolling, and
+   back only when the window was made taller. */
+.tv-actor { overflow-y:auto; overscroll-behavior:contain; }
+.tv-actbody, .tv-tail { flex:none; }
+.tv-tail { overflow:visible; }
 /* Combat Tracker toolbar */
 .combat-add-btn { padding:3px 10px; white-space:nowrap; }
 .combat-stats-ind { display:inline-flex; align-items:center; color:var(--text-muted); cursor:help; }

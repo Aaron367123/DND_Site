@@ -2690,26 +2690,6 @@ registerPanel('turnview', {
     const wrote = this._paint(c);
     this._scrollInit();
     this._placeTokens();
-    // When the tail has to scroll, the live end wins the visible space. A
-    // dragon's five actions leave it 40px tall, and left at the top that
-    // showed a "Traits" heading with its content and the whole log below the
-    // fold. Measured against the tail rather than via offsetTop, which is
-    // relative to the nearest positioned ancestor and not this box.
-    //
-    // Only when the log or the skeleton actually changed. Forcing the scroll
-    // on every render would undo a DM who had scrolled up to read something.
-    if (this._freshSkeleton || this._lastLogHtml !== this._painted['.tv-log']){
-      this._lastLogHtml = this._painted['.tv-log'];
-      // On the next frame, once for however many renders a hit makes: reading
-      // offsetTop here forced a layout every render.
-      if (!this._scrollQueued){
-        this._scrollQueued = true;
-        const go = () => { this._scrollQueued = false; const bb = this._body; if (!bb) return;
-          const tail = bb.querySelector('.tv-tail'), lg = bb.querySelector('.tv-log');
-          if (tail && lg) tail.scrollTop = lg.offsetTop - tail.offsetTop; };
-        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(go); else go();
-      }
-    }
     this._freshSkeleton = false;
     return wrote;
   },

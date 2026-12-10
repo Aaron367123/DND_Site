@@ -17594,8 +17594,10 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.activeCombatantId = og.id; og.dead = false; og.hp = 60;
         for (let i = 0; i < 6; i++){ window.sktD = n => 10; T._pending = null; T._rollAttack(0, { attacker: og, target: pc, mode: 0 }); if (T._pending) T._commit(T._pending, null); pc.hp = pc.hpMax; }
         await sleep(80);
-        const tail = T._body.querySelector('.tv-tail'), lg = T._body.querySelector('.tv-log');
-        ok('fast hits: the Turn View’s log is scrolled into view after the hits', !!tail && !!lg && Math.abs(tail.scrollTop - (lg.offsetTop - tail.offsetTop)) <= 2, JSON.stringify([tail && tail.scrollTop, lg && tail && lg.offsetTop - tail.offsetTop]));
+        // (One scroll for the column now: the log is under the traits, in reach of it, and the attacks aren't pulled out of view by a hit.)
+        const actor = T._body.querySelector('.tv-actor'), lg = T._body.querySelector('.tv-log');
+        const reach = actor && lg ? lg.getBoundingClientRect().bottom - actor.getBoundingClientRect().top + actor.scrollTop : 0;
+        ok('fast hits: the Turn View’s log is in reach of the column’s scroll, the attacks left where they were', !!actor && !!lg && lg.textContent.trim().length > 0 && getComputedStyle(actor).overflowY === 'auto' && actor.scrollHeight >= reach - 2 && actor.scrollTop === 0, JSON.stringify([actor && actor.scrollHeight, reach, actor && actor.scrollTop]));
       } catch(e){ ok('round 264 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._pending = null;
         state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); try { sktEnsureCombatTokens(true); } catch(e){} }
