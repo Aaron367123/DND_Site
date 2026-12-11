@@ -1118,6 +1118,12 @@ function csActHtml(pc, a){
   }
   // Its own use spent and a die or points to restore it: those, on the button.
   if (typeof sktActCost === 'function') a = sktActCost(pc.resources, a);
+  // Aberrant Surge: a Hit Point Die rolled when the feat's spell is cast.
+  if (/^Aberrant Surge$/i.test(a.name)){
+    const hd = pc.hitDice || {}, can = !CS.readOnly && (+hd.current || 0) > 0;
+    return '<div class="cs-act"><div class="cs-act-h"><b>' + csE(a.name) + '</b><span class="cb-dim">1 Hit Point Die · ' + (+hd.current || 0) + ' left</span>'
+      + '<button class="btn small" data-cs-surge="1"' + (can ? '' : ' disabled') + '>Use</button></div>' + (a.desc ? '<div class="cs-act-d">' + csE(a.desc) + '</div>' : '') + '</div>';
+  }
   const r = a.resource ? (pc.resources || []).find(x => x.name === a.resource) : null;
   const can = !CS.readOnly && r && (r.current || 0) >= (a.amount || 1);
   return '<div class="cs-act"><div class="cs-act-h"><b>' + csE(a.name) + '</b>'
@@ -1664,6 +1670,34 @@ function csOnClick(e){
     if (CS.embed && typeof paMarkEcon === 'function') paMarkEcon('bonus');
     csLog({ kind: 'dmg', label: 'Speedy Recovery heals', total: r.heal, dice: r.roll, type: 'hit points', applied: true, detail: r.die + ' [' + r.roll + ']' });
     csRender(); return true;
+  }
+  // Aberrant Surge: the die spent and rolled — even, that many temporary
+  // hit points; odd, that much force damage for the DM to give a creature
+  // within 30 feet (the caster, if none). A die rolled at the table first,
+  // when the player rolls their own.
+  if (d.csSurge){
+    const P = panelDefs.party, i = csIdx();
+    if (!P || typeof P._rollHitDie !== 'function' || i < 0 || CS.readOnly) return true;
+    const pools = typeof sktHdPools === 'function' ? sktHdPools(pc).filter(x => x.current > 0) : [];
+    if (!pools.length){ if (typeof showToast === 'function') showToast('No Hit Point Dice left'); return true; }
+    const die = pools[0].die;
+    const go = given => {
+      const r = P._rollHitDie(i, given, die, { noHeal: true });
+      if (!r){ if (typeof showToast === 'function') showToast('No Hit Point Dice left'); return; }
+      if (r.roll % 2 === 0){
+        const q = state.party[i], had = +q.tempHp || 0;
+        if (r.roll > had){ q.tempHp = r.roll; save(); if (typeof syncPartyToCombat === 'function') syncPartyToCombat(i); }
+        csLog({ kind: 'dmg', label: 'Aberrant Surge', total: r.roll, dice: r.roll, plain: true, noAsk: true,
+          detail: r.die + ' [' + r.roll + '], even: ' + (r.roll > had ? r.roll + ' temporary hit points' : 'keeps its ' + had + ' temporary hit points (they don’t stack)') });
+      } else csLog({ kind: 'dmg', label: 'Aberrant Surge', total: r.roll, dice: r.roll, type: 'force', noAsk: true, detail: r.die + ' [' + r.roll + '], odd: to one creature within 30 ft (you, if none is)' });
+      csRender();
+    };
+    if (csOwnDice() && typeof showConfirm === 'function'){
+      showConfirm('Spend a ' + die + ' Hit Point Die (Aberrant Surge): an even roll gives that many temporary hit points; an odd one deals that much force damage to one creature within 30 feet (you, if none is).',
+        { title: 'Aberrant Surge', confirmLabel: 'Spend', input: { label: 'The ' + die + ' rolled (blank: roll it here)', min: 1, max: 12 } }).then(v => { if (v !== false) go(typeof v === 'number' ? v : null); });
+      return true;
+    }
+    go(null); return true;
   }
   if (d.csUse){
     const a0 = (pc.sheet.activations || []).find(x => x.name === d.csUse); if (!a0) return;

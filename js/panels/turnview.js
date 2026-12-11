@@ -1672,6 +1672,22 @@ registerPanel('turnview', {
       }
       speedy = { pi: state.party.indexOf(p), n, die: pools[0].die };
     }
+    // Aberrant Surge (Aberrant Dragonmark): a Hit Point Die rolled when the
+    // feat's spell is cast — even, that many temporary hit points; odd, that
+    // much force damage to a creature within 30 feet (the caster, if none).
+    let surge = null;
+    if (/^Aberrant Surge$/i.test(a.name) && who.isPC){
+      const p = this._partyOf(who), pools = p && typeof sktHdPools === 'function' ? sktHdPools(p).filter(x => x.current > 0) : [];
+      if (!pools.length){ this._setResult(`<span class="dim">${esc(who.name)} has no Hit Point Dice left to spend.</span>`, true); this._render(); return; }
+      let n = typeof typed === 'number' ? typed : null;
+      if (n == null && typed !== 'roll' && typeof showConfirm === 'function'){
+        const v = await showConfirm(who.name + ' spends a ' + pools[0].die + ' Hit Point Die (Aberrant Surge): an even roll gives that many temporary hit points; an odd one deals that much force damage to one creature within 30 feet (' + who.name + ', if none is).',
+          { title: a.name, confirmLabel: 'Spend', input: { label: 'The ' + pools[0].die + ' rolled (blank: roll it here)', min: 1, max: 12 } });
+        if (v === false) return;
+        if (typeof v === 'number') n = v;
+      }
+      surge = { pi: state.party.indexOf(p), n, die: pools[0].die };
+    }
     const flag = this._actFlag(a);
     // The snapshot before the use is spent: an undo gave back the action and
     // the hit points, and not the use — Second Wind's, a Focus Point, a Rage.
@@ -1805,6 +1821,15 @@ registerPanel('turnview', {
       const r = P._rollHitDie(speedy.pi, speedy.n, speedy.die, { noMod: true });
       if (r){ const now = (state.combatants.find(x => x.id === who.id) || who).hp || 0;
         extra = ' — spends a ' + esc(r.die) + ' Hit Point Die and regains <strong>' + Math.max(0, now - before) + '</strong> hit points <span class="dim">(' + esc(r.die) + ' ' + r.roll + (speedy.n != null ? ', theirs' : '') + ')</span>'; }
+    }
+    if (surge && surge.pi >= 0 && panelDefs.party && typeof panelDefs.party._rollHitDie === 'function'){
+      const r = panelDefs.party._rollHitDie(surge.pi, surge.n, surge.die, { noHeal: true });
+      if (r){
+        const how = esc(r.die) + ' ' + r.roll + (surge.n != null ? ', theirs' : '');
+        extra = ' — spends a ' + esc(r.die) + ' Hit Point Die';
+        if (r.roll % 2 === 0) temp = { p: state.party[surge.pi], n: r.roll, detail: how + ', even' };
+        else extra += ' and rolls ' + r.roll + ', odd: <strong>' + r.roll + '</strong> force damage to one creature within 30 feet (' + esc(who.name) + ', if none is) <span class="dim">(' + how + ')</span>';
+      }
     }
     if (heal){
       const C = panelDefs.combat, tg = heal.tgt || who, i = state.combatants.findIndex(x => x.id === tg.id);

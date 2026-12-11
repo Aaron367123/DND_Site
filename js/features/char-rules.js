@@ -2262,7 +2262,7 @@ function sktPassiveGrants(text){
 // moves forward: an older build doesn't know it, keeps it as it is, and
 // can't undo the newer work. Raise SKT_RULES_REV when a rules change should
 // reach every saved character.
-const SKT_RULES_REV = '2026-12-10a';
+const SKT_RULES_REV = '2026-12-10b';
 let _sktStatesBusy = false;
 function sktStatesSyncAll(){
   if (_sktStatesBusy || typeof state === 'undefined' || !Array.isArray(state.party)) return;
@@ -2707,6 +2707,16 @@ sktDefineEffect(['feat:Durable'], ctx => {
   _fxAction(ctx, { name: 'Speedy Recovery', action: 'Bonus Action', feature: 'Durable',
     desc: 'Expend one of your Hit Point Dice, roll it, and regain hit points equal to the roll.' });
 });
+// Aberrant Dragonmark's Aberrant Surge: "When you cast the level 1 spell
+// from this feat, you can expend one of your Hit Point Dice and roll it. If
+// you roll an even number, you gain a number of Temporary Hit Points equal to
+// the number rolled. If you roll an odd number, one creature within 30 feet
+// of you (not including you) takes Force damage equal to the number rolled.
+// If no other creatures are in range, you take the damage." Its text names no
+// action, so nothing could be pressed. Beside the feat's own reading (its
+// Aberrant Fortitude reaction, its spell).
+sktDefineExtra(['feat:Aberrant Dragonmark'], ctx => _fxAction(ctx, { name: 'Aberrant Surge', action: 'Special', feature: 'Aberrant Surge',
+  desc: 'When you cast the feat’s level 1 spell, expend a Hit Point Die and roll it: an even number gives that many temporary hit points; an odd number deals that much force damage to one creature within 30 feet (to you, if none is).' }));
 sktDefineEffect(['2014:feat:Dual Wielder'], ctx => { ctx.dualWielder = true; });
 sktDefineEffect(['feat:Heavily Armored', 'feat:Moderately Armored', 'feat:Lightly Armored'], ctx => { /* proficiencies applied by name below */ });
 // 2024 Fighting Style feats, and 2014 Fighting Style optional features.

@@ -2790,11 +2790,14 @@ registerPanel('party',{
     // Math.min(undefined, n) === NaN — their HP became NaN and the die was
     // spent anyway. Math.max(0, …) additionally heals up from a negative
     // rather than from it, for anyone saved before HP was floored at 0.
-    const cap = c.hpMax || c.hp || 0;
-    c.hp = Math.min(cap, Math.max(0, c.hp || 0) + heal);
+    // opts.noHeal: the die spent and rolled, nothing healed (Aberrant Surge).
+    if (!(opts && opts.noHeal)){
+      const cap = c.hpMax || c.hp || 0;
+      c.hp = Math.min(cap, Math.max(0, c.hp || 0) + heal);
+    }
     save();
     syncPartyToCombat(i);
-    return { roll, conMod: cm, heal, sides, die: pool.die };
+    return { roll, conMod: cm, heal: opts && opts.noHeal ? 0 : heal, sides, die: pool.die };
   },
 
   // Render the hit-dice pip row when the character has imported hit dice.

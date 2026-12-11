@@ -34828,6 +34828,50 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 735 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.party = JSON.parse(keepParty); state.combatants = JSON.parse(keepK); state.activeCombatantId = keepA; save(); }
     }
+    // -- Round 736: Aberrant Dragonmark's Aberrant Surge ("When you cast the level 1 spell from this feat, you can expend one of your Hit Point Dice and roll it. If you roll an even number, you gain a number of Temporary Hit Points equal to the number rolled. If you roll an odd number, one creature within 30 feet of you (not including you) takes Force damage equal to the number rolled") had nothing to press: its text names no action. A Use on the sheet and in the Turn View now, beside the feat's own Aberrant Fortitude reaction --
+    if (!PLAYER){
+      const keepParty = JSON.stringify(state.party), keepK = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepSC = window.showConfirm;
+      try {
+        const R = await sktRulesLoad('2024');
+        const mk = id => { const b = Object.assign(sktBlankBuild('2024'), { name: id, cls: 'Druid', level: 6, allBooks: true, extraFeats: ['Aberrant Dragonmark'],
+          abilities: { method: 'manual', base: { str: 10, dex: 14, con: 14, int: 10, wis: 16, cha: 8 } } });
+          const r = sktComputeCharacter(b, R); r.id = id; r.name = id; r.build = b; r.rulesRev = SKT_RULES_REV; r.sheet.stateSig = sktStateSig(r); r.tempHp = 0; return r; };
+        let pc = mk('r736');
+        const hasFeat = (pc.sheet.featureList || []).some(f => f.name === 'Aberrant Dragonmark');
+        const acts = pc.sheet.activations || [];
+        ok('Aberrant Surge: an action beside the feat’s Aberrant Fortitude reaction', hasFeat && acts.some(a => a.name === 'Aberrant Surge') && acts.some(a => a.feature === 'Aberrant Dragonmark' && a.action === 'Reaction'),
+           JSON.stringify([hasFeat, acts.map(a => a.name + '|' + a.feature + '|' + a.action)]));
+        state.party = JSON.parse(keepParty).concat([pc]); save();
+        const me = () => state.party.find(p => p.id === 'r736'), hd = () => (me().hitDice || {}).current;
+        // The sheet: an even roll, then an odd one.
+        const dieN = [4, 3]; const d0 = window.sktD; window.sktD = () => dieN.shift() || 2;
+        openCharSheet('r736'); for (let k = 0; k < 60 && !(CS && CS.R); k++) await sleep(100); await sleep(150);
+        const tab = document.querySelector('#cs-root [data-cs-tab="actions"]'); if (tab) tab.click(); await sleep(150);
+        const btn = () => document.querySelector('#cs-root [data-cs-surge]');
+        me().hp = 20; save(); const hd0 = hd(), hp0 = me().hp;
+        if (btn()) btn().click(); await sleep(150);
+        ok('the sheet: Use spends a Hit Point Die; a 4, 4 temporary hit points, no healing', !!btn() && hd() === hd0 - 1 && me().tempHp === 4 && me().hp === hp0, JSON.stringify([!!btn(), hd0, hd(), me().tempHp, hp0, me().hp]));
+        if (btn()) btn().click(); await sleep(150);
+        const last = (me().rolls || [])[0] || {};
+        ok('…a 3: 3 force damage for the DM to give, the temporary hit points kept', hd() === hd0 - 2 && me().tempHp === 4 && last.kind === 'damage' && last.type === 'force' && last.total === 3, JSON.stringify([hd(), me().tempHp, last]));
+        window.sktD = d0; csClose(); await sleep(50);
+        // The Turn View: their roll.
+        me().tempHp = 0;
+        state.combatants = [{ id: 'r736', name: 'r736', isPC: true, hp: me().hp, hpMax: me().hpMax, ac: 13, initiative: 10, conditions: [] }]; state.activeCombatantId = 'r736'; save();
+        const T = panelDefs.turnview; openPanel('turnview'); await sleep(100);
+        const ta = () => T._activationsFor(state.combatants[0]).find(x => x.name === 'Aberrant Surge');
+        const hd1 = hd();
+        if (ta()) await T._useActivation('r736', ta().i, 6);
+        const said = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        ok('the Turn View: their 6 — 6 temporary hit points, a die spent', !!ta() && me().tempHp === 6 && hd() === hd1 - 1 && /6 temporary hit points/.test(said()), JSON.stringify([!!ta(), me().tempHp, hd1, hd(), said()]));
+        if (ta()) await T._useActivation('r736', ta().i, 5);
+        ok('…their 5: 5 force damage to a creature within 30 feet', hd() === hd1 - 2 && me().tempHp === 6 && /odd: 5 force damage to one creature within 30 feet/.test(said()), said());
+        me().hitDice.current = 0; if (typeof sktHdSetPools === 'function') sktHdSetPools(me(), sktHdPools(me()).map(p => Object.assign(p, { current: 0 })));
+        if (ta()) await T._useActivation('r736', ta().i, 5);
+        ok('…no Hit Point Dice left: it can’t', /no Hit Point Dice left/.test(said()), said());
+      } catch(e){ ok('round 736 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.showConfirm = keepSC; state.party = JSON.parse(keepParty); state.combatants = JSON.parse(keepK); state.activeCombatantId = keepA; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
