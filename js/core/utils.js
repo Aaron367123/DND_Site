@@ -2237,6 +2237,14 @@ function sktMonsterSpellRows(raw, R){
       if (!lvl && !i && typeof _sktCantripDice === 'function') dice = _sktCantripDice(s, cl) || dice;
       // The higher-level step, on the rolls the spell's text grows.
       if (lvl && up) dice = sktSpellStepped(dice, sktSpellStep(s, i, types[i] || types[0] || ''), sktSpellUp(s, i, castAt));
+      // "1d8 plus your spellcasting ability modifier" (Spiritual Weapon):
+      // the caster's, from its attack bonus or DC less its proficiency.
+      if (tags[i] && /^[^.{]{0,30}?(?:\+|\bplus)\s+your spellcasting ability modifier/i.test(txt.slice(tags[i].end, tags[i].end + 70))){
+        const cr = parseFloat(String(raw.challenge_rating || '1').replace(/^(\d+)\/(\d+)$/, (_, a, b) => +a / +b)) || 0;
+        const pb = 2 + Math.max(0, Math.floor((Math.max(1, cr) - 1) / 4));
+        const mod = sc.atk != null ? sc.atk - pb : sc.dc != null ? sc.dc - 8 - pb : 0;
+        if (mod) dice += (mod > 0 ? '+' : '') + mod;
+      }
       return { avg: _sktDiceAvg(dice), dice, type: types[i] || types[0] || '' };
     });
     const isAtk = (s.spellAttack || []).length > 0, save = (s.savingThrow || [])[0];

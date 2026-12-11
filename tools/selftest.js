@@ -34974,6 +34974,42 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 739 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.combatants = JSON.parse(keepK); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 740: a monster's Bonus Action that casts a spell. The 2024 cultist fanatic's "Spiritual Weapon (2/Day). The cultist casts the Spiritual Weapon spell, using the same spellcasting ability as Spellcasting." had no Turn View row: the weapon never swung. Now the spell's row, a Bonus Action, 2 a day, at its Spellcasting's +4. And a monster's spell that adds "your spellcasting ability modifier" to its dice (Spiritual Weapon, 2024 Flame Blade) adds the caster's: 1d8+2, not 1d8 --
+    if (!PLAYER){
+      const keepK = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        await sktRulesLoad('2014'); await sktRulesLoad('2024');
+        const cf = _5eData.find(r => r.cat === 'monster' && r.name === 'Cultist Fanatic' && r._source === 'XMM');
+        const gob = _5eData.find(r => r.cat === 'monster' && r.name === 'Goblin' && r._source === 'MM');
+        state.combatants = []; C.addMonster(cf); C.addMonster(gob);
+        const f = state.combatants[0], tg = state.combatants[1]; tg.hp = tg.hpMax = 100; tg.ac = 1;
+        state.combatRound = 1; state.activeCombatantId = f.id; save();
+        openPanel('turnview'); await sleep(200); T._render(); await sleep(300);
+        const idx = () => T._attacksFor(f).findIndex(a => a.spellName === 'Spiritual Weapon');
+        const sw = T._attacksFor(f)[idx()];
+        ok('the fanatic’s Spiritual Weapon: a row, a Bonus Action, 2 a day, +4 to hit, 1d8+2 force', !!sw && sw.bonusAction === true && sw.uses === 2 && sw.toHit === '+4' && sw.parts.length === 1 && sw.parts[0].dice === '1d8+2' && sw.parts[0].type === 'force',
+           JSON.stringify(sw && { b: sw.bonusAction, u: sw.uses, h: sw.toHit, p: sw.parts }));
+        ok('…once, not beside a Spellcasting row of the same spell', T._attacksFor(f).filter(a => a.spellName === 'Spiritual Weapon').length === 1);
+        T._armed = tg.id; T._adv = 0;
+        const d0 = window.sktD; window.sktD = n => n === 20 ? 15 : Math.min(n, 5);
+        try { await T._rollAttack(idx(), { attacker: f, target: tg }); } finally { window.sktD = d0; }
+        await sleep(100);
+        ok('…swung: a hit for 5 + 2, its Bonus Action spent (not its Action), one of two uses spent, and (concentrating) offered again', tg.hp === 93 && f.bonusUsed === true && !f.actionUsed && (f.usesSpent || {})['Spiritual Weapon'] === 1 && f.concentration === 'Spiritual Weapon' && T._attacksFor(f)[idx()].againNow === true,
+           JSON.stringify([tg.hp, f.bonusUsed, f.actionUsed, f.usesSpent]));
+        // A 2014 Spiritual Weapon read from a Spellcasting list adds the modifier too.
+        const r14 = sktMonsterSpellRows({ challenge_rating: '2', special_abilities: [{ name: 'Spellcasting', desc: 'The x is a 4th-level spellcaster. Its spellcasting ability is Wisdom (spell save DC 11, +3 to hit with spell attacks). It has the following cleric spells prepared:\n\n2nd level (3 slots): spiritual weapon' }] }, _sktRulesReady['2014']).find(a => a.spellName === 'Spiritual Weapon');
+        ok('a 2014 priest’s Spiritual Weapon from its list: 1d8 + its modifier (+3 to hit, proficiency 2: +1)', !!r14 && r14.parts[0].dice === '1d8+1', JSON.stringify(r14 && r14.parts));
+        // Its own +to-hit (not DC − 8), and a spell its list already has isn't a second row.
+        const syn = { name: 'Z', challenge_rating: '2', actions: [{ name: 'Spellcasting', desc: 'The z casts one of the following spells, using Wisdom as the spellcasting ability (spell save DC 13, +7 to hit with spell attacks):\n\u0004At will\u0004 Light\n\u00041/day\u0004 Sacred Flame' },
+          { name: 'Holy Flame (1/Day)', desc: 'The z casts the Sacred Flame spell, using the same spellcasting ability as Spellcasting.' }],
+          bonus_actions: [{ name: 'Spiritual Weapon (1/Day)', desc: 'The z casts the Spiritual Weapon spell, using the same spellcasting ability as Spellcasting.' }] };
+        const sr = T._spellRowsFor({ _source: 'XMM' }, syn);
+        ok('…its own +7 to hit (not DC 13 − 8), and Sacred Flame once though an action casts it too', (sr.find(a => a.spellName === 'Spiritual Weapon') || {}).toHit === '+7' && sr.filter(a => a.spellName === 'Sacred Flame').length === 1, JSON.stringify(sr.map(a => [a.name, a.toHit])));
+      } catch(e){ ok('round 740 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.combatants = JSON.parse(keepK); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

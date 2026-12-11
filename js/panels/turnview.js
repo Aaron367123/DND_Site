@@ -3054,6 +3054,24 @@ registerPanel('turnview', {
       const r = sktMonsterSpellRows(synth, R)[0];
       if (r) rows.push(Object.assign(r, { name: String(la.name || m[1]), group: 'legendary', legendarySpell: true }));
     });
+    // An action or Bonus Action of its own that casts a spell — a 2024
+    // cultist fanatic's "Spiritual Weapon (2/Day). The cultist casts the
+    // Spiritual Weapon spell, using the same spellcasting ability as
+    // Spellcasting": that spell's row, at its Spellcasting's DC and attack,
+    // its uses from the name. It had none: the weapon never swung.
+    [['actions', false], ['bonus_actions', true]].forEach(([key, bonus]) => (raw[key] || []).forEach(x => {
+      const nm0 = String((x && x.name) || ''), t = String((x && x.desc) || '');
+      if (!sc0 || /spellcasting/i.test(nm0)) return;
+      const m0 = /\bcasts?\s+(?:the\s+)?([A-Z][\w'’]*(?:\s+[\w'’]+){0,3})\s+spell\b/.exec(t);
+      if (!m0) return;
+      const s = typeof sktRulesSpell === 'function' ? sktRulesSpell(R, m0[1]) : null;
+      if (!s || rows.some(r => r.spellName === s.name)) return;
+      const per = /\((\d+)\/day\)/i.exec(nm0);
+      const dc = (/spell save DC\s*(\d+)/i.exec(t) || [])[1] || sc0.dc, atk = sc0.atk != null ? sc0.atk : dc ? dc - 8 : null;
+      const synth = { challenge_rating: raw.challenge_rating, special_abilities: [{ name: 'Spellcasting', desc: '(spell save DC ' + dc + (atk != null ? ', ' + (atk >= 0 ? '+' : '') + atk + ' to hit with spell attacks' : '') + ')\n' + (per ? per[1] + '/day' : 'At will') + ': ' + s.name }] };
+      const r = sktMonsterSpellRows(synth, R)[0];
+      if (r) rows.push(Object.assign(r, { name: s.name, bonusAction: bonus || r.bonusAction }));
+    }));
     this._spellRowCache.set(raw, rows);
     return rows;
   },
