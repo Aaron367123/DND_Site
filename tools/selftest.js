@@ -17028,7 +17028,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const row = (ed, n) => sktMonsterSpellRows({ special_abilities: [{ name: 'Spellcasting', desc: 'The mage is a 9th-level spellcaster. Its spellcasting ability is Intelligence (spell save DC 14, +6 to hit with spell attacks). The mage has the following wizard spells prepared:\n\u00042nd level (3 slots)\u0004 ' + n }], challenge_rating: '6' }, _sktRulesReady[ed]).find(x => x.spellName === n);
         const hp24 = row('2024', 'Hold Person');
         ok('monster spells: 2024 Hold Person — “the target repeats the save”, read as a repeat', !!hp24 && hp24.cond && hp24.cond.repeat === true, JSON.stringify(hp24 && hp24.cond));
-        ok('monster spells: Blindness/Deafness — blinded or deafened is the caster’s choice: no row to guess at', !row('2024', 'Blindness/Deafness'));
+        ok('monster spells: Blindness/Deafness — blinded or deafened is the caster’s choice: no condition guessed at, its failure says so', !!row('2024', 'Blindness/Deafness') && !row('2024', 'Blindness/Deafness').cond && /Blinded or Deafened condition \(your choice\)/.test(row('2024', 'Blindness/Deafness').effect), JSON.stringify(row('2024', 'Blindness/Deafness')));
         ok('monster spells: Web — restrained', (row('2014', 'Web') || {}).cond?.cond === 'Restrained');
       } catch(e){ ok('round 250 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = keepD; T._pending = null;
