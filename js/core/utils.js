@@ -1687,6 +1687,19 @@ function sktParseMonsterAttack(action){
                heal: { dice: hm[2].replace(/\s+/g, ''), avg: +hm[1], self: !other },
                effect: 'regains ' + hm[1] + ' (' + hm[2].replace(/\s+/g, ' ') + ') hit points' + (other ? '' : ' — itself') };
     }
+    // Temporary hit points: a 2024 frost giant's War Cry ("The giant or one
+    // creature of its choice that can see or hear it gains 16 (2d10 + 5)
+    // Temporary Hit Points and has Advantage on attack rolls…"). Its rest
+    // (the advantage) said in its effect, for the DM.
+    const tm = /\bgains?\s+(\d+)\s*\((\d*d\d+(?:\s*[+-]\s*\d+)?)\)\s+temporary hit points/i.exec(desc);
+    if (tm){
+      const lead = desc.slice(desc.lastIndexOf('.', tm.index) + 1, tm.index);
+      const other = /\b(?:target|another|creature|ally|allies|one)\b/i.test(lead);
+      const rest = (/^\s*(?:and|,)\s+([^.]+)/i.exec(desc.slice(tm.index + tm[0].length)) || [])[1];
+      return { name, recharge, uses, toHit: null, save: null, parts: [], alt: null, altLabel: '',
+               heal: { dice: tm[2].replace(/\s+/g, ''), avg: +tm[1], self: !other, temp: true },
+               effect: tm[1] + ' (' + tm[2].replace(/\s+/g, ' ') + ') temporary hit points' + (other ? '' : ' — itself') + (rest ? '; ' + rest.trim() : '') };
+    }
   }
   // Attack: "…: +14 to hit, … Hit: 19 (2d10 + 8) piercing damage plus 7 (2d6)
   // fire damage."

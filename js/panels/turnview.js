@@ -2890,7 +2890,7 @@ registerPanel('turnview', {
         <div class="tv-vitals">
           <div class="tv-vital"><div class="l">${ws ? 'BEAST HP' : 'HP'}</div><div class="v">${
             ws ? `${ws.hp ?? '–'}<span class="tv-temp" title="${esc(p.name)}'s own hit points — the form drops back to these when the beast reaches 0">${p.hp ?? '–'} ${esc(String(p.cls || 'druid'))}</span>`
-               : `${c.hp ?? '–'}${(p && p.tempHp > 0) ? `<span class="tv-temp" title="Temporary HP — absorbs damage first">+${p.tempHp}</span>` : ''}`
+               : `${c.hp ?? '–'}${this._tempOf(c) > 0 ? `<span class="tv-temp" title="Temporary HP — absorbs damage first">+${this._tempOf(c)}</span>` : ''}`
           }</div></div>
           <div class="tv-vital"><div class="l">AC</div><div class="v">${(ws && ws.ac != null ? ws.ac : c.ac) ?? '–'}</div></div>
         </div>
@@ -3345,7 +3345,7 @@ registerPanel('turnview', {
         ctl = `${rech}<span class="tv-act-note">spent — recharges on its turn</span>
           <button class="btn" data-tv="rech" data-name="${esc(a.name)}" title="You rolled the recharge at the table and it came back">↺ Recharged</button>`;
       } else if (a.heal){
-        ctl = `${rech}<button class="btn" data-tv="mheal" data-ai="${i}" title="${esc(a.heal.self ? 'It heals itself' : 'Heals the creature picked on the right (itself if none)')}">${ICO('i-heart')}Heal</button>`;
+        ctl = `${rech}<button class="btn" data-tv="mheal" data-ai="${i}" title="${esc(a.heal.temp ? (a.heal.self ? 'Temporary hit points for itself' : 'Temporary hit points for the creature picked on the right (itself if none)') : a.heal.self ? 'It heals itself' : 'Heals the creature picked on the right (itself if none)')}">${ICO('i-heart')}${a.heal.temp ? 'Temp HP' : 'Heal'}</button>`;
       } else if (a.save){
         // A breath weapon has no attack roll, so there is nothing to roll to
         // hit — the decision is whether the target made its save. Two buttons
@@ -5674,6 +5674,15 @@ registerPanel('turnview', {
     save(); panelDefs.combat?._render?.(); panelDefs.party?._render?.(); this._render();
   },
   _healApply(c, t, a){
+    // Temporary hit points (a frost giant's War Cry): the larger of the roll
+    // and what it has, not added.
+    if (a.heal.temp){
+      const r = this._roll(a.heal.dice), q = t.isPC ? this._partyOf(t) : null, i = state.combatants.findIndex(y => y.id === t.id), had = this._tempOf(t);
+      if (r.total > had){ if (q) q.tempHp = r.total; else if (i >= 0) state.combatants[i] = Object.assign({}, state.combatants[i], { tempHp: r.total }); }
+      const txt = `<strong>${esc(c.name)}</strong> — ${esc(a.name)}: <strong>${esc(t.name)}</strong> gains <strong>${r.total}</strong> temporary hit points${r.total > had ? '' : ' (kept its ' + had + ')'} <span class="dim">[${esc(r.detail)}]</span>${a.effect && /;/.test(a.effect) ? ' — ' + esc(a.effect.split('; ').slice(1).join('; ')) : ''}`;
+      this._setResult(txt, true); this._log.unshift(txt);
+      return;
+    }
     const r = this._roll(a.heal.dice), C = panelDefs.combat, i = state.combatants.indexOf(t), was = t.hp || 0;
     if (C && i >= 0 && typeof C._applyHpDelta === 'function') C._applyHpDelta(i, r.total, null);
     const now = ((state.combatants[i] || t).hp) || 0;

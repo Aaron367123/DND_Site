@@ -35010,6 +35010,50 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 740 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.combatants = JSON.parse(keepK); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 741: a monster's temporary hit points. A 2024 frost giant's War Cry (Recharge 5–6), a Bonus Action: "The giant or one creature of its choice that can see or hear it gains 16 (2d10 + 5) Temporary Hit Points and has Advantage on attack rolls until the start of the giant's next turn." It had no Turn View row. Now a Temp HP button: the creature picked (itself if none) gets the roll as temporary hit points, not added to what it has; the advantage said beside; its recharge and Bonus Action spent; the hits it takes come off those first --
+    if (!PLAYER){
+      const keepK = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const fg = _5eData.find(r => r.cat === 'monster' && r.name === 'Frost Giant' && r._source === 'XMM');
+        state.combatants = []; C.addMonster(fg); C.addMonster(fg);
+        const g = state.combatants[0], g2 = state.combatants[1];
+        state.combatRound = 1; state.activeCombatantId = g.id; save();
+        openPanel('turnview'); await sleep(200); T._render(); await sleep(300);
+        const idx = () => T._attacksFor(g).findIndex(a => /^War Cry/.test(a.name));
+        const wc = T._attacksFor(g)[idx()];
+        ok('War Cry: a row of temporary hit points (2d10+5), for another, its advantage said', !!wc && wc.heal && wc.heal.temp === true && wc.heal.dice === '2d10+5' && wc.heal.self === false && /Advantage on attack rolls/.test(wc.effect),
+           JSON.stringify(wc && { heal: wc.heal, effect: wc.effect }));
+        const btn = document.querySelector('[data-tv="mheal"][data-ai="' + idx() + '"]');
+        ok('…its button says Temp HP', !!btn && /Temp HP/.test(btn.textContent), btn && btn.textContent);
+        const hp2 = g2.hp;
+        T._armed = g2.id;
+        const d0 = window.sktD; window.sktD = n => n === 10 ? 6 : 3;
+        try { T._monsterHeal(idx()); } finally { window.sktD = d0; }
+        await sleep(100);
+        const g2n = () => state.combatants.find(x => x.id === g2.id);
+        ok('…on the other giant: 6 + 6 + 5 = 17 temporary hit points, its hit points as they were', g2n().tempHp === 17 && g2n().hp === hp2, JSON.stringify([g2n().tempHp, g2n().hp, hp2]));
+        ok('…the recharge and the Bonus Action spent, not the Action', (g.rechargeSpent || []).some(n => /^War Cry/.test(n)) && g.bonusUsed === true && !g.actionUsed, JSON.stringify([g.rechargeSpent, g.bonusUsed, g.actionUsed]));
+        const log0 = String(T._log[0] || '').replace(/<[^>]+>/g, '');
+        ok('…logged with its advantage', /War Cry.*gains 17 temporary hit points.*Advantage on attack rolls/.test(log0), log0);
+        // Its own turn: the Turn View's HP shows them.
+        state.activeCombatantId = g2.id; T._render(); await sleep(100);
+        const tv = document.querySelector('.tv-vital .tv-temp');
+        ok('…on its turn, the HP box shows +17', !!tv && tv.textContent.trim() === '+17', tv && tv.textContent);
+        state.activeCombatantId = g.id; T._render(); await sleep(50);
+        // Not added: a smaller roll keeps what it has.
+        g.rechargeSpent = []; g.bonusUsed = false;
+        const d1 = window.sktD; window.sktD = n => 1;
+        try { T._monsterHeal(idx()); } finally { window.sktD = d1; }
+        ok('…again for 7: it keeps its 17', g2n().tempHp === 17, String(g2n().tempHp));
+        // Damage comes off them first.
+        const i2 = state.combatants.findIndex(x => x.id === g2.id);
+        C._applyHpDelta(i2, -10, null);
+        ok('…10 damage: off the temporary hit points, 7 left, its hit points untouched', g2n().tempHp === 7 && g2n().hp === hp2, JSON.stringify([g2n().tempHp, g2n().hp]));
+      } catch(e){ ok('round 741 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.combatants = JSON.parse(keepK); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
