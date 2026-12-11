@@ -2630,9 +2630,18 @@ function csSaveRequest(p, s, lvl, opts){
   return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level,
     ab: String(ab).slice(0, 3).toUpperCase(), dc, dice, type: dice ? (parts[0].type || String([].concat(s.damageInflict || [])[0] || '')) : '', parts,
     half: /half as much damage/i.test(JSON.stringify(s.entries || [])), at: Date.now(),
+    // The damage whatever the save: Heat Metal's ("takes 2d8 Fire damage when
+    // you cast the spell", the save to drop it), Feeblemind's, Mental
+    // Prison's (a success takes it too). It was none on a success.
+    full: !!dice && csSaveFull(s),
     // what a failed save inflicts (Hold Person: paralyzed, a save at the end
     // of each turn, held by concentration)
     cond: typeof sktSpellSaveCond === 'function' ? sktSpellSaveCond(s) : null };
+}
+function csSaveFull(s){
+  const t = JSON.stringify((s && s.entries) || []).replace(/\{@\w+ ([^|}]+)[^}]*\}/g, '$1');
+  return !/half as much damage/i.test(t) && (/\btakes? \d+d\d+ [a-z]+ damage (?:when you cast the spell|and must make an? [a-z]+ saving throw)/i.test(t)
+    || /\bOn a successful save, the target takes \d+d\d+/i.test(t));
 }
 // A summoning spell cast during a fight offers its creature: which one (Find
 // Familiar's forms, Animate Dead's skeleton or zombie) and how many, then in

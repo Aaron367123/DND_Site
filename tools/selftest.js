@@ -35093,6 +35093,61 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 742 threw', false, e.stack); }
       finally { state.party = keepP; }
     }
+    // -- Round 743: a spell's condition for as long as its text says. Stinking Cloud's Poisoned is "until the end of the current turn", Sunbeam's Blinded "until the start of your next turn" (the caster's): both were the spell's whole minute. Prone has no length: Sleet Storm's ended with the druid's concentration, and everyone it had knocked down was up for nothing. And Heat Metal's damage lands whatever the save (the save is to drop the metal): a success took none --
+    if (!PLAYER){
+      const keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepP = JSON.stringify(state.party);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024'), C = panelDefs.combat;
+        const sc = n => sktSpellSaveCond(sktRulesSpell(R, n));
+        const cl = sc('Stinking Cloud'), sb = sc('Sunbeam'), ss = sc('Sleet Storm'), hp = sc('Hold Person');
+        ok('a spell’s condition: Stinking Cloud’s Poisoned to the end of the current turn, Sunbeam’s Blinded to the start of the caster’s next',
+           cl && cl.dur && cl.dur.kind === 'end-this' && sb && sb.dur && sb.dur.kind === 'start-next' && sb.dur.src === true, JSON.stringify([cl, sb]));
+        ok('…Sleet Storm’s Prone: no length, not held by the concentration; Hold Person’s Paralyzed still the spell’s minute, held by it',
+           ss && ss.cond === 'Prone' && !ss.dur && !ss.concSpell && hp && hp.dur && hp.dur.left === 10 && hp.concSpell === 'Hold Person', JSON.stringify([ss, hp]));
+        const og = _5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'XMM');
+        state.combatants = [{ id: 'r743c', name: 'r743c', isPC: true, hp: 30, hpMax: 30, ac: 12, initiative: 20, conditions: [] }];
+        C.addMonster(og); await sleep(30);
+        const o = state.combatants.find(c => c.baseName === 'Ogre' || /^Ogre/.test(c.name));
+        const cs = state.combatants[0];
+        state.combatRound = 2; state.activeCombatantId = o.id;
+        C._inflictCond(o, cl, 15, 'con', cs);
+        const o1 = state.combatants.find(c => c.id === o.id), t1 = (o1.condTimers || {}).Poisoned;
+        ok('…poisoned by the cloud on the ogre’s own turn: until the end of that turn', (o1.conditions || []).includes('Poisoned') && t1 && t1.by === o.id && t1.cur === true
+           && /until the end of .*’s turn$/.test(C._condTimerText(o1, 'Poisoned')), JSON.stringify(t1) + ' ' + C._condTimerText(o1, 'Poisoned'));
+        C._tickByTimers(o1, 'end');
+        ok('…and its turn ends: no longer poisoned', !(state.combatants.find(c => c.id === o.id).conditions || []).includes('Poisoned'), JSON.stringify(state.combatants.find(c => c.id === o.id).conditions));
+        state.activeCombatantId = cs.id;
+        C._inflictCond(state.combatants.find(c => c.id === o.id), sb, 15, 'con', cs);
+        const o2 = { condTimers: JSON.parse(JSON.stringify(state.combatants.find(c => c.id === o.id).condTimers || {})) };
+        C._tickByTimers(cs, 'start');
+        const still = (state.combatants.find(c => c.id === o.id).conditions || []).includes('Blinded');
+        state.combatRound = 3; C._tickByTimers(cs, 'start');
+        ok('…blinded by Sunbeam: until the start of the caster’s next turn, not a minute', (o2.condTimers || {}).Blinded && o2.condTimers.Blinded.by === cs.id && o2.condTimers.Blinded.kind === 'start-next'
+           && still && !(state.combatants.find(c => c.id === o.id).conditions || []).includes('Blinded'), JSON.stringify(o2.condTimers));
+        C._inflictCond(state.combatants.find(c => c.id === o.id), ss, 15, 'dex', cs);
+        const o3 = state.combatants.find(c => c.id === o.id);
+        ok('…knocked prone by Sleet Storm: prone with no timer, nothing tying it to the caster’s concentration', (o3.conditions || []).includes('Prone') && !(o3.condTimers || {}).Prone, JSON.stringify(o3.condTimers));
+        // Heat Metal: the damage whatever the save.
+        const pc = Object.assign(sktComputeCharacter(Object.assign(sktBlankBuild('2024'), { name: 'r743c', cls: 'Bard', level: 3, species: 'Human', background: 'Guide', spells: ['Heat Metal'] }), R), { id: 'r743c' });
+        state.party = [pc];
+        const hm = csSaveRequest(pc, sktRulesSpell(R, 'Heat Metal'), 2), fb = csSaveRequest(pc, sktRulesSpell(R, 'Fireball'), 3), tw = csSaveRequest(pc, sktRulesSpell(R, 'Thunderwave'), 1);
+        ok('Heat Metal’s cast: its 2d8 fire whatever the save; a fireball’s and a thunderwave’s still saved against',
+           hm && hm.full === true && hm.dice === '2d8' && fb && !fb.full && fb.half === true && tw && !tw.full, JSON.stringify([hm && hm.full, fb && fb.full, tw && tw.full]));
+        state.combatants = state.combatants.filter(c => c.id === o.id).map(c => Object.assign(c, { conditions: [], condTimers: undefined, hp: 100, hpMax: 100 }));
+        C.openAreaSave({ name: 'r743 · Heat Metal', ab: 'CON', dc: 1, parts: [{ dice: '2d8', type: 'fire' }], half: false, full: true, targets: [o.id], spell: true });
+        await sleep(40);
+        const back = document.getElementById('area-save-back');
+        const mode = back && back.querySelector('#as-half').value;
+        back.querySelector('[data-as="roll"]').click(); await sleep(40);
+        if (/failed/.test(back.querySelector('.as-flip').textContent)) { back.querySelector('.as-flip').click(); await sleep(20); }
+        const dmg = +back.querySelector('.as-dmg b').textContent, saved = /saved/.test(back.querySelector('.as-flip').textContent);
+        back.querySelector('[data-as="apply"]').click(); await sleep(60);
+        const lost = 100 - state.combatants.find(c => c.id === o.id).hp;
+        ok('…run from the Turn View: the ogre makes the save and still takes all of it', mode === 'full' && saved && dmg >= 2 && lost === dmg, mode + ' ' + saved + ' ' + dmg + ' ' + lost);
+      } catch(e){ ok('round 743 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { document.getElementById('area-save-back')?.remove(); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; state.party = JSON.parse(keepP); save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

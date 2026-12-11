@@ -3419,6 +3419,9 @@ registerPanel('combat',{
     const i = state.combatants.indexOf(c); if (i < 0) return '';
     let dur = x.dur ? Object.assign({}, x.dur) : null;
     if (dur && dur.src){ delete dur.src; dur = src ? Object.assign(dur, { by: src.id, byName: src.name }) : null; }
+    // "Until the end of the current turn" (Stinking Cloud's Poisoned): the
+    // end of the turn it's put on in, whoever's that is.
+    if (dur && dur.kind === 'end-this'){ const now = state.combatants.find(y => y.id === state.activeCombatantId); dur = now ? { kind: 'end-next', by: now.id, byName: now.name, cur: true } : null; }
     // Held by a caster's concentration (Hold Person): ends when that does.
     const conc = x.concSpell && src ? { conc: { id: src.id, spell: x.concSpell } } : {};
     // (the caster is concentrating on it from the moment it lands)
@@ -3603,7 +3606,8 @@ registerPanel('combat',{
   _condTimerText(c, cond){
     const t = c && c.condTimers && c.condTimers[cond]; if (!t) return '';
     const whose = t.by ? (t.byName || 'its source') + '’s' : 'its';
-    const d = t.kind === 'end-next' ? 'until the end of ' + whose + ' next turn'
+    const d = t.cur ? 'until the end of ' + whose + ' turn'
+            : t.kind === 'end-next' ? 'until the end of ' + whose + ' next turn'
             : t.kind === 'start-next' ? 'until the start of ' + whose + ' next turn'
             : t.kind === 'rounds' ? (t.left + ' more round' + (t.left === 1 ? '' : 's') + ' (ends at the end of its turn)')
             : '';
@@ -3754,7 +3758,8 @@ registerPanel('combat',{
         if (!t || t.by !== src.id) return;
         if (!(x.conditions || []).includes(cond)){ delete timers[cond]; return; }
         // Set during this very turn of the source: its NEXT turn is the one.
-        if (t.setActive === src.id && t.setRound === (state.combatRound || 0)) return;
+        // (…unless it's this turn's: "until the end of the current turn")
+        if (t.setActive === src.id && t.setRound === (state.combatRound || 0) && !t.cur) return;
         if ((phase === 'start' && t.kind === 'start-next') || (phase === 'end' && t.kind === 'end-next')){ ended.push(cond); delete timers[cond]; }
       });
       x.condTimers = Object.keys(timers).length ? timers : undefined;
@@ -4107,7 +4112,7 @@ registerPanel('combat',{
         <label>Save <select id="as-ab">${ABS.map(a => `<option${String(pre.ab || 'DEX').slice(0,3).toUpperCase() === a ? ' selected' : ''}>${a}</option>`).join('')}</select></label>
         <label>DC <input id="as-dc" type="number" min="1" value="${pre.dc || 15}"></label>
         <label class="as-grow">Damage <input id="as-dmg" type="text" placeholder="8d6 fire  (or 4d6 fire + 4d6 radiant)" value="${esc(partsText)}"></label>
-        <label>On a success <select id="as-half"><option value="half"${pre.half === false ? '' : ' selected'}>half damage</option><option value="none"${pre.half === false ? ' selected' : ''}>no damage</option></select></label>
+        <label>On a success <select id="as-half"><option value="half"${pre.half === false || pre.full ? '' : ' selected'}>half damage</option><option value="none"${pre.half === false && !pre.full ? ' selected' : ''}>no damage</option><option value="full"${pre.full ? ' selected' : ''}>full damage</option></select></label>
       </div>
       <div class="as-quick">
         <button class="btn small" data-as="all-npc">All monsters</button>
@@ -4175,7 +4180,8 @@ registerPanel('combat',{
           const c = state.combatants.find(x => x.id === r.id); if (!c) return '';
           const total = rolled.dmg.reduce((s, d) => s + d.amt, 0);
           const ev = halfMode === 'half' && this._evades(c, $('#as-ab').value), evName = ev && this._hasAvoidance(c) ? 'Avoidance' : 'Evasion';
-          const takes = this._saveDamage(c, total, r.passed, $('#as-ab').value, halfMode === 'half');
+          // (full: the damage lands either way, the save is for something else — Heat Metal's dropping the hot metal)
+          const takes = halfMode === 'full' ? total : this._saveDamage(c, total, r.passed, $('#as-ab').value, halfMode === 'half');
           const lrLeft = (c.lrMax || 0) - (c.lrUsed || 0);
           // A character's failure, and the dice they hold that might turn it.
           const rescue = c.isPC && !r.passed && !r.waiting ? this._rescueButtons(c, r, $('#as-ab').value, dcNow(), 'data-as="rescue" data-k="' + k + '"') : '';
@@ -4312,7 +4318,7 @@ registerPanel('combat',{
             if (all > 0) this._applyHpDelta(i, -all, null);
           } else if (pre.drop0) rolled.dmg.forEach(d => { if (pre.onSuccess && d.amt > 0) this._applyHpDelta(i, -d.amt, d.type || null); });
           else rolled.dmg.forEach(d => {
-            const amt = this._saveDamage(c, d.amt, r.passed, ab, halfMode === 'half');
+            const amt = halfMode === 'full' ? d.amt : this._saveDamage(c, d.amt, r.passed, ab, halfMode === 'half');
             if (amt > 0) this._applyHpDelta(i, -amt, d.type || null);
           });
           // What the failed save inflicts besides damage (Frightful Presence).

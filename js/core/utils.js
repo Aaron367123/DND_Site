@@ -2021,6 +2021,7 @@ function sktCondText(c){
   const d = c.dur;
   const how = !d ? '' : d.kind === 'rounds'
     ? (d.left % 10 === 0 ? ' for ' + (d.left / 10) + ' minute' + (d.left === 10 ? '' : 's') : ' for ' + d.left + ' round' + (d.left === 1 ? '' : 's'))
+    : d.kind === 'end-this' ? ' until the end of the current turn'
     : ' until the ' + (d.kind === 'end-next' ? 'end' : 'start') + ' of ' + (d.src ? 'its' : 'the target’s') + ' next turn';
   return c.cond + how + (c.repeat ? ', saving again each turn' : '');
 }
@@ -3990,6 +3991,21 @@ function sktSpellSaveCond(s){
   const cond = fixed ? Object.assign({}, fixed) : sktSaveCondition(plain, at < 0 ? 0 : plain.lastIndexOf('.', at) + 1);
   // Sleep (2024): "The spell ends on a target if it takes damage".
   if (cond && !fixed && /\bends (?:on|for) (?:a|an affected|the) (?:target|creature) if it takes (?:any )?damage\b/i.test(plain)) cond.endsOnDamage = true;
+  // The condition's own length, where its sentence gives one, not the
+  // spell's minute: Sunbeam's Blinded "until the start of your next turn"
+  // (the caster's), Color Spray's "until the end of your next turn",
+  // Stinking Cloud's Poisoned "until the end of the current turn".
+  const sen = cond ? (plain.split(/(?<=\.)\s+/).find(z => new RegExp('\\b' + cond.cond + '\\b', 'i').test(z)) || '') : '';
+  if (cond && !fixed){
+    const yours = /\buntil the (end|start) of your next turn\b/i.exec(sen) || (/\buntil your next turn\b/i.test(sen) ? [0, 'start'] : null);
+    if (yours) cond.dur = { kind: yours[1].toLowerCase() + '-next', src: true };
+    else if (/\buntil the end of the current turn\b/i.test(sen)) cond.dur = { kind: 'end-this' };
+  }
+  // Prone has no length: it lasts until the creature stands up. Sleet
+  // Storm's ended when the druid's concentration did (or a minute on), and
+  // every creature it had knocked down was up for nothing.
+  const prone = !!cond && !fixed && cond.cond === 'Prone' && !/\bfor the duration\b|\buntil the spell ends\b/i.test(sen);
+  if (prone){ delete cond.dur; return cond; }
   const d = (s.duration || [])[0];
   if (cond && !cond.dur && d && d.type === 'timed' && d.duration){
     const amt = +d.duration.amount || 1, u = d.duration.type;
