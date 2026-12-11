@@ -31031,6 +31031,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           const pc = sktComputeCharacter(b, R14); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
         const setup = pcs => {
           state.party = JSON.parse(keepP).concat(pcs);
+          // (signed in the party they're in: what the others can cast on them is part of it)
+          pcs.forEach(p => { p.sheet.stateSig = sktStateSig(p); });
           state.combatants = pcs.map((p, i) => ({ id: p.id, name: p.id, isPC: true, hp: 60, hpMax: 60, ac: 20, initiative: 20 - i, conditions: [] }));
           C.addMonster(ogre); const m = state.combatants[state.combatants.length - 1];
           state.activeCombatantId = m.id; T._pending = null; save(); return m; };
