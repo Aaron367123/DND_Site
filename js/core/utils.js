@@ -2217,7 +2217,20 @@ function sktMonsterSpellRows(raw, R){
         return;
       }
     }
-    if (!dms.length && !cond && s.name !== 'Magic Missile') return;
+    // A save with no damage and no condition to give (Command, Suggestion,
+    // Polymorph, Slow): a row whose failure says what it does, in the
+    // spell's words, so its use is spent and the save logged. Cast as an
+    // action or Bonus Action at creatures, not a ritual or a reaction.
+    if (!dms.length && !cond && s.name !== 'Magic Missile'){
+      const fail = sktSpellFailText(s), sv = (s.savingThrow || [])[0];
+      if (!fail || !sv || sc.dc == null || (s.spellAttack || []).length) return;
+      out.push({ name: s.name + (castAt > lvl ? ' (' + ord(castAt) + ' level)' : ''), spellName: s.name, monsterSpell: true, spellLevel: lvl,
+        toHit: null, save: { dc: sc.dc, ability: sv.charAt(0).toUpperCase() + sv.slice(1), half: false }, parts: [], alt: null, altLabel: '', recharge: null,
+        effect: fail, conc: !!(((s.duration || [])[0] || {}).concentration),
+        uses: sp.per === 'day' ? sp.n : 0, slotLevel: sp.per === 'slot' ? sp.level : 0, slotMax: sp.per === 'slot' ? sp.n : 0,
+        ranged: false, group: 'spell', spell: true, magical: true, bonusAction });
+      return;
+    }
     const up = Math.max(0, castAt - lvl);
     const parts = dms.map((d0, i) => {
       let dice = d0;
@@ -2257,6 +2270,31 @@ function sktMonsterSpellRows(raw, R){
     });
   });
   return out;
+}
+// What a failed save against a spell does, when the spell neither damages
+// nor gives a condition: "must succeed on a Wisdom saving throw or follow
+// the command on its next turn" → "follow the command on its next turn";
+// "must make a Wisdom saving throw. On a failed save, it pursues…" → "it
+// pursues…". Null for one whose save isn't the casting's (Light's held
+// object, Detect Thoughts' deeper probe, Power Word Stun's later saves), a
+// ritual, a reaction, or one that takes longer than a Bonus Action.
+function sktSpellFailText(s){
+  if (!s || !(s.savingThrow || []).length) return null;
+  const unit = (((s.time || [])[0]) || {}).unit;
+  if (unit !== 'action' && unit !== 'bonus') return null;
+  if ((s.meta && s.meta.ritual) || s.ritual) return null;
+  const plain = (s.entries || []).filter(e => typeof e === 'string').join(' ').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1').replace(/\s+/g, ' ');
+  const sents = plain.split(/(?<=[.!?])\s+/);
+  const i = sents.findIndex(z => /saving throw/i.test(z));
+  if (i < 0) return null;
+  const x = sents[i];
+  if (/^(if|until|when|at the (?:start|end))\b/i.test(x) || /\bat the end of each of\b/i.test(x) || !/\b(?:must (?:succeed on|make)|makes)\b/i.test(x)) return null;
+  const cut = t => { t = t.replace(/[.:\s]+$/, ''); if (t.length <= 140) return t; const k = t.lastIndexOf(' ', 138); return t.slice(0, k > 60 ? k : 138) + '…'; };
+  const or = /saving throws?\b[^.;]*?,?\s+or\s+(.+)$/i.exec(x);
+  const on = sents.slice(i + 1, i + 3).map(z => /^On a failed save,?\s*(.+)$/i.exec(z)).find(Boolean);
+  if (on) return cut(on[1]);
+  // ("or be affected by this spell": what that is, if anything, comes after)
+  return or ? cut(or[1]) : 'its effect (see the spell)';
 }
 // "• 1: Charm Ray wis DC 16.  13 (3d8) Psychic damage, and the target has the
 // Charmed condition…  Half damage only." → one entry per numbered ray.

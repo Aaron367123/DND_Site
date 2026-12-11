@@ -34940,6 +34940,40 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 738 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.combatants = JSON.parse(keepK); state.activeCombatantId = keepA; state.combatRound = keepR; state.party = JSON.parse(keepP); save(); }
     }
+    // -- Round 739: a monster's spell with a save and nothing else to roll. The Kraken Priest's Command ("must succeed on a Wisdom saving throw or follow the command on its next turn"), a mage's Suggestion, a cult fanatic's Command: no damage and no condition, so the Turn View had no row for them, no slot spent, nothing logged. Now a row: Failed logs what the failure does in the spell's words, Saved that it saved, and the Action and the slot are spent. Light, Detect Thoughts and Counterspell (not saves the casting asks of a creature) get none --
+    if (!PLAYER){
+      const keepK = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        await sktRulesLoad('2014'); await sktRulesLoad('2024');
+        const kp = _5eData.find(r => r.cat === 'monster' && r.name === 'Kraken Priest' && r._source === 'VGM');
+        const mg = _5eData.find(r => r.cat === 'monster' && r.name === 'Mage' && r._source === 'MM');
+        const gob = _5eData.find(r => r.cat === 'monster' && r.name === 'Goblin' && r._source === 'MM');
+        state.combatants = []; C.addMonster(kp); C.addMonster(mg); C.addMonster(gob);
+        const pr = state.combatants[0], ma = state.combatants[1], tg = state.combatants[2]; tg.hp = tg.hpMax = 50;
+        state.combatRound = 1; state.activeCombatantId = pr.id; save();
+        openPanel('turnview'); await sleep(200); T._render(); await sleep(300);
+        const idx = (c, n) => T._attacksFor(c).findIndex(a => a.spellName === n);
+        const cmd = T._attacksFor(pr)[idx(pr, 'Command')];
+        ok('Command: a save row, DC 13 Wisdom, its failure in the spell’s words', !!cmd && cmd.save && cmd.save.dc === 13 && /^Wis/.test(cmd.save.ability) && cmd.effect === 'follow the command on its next turn' && !(cmd.parts || []).length,
+           JSON.stringify(cmd && { save: cmd.save, effect: cmd.effect }));
+        ok('…its Failed and Saved buttons', !!document.querySelector('[data-tv="save"][data-ai="' + idx(pr, 'Command') + '"][data-half="0"]') && !!document.querySelector('[data-tv="save"][data-ai="' + idx(pr, 'Command') + '"][data-half="1"]'));
+        T._armed = tg.id; await T._rollSave(idx(pr, 'Command'), false); await sleep(100);
+        const log0 = String(T._log[0] || '').replace(/<[^>]+>/g, '');
+        ok('…failed: logged as following the command, no damage, the Action spent', /Command: Goblin fails — follow the command on its next turn/.test(log0) && tg.hp === 50 && pr.actionUsed === true, log0 + ' | ' + tg.hp + ' ' + pr.actionUsed);
+        // A mage's Suggestion spends a 2nd-level slot; saved, it says so.
+        state.activeCombatantId = ma.id; T._render(); await sleep(100);
+        const si = idx(ma, 'Suggestion'), sg = T._attacksFor(ma)[si];
+        ok('Suggestion (a mage’s): a row, on its 2nd-level slots', si >= 0 && sg.slotLevel === 2 && /pursues the course of action/.test(sg.effect), JSON.stringify(sg && { slot: sg.slotLevel, effect: sg.effect }));
+        T._armed = tg.id; await T._rollSave(si, true); await sleep(100);
+        const log1 = String(T._log[0] || '').replace(/<[^>]+>/g, '');
+        ok('…saved: logged, a slot spent', /Suggestion: Goblin saves/.test(log1) && (ma.slotsUsed || {})[2] === 1, log1 + ' | ' + JSON.stringify(ma.slotsUsed));
+        ok('…and none for its Light, nor for Counterspell or Detect Thoughts', idx(ma, 'Light') < 0 && idx(ma, 'Counterspell') < 0
+           && sktSpellFailText(sktRulesSpell(_sktRulesReady['2024'], 'Counterspell')) === null && sktSpellFailText(sktRulesSpell(_sktRulesReady['2014'], 'Detect Thoughts')) === null);
+      } catch(e){ ok('round 739 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.combatants = JSON.parse(keepK); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
