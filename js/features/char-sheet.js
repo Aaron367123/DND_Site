@@ -1665,10 +1665,19 @@ function csOnClick(e){
   if (d.csSpeedy){
     const P = panelDefs.party, i = csIdx();
     if (!P || typeof P._rollHitDie !== 'function' || i < 0 || CS.readOnly) return true;
-    const r = P._rollHitDie(i, null, null, { noMod: true });
-    if (!r){ if (typeof showToast === 'function') showToast('No Hit Point Dice left'); return true; }
-    if (CS.embed && typeof paMarkEcon === 'function') paMarkEcon('bonus');
-    csLog({ kind: 'dmg', label: 'Speedy Recovery heals', total: r.heal, dice: r.roll, type: 'hit points', applied: true, detail: r.die + ' [' + r.roll + ']' });
+    // The die spent and healed once the roll is final: rolling their own,
+    // the number typed. It healed by the app's roll and then asked for theirs,
+    // which changed only the line in the log.
+    const pools = typeof sktHdPools === 'function' ? sktHdPools(pc).filter(x => x.current > 0) : [];
+    if (!pools.length){ if (typeof showToast === 'function') showToast('No Hit Point Dice left'); return true; }
+    const die = pools[0].die, n0 = sktD(_sktDieN(die));
+    csLog({ kind: 'dmg', label: 'Speedy Recovery heals', total: n0, dice: n0, type: 'hit points', applied: true, detail: die + ' [' + n0 + ']' }, x => {
+      const r = P._rollHitDie(i, x.dice, die, { noMod: true });
+      if (!r){ if (typeof showToast === 'function') showToast('No Hit Point Dice left'); return; }
+      x.total = r.heal;
+      if (CS.embed && typeof paMarkEcon === 'function') paMarkEcon('bonus');
+      csRender();
+    });
     csRender(); return true;
   }
   // Aberrant Surge: the die spent and rolled — even, that many temporary

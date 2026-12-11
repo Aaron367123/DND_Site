@@ -34872,6 +34872,37 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 736 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.showConfirm = keepSC; state.party = JSON.parse(keepParty); state.combatants = JSON.parse(keepK); state.activeCombatantId = keepA; save(); }
     }
+    // -- Round 737: Speedy Recovery on the sheet, rolling your own dice. It spent the Hit Point Die and healed by the app's roll, then asked for the player's: the number typed changed the line in the log and not the hit points. Now the die is spent and the heal given once the roll is final --
+    if (!PLAYER){
+      const keepParty = JSON.stringify(state.party);
+      let own0 = null; try { own0 = localStorage.getItem(CS_OWN_DICE); } catch(e){}
+      const d0 = window.sktD;
+      try {
+        const R = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'r737', cls: 'Fighter', level: 4, allBooks: true, extraFeats: ['Durable'],
+          abilities: { method: 'manual', base: { str: 15, dex: 12, con: 14, int: 10, wis: 10, cha: 8 } } });
+        const pc = sktComputeCharacter(b, R); pc.id = 'r737'; pc.name = 'r737'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
+        state.party = JSON.parse(keepParty).concat([pc]); save();
+        const me = () => state.party.find(p => p.id === 'r737'), hd = () => (me().hitDice || {}).current;
+        me().hp = 10; save();
+        window.sktD = () => 9;   // the app's roll, if it were used: 9 on a d10
+        localStorage.setItem(CS_OWN_DICE, '1');
+        openCharSheet('r737'); for (let k = 0; k < 60 && !(CS && CS.R); k++) await sleep(100); await sleep(150);
+        csGoTab('actions'); await sleep(150);
+        const hd0 = hd();
+        const btn = document.querySelector('#cs-root [data-cs-speedy]'); if (btn) btn.click(); await sleep(150);
+        ok('rolling their own: Speedy Recovery waits for the number — no die spent, nothing healed yet', !!btn && hd() === hd0 && me().hp === 10 && !!CS.pending, JSON.stringify([!!btn, hd0, hd(), me().hp, !!CS.pending]));
+        const inp = document.querySelector('#cs-root [data-cs-owndie]'); if (inp) inp.value = '3';
+        const use = document.querySelector('#cs-root [data-cs="owndie"]'); if (use) use.click(); await sleep(150);
+        ok('…their 3: one die spent, 3 hit points back (not the app’s 9)', !!inp && hd() === hd0 - 1 && me().hp === 13, JSON.stringify([!!inp, hd(), me().hp]));
+        // The app's roll, not rolling their own: as before.
+        localStorage.setItem(CS_OWN_DICE, '0');
+        const btn2 = document.querySelector('#cs-root [data-cs-speedy]'); if (btn2) btn2.click(); await sleep(150);
+        ok('…the app rolling: its 9, at once', hd() === hd0 - 2 && me().hp === 22 && !CS.pending, JSON.stringify([hd(), me().hp, !!CS.pending]));
+        csClose(); await sleep(50);
+      } catch(e){ ok('round 737 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = d0; try { if (own0 == null) localStorage.removeItem(CS_OWN_DICE); else localStorage.setItem(CS_OWN_DICE, own0); } catch(e){} try { csClose(); } catch(e){} state.party = JSON.parse(keepParty); save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
