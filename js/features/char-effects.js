@@ -1128,26 +1128,40 @@
     desc: ctx => 'Against the cursed target: +' + ctx.pb + ' damage, and a critical hit on 19 or 20.',
     apply: ctx => { ctx.damageBonusAll += ctx.pb; ctx.critRange = Math.min(ctx.critRange, 19); } });
   st({ key: 'Shield', label: 'Shield', spell: 'Shield', desc: '+5 AC until the start of your next turn.', apply: ctx => ctx.acBonus.push({ label: 'Shield', value: 5 }) });
-  st({ key: 'Shield of Faith', label: 'Shield of Faith', spell: 'Shield of Faith', desc: '+2 AC.', apply: ctx => ctx.acBonus.push({ label: 'Shield of Faith', value: 2 }) });
-  st({ key: 'Mage Armor', label: 'Mage Armor', spell: 'Mage Armor', desc: 'Base AC 13 + Dexterity without armour.',
+  st({ key: 'Shield of Faith', label: 'Shield of Faith', spell: 'Shield of Faith', others: true, desc: '+2 AC.', apply: ctx => ctx.acBonus.push({ label: 'Shield of Faith', value: 2 }) });
+  st({ key: 'Mage Armor', label: 'Mage Armor', spell: 'Mage Armor', others: true, desc: 'Base AC 13 + Dexterity without armour.',
     apply: ctx => ctx.acOptions.push({ label: 'Mage Armor', value: 13 + ctx.mod.dex, noArmor: true, shieldOk: true }) });
-  st({ key: 'Barkskin', label: 'Barkskin', spell: 'Barkskin', desc: ctx => 'AC can’t be lower than ' + (ctx.edition === '2014' ? 16 : 17) + '.',
+  st({ key: 'Barkskin', label: 'Barkskin', spell: 'Barkskin', others: true, desc: ctx => 'AC can’t be lower than ' + (ctx.edition === '2014' ? 16 : 17) + '.',
     apply: ctx => { ctx.acFloor = { label: 'Barkskin', value: ctx.edition === '2014' ? 16 : 17 }; } });
-  st({ key: 'Haste', label: 'Haste', spell: 'Haste', desc: '+2 AC, double speed, advantage on Dexterity saves, an extra action.',
+  st({ key: 'Haste', label: 'Haste', spell: 'Haste', others: true, desc: '+2 AC, double speed, advantage on Dexterity saves, an extra action.',
     apply: ctx => { ctx.acBonus.push({ label: 'Haste', value: 2 }); ctx.speedMult *= 2; ctx.rollAdv.push({ on: ['save:dex'], label: 'Haste' }); } });
-  st({ key: 'Bless', label: 'Bless', spell: 'Bless', desc: '+1d4 to attack rolls and saving throws.',
+  st({ key: 'Bless', label: 'Bless', spell: 'Bless', others: true, desc: '+1d4 to attack rolls and saving throws.',
     apply: ctx => ctx.rollDice.push({ on: ['attack', 'save'], die: 4, label: 'Bless' }) });
+  // Guidance (2024): "You touch a willing creature and choose a skill. Until
+  // the spell ends, the creature adds 1d4 to any ability check using the
+  // chosen skill." (2014: a d4 on one ability check of its choice, then the
+  // spell ends.) Namroc's, cast on the others: it had no switch anywhere.
+  // Its caster usually touches someone else, so concentrating on it isn't
+  // its being on them: a plain switch for the caster too.
+  const SKILLS = ['Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Deception', 'History', 'Insight', 'Intimidation', 'Investigation', 'Medicine', 'Nature', 'Perception', 'Performance', 'Persuasion', 'Religion', 'Sleight of Hand', 'Stealth', 'Survival'];
+  st({ key: 'Guidance', label: 'Guidance', spell: 'Guidance', others: true, plain: true, options: ctx => ctx.edition === '2014' ? [] : SKILLS,
+    desc: (ctx, v) => ctx.edition === '2014' ? '+1d4 to one ability check, then the spell ends: switch it off once used.' : '+1d4 to ' + (v || 'the chosen skill') + ' checks.',
+    apply: (ctx, v) => ctx.rollDice.push({ on: [ctx.edition === '2014' ? 'check' : 'skill:' + String(v || '').toLowerCase().replace(/ /g, '_')], die: 4, label: 'Guidance' }) });
+  // Pass without Trace: "you and your allies each have a +10 bonus to
+  // Dexterity (Stealth) checks" in its aura. Kael's.
+  st({ key: 'Pass without Trace', label: 'Pass without Trace', spell: 'Pass without Trace', others: true, desc: '+10 to Stealth checks, and no tracks.',
+    apply: ctx => { ctx.skillBonus.stealth = (ctx.skillBonus.stealth || 0) + 10; } });
   // Enlarge/Reduce (and a Potion of Growth): Enlarge — advantage on Strength
   // checks and saves, +1d4 on weapon hits; Reduce — disadvantage on them (and
   // 1d4 less on weapon hits, said). It had no switch: the potion did nothing.
-  st({ key: 'Enlarge/Reduce', label: 'Enlarge/Reduce', spell: 'Enlarge/Reduce', options: () => ['Enlarge', 'Reduce'],
+  st({ key: 'Enlarge/Reduce', label: 'Enlarge/Reduce', spell: 'Enlarge/Reduce', others: true, options: () => ['Enlarge', 'Reduce'],
     desc: (ctx, v) => v === 'Reduce' ? 'Half size: disadvantage on Strength checks and saves, 1d4 less damage with weapons.' : 'Larger: advantage on Strength checks and saves, +1d4 damage with weapons.',
     apply: (ctx, v) => {
       if (v === 'Reduce') ctx.rollDis.push({ on: ['ab:str', 'save:str'], label: 'Reduce' });
       else { ctx.rollAdv.push({ on: ['ab:str', 'save:str'], label: 'Enlarge' }); ctx.extraDamage.push({ label: 'Enlarge', dice: '1d4', note: 'every hit with a weapon, enlarged' }); }
     } });
-  st({ key: 'Longstrider', label: 'Longstrider', spell: 'Longstrider', desc: '+10 ft speed.', apply: ctx => { ctx.speedBonus += 10; } });
-  st({ key: 'Stoneskin', label: 'Stoneskin', spell: 'Stoneskin', desc: ctx => 'Resistance to ' + (ctx.edition === '2014' ? 'nonmagical ' : '') + 'bludgeoning, piercing and slashing damage.',
+  st({ key: 'Longstrider', label: 'Longstrider', spell: 'Longstrider', others: true, desc: '+10 ft speed.', apply: ctx => { ctx.speedBonus += 10; } });
+  st({ key: 'Stoneskin', label: 'Stoneskin', spell: 'Stoneskin', others: true, desc: ctx => 'Resistance to ' + (ctx.edition === '2014' ? 'nonmagical ' : '') + 'bludgeoning, piercing and slashing damage.',
     apply: ctx => ['bludgeoning', 'piercing', 'slashing'].forEach(t => ctx.resist.add(t)) });
   st({ key: 'Shillelagh', label: 'Shillelagh', spell: 'Shillelagh',
     desc: 'A club or quarterstaff hits with your spellcasting ability and a bigger die.',

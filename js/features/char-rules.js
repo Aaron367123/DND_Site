@@ -1907,7 +1907,18 @@ const SKT_STATES = [];
 function sktDefineState(s){ SKT_STATES.push(s); }
 function sktStateSig(pc){
   pc = pc || {}; const a = pc.active || {};
-  return [pc.rage ? 'R' : '', pc.concentration ? 'C:' + pc.concentration : ''].concat(Object.keys(a).filter(k => a[k]).sort().map(k => 'A:' + k + '=' + a[k])).filter(Boolean).join('|');
+  // (and the spells the rest of the party can cast on them: Namroc learning
+  // Bless puts its switch on the others' sheets)
+  const pk = _sktPartyKnows(pc.id), cast = SKT_STATES.filter(s => s.others && s.spell && pk.has(s.spell)).map(s => 'P:' + s.key);
+  return [pc.rage ? 'R' : '', pc.concentration ? 'C:' + pc.concentration : ''].concat(Object.keys(a).filter(k => a[k]).sort().map(k => 'A:' + k + '=' + a[k]), cast).filter(Boolean).join('|');
+}
+// The spells the rest of the party has (their sheets' lists), for the ones
+// they can cast on this character.
+function _sktPartyKnows(selfId){
+  const out = new Set();
+  if (typeof state === 'undefined' || !state || !Array.isArray(state.party)) return out;
+  state.party.forEach(p => { if (p && p.id !== selfId && p.sheet && Array.isArray(p.sheet.spells)) p.sheet.spells.forEach(n => { if (typeof n === 'string') out.add(n); }); });
+  return out;
 }
 // The states a character has, and which are on.
 function _sktStates(ctx, prior){
@@ -1918,9 +1929,13 @@ function _sktStates(ctx, prior){
   SKT_STATES.forEach(s => {
     if (s.edition && s.edition !== ctx.edition) return;
     const byPotion = !!s.spell && potionSpells.has(String(s.spell).toLowerCase());
-    if (s.spell ? !(ctx.knows.has(s.spell) || byPotion) : !(s.has && s.has(ctx))) return;
+    // A spell someone else in the party casts on this character (Namroc's
+    // Guidance, a cleric's Bless): its switch here too. Only the target can
+    // say it's on them, so it's theirs to turn on, not their concentration.
+    const cast = !!s.spell && !!s.others && !ctx.knows.has(s.spell) && !byPotion && !!(ctx.partyKnows && ctx.partyKnows.has(s.spell));
+    if (s.spell ? !(ctx.knows.has(s.spell) || byPotion || cast) : !(s.has && s.has(ctx))) return;
     const sp = s.spell ? sktRulesSpell(ctx.R, s.spell) : null;
-    const conc = !!(sp && (sp.duration || []).some(d => d && d.concentration)) && !byPotion;
+    const conc = !!(sp && (sp.duration || []).some(d => d && d.concentration)) && !byPotion && !cast && !s.plain;
     const on = byPotion || (s.key === 'Rage' ? !!prior.rage : conc ? prior.concentration === s.spell : !!(prior.active || {})[s.key]);
     const opts = s.options ? s.options(ctx) : [];
     const value = opts.includes((prior.active || {})[s.key + ':opt']) ? prior.active[s.key + ':opt'] : (opts[0] || '');
@@ -2262,7 +2277,7 @@ function sktPassiveGrants(text){
 // moves forward: an older build doesn't know it, keeps it as it is, and
 // can't undo the newer work. Raise SKT_RULES_REV when a rules change should
 // reach every saved character.
-const SKT_RULES_REV = '2026-12-10b';
+const SKT_RULES_REV = '2026-12-11a';
 let _sktStatesBusy = false;
 function sktStatesSyncAll(){
   if (_sktStatesBusy || typeof state === 'undefined' || !Array.isArray(state.party)) return;
@@ -3056,6 +3071,7 @@ function sktComputeCharacter(build, R, prior){
   // The states that are on (Rage, Bladesong, Shield, Bless…) change the
   // numbers below.
   ctx.knows = new Set(spellNames);
+  ctx.partyKnows = _sktPartyKnows(prior.id);
   ctx.featureNames = new Set(features.filter(f => !f.info).map(f => f.name));
   const states = _sktStates(ctx, prior);
   states.forEach(x => { if (x.on && x.s.apply){ try { x.s.apply(ctx, x.value); } catch(e){ ctx.notes.push('Could not apply ' + x.s.label + ': ' + e.message); } } });

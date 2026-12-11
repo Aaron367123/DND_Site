@@ -35054,6 +35054,43 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 741 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.combatants = JSON.parse(keepK); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
+    // -- Round 742: a spell another character casts on you. A sheet's spell switches (Bless, Haste, Barkskin…) were there only for a character who knew the spell, so whoever it was cast on had none and their rolls never got it. Now a spell someone else in the party knows, one cast on others, has its switch on everyone's sheet: theirs to turn on, not concentration. And Guidance (2024: +1d4 to checks with the chosen skill) and Pass without Trace (+10 Stealth) are switches --
+    if (!PLAYER){
+      const keepP = state.party;
+      try {
+        const R24 = await sktRulesLoad('2024'), R14 = await sktRulesLoad('2014');
+        const mk = (R, id, o) => { const b = Object.assign(sktBlankBuild(R.edition), { name: id, species: 'Human' }, o); const p = { id, name: id, build: b }; return p; };
+        const comp = (p, R) => { Object.assign(p, sktComputeCharacter(JSON.parse(JSON.stringify(p.build)), R, p), { id: p.id }); return p; };
+        const dr = mk(R24, 'r742dr', { cls: 'Druid', level: 3, cantrips: ['Guidance', 'Shillelagh'], spells: ['Pass without Trace'] });
+        const ft = mk(R24, 'r742ft', { cls: 'Fighter', level: 3 });
+        state.party = [dr, ft];
+        comp(dr, R24); comp(ft, R24);
+        const stOf = (p, k) => ((p.sheet || {}).states || []).find(s => s.key === k);
+        ok('a spell cast on you: the druid’s Guidance and Pass without Trace are switches on the fighter’s sheet, not his concentration',
+           !!stOf(ft, 'Guidance') && !!stOf(ft, 'Pass without Trace') && !stOf(ft, 'Guidance').conc && !stOf(ft, 'Pass without Trace').conc,
+           JSON.stringify((ft.sheet.states || []).map(s => s.key + ':' + s.conc)));
+        ok('…not one the caster casts on itself (Shillelagh)', !stOf(ft, 'Shillelagh') && !!stOf(dr, 'Shillelagh'), JSON.stringify((ft.sheet.states || []).map(s => s.key)));
+        ok('…the druid’s own Pass without Trace still its concentration; its Guidance a plain switch (it touches someone else)',
+           !!stOf(dr, 'Pass without Trace') && stOf(dr, 'Pass without Trace').conc === true && !!stOf(dr, 'Guidance') && stOf(dr, 'Guidance').conc === false,
+           JSON.stringify((dr.sheet.states || []).map(s => s.key + ':' + s.conc)));
+        const st0 = ft.sheet.skills.stealth;
+        ft.active = { 'Guidance': true, 'Guidance:opt': 'Sleight of Hand', 'Pass without Trace': true };
+        comp(ft, R24);
+        ok('…Pass without Trace on: +10 to Stealth', ft.sheet.skills.stealth === st0 + 10, st0 + ' -> ' + ft.sheet.skills.stealth);
+        const r1 = sktRollD20For(ft, 'Sleight of Hand', 0, 'check:sleightOfHand'), r2 = sktRollD20For(ft, 'Stealth', 0, 'check:stealth');
+        ok('…Guidance on Sleight of Hand: its d4 on a Sleight of Hand check (as the DM asks for it), not on Stealth',
+           /Guidance d4: [1-4]/.test(r1.why) && r1.total === r1.natural + (+(/Guidance d4: (\d)/.exec(r1.why) || [])[1] || 0) && !/Guidance/.test(r2.why), r1.why + ' | ' + r2.why);
+        // The druid learns another, forgets one: the others' sheets know.
+        const sig0 = sktStateSig(ft);
+        dr.sheet = Object.assign({}, dr.sheet, { spells: dr.sheet.spells.filter(n => n !== 'Pass without Trace') });
+        ok('…the druid without Pass without Trace: the fighter’s sheet is worked out again (its sign changes)', /P:Pass without Trace/.test(sig0) && !/P:Pass without Trace/.test(sktStateSig(ft)), sig0 + ' | ' + sktStateSig(ft));
+        // 2014 Guidance: a d4 on one ability check of its choice.
+        const dr14 = mk(R14, 'r742d4', { cls: 'Druid', level: 1, cantrips: ['Guidance'] }), ft14 = mk(R14, 'r742f4', { cls: 'Fighter', level: 1 });
+        state.party = [dr14, ft14]; comp(dr14, R14); ft14.active = { 'Guidance': true }; comp(ft14, R14);
+        ok('…2014 Guidance: a d4 on any ability check', (ft14.sheet.rollDice || []).some(x => x.label === 'Guidance' && x.on.includes('check')) && /one ability check/.test(stOf(ft14, 'Guidance').desc), JSON.stringify(ft14.sheet.rollDice));
+      } catch(e){ ok('round 742 threw', false, e.stack); }
+      finally { state.party = keepP; }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
