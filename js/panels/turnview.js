@@ -780,7 +780,7 @@ registerPanel('turnview', {
     // An untracked pool is not a blocker, for the same reason _costProblem
     // does not treat one as one: refusing something the character really has
     // because nobody typed the pool in would be worse than allowing it.
-    if (a.pool && a.pool.current < (/^Lay on Hands$/i.test(a.name) ? 1 : (a.amount || 1))) return 'no ' + a.res.toLowerCase() + ' left';
+    if (a.pool && a.pool.current < (/^Lay on Hands$/i.test(a.name) ? 1 : (a.amount || 1))) return 'no ' + a.res.toLowerCase() + ' left' + (a.restore ? ', and no ' + String(a.restore.resource).toLowerCase() + ' to restore it' : '');
     if (/^Rage$/i.test(a.name) && c.isPC && (this._partyOf(c) || {}).rage) return 'already raging';
     return null;
   },
@@ -1604,10 +1604,12 @@ registerPanel('turnview', {
     // telepathically with you" — the die rolled (or theirs), and how long.
     // It said only that it was used.
     let whisper = null;
-    if (who.isPC && /\broll one Psionic Energy Die\. For a number of hours equal to the number rolled\b/i.test(String(a.desc || ''))){
+    if (who.isPC && (/\broll one Psionic Energy Die\. For a number of hours equal to the number rolled\b/i.test(String(a.desc || '')) || /^Psychic Whispers$/i.test(String(a.feature || a.name || '')))){
       const p = this._partyOf(who), pool = this._pool(who, 'Psionic Energy');
       const fl = ((p && p.sheet) || {}).featureList || [], wf = fl.find(x => x && x.name === a.name) || fl.find(x => x && x.name === a.feature);
-      var whisperCosts = !!p && /\bAll other times you use the power, you expend the die\b/i.test(String((wf && wf.text) || '') + ' ' + String(a.desc || ''));
+      // Its own use, then a die (sktActCost), when the sheet counts it; an
+      // older sheet without that, as it says.
+      var whisperCosts = !!p && !a.res && /\bAll other times you use the power, you expend the die\b/i.test(String((wf && wf.text) || '') + ' ' + String(a.desc || ''));
       if (whisperCosts && (p.freeUsed || {})[a.name] && !(pool && pool.current > 0)){ this._setResult(`<span class="dim">${esc(who.name)} can't — its free use is spent until a long rest, and no Psionic Energy die is left.</span>`, true); this._render(); return; }
       const die = '1' + String((pool && pool.die) || 'd6').replace(/^\d*/, '');
       let n = typeof typed === 'number' ? typed : null;
@@ -1618,7 +1620,8 @@ registerPanel('turnview', {
         if (typeof v === 'number') n = v;
       }
       const r = n != null ? { total: n, detail: die + ' ' + n + ' (theirs)' } : sktRollDice(die);
-      whisper = { n: r.total, detail: r.detail || die + ' ' + r.total, pb: +((p && p.sheet) || {}).profBonus || 2, cost: '' };
+      whisper = { n: r.total, detail: r.detail || die + ' ' + r.total, pb: +((p && p.sheet) || {}).profBonus || 2,
+        cost: a.restored ? ' — a Psionic Energy die spent' : a.res ? ' — its free use until a long rest' : '' };
       // (2014: "The first time you use this power after each long rest, you
       // don't expend the Psionic Energy die. All other times you use the
       // power, you expend the die.")

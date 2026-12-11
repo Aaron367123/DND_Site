@@ -31792,14 +31792,14 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           state.party = JSON.parse(keepP).concat([pc]); state.combatants[0].actionUsed = false; save(); }
         const p1 = pe();
         await use('Psychic Whispers', 4);
-        const free1 = !!(me().freeUsed || {})['Psychic Whispers'], p2 = pe();
+        const free1 = (me().resources.find(r => r.name === 'Psychic Whispers') || {}).current === 0, p2 = pe();
         state.combatants[0].actionUsed = false;
         await use('Psychic Whispers', 3);
         const p3 = pe();
-        ok('…2014: its first use free, the next a Psionic Energy die', free1 && p2 === p1 && p3 === p1 - 1 && /a Psionic Energy die spent/.test(res()), JSON.stringify([p1, p2, p3, me().freeUsed, res()]));
+        ok('…2014: its first use free, the next a Psionic Energy die', free1 && p2 === p1 && p3 === p1 - 1 && /a Psionic Energy die spent/.test(res()), JSON.stringify([p1, p2, p3, me().resources.find(r => r.name === 'Psychic Whispers'), res()]));
         me().resources.find(r => r.name === 'Psionic Energy').current = 0; state.combatants[0].actionUsed = false;
         await use('Psychic Whispers', 3);
-        ok('…no die left: it can’t', /no Psionic Energy die is left/.test(res()) && !state.combatants[0].actionUsed, JSON.stringify([res(), state.combatants[0].actionUsed]));
+        ok('…no die left: it can’t', /no psychic whispers left, and no psionic energy to restore it/.test(res()) && !state.combatants[0].actionUsed, JSON.stringify([res(), state.combatants[0].actionUsed]));
       } catch(e){ ok('round 666 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.showModal = keepSM; window.showConfirm = keepSC; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; save(); }
     }
@@ -34822,8 +34822,9 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const ta = T._activationsFor(who).find(x => x.name === 'Psychic Whispers') || {};
         const pe1 = res('Psionic Energy');
         ok('the Turn View: its use spent, it costs a Psionic Energy Die', ta.res === 'Psionic Energy' && T._actProblem(who, ta) === null, JSON.stringify([ta.res, T._actProblem(who, ta)]));
-        if (ta.i != null) T._useActivation('rs_sk', ta.i);
-        ok('…and using it spends one', res('Psionic Energy') === pe1 - 1 && res('Psychic Whispers') === 0, pe1 + '→' + res('Psionic Energy'));
+        if (ta.i != null) await T._useActivation('rs_sk', ta.i, 3);
+        const said = String(T._result || '').replace(/<[^>]+>/g, '');
+        ok('…and using it spends one, with its hours', res('Psionic Energy') === pe1 - 1 && res('Psychic Whispers') === 0 && /for 3 hours/.test(said) && /a Psionic Energy die spent/.test(said), pe1 + '→' + res('Psionic Energy') + ' ' + said);
       } catch(e){ ok('round 735 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.party = JSON.parse(keepParty); state.combatants = JSON.parse(keepK); state.activeCombatantId = keepA; save(); }
     }
