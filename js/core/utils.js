@@ -3679,6 +3679,19 @@ function sktShownActivations(list){
   if (sktCircleMagicOn() || !a.some(x => x && x.feature === 'Circle Magic')) return a;
   return a.filter(x => !x || x.feature !== 'Circle Magic');
 }
+// What a use costs now. A feature once a rest whose use is spent, that
+// another resource restores ("unless you expend a Psionic Energy Die (no
+// action required) to restore your use of it"; a Soulknife's Psychic
+// Whispers, free once a long rest and a die after that): that resource pays,
+// and `restored` names the use it stands in for. Otherwise the action as it is.
+function sktActCost(resources, a){
+  const list = Array.isArray(resources) ? resources : [];
+  const own = a && a.resource && a.restore ? list.find(r => r && r.name === a.resource) : null;
+  if (!own || (+own.current || 0) >= (+a.amount || 1)) return a;
+  const alt = list.find(r => r && r.name === a.restore.resource);
+  if (!alt || (+alt.current || 0) < (+a.restore.amount || 1)) return a;
+  return Object.assign({}, a, { resource: alt.name, amount: +a.restore.amount || 1, restored: a.resource });
+}
 function sktActivationsOf(pc){
   if (!pc) return [];
   if (pc.build && pc.sheet && Array.isArray(pc.sheet.activations)) return sktShownActivations(pc.sheet.activations);

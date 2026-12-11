@@ -734,7 +734,9 @@ registerPanel('turnview', {
     let acts = [];
     try { acts = (typeof sktActivationsOf === 'function' ? sktActivationsOf(p) : sktDeriveActivations((p.sheet && p.sheet.bio && p.sheet.bio.features) || '')) || []; }
     catch(e){ return []; }
-    return acts.map((a, i) => {
+    return acts.map((a0, i) => {
+      // Its own use spent: what restores it pays (a Soulknife's Psychic Whispers' die).
+      const a = typeof sktActCost === 'function' ? sktActCost(p.resources, a0) : a0;
       const res = a.resource || (this._pool(c, a.name) ? a.name : '');
       return { ...a, i, res, pool: res ? this._pool(c, res) : null };
     }).filter(a => !inForm || /\bwhile you are transformed by Wild Shape\b/i.test(String(a.desc || '')));

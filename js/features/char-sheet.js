@@ -1116,11 +1116,13 @@ function csActHtml(pc, a){
     return '<div class="cs-act"><div class="cs-act-h"><b>' + csE(a.name) + '</b><span class="cb-dim">1 Hit Point Die · ' + (+hd.current || 0) + ' left</span>'
       + '<button class="btn small" data-cs-speedy="1"' + (can ? '' : ' disabled') + '>Use</button></div>' + (a.desc ? '<div class="cs-act-d">' + csE(a.desc) + '</div>' : '') + '</div>';
   }
+  // Its own use spent and a die or points to restore it: those, on the button.
+  if (typeof sktActCost === 'function') a = sktActCost(pc.resources, a);
   const r = a.resource ? (pc.resources || []).find(x => x.name === a.resource) : null;
   const can = !CS.readOnly && r && (r.current || 0) >= (a.amount || 1);
   return '<div class="cs-act"><div class="cs-act-h"><b>' + csE(a.name) + '</b>'
     + (a.dice ? '<button class="btn small" data-cs-actroll="' + csE(a.name) + '" title="Roll ' + csE(a.dice) + '">' + ICO('i-dice') + ' ' + csE(a.dice) + '</button>' : '')
-    + (r ? '<span class="cb-dim">' + (a.amount || 1) + ' ' + csE(sktResLabel(pc, r.name)) + ' · ' + (r.current || 0) + ' left</span>'
+    + (r ? '<span class="cb-dim">' + (a.amount || 1) + ' ' + csE(sktResLabel(pc, r.name)) + ' · ' + (r.current || 0) + ' left' + (a.restored ? ' (its own use is spent)' : '') + '</span>'
          + '<button class="btn small" data-cs-use="' + csE(a.name) + '"' + (can ? '' : ' disabled') + '>Use</button>' : '')
     + '</div>' + (a.desc ? '<div class="cs-act-d">' + csE(a.desc) + '</div>' : '') + '</div>';
 }
@@ -1156,7 +1158,8 @@ function csFeatureUses(pc, name){
   let h = ' <span class="cs-fuses">';
   if (r && r.type !== 'toggle') h += '<span class="cs-pips">' + Array.from({ length: Math.min(r.max || 0, 20) }, (_, n) => '<button class="cs-pip' + (n < (r.current || 0) ? ' on' : '') + '" data-cs-res="' + ri + ':' + n + '"' + (ro ? ' disabled' : '') + ' aria-label="' + csE(r.name) + ' ' + (n + 1) + '"></button>').join('') + '</span>'
     + '<span class="cb-dim">' + (r.current || 0) + '/' + (r.max || 0) + '</span>';
-  if (act && act.resource && !ro) h += '<button class="btn small" data-cs-use="' + csE(act.name) + '"' + ((res.find(x => x.name === act.resource) || {}).current >= (act.amount || 1) ? '' : ' disabled') + '>Use</button>';
+  const ac = act && typeof sktActCost === 'function' ? sktActCost(res, act) : act;
+  if (act && act.resource && !ro) h += '<button class="btn small" data-cs-use="' + csE(act.name) + '"' + ((res.find(x => x.name === ac.resource) || {}).current >= (ac.amount || 1) ? '' : ' disabled') + '>Use</button>';
   return h + '</span>';
 }
 
@@ -1663,7 +1666,9 @@ function csOnClick(e){
     csRender(); return true;
   }
   if (d.csUse){
-    const a = (pc.sheet.activations || []).find(x => x.name === d.csUse); if (!a) return;
+    const a0 = (pc.sheet.activations || []).find(x => x.name === d.csUse); if (!a0) return;
+    // Its own use spent: what restores it pays (Psychic Whispers' die).
+    const a = typeof sktActCost === 'function' ? sktActCost(pc.resources, a0) : a0;
     const pool = a.resource ? (pc.resources || []).find(x => x.name === a.resource) : null;
     if (pool && (+pool.current || 0) < (a.amount || 1)){ if (typeof showToast === 'function') showToast('No ' + sktResLabel(pc, a.resource) + ' left'); return; }
     // Wild Shape is the form picker, which spends the use when a beast is

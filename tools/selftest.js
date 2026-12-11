@@ -34773,6 +34773,60 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 734 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.party = JSON.parse(keepParty); save(); }
     }
+    // -- Round 735: a use that a die or points restore. A Soulknife's Psychic Whispers ("The first time you use this power after each Long Rest, you don't expend the Psionic Energy Die. All other times you use the power, you expend the die") was a Magic action with nothing to press. And "unless you expend a Psionic Energy Die (no action required) to restore your use of it" (a Psi Warrior's Telekinetic Movement, a Zealot's Zealous Presence with a Rage, a sorcerer's 5 Sorcery Points…) left its Use greyed out once the use was spent. Now the restoring resource pays --
+    if (!PLAYER){
+      const keepParty = JSON.stringify(state.party), keepK = JSON.stringify(state.combatants), keepA = state.activeCombatantId;
+      try {
+        const R = await sktRulesLoad('2024'), R14 = await sktRulesLoad('2014');
+        const ab = { method: 'manual', base: { str: 10, dex: 16, con: 14, int: 16, wis: 12, cha: 10 } };
+        const mk = (cls, sub, L, ed) => sktComputeCharacter(Object.assign(sktBlankBuild(ed || '2024'), { name: 'rs_' + sub, cls, subclass: sub, level: L, abilities: JSON.parse(JSON.stringify(ab)) }), ed === '2014' ? R14 : R);
+        const act = (r, n) => (r.sheet.activations || []).find(a => a.name === n) || {};
+        const pool = (r, n) => (r.resources || []).find(x => x.name === n) || {};
+        let r = mk('Rogue', 'Soulknife', 6);
+        const pw = act(r, 'Psychic Whispers');
+        ok('Psychic Whispers: a Magic action, free once a long rest, then a Psionic Energy Die', pw.action === 'Magic' && pw.resource === 'Psychic Whispers' && pool(r, 'Psychic Whispers').max === 1
+           && pool(r, 'Psychic Whispers').recharge === 'long' && pw.restore && pw.restore.resource === 'Psionic Energy' && pw.restore.amount === 1 && pw.dice === '1d8', JSON.stringify([pw, pool(r, 'Psychic Whispers')]));
+        r = mk('Rogue', 'Soulknife', 6, '2014');
+        ok('…the 2014 one, an action', act(r, 'Psychic Whispers').action === 'Action' && (act(r, 'Psychic Whispers').restore || {}).resource === 'Psionic Energy', JSON.stringify(act(r, 'Psychic Whispers')));
+        r = mk('Fighter', 'Psi Warrior', 18);
+        ok('read from the text: Telekinetic Movement, Bulwark of Force — a Psionic Energy Die', (act(r, 'Telekinetic Movement').restore || {}).resource === 'Psionic Energy' && (act(r, 'Bulwark of Force').restore || {}).amount === 1,
+           JSON.stringify([act(r, 'Telekinetic Movement').restore, act(r, 'Bulwark of Force').restore]));
+        r = mk('Fighter', 'Psi Warrior', 18, '2014');
+        ok('…the 2014 Telekinetic Movement, read before its Psionic Power ("to take it again")', (act(r, 'Telekinetic Movement').restore || {}).resource === 'Psionic Energy', JSON.stringify(act(r, 'Telekinetic Movement')));
+        r = mk('Rogue', 'Soulknife', 17);
+        ok('…Rend Mind: three dice', (act(r, 'Rend Mind').restore || {}).amount === 3, JSON.stringify(act(r, 'Rend Mind').restore));
+        r = mk('Barbarian', 'Path of the Zealot', 14);
+        ok('…Zealous Presence: a use of Rage', (act(r, 'Zealous Presence').restore || {}).resource === 'Rage', JSON.stringify(act(r, 'Zealous Presence')));
+        const ctx = { pb: 3, mod: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, resources: [{ name: 'Glow', max: 1 }, { name: 'Sorcery Points', max: 5 }] };
+        const slot = sktActivationFromText('As a Bonus Action, you glow. Once you use this feature, you can\'t use it again until you finish a Long Rest unless you expend a level 5 spell slot (no action required) to restore your use of it.', 'Glow', ctx);
+        const sp = sktActivationFromText('As a Bonus Action, you glow. Once you use this feature, you can\'t use it again until you finish a Long Rest unless you spend 5 Sorcery Points (no action required) to restore your use of it.', 'Glow', ctx);
+        ok('…not a spell slot (which one is the player\'s choice); 5 Sorcery Points, five', slot && !slot.restore && sp && sp.restore && sp.restore.resource === 'Sorcery Points' && sp.restore.amount === 5, JSON.stringify([slot && slot.restore, sp && sp.restore]));
+        const A = { name: 'X', resource: 'X', amount: 1, restore: { resource: 'Psionic Energy', amount: 1 } };
+        const c1 = sktActCost([{ name: 'X', current: 1 }, { name: 'Psionic Energy', current: 3 }], A), c0 = sktActCost([{ name: 'X', current: 0 }, { name: 'Psionic Energy', current: 3 }], A),
+              cn = sktActCost([{ name: 'X', current: 0 }, { name: 'Psionic Energy', current: 0 }], A);
+        ok('sktActCost: its own use while it has one, the die after, nothing with neither', c1.resource === 'X' && c0.resource === 'Psionic Energy' && c0.restored === 'X' && cn.resource === 'X', JSON.stringify([c1.resource, c0.resource, cn.resource]));
+        // The sheet: Use three times.
+        const sk = mk('Rogue', 'Soulknife', 6); sk.id = 'rs_sk'; state.party.push(sk); save();
+        const res = n => ((state.party.find(p => p.id === 'rs_sk').resources || []).find(x => x.name === n) || {}).current;
+        openCharSheet('rs_sk'); for (let k = 0; k < 60 && !(CS && CS.R); k++) await sleep(100); await sleep(150);
+        const tab = document.querySelector('#cs-root [data-cs-tab="actions"]'); if (tab) tab.click(); await sleep(150);
+        const row = () => [...document.querySelectorAll('#cs-root .cs-act')].find(e => /^Psychic Whispers/.test(e.textContent.trim()));
+        const pe0 = res('Psionic Energy'), seen = [];
+        for (let k = 0; k < 2; k++){ const b = row() && row().querySelector('[data-cs-use]'); seen.push(b ? (b.disabled ? 'off' : 'on') : 'none'); if (b) b.click(); await sleep(150); }
+        ok('the sheet: the first Use is free, the second spends a Psionic Energy Die', res('Psychic Whispers') === 0 && res('Psionic Energy') === pe0 - 1 && seen.join() === 'on,on', seen.join() + ' PW=' + res('Psychic Whispers') + ' PE=' + pe0 + '→' + res('Psionic Energy'));
+        ok('…and says so', !!row() && /1 Psionic Energy · \d+ left \(its own use is spent\)/.test(row().textContent), row() ? row().textContent : 'none');
+        csClose(); await sleep(50);
+        // The Turn View: the same.
+        state.combatants = [{ id: 'rs_sk', name: sk.name, isPC: true, hp: 30, hpMax: 30, ac: 14 }]; state.activeCombatantId = 'rs_sk';
+        const T = panelDefs.turnview, who = state.combatants[0];
+        const ta = T._activationsFor(who).find(x => x.name === 'Psychic Whispers') || {};
+        const pe1 = res('Psionic Energy');
+        ok('the Turn View: its use spent, it costs a Psionic Energy Die', ta.res === 'Psionic Energy' && T._actProblem(who, ta) === null, JSON.stringify([ta.res, T._actProblem(who, ta)]));
+        if (ta.i != null) T._useActivation('rs_sk', ta.i);
+        ok('…and using it spends one', res('Psionic Energy') === pe1 - 1 && res('Psychic Whispers') === 0, pe1 + '→' + res('Psionic Energy'));
+      } catch(e){ ok('round 735 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.party = JSON.parse(keepParty); state.combatants = JSON.parse(keepK); state.activeCombatantId = keepA; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

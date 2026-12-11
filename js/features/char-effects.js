@@ -589,6 +589,15 @@
   def('subclass:rogue:Homing Strikes', ctx => act(ctx, { name: 'Homing Strikes', action: 'Free', resource: 'Psionic Energy', amount: 1, dice: '1' + psiDie(ctx), feature: 'Homing Strikes',
     desc: 'After missing with Psychic Blades, add a Psionic Energy die to the attack; it’s spent only if the attack then hits.' }));
   def('subclass:rogue:Soul Blades', () => {});   // its powers are listed on their own
+  // "The first time you use this power after each Long Rest, you don't expend
+  // the Psionic Energy Die. All other times you use the power, you expend the
+  // die." Read from its text it was a Magic action with nothing to press.
+  def('subclass:rogue:Psychic Whispers', ctx => {
+    pool(ctx, 'Psychic Whispers', 1, 'long');
+    act(ctx, { name: 'Psychic Whispers', action: new24(ctx) ? 'Magic' : 'Action', resource: 'Psychic Whispers', amount: 1, restore: { resource: 'Psionic Energy', amount: 1 },
+      dice: '1' + psiDie(ctx), feature: 'Psychic Whispers',
+      desc: 'You and up to ' + ctx.pb + ' creatures you can see can speak telepathically (within 1 mile) for as many hours as the Psionic Energy Die rolls. Free once a long rest; after that it spends a die.' });
+  });
   // Sorcerer
   def('subclass:sorcerer:Tides of Chaos', ctx => {
     pool(ctx, 'Tides of Chaos', 1, 'long');

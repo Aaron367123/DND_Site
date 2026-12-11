@@ -2018,6 +2018,21 @@ function sktActivationFromText(text, name, ctx){
     }
   }
   if (!action && !resource) return null;
+  // Its own use spent, what restores it: "unless you expend a Psionic Energy
+  // Die (no action required) to restore your use of it", "unless you expend
+  // 3 ki points to create it again", "You can also restore your use of it by
+  // expending one use of your Bardic Inspiration". The sheet's Use spends that
+  // instead (sktActCost). Not a spell slot: which slot is the player's choice.
+  let restore;
+  if (resource === name){
+    const rm = /unless you (?:expend|spend) (a|an|one|two|three|four|five|\d+) ([^.(]{2,60}?)(?: \(no action required\))?,? to (?:restore your use|(?:use|take|cast|create|summon|conjure|animate) (?:it|this feature|them) again|do so again)/i.exec(t)
+      || /restore your use of (?:it|this feature) by (?:expending|spending) (a|an|one|two|three|\d+) ([^.(]{2,60}?)(?: \(|\.|$)/i.exec(t);
+    const hit = rm && SKT_RESOURCE_WORDS.concat([[/second wind/i, ['Second Wind']]]).find(([re]) => re.test(rm[2]));
+    // Its pool can come later in the list (a 2014 Psi Warrior's Telekinetic
+    // Movement is read before Psionic Power): the usual name then.
+    const nm = hit && (hit[1].find(n => n !== name && ctx.resources.some(r => r.name === n)) || (hit[1][0] !== name ? hit[1][0] : null));
+    if (nm) restore = { resource: nm, amount: SKT_NUM_WORDS[rm[1].toLowerCase()] || parseInt(rm[1], 10) || 1 };
+  }
   // The dice: a die the resource rolls (a Superiority Die), else the first written.
   const pool = resource && ctx.resources.find(r => r.name === resource);
   const scope = at >= 0 ? sents.slice(at, at + 3).join(' ') : t;
@@ -2027,7 +2042,7 @@ function sktActivationFromText(text, name, ctx){
   // "You can then…", "In addition, …": the sentence before says what this follows.
   const back = at > 0 && /^(?:you can then|then|in addition|additionally|also|this|it|when you do|if you do)\b/i.test(sents[at]) ? 1 : 0;
   const desc = head + (at >= 0 ? sents.slice(at - back, at + 2) : sents.filter(s => !/\|/.test(s)).slice(0, 2)).join(' ');
-  return { name, action: action || 'Special', resource: resource || undefined, amount: resource ? amount : undefined, dice: dice || undefined,
+  return { name, action: action || 'Special', resource: resource || undefined, amount: resource ? amount : undefined, dice: dice || undefined, restore,
            desc: desc.length > 300 ? desc.slice(0, 297).replace(/\s\S*$/, '') + '…' : desc };
 }
 // Passive bonuses read from a feature's text, beside the actions:
@@ -2247,7 +2262,7 @@ function sktPassiveGrants(text){
 // moves forward: an older build doesn't know it, keeps it as it is, and
 // can't undo the newer work. Raise SKT_RULES_REV when a rules change should
 // reach every saved character.
-const SKT_RULES_REV = '2026-12-09a';
+const SKT_RULES_REV = '2026-12-10a';
 let _sktStatesBusy = false;
 function sktStatesSyncAll(){
   if (_sktStatesBusy || typeof state === 'undefined' || !Array.isArray(state.party)) return;
