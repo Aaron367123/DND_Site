@@ -2991,7 +2991,12 @@ registerPanel('turnview', {
     // Its Spellcasting's damaging spells after its actions, so the indexes a
     // Multiattack plan holds are untouched.
     // Then its lair's effects (spent from the Lair bar, not listed as actions).
-    return this._summonAttacks(c, panelDefs.attacks._parsed(raw).attacks || []).concat(this._spellRowsFor(entry, raw), this._lairRowsFor(raw));
+    // A spell it's concentrating on that comes again for an action (Call
+    // Lightning's next bolt): no use spent, and the Bonus Action where that's
+    // what it takes. It was "used up" after the cast.
+    const spells = this._spellRowsFor(entry, raw).map(a => a.again && c.concentration === a.spellName
+      ? Object.assign({}, a, { uses: 0, slotLevel: 0, slotMax: 0, bonusAction: a.again === 'Bonus Action', againNow: true }) : a);
+    return this._summonAttacks(c, panelDefs.attacks._parsed(raw).attacks || []).concat(spells, this._lairRowsFor(raw));
   },
   // A feature's own attack, as a row of its own: a Stars druid's Archer ("you
   // can make a ranged spell attack… Radiant damage equal to 1d8 plus your
@@ -3311,7 +3316,8 @@ registerPanel('turnview', {
       const rc0 = tgtA ? this._rangeCheck(c, tgtA, a) : null;
       const rech = (rc0 ? `<span class="tv-save tv-range ${rc0.out ? 'out' : ''}" title="${esc(rc0.out || rc0.dis)}">${rc0.out ? (/reach/.test(rc0.out) ? 'out of reach' : 'out of range') : 'long range'} · ${rc0.ft} ft</span>` : '') + (a.recharge
         ? `<span class="tv-save rech" title="Recharges on a d6 roll of ${esc(String(a.recharge))} at the start of its turn">↺ ${esc(String(a.recharge))}</span>`
-        : '') + (left != null ? `<span class="tv-save rech" title="Uses that don't come back in this fight">${left}/${this._usesMax(a)} ${a.slotLevel ? this._ordLevel(a.slotLevel) + ' slots' : 'left'}</span>` : '');
+        : '') + (a.againNow ? `<span class="tv-save rech" title="Concentrating on it: its effect again${a.bonusAction ? ' for a Bonus Action' : ''}, no use spent">again</span>` : '')
+        + (left != null ? `<span class="tv-save rech" title="Uses that don't come back in this fight">${left}/${this._usesMax(a)} ${a.slotLevel ? this._ordLevel(a.slotLevel) + ' slots' : 'left'}</span>` : '');
       let ctl;
       if (left === 0 && !usedNow){
         ctl = `${rech}<span class="tv-act-note">used up</span>`;

@@ -2239,13 +2239,18 @@ function sktMonsterSpellRows(raw, R){
     }
     if (!isAtk && !save) return;
     const ab = save ? save.charAt(0).toUpperCase() + save.slice(1) : '';
+    // Its effect again on later turns while it concentrates, for an action
+    // and no use (Call Lightning's next bolt, Heat Metal's Bonus Action):
+    // the Turn View offers the row again then. Not one whose repeat rolls
+    // dice of its own (Witch Bolt's 1d12).
+    const rep = typeof csRepeatOf === 'function' ? csRepeatOf(s) : null;
     out.push({
       name: s.name + (castAt > lvl ? ' (' + ord(castAt) + ' level)' : ''), spellName: s.name, monsterSpell: true, spellLevel: lvl,
       toHit: isAtk && atk != null ? (atk >= 0 ? '+' : '') + atk : null,
       save: !isAtk && save && sc.dc != null ? { dc: sc.dc, ability: ab, half: /half as much|half damage/i.test(txt) } : null,
       parts, alt: null, altLabel: '', recharge: null,
       ...(cond && !isAtk ? { cond, effect: parts.length ? '' : sktCondText(cond) } : {}),
-      conc: !!(((s.duration || [])[0] || {}).concentration),
+      conc: !!(((s.duration || [])[0] || {}).concentration), ...(rep && !rep.dice ? { again: rep.act } : {}),
       uses: sp.per === 'day' ? sp.n : 0, slotLevel: sp.per === 'slot' ? sp.level : 0, slotMax: sp.per === 'slot' ? sp.n : 0,
       // A spell: Magic Resistance applies to its save, and its damage is magical.
       ranged: /\bR\b/.test((s.spellAttack || []).join(' ')), group: 'spell', spell: true, magical: true, bonusAction,

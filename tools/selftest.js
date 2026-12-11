@@ -34903,6 +34903,43 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 737 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = d0; try { if (own0 == null) localStorage.removeItem(CS_OWN_DICE); else localStorage.setItem(CS_OWN_DICE, own0); } catch(e){} try { csClose(); } catch(e){} state.party = JSON.parse(keepParty); save(); }
     }
+    // -- Round 738: a monster's concentration spell that comes again. The Kraken Priest's Call Lightning (1/day): "On each of your turns until the spell ends, you can use your action to call down lightning in this way again". Once cast, its row said "used up" on the next turn, concentrating or not. Now, while it concentrates, the row is offered again and spends no use; Heat Metal's again is a Bonus Action --
+    if (!PLAYER){
+      const keepK = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepP = JSON.stringify(state.party);
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        await sktRulesLoad('2014'); await sktRulesLoad('2024');
+        const kp = _5eData.find(r => r.cat === 'monster' && r.name === 'Kraken Priest' && r._source === 'VGM');
+        const gob = _5eData.find(r => r.cat === 'monster' && r.name === 'Goblin' && r._source === 'MM');
+        state.combatants = []; C.addMonster(kp); C.addMonster(gob);
+        const pr = state.combatants[0], tg = state.combatants[1]; tg.hp = tg.hpMax = 200;
+        state.combatRound = 1; state.activeCombatantId = pr.id; save();
+        openPanel('turnview'); await sleep(200); T._render(); await sleep(300);
+        const row = () => { const l = T._attacksFor(pr); const i = l.findIndex(a => a.spellName === 'Call Lightning'); return { i, a: l[i] }; };
+        const r0 = row();
+        ok('Call Lightning: a 1/day row that comes again', r0.i >= 0 && r0.a.uses === 1 && r0.a.again === 'Action', JSON.stringify(r0.a && { uses: r0.a.uses, again: r0.a.again }));
+        T._armed = tg.id; await T._rollSave(r0.i, false); await sleep(100);
+        ok('…cast: its use spent, the priest concentrating on it', pr.concentration === 'Call Lightning' && (pr.usesSpent || {})['Call Lightning'] === 1, JSON.stringify([pr.concentration, pr.usesSpent]));
+        // Its next turn.
+        state.combatRound = 2; pr.actionUsed = false; T._render(); await sleep(100);
+        const r1 = row(), html = () => (document.querySelector('[data-tv="save"][data-ai="' + row().i + '"]') || {}).outerHTML || '';
+        ok('…next turn, concentrating: offered again, no use to spend, marked "again"', r1.a.againNow === true && !r1.a.uses && !!html() && [...document.querySelectorAll('.tv-save.rech')].some(e => e.textContent.trim() === 'again'), JSON.stringify([r1.a.againNow, r1.a.uses, !!html()]));
+        const hp0 = tg.hp; await T._rollSave(r1.i, false); await sleep(100);
+        ok('…called again: the bolt hits, still no use spent, its Action taken', tg.hp < hp0 && (pr.usesSpent || {})['Call Lightning'] === 1 && pr.actionUsed === true, JSON.stringify([hp0, tg.hp, pr.usesSpent, pr.actionUsed]));
+        // Concentration gone: used up.
+        pr.concentration = null; state.combatRound = 3; pr.actionUsed = false; T._render(); await sleep(100);
+        ok('…its concentration ended: used up', !row().a.againNow && T._usesLeft(pr, row().a) === 0 && !html(), JSON.stringify([row().a.againNow, T._usesLeft(pr, row().a)]));
+        // Heat Metal's again is a Bonus Action.
+        const R14 = _sktRulesReady['2014'];
+        const hm = sktMonsterSpellRows({ name: 'X', challenge_rating: '5', special_abilities: [{ name: 'Spellcasting', desc: 'The x is a 5th-level spellcaster. Its spellcasting ability is Wisdom (spell save DC 13, +5 to hit with spell attacks). It has the following druid spells prepared:\n\n2nd level (3 slots): heat metal' }] }, R14)
+          .find(a => a.spellName === 'Heat Metal');
+        ok('Heat Metal: again for a Bonus Action; Witch Bolt’s own 1d12 isn’t offered this way', !!hm && hm.again === 'Bonus Action'
+           && !(sktMonsterSpellRows({ name: 'Y', challenge_rating: '1', special_abilities: [{ name: 'Spellcasting', desc: 'The y is a 1st-level spellcaster. Its spellcasting ability is Charisma (spell save DC 12, +4 to hit with spell attacks). It has the following sorcerer spells prepared:\n\n1st level (2 slots): witch bolt' }] }, R14).find(a => a.spellName === 'Witch Bolt') || {}).again,
+           JSON.stringify(hm && { again: hm.again }));
+      } catch(e){ ok('round 738 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.combatants = JSON.parse(keepK); state.activeCombatantId = keepA; state.combatRound = keepR; state.party = JSON.parse(keepP); save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
