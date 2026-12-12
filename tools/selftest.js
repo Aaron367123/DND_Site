@@ -35148,6 +35148,43 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 743 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { document.getElementById('area-save-back')?.remove(); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; state.party = JSON.parse(keepP); save(); }
     }
+    // -- Round 744: Elemental Cleaver on the character sheet. The Turn View gave a raging Giant barbarian's weapon its infused type and 1d6 more of it; the sheet, where the player rolls on a phone, never asked for the type: the greataxe rolled slashing, and an "Elemental Cleaver" button rolled a 1d6 of no type, raging or not --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), st = { d: window.sktD, find: window._findCombatantForPartyMember };
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'R744', species: 'Human', cls: 'Barbarian', subclass: 'Giant', level: 6, background: 'Farmer',
+          abilities: { method: 'manual', base: { str: 16, dex: 14, con: 14, int: 10, wis: 10, cha: 8 } }, equipment: { cls: 'A', bg: 'A' } });
+        const rec = sktComputeCharacter(b, R); rec.id = 'pc_r744'; state.party.push(rec); save();
+        const me = () => state.party.find(p => p.id === 'pc_r744');
+        window._findCombatantForPartyMember = () => -1;
+        openCharSheet('pc_r744', { tab: 'actions' }); await sleep(400);
+        const q = s => document.querySelector('#cs-root ' + s), qa = s => [...document.querySelectorAll('#cs-root ' + s)];
+        const gi = (me().sheet.attacks || []).findIndex(a => /^Greataxe$/.test(a.name));
+        ok('cleaver: not raging, no picker, and no untyped 1d6 of its own to roll', gi >= 0 && !q('[data-cs-cleaver]') && !qa('[data-cs-xdmg]').some(x => /^Elemental Cleaver\|/.test(x.getAttribute('data-cs-xdmg')))
+           && /slashing/.test(q('[data-cs-dmg="' + gi + '"]').textContent), gi + ' ' + qa('[data-cs-xdmg]').map(x => x.getAttribute('data-cs-xdmg')).join(','));
+        me().rage = true; csRender(); await sleep(30);
+        const sel = q('.cs-state [data-cs-cleaver]');
+        ok('cleaver: raging, the infusion’s type is picked on the sheet', !!sel && sel.value === '', sel && sel.outerHTML.slice(0, 120));
+        sel.value = 'fire'; sel.dispatchEvent(new Event('change', { bubbles: true })); await sleep(60);
+        ok('…and kept where the Turn View reads it', (me().active || {})['Elemental Cleaver'] === 'fire', JSON.stringify(me().active));
+        const btn = q('[data-cs-dmg="' + gi + '"]');
+        ok('…the greataxe’s damage: fire, and 1d6 more of it', /^1d12[+]\d+[+]1d6 fire$/.test(btn.textContent.trim()), btn.textContent);
+        window.sktD = n => n === 12 ? 7 : n === 6 ? 4 : 1;
+        btn.click(); await sleep(40);
+        const r = CS.log[0], mod = +((/1d12\+(\d+)/.exec(btn.textContent) || [])[1]);
+        ok('…rolled: the d12, the modifier and the d6, all fire', r && r.type === 'fire' && r.total === 7 + mod + 4, r && JSON.stringify([r.total, r.type, r.detail]));
+        const un = (me().sheet.attacks || []).findIndex(a => /^Unarmed Strike/.test(a.name));
+        ok('…an Unarmed Strike isn’t the infused weapon', un < 0 || !/fire/.test(q('[data-cs-dmg="' + un + '"]').textContent), un >= 0 && q('[data-cs-dmg="' + un + '"]').textContent);
+        const act = qa('.cs-act').find(x => /^Elemental Cleaver/.test((x.querySelector('b') || {}).textContent || ''));
+        ok('…its Bonus Action: the type to change to, not a die', !!act && !!act.querySelector('[data-cs-cleaver]') && !act.querySelector('[data-cs-actroll]'), act && act.innerHTML.slice(0, 200));
+        me().rage = false; csRender(); await sleep(30);
+        ok('…and the rage over: slashing again', /slashing/.test(q('[data-cs-dmg="' + gi + '"]').textContent) && !q('[data-cs-cleaver]'), q('[data-cs-dmg="' + gi + '"]').textContent);
+        csClose();
+      } catch(e){ ok('cleaver: round 744 ran to completion', false, e.message + ' ' + (e.stack || '').split('\n')[1]); }
+      finally { window.sktD = st.d; window._findCombatantForPartyMember = st.find; state.party = JSON.parse(p0); save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

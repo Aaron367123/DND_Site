@@ -444,7 +444,7 @@ function csTop(pc){
     + (ro ? '' : '<select class="cb-sel cs-addcond" data-cs-addcond aria-label="Add a condition"><option value="">+ Condition</option>' + CS_CONDITIONS.filter(c => !conds.includes(c)).map(c => '<option>' + c + '</option>').join('') + '</select>')
     + '<span class="cs-exh">' + (+pc.exhaustion > 0 ? '<button class="cs-chip-n" data-cs-condinfo="Exhaustion" aria-expanded="' + (CS.condOpen === 'Exhaustion') + '" title="What exhaustion does">Exhaustion</button> ' : 'Exhaustion ') + (ro ? '' : '<button class="btn small" data-cs-exh="-1" aria-label="Less exhaustion">−</button>') + '<b>' + (+pc.exhaustion || 0) + '</b>' + (ro ? '' : '<button class="btn small" data-cs-exh="1" aria-label="More exhaustion">+</button>') + '</span>'
     + (csEffectLine(pc) ? '<span class="cs-fx">' + csE(csEffectLine(pc)) + '</span>' : '')
-    + (pc.rage ? '<span class="cs-chip conc">Raging' + (ro ? '' : '<button data-cs="endrage" aria-label="End the rage">×</button>') + '</span>' : '')
+    + (pc.rage ? '<span class="cs-chip conc">Raging' + (ro ? '' : '<button data-cs="endrage" aria-label="End the rage">×</button>') + '</span>' + (csHasCleaver(pc) && !(pc.wildshape && pc.wildshape.name) ? csCleaverSel(pc) : '') : '')
     + (pc.wildshape && pc.wildshape.name ? '<span class="cs-chip conc">Wild Shape: ' + csE(pc.wildshape.name) + (pc.wildshape.tempModel ? '' : ' ' + (pc.wildshape.hp ?? '') + '/' + (pc.wildshape.hpMax ?? '') + ' HP') + (ro ? '' : '<button data-cs="endwild" aria-label="End Wild Shape">×</button>') + '</span>' : '')
     + (pc.hitDice && pc.hitDice.max ? '<span class="cs-hd">Hit dice <b>' + Math.max(0, pc.hitDice.current ?? pc.hitDice.max) + '/' + pc.hitDice.max + '</b> ' + csE((pc.sheet && pc.sheet.hitDiceByClass) || pc.hitDice.dieType || '') + '</span>' : '')
     + (pc.concentration ? '<span class="cs-chip conc">Concentrating: ' + csE(pc.concentration) + (ro ? '' : '<button data-cs="dropconc" aria-label="Drop concentration">×</button>') + '</span>' : '')
@@ -846,6 +846,32 @@ function sktRageBonus(pc, a){
   if (!lv) return 0;
   return lv >= 16 ? 4 : lv >= 9 ? 3 : 2;
 }
+// Elemental Cleaver (Path of the Giant): "When you enter your Rage, you can
+// infuse one Simple or Martial Melee weapon you're holding with one of the
+// following damage types… the weapon's damage type changes to the chosen type,
+// it deals an extra 1d6 damage of the chosen type when it hits". The type is
+// the one the Turn View keeps (p.active), picked beside "Raging"; '' when there
+// is none, or not a weapon's attack.
+function csHasCleaver(pc){ return (((pc || {}).sheet || {}).featureList || []).some(f => f && f.name === 'Elemental Cleaver' && !f.info); }
+function csCleaver(pc, a){
+  if (!pc || !pc.rage || (pc.wildshape && pc.wildshape.name) || !csHasCleaver(pc)) return '';
+  if (a && (a.spell || /^Unarmed Strike/i.test(a.name || ''))) return '';
+  return (pc.active || {})['Elemental Cleaver'] || '';
+}
+// A weapon's damage as it lands, the cleaver's die and type in it.
+function csAtkDmg(pc, a, expr){
+  const v = csCleaver(pc, a), s = String(expr || '');
+  if (!v || !s) return s;
+  const x = ((pc.sheet || {}).extraDamage || []).find(e => e && e.label === 'Elemental Cleaver');
+  const die = (/^\d+d\d+/.exec(String((x || {}).dice || '')) || ['1d6'])[0];
+  return s.replace(/\s*[a-z]{2,}.*$/i, '') + '+' + die + ' ' + v;
+}
+function csCleaverSel(pc){
+  const v = (pc.active || {})['Elemental Cleaver'] || '';
+  if (CS.readOnly) return v ? '<span class="cs-chip">Cleaver: ' + csE(v) + '</span>' : '';
+  return '<select class="cb-sel" data-cs-cleaver aria-label="Elemental Cleaver: the infused weapon’s damage type" title="Elemental Cleaver: the weapon’s damage type while raging, and 1d6 more of it on each hit">'
+    + '<option value="">Cleaver: none</option>' + ['acid', 'cold', 'fire', 'lightning', 'thunder'].map(t => '<option value="' + t + '"' + (v === t ? ' selected' : '') + '>Cleaver: ' + t + '</option>').join('') + '</select>';
+}
 function csRollDamage(label, expr, crit, opts){
   const r = Object.assign({ kind: 'dmg', label }, sktDamageRoll(expr, crit, opts));
   csLog(r);
@@ -996,8 +1022,8 @@ CS_TAB_RENDER.actions = pc => {
   h += atks.length ? '<div class="cs-atks"><div class="cs-atk cs-atk-h"><span>Name</span><span>Hit / DC</span><span>Damage</span><span>Notes</span></div>'
     + atks.map(a => { const i = a.i; return '<div class="cs-atk"><b>' + csE(sktAtkLabel(a)) + (a.n > 1 ? ' <span class="cs-atk-x">×' + a.n + '</span>' : '') + '</b>'
       + (/^[+-]?\d+$/.test(String(a.atkBonus || '').trim()) ? '<button class="btn small" data-cs-atk="' + i + '">' + csE(a.atkBonus) + '</button>' : '<span>' + csE(a.atkBonus || '') + '</span>')
-      + (a.damage ? '<span class="cs-dmgs"><button class="btn small" data-cs-dmg="' + i + '">' + csDmgHtml(a.damage) + '</button>'
-        + (a.versatile ? '<button class="btn small" data-cs-dmg2="' + i + '" title="Two-handed">' + csDmgHtml(a.versatile) + '</button>' : '') + '</span>' : '<span></span>')
+      + (a.damage ? '<span class="cs-dmgs"><button class="btn small" data-cs-dmg="' + i + '">' + csDmgHtml(csAtkDmg(pc, a, a.damage)) + '</button>'
+        + (a.versatile ? '<button class="btn small" data-cs-dmg2="' + i + '" title="Two-handed">' + csDmgHtml(csAtkDmg(pc, a, a.versatile)) + '</button>' : '') + '</span>' : '<span></span>')
       + '<span class="cb-dim">' + csAtkNotes(pc, a) + '</span></div>'; }).join('') + '</div>'
     : '<div class="cb-dim">No attacks recorded.</div>';
   // Levelled spells that attack or call for a save, as D&D Beyond lists them.
@@ -1096,7 +1122,9 @@ function csExtraDamageHtml(pc){
   }
   if ((sh.spells || []).includes('Hex')) rows.push('<div class="cs-act"><div class="cs-act-h"><b>Hex</b><span class="cb-dim">each hit on the cursed target</span><button class="btn small" data-cs-xdmg="Hex|1d6 necrotic">1d6 necrotic</button></div></div>');
   if ((sh.spells || []).some(n => /Hunter.s Mark/.test(n))) rows.push('<div class="cs-act"><div class="cs-act-h"><b>Hunter’s Mark</b><span class="cb-dim">each weapon hit on the marked target</span><button class="btn small" data-cs-xdmg="Hunter’s Mark|1d6 force">1d6</button></div></div>');
-  (sh.extraDamage || []).forEach(x => rows.push('<div class="cs-act"><div class="cs-act-h"><b>' + csE(x.label) + '</b><span class="cb-dim">' + csE(x.note || '') + '</span><button class="btn small" data-cs-xdmg="' + csE(x.label + '|' + x.dice) + '">' + csE(x.dice) + '</button></div></div>'));
+  // (Elemental Cleaver's 1d6 is in the infused weapon's damage, in its type:
+  // a button of its own rolled it untyped, raging or not)
+  (sh.extraDamage || []).filter(x => x.label !== 'Elemental Cleaver').forEach(x => rows.push('<div class="cs-act"><div class="cs-act-h"><b>' + csE(x.label) + '</b><span class="cb-dim">' + csE(x.note || '') + '</span><button class="btn small" data-cs-xdmg="' + csE(x.label + '|' + x.dice) + '">' + csE(x.dice) + '</button></div></div>'));
   return rows.length ? '<h4>Extra damage</h4>' + rows.join('') : '';
 }
 function csActHtml(pc, a){
@@ -1116,6 +1144,10 @@ function csActHtml(pc, a){
     return '<div class="cs-act"><div class="cs-act-h"><b>' + csE(a.name) + '</b><span class="cb-dim">1 Hit Point Die · ' + (+hd.current || 0) + ' left</span>'
       + '<button class="btn small" data-cs-speedy="1"' + (can ? '' : ' disabled') + '>Use</button></div>' + (a.desc ? '<div class="cs-act-d">' + csE(a.desc) + '</div>' : '') + '</div>';
   }
+  // Elemental Cleaver's Bonus Action changes the infused weapon's type: the
+  // type's picker while raging, not a 1d6 to roll on its own.
+  if (/^Elemental Cleaver$/i.test(a.name)) return '<div class="cs-act"><div class="cs-act-h"><b>' + csE(a.name) + '</b>'
+    + (pc.rage && !(pc.wildshape && pc.wildshape.name) ? csCleaverSel(pc) : '<span class="cb-dim">while raging</span>') + '</div>' + (a.desc ? '<div class="cs-act-d">' + csE(a.desc) + '</div>' : '') + '</div>';
   // Its own use spent and a die or points to restore it: those, on the button.
   if (typeof sktActCost === 'function') a = sktActCost(pc.resources, a);
   // Aberrant Surge: a Hit Point Die rolled when the feat's spell is cast.
@@ -1517,13 +1549,13 @@ function csOnClick(e){
     const a = (pc.sheet.attacks || [])[+d.csDmg2]; if (!a || !a.versatile) return;
     const crit = !!(CS.lastAtkCrit && CS.lastAtkCrit.i === +d.csDmg2 && CS.lastAtkCrit.crit);
     const type = (/[a-z]{3,}.*$/i.exec(a.damage || '') || [''])[0];
-    csRollDamage(a.name + ' damage (two hands)', a.versatile + (type ? ' ' + type : ''), crit, csDamageOpts(pc, a, true)); CS.lastAtkCrit = null;
+    csRollDamage(a.name + ' damage (two hands)', csAtkDmg(pc, a, a.versatile + (type ? ' ' + type : '')), crit, csDamageOpts(pc, a, true)); CS.lastAtkCrit = null;
     return csRender();
   }
   if (d.csDmg != null){
     const a = (pc.sheet.attacks || [])[+d.csDmg]; if (!a) return;
     const crit = !!(CS.lastAtkCrit && CS.lastAtkCrit.i === +d.csDmg && CS.lastAtkCrit.crit);
-    csRollDamage(a.name + ' damage', a.damage, crit, csDamageOpts(pc, a, false)); CS.lastAtkCrit = null;
+    csRollDamage(a.name + ' damage', csAtkDmg(pc, a, a.damage), crit, csDamageOpts(pc, a, false)); CS.lastAtkCrit = null;
     return csRender();
   }
   if (CS.readOnly) return;
@@ -1963,6 +1995,12 @@ function csOnChange(e){
   }
   if (CS.readOnly) return;
   if ('csAddcond' in d){ if (t.value) csEdit('Condition', () => panelDefs.party._toggleCondition(csIdx(), t.value), CS_QUIET); return; }
+  // The infusion is picked as the rage begins; changing it after is a Bonus Action.
+  if ('csCleaver' in d){
+    const was = (pc.active || {})['Elemental Cleaver'] || '';
+    if (was && t.value && CS.embed && typeof paMarkEcon === 'function') paMarkEcon('bonus');
+    return csEdit('Elemental Cleaver: ' + (t.value || 'none'), p => { const a = Object.assign({}, p.active); if (t.value) a['Elemental Cleaver'] = t.value; else delete a['Elemental Cleaver']; p.active = Object.keys(a).length ? a : null; }, CS_QUIET);
+  }
   if ('csStateopt' in d) return csEdit(d.csStateopt + ': ' + t.value, p => { p.active = Object.assign({}, p.active, { [d.csStateopt + ':opt']: t.value }); }, CS_QUIET);
   if (typeof csSpellsChange === 'function' && csSpellsChange(e, t, d, pc)) return;
   if (typeof csInventoryChange === 'function' && csInventoryChange(e, t, d, pc)) return;
