@@ -1725,14 +1725,32 @@ function paMarkEcon(kind){
   c[k] = true;
   return true;
 }
+// Table / Act / React: what the phone's sheet shows in a fight. It follows
+// the turn — on yours, what you can do with it (attacks, actions, bonus
+// actions, the spells cast with them); on anyone else's, what you can do back
+// (reactions, saving throws, an opportunity attack); Table is the whole
+// sheet. A tap picks another until the turn moves on. Out of a fight: the
+// whole sheet, no bar.
+let paPlayPick = null;   // { mode, key }
+function paPlayKey(){ return String(state.activeCombatantId) + ':' + String(state.combatRound || 0); }
+function paInFight(){ return !!(paCombatant() && paShared().has('combat') && (state.combatants || []).length); }
+function paPlayMode(){
+  if (!paInFight()) return 'table';
+  if (paPlayPick && paPlayPick.key === paPlayKey()) return paPlayPick.mode;
+  return paIsMyTurn() ? 'act' : 'react';
+}
+// A tab tapped in Act or React: the whole sheet, until the turn moves on.
+function paPlayTable(){ paPlayPick = { mode: 'table', key: paPlayKey() }; }
 function paEconHtml(){
   const c = paCombatant();
-  if (!c || !paShared().has('combat') || !(state.combatants || []).length) return '';
+  if (!paInFight()) return '';
   const b = (k, label) => `<button class="pa-econ-b${c[k] ? ' used' : ''}" data-pa-econ="${k}" aria-pressed="${!!c[k]}">`
     + `<span class="pa-econ-m" aria-hidden="true">${c[k] ? '✓' : ''}</span>${label}</button>`;
-  if (paIsMyTurn()) return `<div class="pa-econ mine"><div class="pa-econ-l">Your turn</div>
-    <div class="pa-econ-row">${b('actionUsed', 'Action')}${b('bonusUsed', 'Bonus')}${b('reactionUsed', 'Reaction')}</div></div>`;
-  return `<div class="pa-econ"><div class="pa-econ-row">${b('reactionUsed', c.reactionUsed ? 'Reaction used' : 'Reaction ready')}</div></div>`;
+  const m = paPlayMode();
+  const seg = '<span class="cb-seg pa-play" role="group" aria-label="What the sheet shows">' + [['table', 'Table'], ['act', 'Act'], ['react', 'React']]
+    .map(([k, l]) => `<button class="${m === k ? 'on' : ''}" data-pa-play="${k}" aria-pressed="${m === k}">${l}</button>`).join('') + '</span>';
+  if (paIsMyTurn()) return `<div class="pa-play-bar">${seg}<span class="pa-play-l mine">Your turn</span></div><div class="pa-econ mine"><div class="pa-econ-row">${b('actionUsed', 'Action')}${b('bonusUsed', 'Bonus')}${b('reactionUsed', 'Reaction')}</div></div>`;
+  return `<div class="pa-play-bar">${seg}<div class="pa-econ"><div class="pa-econ-row">${b('reactionUsed', c.reactionUsed ? 'Reaction used' : 'Reaction ready')}</div></div></div>`;
 }
 function paToggleEcon(k){
   const c = paCombatant(); if (!c || !Object.values(PA_ECON).includes(k)) return;
@@ -1747,6 +1765,8 @@ function paOnClick(e){
   if (e.target.closest('#pa-roll')){ if (!e.target.closest('.cs-ask')) paHideRoll(); return; }
   const ec = e.target.closest('[data-pa-econ]');
   if (ec){ paToggleEcon(ec.dataset.paEcon); return; }
+  const pl = e.target.closest('[data-pa-play]');
+  if (pl){ paPlayPick = { mode: pl.dataset.paPlay, key: paPlayKey() }; paTick(); if (typeof csRender === 'function') csRender(); return; }
   const ho = e.target.closest('[data-pa-ho]');
   if (ho){ paShowHandout(ho.dataset.paHo, false); return; }
   const tab = e.target.closest('[data-pa-tab]');

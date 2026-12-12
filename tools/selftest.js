@@ -36008,6 +36008,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         try {
           if ((state.party || []).length && typeof Touch === 'function'){
             paSetPc(state.party[0].id); paTab = 'you'; paRender(); await sleep(80);
+            // (the whole sheet: in a fight it opens on Act or React, no tab on)
+            if (typeof paPlayTable === 'function'){ paPlayTable(); csRender(); }
             const root = document.getElementById('cs-root');
             const tabsOn = () => [...root.querySelectorAll('.cs-tabs .cs-tab')].filter(b => b.offsetParent !== null).map(b => b.dataset.csTab);
             // A stroke through the given points, relative to the element's top.
@@ -36086,7 +36088,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
             }
           }
         } catch(e){ ok('sheet: the swipe checks ran to completion', false, e.message); }
-        finally { paTab = tab0; if (me0 == null) localStorage.removeItem('skt-me-v1'); else localStorage.setItem('skt-me-v1', me0); paRender(); }
+        finally { paTab = tab0; if (typeof paPlayPick !== 'undefined') paPlayPick = null; if (me0 == null) localStorage.removeItem('skt-me-v1'); else localStorage.setItem('skt-me-v1', me0); paRender(); }
       }
       // ── Quests ─────────────────────────────────────────────────────────────
       {
@@ -36528,7 +36530,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           const econ = q('.pa-econ.mine');
           ok('phone: on your turn, Action / Bonus / Reaction on your sheet', !!econ && econ.querySelectorAll('[data-pa-econ]').length === 3);
           window.sktD = () => 4;
-          q('[data-cs-tab="actions"]').click(); await sleep(30);
+          ok('phone: on your turn the sheet is on Act, the attacks there without a tab to find', !q('.cs-tab.on') && !!q('[data-cs-atk="0"]') && !!q('[data-pa-play="act"].on'));
           q('[data-cs-atk="0"]').click(); await sleep(40);
           const card = document.getElementById('pa-roll'), tabs = document.getElementById('pa-tabs');
           ok('phone: a roll from the sheet lands on the card above the tab bar', !!card.querySelector('.pa-roll-hit') && !document.getElementById('pa-screen').contains(card)
@@ -36539,7 +36541,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           ok('phone: attacking marks the Action used', state.combatants[0].actionUsed === true && !!q('[data-pa-econ="actionUsed"].used'));
           document.querySelector('#pa-roll').click(); await sleep(20);
           ok('phone: tapping the card puts it away', !document.querySelector('#pa-roll .pa-roll-in'));
-          q('[data-cs-tab="spells"]').click(); await sleep(30);
+          // (Act lists the spells cast with an action or a bonus action)
           for (let i = 0; i < 80 && !q('[data-cs-cast^="Healing Word:"]'); i++){ await sleep(120); csRender(); }
           q('[data-cs-cast="Healing Word:1"]').click(); await sleep(40);
           ok('phone: casting from the sheet spends the slot', me().sheet.spellSlots[1].expended === 1);
@@ -40181,6 +40183,48 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         _remoteUpdate = true;
         try { if (req0 == null) localStorage.removeItem('skt-rollreq-v1'); else localStorage.setItem('skt-rollreq-v1', req0); }
         finally { _remoteUpdate = false; }
+      }
+    }
+    // -- Round 746: Act / React on the phone. In a fight the sheet follows the turn: on yours, Act (attacks, actions, bonus actions, the spells cast with them), on anyone else's, React (reactions and the spells cast with one, the saving throws, the attacks), Table the whole sheet; a tap picks another until the turn moves on. The attacks were under a tab and a filter, below the hit points --
+    if (PLAYER){
+      const party0 = JSON.stringify(state.party), tab0 = paTab, keepD = window.sktD, me0 = paMe().pcId;
+      const cb0 = JSON.stringify(state.combatants || []), act0 = state.activeCombatantId, rd0 = state.combatRound, sh0 = state.sharedPanels;
+      const q = sel => document.querySelector('#pa-screen #cs-root ' + sel), qa = sel => [...document.querySelectorAll('#pa-screen #cs-root ' + sel)];
+      try {
+        state.party.push({ id: 'r746', name: 'R746 Vale', cls: 'wizard', level: 5, rules: '2024', hp: 30, hpMax: 30, ac: 13, abilities: { str: 8, dex: 14, con: 14, int: 18, wis: 12, cha: 10 },
+          sheet: { profBonus: 3, saveProf: ['int', 'wis'], attacks: [{ name: 'Dagger', atkBonus: '+5', damage: '1d4+2 piercing' }],
+                   spells: ['Healing Word', 'Shield', 'Fire Bolt', 'Identify'], spellSlots: { 1: { total: 4, expended: 0 } }, spellSaveDc: 15, spellAtkBonus: '+7' } });
+        state.combatants = []; paSetPc('r746'); paTab = 'you'; save(); paRender(); paHideTurnBanner(); await sleep(250);
+        ok('act/react: out of a fight, the whole sheet: no bar, a tab on', !q('[data-pa-play]') && !!q('.cs-tab.on'));
+        state.sharedPanels = [...new Set([...(state.sharedPanels || []), 'combat'])];
+        state.combatants = [{ id: 'r746', name: 'R746 Vale', isPC: true, hp: 30, hpMax: 30, initiative: 15, conditions: [] },
+                            { id: 'ogre_746', name: 'Ogre', hp: 59, hpMax: 59, initiative: 8, conditions: [] }];
+        state.activeCombatantId = 'r746'; state.combatRound = 1; save(); paRender(); paHideTurnBanner(); await sleep(60);
+        for (let i = 0; i < 80 && !q('[data-cs-cast^="Healing Word:"]'); i++){ await sleep(120); csRender(); }
+        ok('act/react: your turn: Act, no tab on, the attack first', !!q('[data-pa-play="act"].on') && !q('.cs-tab.on') && !!q('[data-cs-atk="0"]'));
+        ok('…the spells cast with an action or a bonus action, not a reaction’s or a ritual’s minute', !!q('[data-cs-cast^="Healing Word:"]') && !q('[data-cs-cast^="Shield:"]') && !q('[data-cs-cast^="Identify:"]'));
+        ok('…and the top kept short: no Initiative or Proficiency box', !qa('.cs-boxes .cs-box > span').some(s => /Initiative|Proficiency/.test(s.textContent)));
+        q('[data-pa-play="react"]').click(); await sleep(40);
+        ok('act/react: React picked: the reaction spell, six saving throws', !!q('[data-pa-play="react"].on') && !!q('[data-cs-cast^="Shield:"]') && !q('[data-cs-cast^="Healing Word:"]')
+           && qa('.cs-play-saves [data-cs-roll^="save:"]').length === 6, qa('.cs-play-saves [data-cs-roll]').length);
+        window.sktD = () => 11;
+        q('[data-cs-roll="save:wis"]').click(); await sleep(40);
+        ok('…a saving throw rolls from there, proficient', CS.log[0] && /Wisdom save/.test(CS.log[0].label) && CS.log[0].total === 11 + 1 + 3, CS.log[0] && JSON.stringify([CS.log[0].label, CS.log[0].total]));
+        paRender(); csRender(); await sleep(20);
+        ok('…and the pick stays through a redraw', !!q('[data-pa-play="react"].on'));
+        state.activeCombatantId = 'ogre_746'; save(); paRender(); paHideTurnBanner(); await sleep(40);
+        ok('act/react: the ogre’s turn: React by itself', !!q('[data-pa-play="react"].on'));
+        q('[data-pa-play="table"]').click(); await sleep(40);
+        ok('act/react: Table: the whole sheet, a tab on', !!q('[data-pa-play="table"].on') && !!q('.cs-tab.on'));
+        state.activeCombatantId = 'r746'; state.combatRound = 2; save(); paRender(); paHideTurnBanner(); await sleep(40);
+        ok('act/react: your next turn: Act again, the pick was that turn’s', !!q('[data-pa-play="act"].on') && !q('.cs-tab.on'));
+        q('[data-cs-tab="inventory"]').click(); await sleep(60);
+        ok('…and a tab tapped from Act: the whole sheet, on that tab', !!q('[data-pa-play="table"].on') && !!q('.cs-tab.on[data-cs-tab="inventory"]') && !q('.cs-play'));
+      } catch(e){ ok('act/react: round 746 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        window.sktD = keepD; paPlayPick = null; paHideRoll();
+        state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; state.sharedPanels = sh0; state.party = JSON.parse(party0);
+        save(); if (me0) paSetPc(me0); else if (state.party[0]) paSetPc(state.party[0].id); paTab = tab0; paRender(); paHideTurnBanner(); await sleep(100);
       }
     }
   }

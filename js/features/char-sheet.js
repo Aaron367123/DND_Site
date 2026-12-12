@@ -104,13 +104,18 @@ function csRender(){
   root.classList.toggle('themed', !!pc.theme);
   // cs-body is what scrolls on a phone (the side column is a tab there):
   // without its own data-cs-scroll every tap's redraw sent you to the top.
+  // A player's phone in a fight: Act or React instead of the tabs (player-app.js).
+  const pm = CS.embed && !CS.readOnly && typeof paPlayMode === 'function' ? paPlayMode() : 'table';
+  CS.play = pm === 'act' || pm === 'react' ? pm : null;
+  root.classList.toggle('cs-playing', !!CS.play);
   root.innerHTML = csHead(pc) + '<div class="cs-body" data-cs-scroll="body"><aside class="cs-side" data-cs-scroll="side">' + csSide(pc) + '</aside>'
     + '<div class="cs-main" data-cs-scroll="main">' + (CS.customize && !CS.readOnly ? csCustomizeHtml(pc) : '')
     + (CS.textOut ? '<div class="cs-textout"><div class="cs-textout-h"><b>Copy this text</b><span class="cb-dim">The browser didn’t allow copying it for you.</span><button class="btn small" data-cs="closetext">Done</button></div>'
       + '<textarea data-cs-textout rows="12" readonly>' + csE(CS.textOut) + '</textarea></div>' : '')
     + (CS.embed && !CS.readOnly && typeof paEconHtml === 'function' ? paEconHtml() : '') + csTop(pc) + csCreaturesStrip(pc)
-    + '<nav class="cs-tabs">' + CS_TABS.map(t => '<button class="cs-tab' + (t.phone ? ' cs-phone' : '') + (CS.tab === t.id ? ' on' : '') + '" data-cs-tab="' + t.id + '">' + t.label + '</button>').join('') + '</nav>'
-    + '<div class="cs-pane">' + (CS_TAB_RENDER[CS.tab] || (() => ''))(pc) + '</div></div></div>';
+    // (in Act or React no tab is on: a tap on one is Table, on that tab)
+    + '<nav class="cs-tabs">' + CS_TABS.map(t => '<button class="cs-tab' + (t.phone ? ' cs-phone' : '') + (CS.tab === t.id && !CS.play ? ' on' : '') + '" data-cs-tab="' + t.id + '">' + t.label + '</button>').join('') + '</nav>'
+    + '<div class="cs-pane">' + (CS.play ? csPlayHtml(pc, CS.play) : (CS_TAB_RENDER[CS.tab] || (() => ''))(pc)) + '</div></div></div>';
   csFitPane(root);   // before the scroll comes back, or a short tab cuts it short
   keep.forEach(([k, t]) => { const e = root.querySelector('[data-cs-scroll="' + k + '"]'); if (e) e.scrollTop = t; });
   const tabs = root.querySelector('.cs-tabs');
@@ -169,6 +174,8 @@ function csSlideIn(from, dist){
   pane.addEventListener('transitionend', done, { once: true }); setTimeout(done, CS_SLIDE_MS + 80);
 }
 function csGoTab(id, from, dist){
+  // From Act or React (a phone in a fight), a tab is the whole sheet again.
+  if (CS.play && typeof paPlayTable === 'function'){ paPlayTable(); from = 0; }
   if (from === undefined && csNarrow()){
     const ids = csVisibleTabs(), a = ids.indexOf(CS.tab), b = ids.indexOf(id);
     from = a >= 0 && b >= 0 && a !== b ? (b > a ? 1 : -1) : 0;
@@ -203,7 +210,7 @@ function csSwipeInit(root){
     // Every sideways stroke in the sheet is watched (g); only one that starts
     // on plain content can turn the page (s).
     g = { x: e.touches[0].clientX, y: e.touches[0].clientY, sc, dir: 0 };
-    if (sc || t.closest('select, [contenteditable="true"], .cs-tabs')) return;
+    if (sc || CS.play || t.closest('select, [contenteditable="true"], .cs-tabs')) return;
     s = { x: g.x, y: g.y, at: Date.now() };
   }, { passive: true });
   // Not passive: a sideways stroke the sheet owns, or one that runs past the
@@ -430,23 +437,23 @@ function csTop(pc){
   if (CS.conc && pc.concentration && !ro) h += '<div class="cs-conc">Concentration check: <b>CON save DC ' + CS.conc.dc + '</b> to keep ' + csE(CS.conc.spell)
     + ' <button class="btn primary" data-cs="concsave">Roll it</button><button class="btn" data-cs="concok" title="Made the save at the table">Kept it</button><button class="btn" data-cs="dropconc">Drop it</button></div>';
   h += '<div class="cs-boxes">' + box('AC', pc.ac ?? '—', null, sh.acDetail || sh.acSource || '')
-    + box('Initiative' + csAdvMark(pc, 'init'), csSigned(pc.init ?? csMod((pc.abilities || {}).dex)), 'init')
+    + (CS.play ? '' : box('Initiative' + csAdvMark(pc, 'init'), csSigned(pc.init ?? csMod((pc.abilities || {}).dex)), 'init'))
     + (() => { const mode = pc.speeds && pc.speeds[pc.speedShow] != null ? pc.speedShow : 'walk';
         const all = pc.speeds ? Object.keys(CS_MOVES).filter(k => pc.speeds[k] != null).map(k => CS_MOVES[k] + ' ' + csSpeed(pc, k) + ' ft').join(', ') : '';
         return box(mode === 'walk' ? 'Speed' : CS_MOVES[mode], csSpeed(pc, mode) + ' ft', null,
           [all.includes(',') ? all : '', sktSpeedNow(pc).why ? sktSpeedNow(pc).why + ': ' + (pc.spd ?? 30) + ' ft walking normally' : ''].filter(Boolean).join(' · ')); })()
-    + box('Proficiency', csSigned(sh.profBonus || 2))
+    + (CS.play ? '' : box('Proficiency', csSigned(sh.profBonus || 2)))
     + csInspHtml(pc, ro) + '</div>';
   h += csStatesHtml(pc);
   // Conditions, exhaustion, concentration, death saves.
   h += '<div class="cs-state">'
     + conds.map(c => '<span class="cs-chip"><button class="cs-chip-n" data-cs-condinfo="' + csE(c) + '" aria-expanded="' + (CS.condOpen === c) + '" title="What ' + csE(c) + ' does">' + csE(c) + '</button>' + (ro ? '' : '<button data-cs-cond="' + csE(c) + '" aria-label="Remove ' + csE(c) + '">×</button>') + '</span>').join('')
     + (ro ? '' : '<select class="cb-sel cs-addcond" data-cs-addcond aria-label="Add a condition"><option value="">+ Condition</option>' + CS_CONDITIONS.filter(c => !conds.includes(c)).map(c => '<option>' + c + '</option>').join('') + '</select>')
-    + '<span class="cs-exh">' + (+pc.exhaustion > 0 ? '<button class="cs-chip-n" data-cs-condinfo="Exhaustion" aria-expanded="' + (CS.condOpen === 'Exhaustion') + '" title="What exhaustion does">Exhaustion</button> ' : 'Exhaustion ') + (ro ? '' : '<button class="btn small" data-cs-exh="-1" aria-label="Less exhaustion">−</button>') + '<b>' + (+pc.exhaustion || 0) + '</b>' + (ro ? '' : '<button class="btn small" data-cs-exh="1" aria-label="More exhaustion">+</button>') + '</span>'
+    + (CS.play && !(+pc.exhaustion > 0) ? '' : '<span class="cs-exh">' + (+pc.exhaustion > 0 ? '<button class="cs-chip-n" data-cs-condinfo="Exhaustion" aria-expanded="' + (CS.condOpen === 'Exhaustion') + '" title="What exhaustion does">Exhaustion</button> ' : 'Exhaustion ') + (ro ? '' : '<button class="btn small" data-cs-exh="-1" aria-label="Less exhaustion">−</button>') + '<b>' + (+pc.exhaustion || 0) + '</b>' + (ro ? '' : '<button class="btn small" data-cs-exh="1" aria-label="More exhaustion">+</button>') + '</span>')
     + (csEffectLine(pc) ? '<span class="cs-fx">' + csE(csEffectLine(pc)) + '</span>' : '')
     + (pc.rage ? '<span class="cs-chip conc">Raging' + (ro ? '' : '<button data-cs="endrage" aria-label="End the rage">×</button>') + '</span>' + (csHasCleaver(pc) && !(pc.wildshape && pc.wildshape.name) ? csCleaverSel(pc) : '') : '')
     + (pc.wildshape && pc.wildshape.name ? '<span class="cs-chip conc">Wild Shape: ' + csE(pc.wildshape.name) + (pc.wildshape.tempModel ? '' : ' ' + (pc.wildshape.hp ?? '') + '/' + (pc.wildshape.hpMax ?? '') + ' HP') + (ro ? '' : '<button data-cs="endwild" aria-label="End Wild Shape">×</button>') + '</span>' : '')
-    + (pc.hitDice && pc.hitDice.max ? '<span class="cs-hd">Hit dice <b>' + Math.max(0, pc.hitDice.current ?? pc.hitDice.max) + '/' + pc.hitDice.max + '</b> ' + csE((pc.sheet && pc.sheet.hitDiceByClass) || pc.hitDice.dieType || '') + '</span>' : '')
+    + (pc.hitDice && pc.hitDice.max && !CS.play ? '<span class="cs-hd">Hit dice <b>' + Math.max(0, pc.hitDice.current ?? pc.hitDice.max) + '/' + pc.hitDice.max + '</b> ' + csE((pc.sheet && pc.sheet.hitDiceByClass) || pc.hitDice.dieType || '') + '</span>' : '')
     + (pc.concentration ? '<span class="cs-chip conc">Concentrating: ' + csE(pc.concentration) + (ro ? '' : '<button data-cs="dropconc" aria-label="Drop concentration">×</button>') + '</span>' : '')
     + '</div>';
   // "Prone" told you that you were prone; the rule is a tap on the chip.
@@ -1027,6 +1034,24 @@ function csAtkNotes(pc, a){
 // ── The tabs ─────────────────────────────────────────────────────────────────
 const CS_TAB_RENDER = {};
 
+// Act and React, a player's phone in a fight (player-app.js paPlayMode): the
+// Actions tab's own rows, those for the moment — on your turn the attacks,
+// actions, bonus actions and what's limited, and the spells cast with an
+// action or a bonus action; on someone else's, the reactions and the spells
+// cast with one, the saving throws you'll be asked for, and the attacks (an
+// opportunity attack). Table, the bar's third choice, is the whole sheet.
+function csPlayHtml(pc, mode){
+  const sh = pc.sheet || {}, ab = pc.abilities || {}, pb = sh.profBonus || 2;
+  const rows = f => { CS.playF = f; try { return CS_TAB_RENDER.actions(pc); } finally { CS.playF = null; } };
+  const spells = csSpellsHtml(pc, { time: mode === 'act' ? ['action', 'bonus'] : ['reaction'] });
+  const sp = spells ? '<div class="cs-play-sp"><h4 class="cs-play-h">Spells' + (mode === 'act' ? '' : ' <span class="cb-dim">cast as a reaction</span>') + '</h4>' + spells + '</div>' : '';
+  if (mode === 'act') return '<div class="cs-play act">' + rows('act') + sp + '</div>';
+  const saveOf = k => sh.saves && sh.saves[k] != null ? sh.saves[k] : csMod(ab[k]) + ((sh.saveProf || []).includes(k) ? pb : 0);
+  const saves = '<h4 class="cs-play-h">Saving throws</h4><div class="cs-play-saves">' + Object.keys(CS_AB).map(k => '<button class="cs-box" data-cs-roll="save:' + k + '">'
+    + '<span>' + k.toUpperCase() + csAdvMark(pc, 'save:' + k) + '</span><b>' + csSigned(saveOf(k)) + '</b></button>').join('') + '</div>';
+  return '<div class="cs-play react">' + rows('reaction') + sp + saves + rows('attack') + '</div>';
+}
+
 // Actions: attacks, then what each action type can do, then limited uses.
 CS_TAB_RENDER.abilities = pc => '<div class="cs-side-tab">' + csSide(pc) + '</div>';
 CS_TAB_RENDER.actions = pc => {
@@ -1088,6 +1113,7 @@ CS_TAB_RENDER.actions = pc => {
     + ((pc.rules || (pc.build && pc.build.edition)) === '2014'
       ? 'Attack · Cast a Spell · Dash · Disengage · Dodge · Help · Hide · Ready · Search · Use an Object · Grapple · Shove'
       : 'Attack · Dash · Disengage · Dodge · Help · Hide · Influence · Magic · Ready · Search · Study · Utilize') + '</div></details>';
+  if (CS.playF) return '<div class="cs-actions" data-f="' + CS.playF + '">' + h + '</div>';
   const f = CS.actF || 'all';
   const pills = [['all', 'All'], ['attack', 'Attack'], ['action', 'Action'], ['bonus', 'Bonus action'], ['reaction', 'Reaction'], ['other', 'Other'], ['limited', 'Limited use']].concat(itemsH ? [['items', 'Magic items']] : []);
   return '<div class="cs-spfilter"><span class="cb-seg">' + pills.map(([k, l]) => '<button class="' + (f === k ? 'on' : '') + '" data-cs-actf="' + k + '">' + l + '</button>').join('') + '</span></div>'
@@ -2300,16 +2326,19 @@ function csAtkText(v){
   return v == null || v === '' ? '' : isNaN(n) ? String(v) : csSigned(n);
 }
 const CS_ORD = ['Cantrips', '1st level', '2nd level', '3rd level', '4th level', '5th level', '6th level', '7th level', '8th level', '9th level'];
-function csSpellsHtml(pc){
+// opt.time: only the spells cast with one of those ('action', 'bonus',
+// 'reaction'), the slots above them, and nothing else (Act and React).
+function csSpellsHtml(pc, opt){
+  opt = opt || {};
   const sh = pc.sheet || {}, ro = CS.readOnly;
   const slots = sh.spellSlots || {};
   const lvls = Object.keys(slots).map(Number).filter(l => (slots[l].total || 0) > 0).sort((a, b) => a - b);
   let h = '';
-  if (sh.spellSaveDc) h += '<div class="cs-spellhead"><div class="cs-box"><span>Ability</span><b>' + csE(String(csSpellAbility(pc) || '').toUpperCase() || '—') + '</b></div>'
+  if (sh.spellSaveDc && !opt.time) h += '<div class="cs-spellhead"><div class="cs-box"><span>Ability</span><b>' + csE(String(csSpellAbility(pc) || '').toUpperCase() || '—') + '</b></div>'
     + '<div class="cs-box"><span>Save DC</span><b>' + sh.spellSaveDc + '</b></div>'
     + '<button class="cs-box" data-cs-spatk="1"><span>Spell attack</span><b>' + csE(csAtkText(sh.spellAtkBonus)) + '</b></button></div>';
   // How many are prepared against how many may be (a builder character).
-  if (pc.build && CS.R && typeof sktBuildSpellcasting === 'function'){
+  if (pc.build && CS.R && typeof sktBuildSpellcasting === 'function' && !opt.time){
     const sc = sktBuildSpellcasting(pc.build, CS.R, sktBuildAbilities(pc.build, CS.R));
     (sc && (sc.classes || [{ primary: true, sc, cls: pc.build.cls }]) || []).forEach(x => {
       const lst = x.primary ? pc.build : (x.entry || {}), want = x.sc.prepared || x.sc.known;
@@ -2344,13 +2373,18 @@ function csSpellsHtml(pc){
   // are listed with only the ritual to cast.
   const ritualOnly = new Set();
   (sh.spellbook || []).forEach(n => { const s = csSpell(n); if (s && s.ritual && !all.includes(n)){ all.push(n); ritualOnly.add(n); from[n] = 'Spellbook · ritual only'; } });
+  if (opt.time){
+    const want = all.filter(n => !ritualOnly.has(n) && [].concat((csSpell(n) || {}).time || []).some(x => x && opt.time.includes(x.unit)));
+    if (!want.length) return '';
+    all.length = 0; all.push(...want);
+  }
   if (!all.length) h += '<div class="cb-dim">No spells.</div>';
   // D&D Beyond's level pills and search.
   const lvSet = [...new Set(all.map(n => { const s = csSpell(n); return s ? +s.level || 0 : 0; }))].sort((a, b) => a - b);
-  if (all.length > 4) h += '<div class="cs-spfilter"><span class="cb-seg">' + ['all'].concat(lvSet).map(v => '<button class="' + (String(CS.spLv ?? 'all') === String(v) ? 'on' : '') + '" data-cs-splv="' + v + '">' + (v === 'all' ? 'All' : v === 0 ? 'Cantrips' : CS_ORD[v].replace(' level', '')) + '</button>').join('') + '</span>'
+  if (all.length > 4 && !opt.time) h += '<div class="cs-spfilter"><span class="cb-seg">' + ['all'].concat(lvSet).map(v => '<button class="' + (String(CS.spLv ?? 'all') === String(v) ? 'on' : '') + '" data-cs-splv="' + v + '">' + (v === 'all' ? 'All' : v === 0 ? 'Cantrips' : CS_ORD[v].replace(' level', '')) + '</button>').join('') + '</span>'
     + '<input data-cs-spq placeholder="Search…" value="' + csE(CS.spQ || '') + '"></div>';
   const names = all.filter(n => { const s = csSpell(n), l = s ? +s.level || 0 : 0;
-    return (CS.spLv == null || CS.spLv === 'all' || +CS.spLv === l) && (!CS.spQ || n.toLowerCase().includes(CS.spQ.toLowerCase())); });
+    return opt.time || (CS.spLv == null || CS.spLv === 'all' || +CS.spLv === l) && (!CS.spQ || n.toLowerCase().includes(CS.spQ.toLowerCase())); });
   const by = {};
   names.forEach(n => { const s = csSpell(n); const l = s ? +s.level || 0 : 0; (by[l] = by[l] || []).push({ n, s }); });
   Object.keys(by).map(Number).sort((a, b) => a - b).forEach(l => {
@@ -2392,6 +2426,7 @@ function csSpellsHtml(pc){
           : CS.R ? 'This spell isn’t in the rules data here (a newer book, or homebrew).' : 'Loading the rules…') + '</div>' : '') + '</div>';
     }).join('');
   });
+  if (opt.time) return h;
   if (csItems(pc).some(csMaybeMagic)) csEnsureMagic();
   const fromItems = csItemSpellsHtml(pc);
   if (fromItems) h = h.replace('<div class="cb-dim">No spells.</div>', '') + fromItems;
