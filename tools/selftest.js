@@ -35185,6 +35185,35 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('cleaver: round 744 ran to completion', false, e.message + ' ' + (e.stack || '').split('\n')[1]); }
       finally { window.sktD = st.d; window._findCombatantForPartyMember = st.find; state.party = JSON.parse(p0); save(); }
     }
+    // -- Round 745: a feature's dice rolled from the sheet, in the damage type its text gives them. The row's text is cut short: Dread Ambusher's "2d6 Psychic damage" and a Breath Weapon's lightning went out untyped, Land's Aid's necrotic thorns and a monk's Martial Arts strike as a plain number, not damage the DM could apply. A die the text gives two types (a Wild Surge's 1d6, force or radiant) stays untyped, and a Bardic die a plain roll --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), st = { d: window.sktD, find: window._findCombatantForPartyMember };
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        window._findCombatantForPartyMember = () => -1; window.sktD = n => Math.min(n, 3);
+        const roll = async (id, B, act) => {
+          const b = Object.assign(sktBlankBuild('2024'), { name: id, level: 6, background: 'Farmer', abilities: { method: 'manual', base: { str: 14, dex: 16, con: 14, int: 10, wis: 16, cha: 10 } } }, B);
+          const rec = sktComputeCharacter(b, R); rec.id = id; state.party.push(rec); save();
+          openCharSheet(id, { tab: 'actions' }); await sleep(250);
+          const btn = [...document.querySelectorAll('#cs-root [data-cs-actroll]')].find(x => x.getAttribute('data-cs-actroll') === act);
+          if (!btn){ csClose(); return null; }
+          const before = CS.log[0]; btn.click(); await sleep(40);
+          const r = CS.log[0] !== before ? CS.log[0] : null; csClose(); return r;
+        };
+        const da = await roll('r745a', { species: 'Elf', cls: 'Ranger', subclass: 'Gloom Stalker' }, 'Dread Ambusher');
+        ok('a feature’s dice: Dread Ambusher’s 2d6, psychic', da && da.type === 'psychic' && !da.plain, JSON.stringify(da));
+        const la = await roll('r745b', { species: 'Human', cls: 'Druid', subclass: 'Land' }, 'Land\'s Aid');
+        ok('…Land’s Aid’s 2d6: necrotic damage, not a plain number', la && la.type === 'necrotic' && !la.plain, JSON.stringify(la));
+        const ma = await roll('r745c', { species: 'Human', cls: 'Monk' }, 'Unarmed Strike (Martial Arts)');
+        ok('…a monk’s Martial Arts strike: bludgeoning damage', ma && ma.type === 'bludgeoning' && !ma.plain, JSON.stringify(ma));
+        const ws = await roll('r745d', { species: 'Human', cls: 'Barbarian', subclass: 'Wild Magic' }, 'Wild Surge');
+        ok('…a Wild Surge’s 1d6 (force on one row of its table, radiant on another): no type made up', ws && !ws.type, JSON.stringify(ws));
+        const cw = await roll('r745e', { species: 'Human', cls: 'Bard', subclass: 'Lore' }, 'Cutting Words');
+        ok('…Cutting Words: still a plain roll', cw && cw.plain && !cw.type, JSON.stringify(cw));
+      } catch(e){ ok('feature dice: round 745 ran to completion', false, e.message + ' ' + (e.stack || '').split('\n')[1]); }
+      finally { window.sktD = st.d; window._findCombatantForPartyMember = st.find; state.party = JSON.parse(p0); save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

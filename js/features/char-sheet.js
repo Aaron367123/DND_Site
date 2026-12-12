@@ -872,6 +872,28 @@ function csCleaverSel(pc){
   return '<select class="cb-sel" data-cs-cleaver aria-label="Elemental Cleaver: the infused weapon’s damage type" title="Elemental Cleaver: the weapon’s damage type while raging, and 1d6 more of it on each hit">'
     + '<option value="">Cleaver: none</option>' + ['acid', 'cold', 'fire', 'lightning', 'thunder'].map(t => '<option value="' + t + '"' + (v === t ? ' selected' : '') + '>Cleaver: ' + t + '</option>').join('') + '</select>';
 }
+// A feature's dice, rolled from its row: the damage type its text gives them.
+// The row's text is cut short, and the dice went out untyped (Dread Ambusher's
+// "2d6 Psychic damage", a Breath Weapon's lightning), or as a plain number
+// for the DM to read rather than damage to apply (Land's Aid's necrotic
+// thorns, a monk's Martial Arts strike). Every mention of the dice in the
+// feature's whole text has to agree: a Wild Surge's 1d6 is force or
+// radiant, by the table, and stays untyped.
+const CS_DTYPE_WORDS = 'acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder';
+function csActDmgType(pc, a){
+  if (/^Unarmed Strike/i.test(a.name || '')) return 'bludgeoning';
+  const die = /^(\d*)d(\d+)/.exec(String(a.dice || '')); if (!die) return '';
+  const f = ((pc.sheet || {}).featureList || []).find(x => x && (x.name === a.name || x.name === a.feature));
+  const t = (String(a.desc || '') + ' ' + String((f && f.text) || '')).replace(/\{@\w+ ([^|}]+)[^}]*\}/g, '$1');
+  const re = new RegExp('\\b' + (die[1] && die[1] !== '1' ? die[1] : '1?') + 'd' + die[2] + '(?: ?\\+ ?(?:\\d+|your [A-Za-z]+ modifier))? (' + CS_DTYPE_WORDS + ') damage\\b', 'gi');
+  // (or the other way round: "Radiant damage equal to 1d8 + your Wisdom modifier")
+  const re2 = new RegExp('\\b(' + CS_DTYPE_WORDS + ') damage equal to ' + (die[1] && die[1] !== '1' ? die[1] : '1?') + 'd' + die[2] + '\\b', 'gi');
+  const seen = new Set([...t.matchAll(re), ...t.matchAll(re2)].map(m => m[1].toLowerCase()));
+  // (and none when the same dice are temporary hit points somewhere in it:
+  // a Beasthide shifter's 1d6, beside a Longtooth's 1d6 piercing)
+  if (new RegExp('\\b' + (die[1] && die[1] !== '1' ? die[1] : '1?') + 'd' + die[2] + '\\b[^.]{0,40}\\btemporary hit points', 'i').test(t)) return '';
+  return seen.size === 1 ? [...seen][0] : '';
+}
 function csRollDamage(label, expr, crit, opts){
   const r = Object.assign({ kind: 'dmg', label }, sktDamageRoll(expr, crit, opts));
   csLog(r);
@@ -1683,7 +1705,8 @@ function csOnClick(e){
     const heal = !/temporary hit points/i.test(t) && /\b(?:regains?|restores?|restoring|heals?)\b[^.]{0,40}\bhit points\b|\bheal (?:yourself|one|a|the|each)\b/i.test(t);
     const dmg = !heal && /\bdamage\b/i.test(t) && !/\b(?:reduc\w*|subtract\w*|halve\w*|prevent\w*)\b/i.test(t);
     const r = Object.assign({ kind: 'dmg', label: a.name }, sktDamageRoll(a.dice, false));
-    if (heal) r.type = 'hit points'; else if (!dmg) r.plain = true;
+    const ty = heal ? '' : csActDmgType(pc, a);
+    if (heal) r.type = 'hit points'; else if (ty){ if (!r.type) r.type = ty; } else if (!dmg) r.plain = true;
     csLog(r);
     return csRender();
   }
