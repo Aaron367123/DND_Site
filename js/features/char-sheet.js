@@ -793,13 +793,14 @@ function sktRollD20For(pcNow, label, mod, kind, pick, table){
 function csRollD20(label, mod, ev, kind, after){
   const pick = ev && ev.shiftKey ? 'adv' : ev && ev.altKey ? 'dis' : CS.mode;
   const r = sktRollD20For(csPc(), label, mod, kind, pick);
+  const econ = CS.atkEcon || 'action'; CS.atkEcon = null;
   const note = csTakeRollNote(); if (note) r.why = r.why ? r.why + '; ' + note : note;
   // The d20 off the table, through the same rules (advantage, Reliable
   // Talent, Bless's d4, exhaustion).
   r.redo = v => { const x = sktRollD20For(csPc(), label, mod, kind, pick, v); if (note) x.why = x.why ? x.why + '; ' + note : note; return x; };
   return csLog(r, x => {
     // A weapon attack is the Attack action (the player app's turn card).
-    if (CS.embed && /^attack(:str)?$/.test(kind || '') && typeof paMarkEcon === 'function' && paMarkEcon('action')) save();
+    if (CS.embed && /^attack(:str)?$/.test(kind || '') && typeof paMarkEcon === 'function' && paMarkEcon(econ)) save();
     // The party card's own strip shows the DM the same roll.
     const pc = csPc();
     try { if (panelDefs.party && panelDefs.party._setLastRoll && !document.body.classList.contains('player-mode'))
@@ -1034,6 +1035,49 @@ function csAtkNotes(pc, a){
 // ── The tabs ─────────────────────────────────────────────────────────────────
 const CS_TAB_RENDER = {};
 
+// The hands, at the top of Act (and React, for an opportunity attack): the
+// weapon in the main hand, picked once and kept on the character, and what
+// the off hand does with the Bonus Action — the second light weapon (the
+// rules' "(off-hand)" row, there only when the character carries two),
+// Psychic Blades' second blade, a monk's Martial Arts strike. One tap to hit,
+// one for damage, through the same rows the Actions tab rolls.
+function csHandRows(pc){
+  const l = ((pc.sheet || {}).attacks || []).map((a, i) => Object.assign({}, a, { i }));
+  return l.filter(a => a && a.name && !a.spell && !a.offhand && !/\(bonus action\)$/.test(a.name) && /^[+-]?\d+$/.test(String(a.atkBonus || '').trim()));
+}
+function csMainHand(pc){
+  const l = csHandRows(pc); if (!l.length) return null;
+  return l.find(a => a.name === pc.mainHand) || l.find(a => !/^Unarmed Strike/.test(a.name)) || l[0];
+}
+function csOffHand(pc, main){
+  const atks = ((pc.sheet || {}).attacks || []).map((a, i) => Object.assign({}, a, { i }));
+  const light = main && (main.props || []).includes('L');
+  const off = light && atks.find(a => a.offhand);
+  if (off) return { a: off, why: 'Bonus action' };
+  const blade = main && main.name === 'Psychic Blades' && atks.find(a => a.name === 'Psychic Blades (bonus action)');
+  if (blade) return { a: blade, why: 'Bonus action' };
+  const monk = ((pc.sheet || {}).featureList || []).some(f => f && f.name === 'Martial Arts' && !f.info) && atks.find(a => /^Unarmed Strike/.test(a.name));
+  if (monk) return { a: monk, why: 'Bonus action · Martial Arts' };
+  return null;
+}
+function csHandsHtml(pc, mode){
+  const main = csMainHand(pc); if (!main) return '';
+  const sh = pc.sheet || {}, ro = CS.readOnly;
+  const card = (a, head, sel, econ) => '<div class="cs-hand">'
+    + '<div class="cs-hand-h">' + head + '</div>'
+    + (sel || '<b class="cs-hand-n">' + csE(sktAtkLabel(a).replace(/ \(off-hand\)$/, '')) + '</b>')
+    + '<div class="cs-hand-b"><button class="btn cs-hand-hit" data-cs-atk="' + a.i + '"' + (econ ? ' data-cs-econ="' + econ + '"' : '') + '>' + csE(csSigned(parseInt(a.atkBonus, 10) || 0)) + ' <span>to hit</span></button>'
+    + (a.damage ? '<button class="btn cs-hand-dmg" data-cs-dmg="' + a.i + '">' + csDmgHtml(csAtkDmg(pc, a, a.damage)) + '</button>' : '')
+    + (a.versatile ? '<button class="btn cs-hand-dmg" data-cs-dmg2="' + a.i + '" title="Two-handed">' + csDmgHtml(csAtkDmg(pc, a, a.versatile)) + ' <span>two hands</span></button>' : '') + '</div>'
+    + (csAtkNotes(pc, a) ? '<div class="cs-hand-x cb-dim">' + csAtkNotes(pc, a) + '</div>' : '') + '</div>';
+  const list = csHandRows(pc);
+  const sel = list.length > 1 && !ro ? '<select class="cb-sel cs-hand-n" data-cs-hand aria-label="Main hand">' + list.map(a => '<option value="' + csE(a.name) + '"' + (a.i === main.i ? ' selected' : '') + '>' + csE(a.name) + '</option>').join('') + '</select>' : '';
+  const per = sh.attacksPerAction > 1 && mode === 'act' ? ' <span>' + sh.attacksPerAction + ' attacks</span>' : '';
+  const off = mode === 'act' ? csOffHand(pc, main) : null;
+  return '<div class="cs-hands' + (off ? ' two' : '') + '">' + card(main, 'Main hand' + (mode === 'react' ? ' <span>opportunity attack</span>' : per), sel)
+    + (off ? card(off.a, 'Off hand <span>' + off.why + '</span>', '', 'bonus') : '') + '</div>';
+}
+
 // Act and React, a player's phone in a fight (player-app.js paPlayMode): the
 // Actions tab's own rows, those for the moment — on your turn the attacks,
 // actions, bonus actions and what's limited, and the spells cast with an
@@ -1045,11 +1089,11 @@ function csPlayHtml(pc, mode){
   const rows = f => { CS.playF = f; try { return CS_TAB_RENDER.actions(pc); } finally { CS.playF = null; } };
   const spells = csSpellsHtml(pc, { time: mode === 'act' ? ['action', 'bonus'] : ['reaction'] });
   const sp = spells ? '<div class="cs-play-sp"><h4 class="cs-play-h">Spells' + (mode === 'act' ? '' : ' <span class="cb-dim">cast as a reaction</span>') + '</h4>' + spells + '</div>' : '';
-  if (mode === 'act') return '<div class="cs-play act">' + rows('act') + sp + '</div>';
+  if (mode === 'act') return '<div class="cs-play act">' + csHandsHtml(pc, 'act') + rows('act') + sp + '</div>';
   const saveOf = k => sh.saves && sh.saves[k] != null ? sh.saves[k] : csMod(ab[k]) + ((sh.saveProf || []).includes(k) ? pb : 0);
   const saves = '<h4 class="cs-play-h">Saving throws</h4><div class="cs-play-saves">' + Object.keys(CS_AB).map(k => '<button class="cs-box" data-cs-roll="save:' + k + '">'
     + '<span>' + k.toUpperCase() + csAdvMark(pc, 'save:' + k) + '</span><b>' + csSigned(saveOf(k)) + '</b></button>').join('') + '</div>';
-  return '<div class="cs-play react">' + rows('reaction') + sp + saves + rows('attack') + '</div>';
+  return '<div class="cs-play react">' + rows('reaction') + csHandsHtml(pc, 'react') + sp + saves + rows('attack') + '</div>';
 }
 
 // Actions: attacks, then what each action type can do, then limited uses.
@@ -1554,6 +1598,8 @@ function csOnClick(e){
     const a = (pc.sheet.attacks || [])[+d.csAtk]; if (!a) return;
     { const ms = typeof sktMasteryOf === 'function' ? sktMasteryOf(pc, a) : ''; CS.rollNote = ms ? ms + ': ' + sktMasteryText(pc, a, ms) : null; }
     const ai = +d.csAtk;
+    // The off hand's attack is the Bonus Action, not the Attack action.
+    CS.atkEcon = d.csEcon || (a.offhand || /\(bonus action\)$/.test(a.name) ? 'bonus' : null);
     csRollD20(a.name + ' attack', parseInt(a.atkBonus, 10) || 0, e, a.spell ? 'attack:spell' : a.str ? 'attack:str' : 'attack', r => {
       // A Champion crits on a 19 (or 18).
       if (!a.spell && r.natural >= ((pc.sheet || {}).critRange || 20) && !r.crit){ r.crit = true; r.why = [r.why, 'critical on ' + pc.sheet.critRange + '+'].filter(Boolean).join('; '); }
@@ -2044,6 +2090,7 @@ function csOnChange(e){
   }
   if (CS.readOnly) return;
   if ('csAddcond' in d){ if (t.value) csEdit('Condition', () => panelDefs.party._toggleCondition(csIdx(), t.value), CS_QUIET); return; }
+  if ('csHand' in d) return csEdit('Main hand: ' + t.value, p => { p.mainHand = t.value; }, CS_QUIET);
   // The infusion is picked as the rage begins; changing it after is a Bonus Action.
   if ('csCleaver' in d){
     const was = (pc.active || {})['Elemental Cleaver'] || '';

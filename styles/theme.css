@@ -1044,3 +1044,17 @@ body:has(#cb-root) #toast-host { bottom: 64px; }
   #cs-root.cs-playing .cs-boxes > .cs-inspbox .cs-insp-h { flex-direction: column; gap: 0; padding: 3px 4px; }
 }
 #cs-root.cs-playing .cs-last > .cb-dim { display: none; }
+/* The hands at the top of Act / React (char-sheet.js csHandsHtml). */
+.cs-hands { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 2px 0 12px; }
+.cs-hands.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cs-hand { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); min-width: 0; }
+.cs-hand-h { font-size: var(--fs-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+.cs-hand-h span { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--text-dim); margin-left: 4px; }
+.cs-hand-n { font-weight: 700; font-size: var(--fs-md, 15px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+select.cs-hand-n { width: 100%; min-width: 0; }
+.cs-hand-b { display: flex; flex-wrap: wrap; gap: 6px; }
+.cs-hand-b .btn { flex: 1 1 auto; min-height: 40px; justify-content: center; }
+.cs-hands.two .cs-hand-b .btn { flex-basis: 100%; }
+.cs-hand-hit { font-weight: 700; font-size: var(--fs-md, 15px); }
+.cs-hand-b .btn span:not(.dt) { font-weight: 400; color: var(--text-dim); font-size: var(--fs-xs); }
+.cs-hand-x { font-size: var(--fs-xs); }

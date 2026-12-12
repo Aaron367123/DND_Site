@@ -40227,6 +40227,57 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         save(); if (me0) paSetPc(me0); else if (state.party[0]) paSetPc(state.party[0].id); paTab = tab0; paRender(); paHideTurnBanner(); await sleep(100);
       }
     }
+    // -- Round 747: the hands at the top of Act. The weapon in the main hand (picked once, kept on the character) and the off hand's bonus-action attack, one tap to hit and one for damage; the off hand's attack spends the Bonus Action, not the Action; React keeps the main hand for an opportunity attack --
+    if (PLAYER){
+      const party0 = JSON.stringify(state.party), tab0 = paTab, keepD = window.sktD, me0 = paMe().pcId;
+      const cb0 = JSON.stringify(state.combatants || []), act0 = state.activeCombatantId, rd0 = state.combatRound, sh0 = state.sharedPanels;
+      const q = sel => document.querySelector('#pa-screen #cs-root ' + sel), qa = sel => [...document.querySelectorAll('#pa-screen #cs-root ' + sel)];
+      try {
+        state.party.push({ id: 'r747', name: 'R747 Wren', cls: 'ranger', level: 5, rules: '2024', hp: 40, hpMax: 40, ac: 15, abilities: { str: 10, dex: 16, con: 14, int: 10, wis: 14, cha: 8 },
+          sheet: { profBonus: 3, attacksPerAction: 2, attacks: [
+            { name: 'Unarmed Strike', atkBonus: '+3', damage: '1 bludgeoning' },
+            { name: 'Scimitar', atkBonus: '+6', damage: '1d6+3 slashing', props: ['F', 'L'] },
+            { name: 'Shortsword', atkBonus: '+6', damage: '1d6+3 piercing', props: ['F', 'L'] },
+            { name: 'Longbow', atkBonus: '+6', damage: '1d8+3 piercing', props: ['H', '2H'], range: '150/600' },
+            { name: 'Shortsword (off-hand)', atkBonus: '+6', damage: '1d6 piercing', props: ['F', 'L'], offhand: true }] } });
+        paSetPc('r747'); paTab = 'you';
+        state.sharedPanels = [...new Set([...(state.sharedPanels || []), 'combat'])];
+        state.combatants = [{ id: 'r747', name: 'R747 Wren', isPC: true, hp: 40, hpMax: 40, initiative: 15, conditions: [] },
+                            { id: 'ogre_747', name: 'Ogre', hp: 59, hpMax: 59, initiative: 8, conditions: [] }];
+        state.activeCombatantId = 'r747'; state.combatRound = 1; save(); paRender(); paHideTurnBanner(); await sleep(120);
+        const cards = () => qa('.cs-hands .cs-hand'), me = () => state.combatants.find(c => c.id === 'r747');
+        ok('hands: on your turn, two cards at the top of Act: the main hand a weapon, not the unarmed strike', !!q('.cs-play.act > .cs-hands:first-child') && cards().length === 2
+           && (q('[data-cs-hand]') || {}).value === 'Scimitar' && [...q('[data-cs-hand]').options].map(o => o.value).join() === 'Unarmed Strike,Scimitar,Shortsword,Longbow',
+           cards().length + ' ' + (q('[data-cs-hand]') || {}).value + ' ' + [...(q('[data-cs-hand]') || { options: [] }).options].map(o => o.value).join());
+        ok('…the off hand: the other light weapon, as the Bonus Action', /Bonus action/.test(cards()[1].textContent) && /Shortsword/.test(cards()[1].querySelector('.cs-hand-n').textContent)
+           && !/off-hand/.test(cards()[1].querySelector('.cs-hand-n').textContent) && /1d6 piercing/.test(cards()[1].textContent), cards()[1] && cards()[1].textContent);
+        window.sktD = () => 11;
+        cards()[0].querySelector('[data-cs-atk]').click(); await sleep(40);
+        ok('hands: the main hand’s to-hit rolls that weapon, and spends the Action', CS.log[0] && CS.log[0].label === 'Scimitar attack' && CS.log[0].total === 17 && me().actionUsed && !me().bonusUsed,
+           JSON.stringify([CS.log[0] && CS.log[0].label, CS.log[0] && CS.log[0].total, me().actionUsed, me().bonusUsed]));
+        cards()[0].querySelector('[data-cs-dmg]').click(); await sleep(40);
+        ok('…its damage, one tap', CS.log[0] && /^Scimitar damage/.test(CS.log[0].label), CS.log[0] && CS.log[0].label);
+        cards()[1].querySelector('[data-cs-atk]').click(); await sleep(40);
+        ok('hands: the off hand’s attack spends the Bonus Action', CS.log[0] && /^Shortsword \(off-hand\) attack/.test(CS.log[0].label) && me().bonusUsed, JSON.stringify([CS.log[0] && CS.log[0].label, me().bonusUsed]));
+        const sel = q('[data-cs-hand]'); sel.value = 'Longbow'; sel.dispatchEvent(new Event('change', { bubbles: true })); await sleep(60);
+        const pc = state.party.find(p => p.id === 'r747');
+        ok('hands: a weapon picked for the main hand is kept on the character, and the off hand goes (no light weapon)', pc.mainHand === 'Longbow' && (q('[data-cs-hand]') || {}).value === 'Longbow'
+           && cards().length === 1 && (cards()[0].querySelector('[data-cs-atk]') || {}).dataset.csAtk === '3', pc.mainHand + ' ' + cards().length);
+        { const s2 = q('[data-cs-hand]'); s2.value = 'Scimitar'; s2.dispatchEvent(new Event('change', { bubbles: true })); await sleep(60); }
+        state.activeCombatantId = 'ogre_747'; save(); paRender(); paHideTurnBanner(); await sleep(60);
+        ok('hands: the ogre’s turn: React has the main hand for an opportunity attack, no off hand', !!q('.cs-play.react .cs-hands') && cards().length === 1 && /opportunity attack/.test(cards()[0].textContent)
+           && (q('[data-cs-hand]') || {}).value === 'Scimitar', cards().length);
+        const ma = csOffHand({ sheet: { featureList: [{ name: 'Martial Arts' }], attacks: [{ name: 'Unarmed Strike', atkBonus: '+6', damage: '1d8+3 bludgeoning' }] } }, { name: 'Unarmed Strike', props: [] });
+        const pb = csOffHand({ sheet: { attacks: [{ name: 'Psychic Blades', atkBonus: '+7', damage: '1d6+4 psychic' }, { name: 'Psychic Blades (bonus action)', atkBonus: '+7', damage: '1d4+4 psychic' }] } }, { name: 'Psychic Blades', props: ['F', 'T'] });
+        ok('hands: a monk’s off hand is the Martial Arts strike, a soulknife’s the second psychic blade', ma && ma.a.name === 'Unarmed Strike' && /Martial Arts/.test(ma.why) && pb && pb.a.name === 'Psychic Blades (bonus action)',
+           JSON.stringify([ma && ma.why, pb && pb.a.name]));
+      } catch(e){ ok('hands: round 747 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        window.sktD = keepD; paPlayPick = null; paHideRoll();
+        state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; state.sharedPanels = sh0; state.party = JSON.parse(party0);
+        save(); if (me0) paSetPc(me0); else if (state.party[0]) paSetPc(state.party[0].id); paTab = tab0; paRender(); paHideTurnBanner(); await sleep(100);
+      }
+    }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone
