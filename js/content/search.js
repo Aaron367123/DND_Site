@@ -1292,6 +1292,7 @@ function buildDetailBody(d) {
     if(isFeat)    return renderFeatFull(d);
     if(d.cat==='adventure') return renderAdventureFull(d);
     if(d.cat==='table')     return renderTableFull(d);
+    if(d.cat==='deck')      return renderDeckFull(d);
     if(d.cat==='psionic')   return renderPsionicFull(d);
     if(d.cat==='vehicle')   return renderVehicleFull(d);
     if(d.cat==='deity')     return renderDeityFull(d);
@@ -1559,3 +1560,103 @@ function sktOpenFullSearch(q){
   inp.dispatchEvent(new Event('input', { bubbles: true }));
   setTimeout(() => inp.focus(), 50);
 }
+
+// ── Decks: draw a card ───────────────────────────────────────────────────────
+// A deck's entry (the Deck of Many Things, a Tarokka deck, the Deck of
+// Illusions) was only its text: the cards themselves sat unread in
+// decks.json. Draw takes one at random from what's left; a card the book puts
+// back (most of the Deck of Many Things) stays in, one it doesn't (the Jester,
+// the Fool) is gone until Shuffle. Drawn from a real deck at the table: pick
+// it from the list and its text shows the same. Kept on this device
+// (skt-deckdraw-v1), with the last few drawn.
+const SKT_DECK_KEY = 'skt-deckdraw-v1';
+const _sktDeckRaw = {};
+let _sktDeckCardsP = null;
+function sktDeckCardsLoad(){
+  if (!_sktDeckCardsP) _sktDeckCardsP = fetch('data/decks.json').then(r => r.ok ? r.json() : null).then(j => {
+    const by = {};
+    ((j && j.card) || []).forEach(c => { if (c && c.name) by[(c.name + '|' + (c.set || '') + '|' + (c.source || '')).toLowerCase()] = c; });
+    return by;
+  }).catch(() => { _sktDeckCardsP = null; return {}; });
+  return _sktDeckCardsP;
+}
+// The deck's cards: { uid, name, back (goes back in after a draw) }, each copy once.
+function sktDeckList(deck){
+  const out = [];
+  (deck.cards || []).forEach(c => {
+    const o = typeof c === 'string' ? { uid: c } : (c || {});
+    const [name, set, src] = String(o.uid || '').split('|');
+    if (!name) return;
+    const uid = [name, set || deck.name, src || deck.source].join('|');
+    for (let i = 0; i < Math.max(1, +o.count || 1); i++) out.push({ uid, name, back: !!o.replacement, copy: i });
+  });
+  return out;
+}
+function sktDeckKey(deck){ return deck.name + '|' + deck.source; }
+function sktDeckState(key){
+  let all = {}; try { all = JSON.parse(localStorage.getItem(SKT_DECK_KEY) || '{}') || {}; } catch(e){}
+  return Object.assign({ gone: [], last: [] }, all[key]);
+}
+function sktDeckSave(key, st){
+  let all = {}; try { all = JSON.parse(localStorage.getItem(SKT_DECK_KEY) || '{}') || {}; } catch(e){}
+  all[key] = st; try { localStorage.setItem(SKT_DECK_KEY, JSON.stringify(all)); } catch(e){}
+}
+// What's left to draw: every card less those drawn that don't go back (a copy each).
+function sktDeckLeft(deck, st){
+  const gone = (st.gone || []).slice();
+  return sktDeckList(deck).filter(c => { const i = gone.indexOf(c.uid); if (i < 0) return true; gone.splice(i, 1); return false; });
+}
+function sktDeckBlockHtml(deck){
+  const key = sktDeckKey(deck), st = sktDeckState(key), left = sktDeckLeft(deck, st), all = sktDeckList(deck);
+  if (!all.length) return '';
+  const names = [...new Set(left.map(c => c.name))].sort();
+  return '<div class="detail-section deck-draw" data-deck-key="' + esc(key) + '">'
+    + '<div class="deck-draw-b"><button class="btn primary" data-deck-draw' + (left.length ? '' : ' disabled') + '>Draw a card</button>'
+    + '<span class="deck-left">' + left.length + ' of ' + all.length + ' in the deck</span>'
+    + (st.gone.length || st.last.length ? '<button class="btn small" data-deck-shuffle>Shuffle them all back</button>' : '') + '</div>'
+    + '<label class="deck-pick">or the card drawn at the table <select class="cb-sel" data-deck-pick><option value="">Pick it…</option>'
+    + names.map(n => '<option>' + esc(n) + '</option>').join('') + '</select></label>'
+    + '<div class="deck-out"></div>'
+    + (st.last.length ? '<div class="deck-last">Drawn: ' + st.last.map(x => esc(x.name)).join(', ') + '</div>' : '')
+    + '</div>';
+}
+function renderDeckFull(d){
+  const r = d._raw || {};
+  if (r.cards) _sktDeckRaw[sktDeckKey(r)] = r;
+  return renderRefFull(d) + (r.cards ? sktDeckBlockHtml(r) : '');
+}
+async function sktDeckShow(box, deck, card){
+  const by = await sktDeckCardsLoad();
+  const c = by[card.uid.toLowerCase()] || {};
+  const key = sktDeckKey(deck), st = sktDeckState(key);
+  if (!card.back) st.gone = (st.gone || []).concat([card.uid]);
+  st.last = [{ name: card.name, at: Date.now() }].concat(st.last || []).slice(0, 10);
+  sktDeckSave(key, st);
+  const html = sktDeckBlockHtml(deck);
+  const tmp = document.createElement('div'); tmp.innerHTML = html;
+  const fresh = tmp.firstElementChild; if (!fresh) return;
+  box.replaceWith(fresh);
+  fresh.querySelector('.deck-out').innerHTML = '<div class="deck-card"><div class="deck-card-n">' + esc(card.name) + '</div>'
+    + (renderEntriesText(_parseEntries(c.entries || [])) || '<div class="cb-dim">No text for this card.</div>')
+    + (card.back ? '' : '<div class="cb-dim">It doesn’t go back in the deck.</div>') + '</div>';
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-deck-draw], [data-deck-shuffle]');
+  if (!b) return;
+  const box = b.closest('.deck-draw'), deck = box && _sktDeckRaw[box.dataset.deckKey]; if (!deck) return;
+  const key = sktDeckKey(deck);
+  if (b.matches('[data-deck-shuffle]')){
+    sktDeckSave(key, { gone: [], last: [] });
+    const tmp = document.createElement('div'); tmp.innerHTML = sktDeckBlockHtml(deck); box.replaceWith(tmp.firstElementChild);
+    return;
+  }
+  const left = sktDeckLeft(deck, sktDeckState(key)); if (!left.length) return;
+  const n = typeof sktD === 'function' ? sktD(left.length) : 1 + Math.floor(Math.random() * left.length);
+  sktDeckShow(box, deck, left[Math.max(0, Math.min(left.length - 1, n - 1))]);
+});
+document.addEventListener('change', e => {
+  const s = e.target.closest && e.target.closest('[data-deck-pick]'); if (!s || !s.value) return;
+  const box = s.closest('.deck-draw'), deck = box && _sktDeckRaw[box.dataset.deckKey]; if (!deck) return;
+  const card = sktDeckLeft(deck, sktDeckState(sktDeckKey(deck))).find(c => c.name === s.value); if (!card) return;
+  sktDeckShow(box, deck, card);
+});

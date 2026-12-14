@@ -1082,3 +1082,10 @@ select.cs-hand-n { width: 100%; min-width: 0; }
   .loot-item .loot-name-input, .loot-item input.loot-qty, .loot-item input.loot-val, .loot-item select.loot-assign { min-height: 34px; }
   .loot-info-btn { min-width: 32px; min-height: 32px; }
 }
+/* A deck's Draw a card (search.js sktDeckBlockHtml). */
+.deck-draw { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); padding-top: 10px; }
+.deck-draw-b { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.deck-left, .deck-pick, .deck-last { font-size: var(--fs-sm); color: var(--text-dim); }
+.deck-pick select { margin-left: 6px; }
+.deck-card { border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); padding: 10px 12px; }
+.deck-card-n { font-weight: 700; font-size: var(--fs-md, 15px); color: var(--accent); margin-bottom: 4px; }

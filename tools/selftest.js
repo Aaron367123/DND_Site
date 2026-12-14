@@ -35240,6 +35240,45 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('hp by hand: round 751 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); try { cbClose(); } catch(_){} }
       finally { window.showToast = toast0; }
     }
+    // -- Round 754: a deck draws a card. The Deck of Many Things (the party drew from one in session 26), a Tarokka deck, the Deck of Illusions were only their text, the cards unread in decks.json. Draw takes one at random from what's left: one the book puts back stays in, the Jester is gone until Shuffle; a card drawn from a real deck is picked from the list --
+    if (!PLAYER){
+      const keepD = window.sktD, k0 = localStorage.getItem('skt-deckdraw-v1');
+      try {
+        for (let k = 0; k < 300 && !(typeof _5eData !== 'undefined' && (_5eData || []).some(x => x.cat === 'deck')); k++) await sleep(100);
+        localStorage.removeItem('skt-deckdraw-v1');
+        const find = (n, s) => _5eData.find(x => x.cat === 'deck' && x.name === n && x._source === s);
+        const open = d => { popOutDetail(d); return [...document.querySelectorAll('.deck-draw')].pop(); };
+        const d13 = find('Deck of Many Things (13 Cards)', 'XDMG');
+        let box = open(d13);
+        ok('deck: the 13-card Deck of Many Things has Draw, 13 cards in it', !!box && /13 of 13 in the deck/.test(box.textContent), box && box.textContent.slice(0, 80));
+        window.sktD = () => 3;   // Euryale, Flames, Jester…
+        box.querySelector('[data-deck-draw]').click();
+        for (let k = 0; k < 50 && !document.querySelector('.deck-card'); k++) await sleep(60);
+        box = [...document.querySelectorAll('.deck-draw')].pop();
+        ok('deck: drawn, the Jester and its text; it doesn’t go back: 12 left, not in the list', /Jester/.test((box.querySelector('.deck-card-n') || {}).textContent || '') && /additional cards|10,000 XP/.test(box.querySelector('.deck-card').textContent)
+           && /12 of 13 in the deck/.test(box.textContent) && ![...box.querySelectorAll('[data-deck-pick] option')].some(o => o.value === 'Jester'), box.textContent.slice(0, 300));
+        window.sktD = () => 1;   // Euryale: back in the deck after
+        box.querySelector('[data-deck-draw]').click(); await sleep(300);
+        box = [...document.querySelectorAll('.deck-draw')].pop();
+        ok('deck: a card that goes back in: still 12, and the last drawn listed', /Euryale/.test((box.querySelector('.deck-card-n') || {}).textContent || '') && /12 of 13/.test(box.textContent) && /Drawn: Euryale, Jester/.test(box.textContent), box.textContent.slice(0, 200));
+        const sel = box.querySelector('[data-deck-pick]'); sel.value = 'Key'; sel.dispatchEvent(new Event('change', { bubbles: true })); await sleep(300);
+        box = [...document.querySelectorAll('.deck-draw')].pop();
+        ok('deck: drawn from a real deck at the table: picked from the list, its text shows', /Key/.test((box.querySelector('.deck-card-n') || {}).textContent || '') && box.querySelector('.deck-card').textContent.length > 40, box.querySelector('.deck-card') && box.querySelector('.deck-card').textContent.slice(0, 80));
+        box.querySelector('[data-deck-shuffle]').click(); await sleep(60);
+        box = [...document.querySelectorAll('.deck-draw')].pop();
+        ok('deck: Shuffle puts them all back', /13 of 13/.test(box.textContent) && !/Drawn:/.test(box.textContent));
+        // The 2014 deck names its cards without the book ("Vizier|Deck of Many Things").
+        box = open(find('Deck of Many Things', 'DMG')); window.sktD = () => 1;
+        box.querySelector('[data-deck-draw]').click(); await sleep(400);
+        box = [...document.querySelectorAll('.deck-draw')].pop();
+        const c = box.querySelector('.deck-card');
+        ok('deck: the 2014 deck’s cards, named without their book, have their text', !!c && !/No text for this card/.test(c.textContent) && c.textContent.length > 40, c && c.textContent.slice(0, 80));
+      } catch(e){ ok('deck: round 754 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        window.sktD = keepD; if (k0 == null) localStorage.removeItem('skt-deckdraw-v1'); else localStorage.setItem('skt-deckdraw-v1', k0);
+        document.querySelectorAll('.deck-draw').forEach(b => { const x = b.closest('.window') && b.closest('.window').querySelector('[data-wact="close"]'); if (x) x.click(); });
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
