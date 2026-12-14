@@ -1675,6 +1675,7 @@ function csOnClick(e){
   if (d.csDrink){ CS.drink = CS.drink === 'i:' + d.csDrink ? null : 'i:' + d.csDrink; return csRender(); }
   if (d.csQuaff && !CS.readOnly){
     const name = d.csQuaff;
+    csDrinkEcon(pc);
     csRebuild('Drank ' + name, b => {
       const at = (b.items || []).findIndex(x => x && x.name === name && (+x.qty || 1) > 0); if (at < 0) return;
       const x = b.items[at], q = +x.qty || 1;
@@ -3302,6 +3303,12 @@ function csDawnApply(pc, name, typed){
     if (!q.dawnRegain.length) delete q.dawnRegain;
   });
 }
+// Drinking a potion is a Bonus Action in the 2024 rules, an action in 2014's:
+// the player app's turn card shows it spent.
+function csDrinkEcon(pc){
+  const ed = (pc.build && pc.build.edition) || pc.rules || '2024';
+  if (CS.embed && typeof paMarkEcon === 'function') paMarkEcon(ed === '2014' ? 'action' : 'bonus');
+}
 // Drink it: heal by the roll (the app's, or the total typed), and one potion
 // fewer — from the character's own things ('i:Name') or the loot ('l:id').
 function csDrink(pc, key, typed){
@@ -3320,7 +3327,7 @@ function csDrink(pc, key, typed){
   const r = typed != null ? { kind: 'dmg', label: m.name + ' heals', total: typed, detail: typed + ' (rolled at the table)' }
     : Object.assign({ kind: 'dmg', label: m.name + ' heals' }, sktDamageRoll(dice, false));
   r.type = 'hit points'; r.noAsk = true; r.applied = true;   // (it has its own box for the roll; healed below)
-  take();
+  take(); csDrinkEcon(pc);
   panelDefs.party._applyHpDelta(csIdx(), r.total, null); csLog(r); csCommit();
 }
 // Drinking a potion, once Drink is pressed: roll it here, or type the total

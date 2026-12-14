@@ -40278,6 +40278,52 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         save(); if (me0) paSetPc(me0); else if (state.party[0]) paSetPc(state.party[0].id); paTab = tab0; paRender(); paHideTurnBanner(); await sleep(100);
       }
     }
+    // -- Round 748: a potion on a phone in a fight. Drinking one spends the turn's Bonus Action (2024; an action in 2014's rules), and the potions drunk for what they do (Giant Strength) show on Act and under the Items filter: they were under no filter at all --
+    if (PLAYER){
+      const party0 = JSON.stringify(state.party), tab0 = paTab, keepD = window.sktD, me0 = paMe().pcId;
+      const cb0 = JSON.stringify(state.combatants || []), act0 = state.activeCombatantId, rd0 = state.combatRound, sh0 = state.sharedPanels;
+      const q = sel => document.querySelector('#pa-screen #cs-root ' + sel);
+      const shown = el => !!el && el.offsetParent !== null;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const mk = async (id, ed) => { const R = await sktRulesLoad(ed);
+          const b = Object.assign(sktBlankBuild(ed), { name: id, cls: 'fighter', level: 3, abilities: { method: 'manual', base: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 10 } } });
+          const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; pc.rules = ed;
+          b.items = [{ name: 'Potion of Healing', qty: 2 }, { name: 'Potion of Hill Giant Strength', qty: 1 }]; b.equipment = Object.assign({}, b.equipment, { materialized: true });
+          pc.hp = 10; return pc; };
+        state.party.push(await mk('r748', '2024'), await mk('r748o', '2014'));
+        state.sharedPanels = [...new Set([...(state.sharedPanels || []), 'combat'])];
+        const cbt = id => ({ id, name: id, isPC: true, hp: 10, hpMax: 30, initiative: 15, conditions: [] });
+        state.combatants = [cbt('r748'), cbt('r748o'), { id: 'ogre_748', name: 'Ogre', hp: 59, hpMax: 59, initiative: 8, conditions: [] }];
+        state.activeCombatantId = 'r748'; state.combatRound = 1;
+        paSetPc('r748'); paTab = 'you'; save(); paRender(); paHideTurnBanner();
+        for (let k = 0; k < 80 && !(CS && CS.R && CS.magic && q('[data-cs-drink="Potion of Healing"]')); k++){ await sleep(100); csRender(); }
+        const me = id => state.combatants.find(c => c.id === id), P = id => state.party.find(p => p.id === id);
+        ok('potions on Act: the healing potion’s Drink, and Giant Strength’s (no filter showed that one)', !!q('.cs-play.act') && shown(q('[data-cs-drink="Potion of Healing"]')) && shown(q('[data-cs-quaff="Potion of Hill Giant Strength"]')),
+           JSON.stringify([!!q('.cs-play.act'), shown(q('[data-cs-drink="Potion of Healing"]')), shown(q('[data-cs-quaff="Potion of Hill Giant Strength"]'))]));
+        q('[data-cs-drink="Potion of Healing"]').click(); await sleep(60);
+        q('[data-cs-drinkamt]').value = '7'; q('[data-cs-drinkgo]').click(); await sleep(120);
+        ok('potion: drunk on your turn (2024): healed 10 → 17, and the Bonus Action spent, not the Action', P('r748').hp === 17 && me('r748').bonusUsed && !me('r748').actionUsed,
+           JSON.stringify([P('r748').hp, me('r748').bonusUsed, me('r748').actionUsed]));
+        me('r748').bonusUsed = false; save();
+        q('[data-cs-quaff="Potion of Hill Giant Strength"]').click(); await sleep(250);
+        ok('…Giant Strength drunk: the Bonus Action too', me('r748').bonusUsed && !me('r748').actionUsed && (P('r748').build.drunk || []).length === 1, JSON.stringify([me('r748').bonusUsed, (P('r748').build.drunk || []).length]));
+        paPlayPick = null; q('[data-pa-play="table"]').click(); await sleep(60);
+        const ta = q('[data-cs-tab="actions"]'); if (ta) ta.click(); await sleep(60);
+        const pill = q('[data-cs-actf="items"]'); if (pill) pill.click(); await sleep(60);
+        ok('potions under the Items filter too', !!pill && shown(q('.cs-asec[data-k="potions"]')), JSON.stringify([!!pill, !!q('.cs-asec[data-k="potions"]')]));
+        state.activeCombatantId = 'r748o'; paPlayPick = null; paSetPc('r748o'); save(); paRender(); paHideTurnBanner();
+        for (let k = 0; k < 80 && !q('[data-cs-drink="Potion of Healing"]'); k++){ await sleep(100); csRender(); }
+        q('[data-cs-drink="Potion of Healing"]').click(); await sleep(60);
+        q('[data-cs-drinkamt]').value = '5'; q('[data-cs-drinkgo]').click(); await sleep(120);
+        ok('potion: drunk in the 2014 rules, the Action', P('r748o').hp === 15 && me('r748o').actionUsed && !me('r748o').bonusUsed, JSON.stringify([P('r748o').hp, me('r748o').actionUsed, me('r748o').bonusUsed]));
+      } catch(e){ ok('potions: round 748 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        window.sktD = keepD; paPlayPick = null; paHideRoll(); CS.actF = null; CS.drink = null;
+        state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; state.sharedPanels = sh0; state.party = JSON.parse(party0);
+        save(); if (me0) paSetPc(me0); else if (state.party[0]) paSetPc(state.party[0].id); paTab = tab0; paRender(); paHideTurnBanner(); await sleep(100);
+      }
+    }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone

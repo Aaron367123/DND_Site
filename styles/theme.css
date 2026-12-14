@@ -797,7 +797,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 /* "Rare · requires attunement by a bard" under an item's name. */
 .cs-item-sub { display: block; font-size: var(--fs-2xs); color: var(--text-dim); font-weight: 400; margin-top: 1px; }
 /* The Actions tab's Magic items: each item a block, its spells under it. */
-.cs-actions[data-f="items"] .cs-asec[data-k="items"] { display: block; }
+.cs-actions[data-f="items"] .cs-asec[data-k="items"], .cs-actions[data-f="items"] .cs-asec[data-k="potions"] { display: block; }
 .cs-mi + .cs-mi { margin-top: 6px; }
 .cs-mi .cs-act-h { flex-wrap: wrap; }
 .cs-mi .cs-itemn { flex: 0 1 auto; }
@@ -1034,7 +1034,8 @@ body:has(#cb-root) #toast-host { bottom: 64px; }
 .pa-play.cb-seg button { min-height: 36px; padding: 6px 14px; }
 .pa-play-l { font-size: var(--fs-xs); font-weight: 700; color: var(--accent); white-space: nowrap; }
 .cs-actions[data-f="act"] .cs-asec[data-k="attack"], .cs-actions[data-f="act"] .cs-asec[data-k="action"], .cs-actions[data-f="act"] .cs-asec[data-k="bonus"],
-.cs-actions[data-f="act"] .cs-asec[data-k="other"], .cs-actions[data-f="act"] .cs-asec[data-k="limited"], .cs-actions[data-f="act"] .cs-asec[data-k="items"] { display: block; }
+.cs-actions[data-f="act"] .cs-asec[data-k="other"], .cs-actions[data-f="act"] .cs-asec[data-k="limited"], .cs-actions[data-f="act"] .cs-asec[data-k="items"],
+.cs-actions[data-f="act"] .cs-asec[data-k="potions"] { display: block; }
 .cs-play-saves { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 4px 0 12px; }
 .cs-play-saves .cs-box { cursor: pointer; }
 .cs-play-sp .cs-slots { margin-bottom: 6px; }
