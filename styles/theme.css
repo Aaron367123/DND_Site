@@ -1073,3 +1073,12 @@ select.cs-hand-n { width: 100%; min-width: 0; }
   #cs-root .cs-chip > button:not(.cs-chip-n) { min-width: 30px; min-height: 30px; margin: -6px -6px -6px 0; }
   #cs-root .cs-castlvl { min-height: 34px; }
 }
+
+/* Loot on a phone: the coin boxes' numbers were 17 px tall, a row's name,
+   count, value and owner 21-25 px, the view tabs and filter 24. */
+@media (max-width: 760px) {
+  body.player-mode .loot-coin input { min-height: 32px; }
+  .loot-view-tab, .loot-filter { min-height: 34px; }
+  .loot-item .loot-name-input, .loot-item input.loot-qty, .loot-item input.loot-val, .loot-item select.loot-assign { min-height: 34px; }
+  .loot-info-btn { min-width: 32px; min-height: 32px; }
+}

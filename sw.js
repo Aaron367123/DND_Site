@@ -34,11 +34,11 @@
  */
 'use strict';
 
-const BUILD = '71f94e801a';
+const BUILD = '5139577963';
 const PRECACHE = [
   'skt-workspace.html',
   'styles/main.css?v=6f2dd8ddf8',
-  'styles/theme.css?v=8e5f1d5dbb',
+  'styles/theme.css?v=93bd9bcfbf',
   'js/core/errors.js?v=67c70f2e1d',
   'js/core/data.js?v=183a16905e',
   'js/core/theme.js?v=9db78fe46f',

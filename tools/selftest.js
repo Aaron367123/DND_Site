@@ -40438,6 +40438,24 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('quests: round 752 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { box.remove(); }
     }
+    // -- Round 753: loot on a phone, for a thumb: the coin boxes' numbers were 17 px tall, a row's name, count, value and owner 21-25 px, the view tabs and the filter 24 --
+    if (PLAYER && innerWidth <= 760){
+      const tab0 = paTab, L0 = localStorage.getItem('skt-loot-v1'), sh0 = state.sharedPanels;
+      try {
+        const L = JSON.parse(L0 || '{}'); L.items = (L.items || []).concat(Array.from({ length: 8 }, (_, i) => ({ id: 'r753_' + i, name: 'R753 thing ' + i, qty: 1, value: '5 gp' })));
+        localStorage.setItem('skt-loot-v1', JSON.stringify(L));
+        state.sharedPanels = [...new Set([...(sh0 || []), 'loot'])]; save();
+        paTab = 'loot'; paRender(); await sleep(300);
+        const vis = sel => [...document.querySelectorAll('#pa-screen ' + sel)].filter(e => e.offsetParent !== null), h = e => Math.round(e.getBoundingClientRect().height);
+        const groups = { 'coin boxes': '.loot-coin input', 'view tabs': '.loot-view-tab', filter: '.loot-filter', names: '.loot-item .loot-name-input', counts: '.loot-item input.loot-qty', values: '.loot-item input.loot-val', owners: '.loot-item select.loot-assign' };
+        const bad = Object.entries(groups).map(([k, s]) => [k, vis(s)]).filter(([k, l]) => !l.length || l.some(e => h(e) < 30)).map(([k, l]) => k + ' ' + (l.length ? l.map(h).slice(0, 3).join('/') : 'none'));
+        ok('loot on a phone: the coins, tabs, filter and every row’s boxes are 30 px or more', !bad.length, bad.join(', '));
+        // the tabs on a line of their own (the filter beside them stretched them to its height)
+        vis('.loot-filter').forEach(e => e.remove()); await sleep(20);
+        ok('…the view tabs too, on a line without the filter', vis('.loot-view-tab').length > 0 && vis('.loot-view-tab').every(e => h(e) >= 30), vis('.loot-view-tab').map(h).join('/'));
+      } catch(e){ ok('loot: round 753 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.sharedPanels = sh0; save(); if (L0 == null) localStorage.removeItem('skt-loot-v1'); else localStorage.setItem('skt-loot-v1', L0); paTab = tab0; paRender(); await sleep(60); }
+    }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone
