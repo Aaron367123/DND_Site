@@ -960,10 +960,23 @@ function cbTrimToLevel(b){
   });
   return gone;
 }
-function cbTrimNote(gone){
-  if (!gone.length || typeof showToast !== 'function') return;
+function cbTrimNote(gone, hp){
+  if ((!gone.length && !hp) || typeof showToast !== 'function') return;
   const uniq = [...new Set(gone)];
-  showToast('Level ' + CB.build.level + ': took off ' + (uniq.length > 4 ? uniq.slice(0, 4).join(', ') + ' and ' + (uniq.length - 4) + ' more' : uniq.join(', ')));
+  showToast('Level ' + CB.build.level + ': ' + [hp, uniq.length ? 'took off ' + (uniq.length > 4 ? uniq.slice(0, 4).join(', ') + ' and ' + (uniq.length - 4) + ' more' : uniq.join(', ')) : ''].filter(Boolean).join(' · '));
+}
+// Hit points entered by hand, the level changed here (not by Level up, which
+// asks for the new level's die): what the average comes to between the two
+// levels — the die, the Constitution modifier, Tough — off or on, and the
+// number still the player's to change. Namroc went from level 6 to 5 (the
+// Deck of Many Things) and kept his 55.
+function cbManualHpToLevel(b, from){
+  if (!b.hp || b.hp.method !== 'manual' || !(+b.hp.manual > 0) || !CB.R || !(from > 0) || from === b.level || typeof sktComputeCharacter !== 'function') return '';
+  const avg = lv => { try { return +sktComputeCharacter(Object.assign({}, b, { level: lv, hp: { method: 'average', rolls: {} } }), CB.R).hpMax || 0; } catch(e){ return 0; } };
+  const a0 = avg(from), a1 = avg(b.level); if (!a0 || !a1) return '';
+  const was = Math.floor(+b.hp.manual), now = Math.max(1, was + a1 - a0);
+  b.hp = Object.assign({}, b.hp, { manual: now });
+  return 'hit points ' + was + ' → ' + now + ' (the average a level; change it under Hit points)';
 }
 
 CB_RENDER.species = () => {
@@ -2616,7 +2629,8 @@ function cbOnChange(e){
   // The level, once it's been set (not while it's typed: "12" passes through 1).
   if (e.target.dataset && e.target.dataset.cbIn === 'level' && CB && CB.mode !== 'levelup'){
     const n = Math.max(1, Math.min(20, parseInt(e.target.value, 10) || 1));
-    return cbSet(b => { b.level = n; cbTrimNote(cbTrimToLevel(b)); });
+    const from = CB.levelFrom != null ? CB.levelFrom : CB.build.level; CB.levelFrom = null;
+    return cbSet(b => { b.level = n; const hp = cbManualHpToLevel(b, from); cbTrimNote(cbTrimToLevel(b), hp); });
   }
   // A feat picked from a list: the list folds to that feat's card.
   { const fl = e.target.closest && e.target.closest('[data-cb-featlist]'); if (fl && CB.featOpen) delete CB.featOpen[fl.dataset.cbFeatlist]; }
@@ -2898,6 +2912,8 @@ function cbOnInput(e){
   if (d.cbDetail && d.cbDetail !== 'alignment'){ CB.build.details = Object.assign({}, CB.build.details, { [d.cbDetail]: t.value }); return; }
   if (d.cbIn === 'level'){
     const n = Math.max(1, Math.min(20, parseInt(t.value, 10) || 1));
+    // (the level it was, for the change that follows: Hit points entered by hand)
+    if (CB.levelFrom == null) CB.levelFrom = CB.build.level;
     CB.build.level = n; cbFitLevels(CB.build); cbRefreshSide(); cbRefreshSteps();
   }
 }

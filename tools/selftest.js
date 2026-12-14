@@ -35214,6 +35214,32 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('feature dice: round 745 ran to completion', false, e.message + ' ' + (e.stack || '').split('\n')[1]); }
       finally { window.sktD = st.d; window._findCombatantForPartyMember = st.find; state.party = JSON.parse(p0); save(); }
     }
+    // -- Round 751: hit points entered by hand follow a level changed in the builder: the average a level off (or on), and the toast says so. Namroc went from 6th to 5th level (the Deck of Many Things) and kept the 55 of a 6th-level druid --
+    if (!PLAYER){
+      const toast0 = window.showToast; let said = [];
+      try {
+        window.showToast = m => { said.push(String(m)); };
+        const open = async (o) => { await openCharBuilder({ edition: '2024' }); for (let k = 0; k < 80 && !(CB && CB.R); k++) await sleep(100);
+          CB.build = Object.assign(sktBlankBuild('2024'), { name: 'R751' }, o); cbSet(x => x); cbQuickBuild(); cbSet(x => x);
+          CB.build.abilities = { method: 'manual', base: { str: 10, dex: 12, con: 16, int: 13, wis: 18, cha: 8 } }; CB.build.hp = { method: 'manual', manual: 55, rolls: {} }; cbSet(x => x);
+          CB.step = 'basics'; cbRender(); await sleep(40); };
+        // as a select does it: the input event, then the change
+        const pick = async to => { const lv = document.querySelector('#cb-root [data-cb-in="level"]'); lv.value = String(to);
+          lv.dispatchEvent(new Event('input', { bubbles: true })); lv.dispatchEvent(new Event('change', { bubbles: true })); await sleep(80); };
+        const avg = lv => sktComputeCharacter(Object.assign({}, CB.build, { level: lv, hp: { method: 'average', rolls: {} } }), CB.R).hpMax;
+        await open({ cls: 'Druid', level: 6, subclass: 'Land' });
+        const per = avg(6) - avg(5);
+        said = []; await pick(5);
+        ok('hp by hand: a druid taken from 6th to 5th loses a level’s average (d8 5 + CON 3), 55 → 47', per === 8 && CB.build.hp.manual === 47 && CB.build.hp.method === 'manual', JSON.stringify([per, CB.build.hp]));
+        ok('…and the toast says so, beside what was taken off', said.some(m => /hit points 55 → 47/.test(m)), JSON.stringify(said));
+        said = []; await pick(7);
+        ok('hp by hand: and back up to 7th, two levels’ average on, 47 → 63', CB.build.hp.manual === 63, JSON.stringify(CB.build.hp));
+        CB.build.hp = { method: 'average', rolls: {} }; cbSet(x => x); said = []; await pick(6);
+        ok('hp by the average: the rules work it out, nothing entered by hand', CB.build.hp.method === 'average' && !CB.build.hp.manual && !said.some(m => /hit points/.test(m)), JSON.stringify([CB.build.hp, said]));
+        cbClose(); await sleep(60);
+      } catch(e){ ok('hp by hand: round 751 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); try { cbClose(); } catch(_){} }
+      finally { window.showToast = toast0; }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
