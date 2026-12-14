@@ -40364,6 +40364,36 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         save(); if (me0) paSetPc(me0); else if (state.party[0]) paSetPc(state.party[0].id); paTab = tab0; paRender(); paHideTurnBanner(); await sleep(100);
       }
     }
+    // -- Round 750: a thumb in a fight. On a phone the switches (Rage, Reckless Attack), a condition chip’s ×, and a spell’s cast level were 15-25 px tall; and the off hand’s card cut “Psychic Blades (bonus action)” short, its heading already saying so --
+    if (PLAYER && typeof csNarrow === 'function'){
+      const tab0 = paTab, me0 = paMe().pcId, cb0 = JSON.stringify(state.combatants || []), act0 = state.activeCombatantId, rd0 = state.combatRound, sh0 = state.sharedPanels, party0 = JSON.stringify(state.party);
+      const qa = sel => [...document.querySelectorAll('#pa-screen #cs-root ' + sel)].filter(e => e.offsetParent !== null);
+      const h = e => Math.round(e.getBoundingClientRect().height);
+      try {
+        state.party.push({ id: 'r750', name: 'R750 Ash', cls: 'barbarian', level: 5, rules: '2024', hp: 50, hpMax: 50, ac: 15, abilities: { str: 18, dex: 14, con: 16, int: 8, wis: 10, cha: 10 },
+          sheet: { profBonus: 3, attacks: [{ name: 'Psychic Blades', atkBonus: '+7', damage: '1d6+4 psychic', props: ['F', 'T'] }, { name: 'Psychic Blades (bonus action)', atkBonus: '+7', damage: '1d4+4 psychic', props: ['F', 'T'] }],
+                   spells: ['Shield', 'Magic Missile'], spellSlots: { 1: { total: 3, expended: 0 }, 2: { total: 2, expended: 0 } }, spellSaveDc: 14, spellAtkBonus: '+6', states: [{ key: 'rage', label: 'Rage', desc: 'Raging.' }, { key: 'reckless', label: 'Reckless Attack', desc: 'Advantage.' }] } });
+        state.sharedPanels = [...new Set([...(state.sharedPanels || []), 'combat'])];
+        state.combatants = [{ id: 'r750', name: 'R750 Ash', isPC: true, hp: 50, hpMax: 50, initiative: 15, conditions: ['Prone'] }, { id: 'ogre_750', name: 'Ogre', hp: 59, hpMax: 59, initiative: 8, conditions: [] }];
+        state.activeCombatantId = 'r750'; state.combatRound = 1;
+        paSetPc('r750'); paTab = 'you'; paPlayPick = null; save(); paRender(); paHideTurnBanner();
+        for (let k = 0; k < 60 && !qa('.cs-castlvl').length; k++){ await sleep(100); csRender(); }
+        if (csNarrow()){
+          const x = qa('.cs-chip > button:not(.cs-chip-n)'), lv = qa('.cs-castlvl');
+          ok('thumb: a condition chip’s × is 28 px or more', x.length > 0 && x.every(b => h(b) >= 28), x.map(h).join());
+          ok('thumb: a spell’s cast level is 32 px or more', lv.length > 0 && lv.every(b => h(b) >= 32), lv.map(h).join());
+          const n = (qa('.cs-hands .cs-hand')[1] || {}).querySelector ? qa('.cs-hands .cs-hand')[1].querySelector('.cs-hand-n') : null;
+          ok('thumb: the off hand’s card says Psychic Blades, whole', !!n && n.textContent === 'Psychic Blades' && n.scrollWidth <= n.clientWidth + 1, n && n.textContent);
+          const st = qa('.cs-stbtn');
+          ok('thumb: the switches (Rage, Reckless Attack) are 32 px or more', st.length === 2 && st.every(b => h(b) >= 32), st.map(b => b.textContent + ' ' + h(b)).join());
+        }
+      } catch(e){ ok('thumb: round 750 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        paPlayPick = null;
+        state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; state.sharedPanels = sh0; state.party = JSON.parse(party0);
+        save(); if (me0) paSetPc(me0); else if (state.party[0]) paSetPc(state.party[0].id); paTab = tab0; paRender(); paHideTurnBanner(); await sleep(100);
+      }
+    }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone

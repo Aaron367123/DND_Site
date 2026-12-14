@@ -1063,3 +1063,10 @@ select.cs-hand-n { width: 100%; min-width: 0; }
 .cs-condfx { display: flex; flex-direction: column; gap: 3px; margin: -2px 0 10px; font-size: var(--fs-sm); color: var(--text-dim); }
 .cs-condfx b { color: var(--text); font-weight: 600; margin-right: 2px; }
 .pa-play-l.pa-out { color: var(--danger, #e06666); }
+/* A thumb in a fight: the switches (Rage, Reckless Attack, a spell in effect),
+   a chip's ×, and a spell's cast level were 15-25 px tall on a phone. */
+@media (max-width: 760px) {
+  #cs-root .cs-stbtn { min-height: 34px; padding: 6px 12px; }
+  #cs-root .cs-chip > button:not(.cs-chip-n) { min-width: 30px; min-height: 30px; margin: -6px -6px -6px 0; }
+  #cs-root .cs-castlvl { min-height: 34px; }
+}

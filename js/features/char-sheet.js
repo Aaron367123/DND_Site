@@ -1094,7 +1094,7 @@ function csHandsHtml(pc, mode){
   const sh = pc.sheet || {}, ro = CS.readOnly;
   const card = (a, head, sel, econ) => '<div class="cs-hand">'
     + '<div class="cs-hand-h">' + head + '</div>'
-    + (sel || '<b class="cs-hand-n">' + csE(sktAtkLabel(a).replace(/ \(off-hand\)$/, '')) + '</b>')
+    + (sel || '<b class="cs-hand-n">' + csE(sktAtkLabel(a).replace(/ \((off-hand|bonus action)\)$/, '')) + '</b>')
     + '<div class="cs-hand-b"><button class="btn cs-hand-hit" data-cs-atk="' + a.i + '"' + (econ ? ' data-cs-econ="' + econ + '"' : '') + '>' + csE(csSigned(parseInt(a.atkBonus, 10) || 0)) + ' <span>to hit</span></button>'
     + (a.damage ? '<button class="btn cs-hand-dmg" data-cs-dmg="' + a.i + '">' + csDmgHtml(csAtkDmg(pc, a, a.damage)) + '</button>' : '')
     + (a.versatile ? '<button class="btn cs-hand-dmg" data-cs-dmg2="' + a.i + '" title="Two-handed">' + csDmgHtml(csAtkDmg(pc, a, a.versatile)) + ' <span>two hands</span></button>' : '') + '</div>'
