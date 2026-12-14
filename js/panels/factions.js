@@ -100,7 +100,7 @@ function sktFactionCardHtml(f){
   const log = (f.log || []).slice(-6).reverse();
   return '<div class="fac-pc"><div class="fac-pc-h"><span class="fac-pc-t">' + esc(f.name || 'A faction') + '</span><span class="fac-st s' + (f.standing + 2) + '">' + sktStandingName(f.standing) + '</span></div>'
     + sktStandingHtml(f.standing)
-    + (f.summary ? '<div class="fac-pc-s">' + esc(f.summary).replace(/\n/g, '<br>') + '</div>' : '')
+    + (f.summary ? '<div class="fac-pc-s">' + (typeof sktLinesHtml === 'function' ? sktLinesHtml(f.summary) : esc(f.summary).replace(/\n/g, '<br>')) + '</div>' : '')
     + (log.length ? '<ul class="fac-log">' + log.map(e => '<li><span class="fac-arrow ' + (e.to > e.from ? 'up' : e.to < e.from ? 'down' : '') + '">' + (e.to > e.from ? '▲' : e.to < e.from ? '▼' : '•') + '</span>'
         + '<span>' + esc(e.text || (e.to > e.from ? 'Standing rose' : e.to < e.from ? 'Standing fell' : '')) + (e.date ? ' <small>' + esc(e.date) + '</small>' : '') + '</span></li>').join('') + '</ul>' : '')
     + '</div>';

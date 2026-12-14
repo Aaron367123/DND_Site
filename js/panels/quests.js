@@ -70,13 +70,26 @@ function sktQuestsChanged(){
   try { if (typeof paOnQuests === 'function') paOnQuests(); } catch(e){}
 }
 
+// What the players know, as typed: lines starting "- " (or "* ", "• ") are
+// bullets, a wrapped one lined up under its own text, not under the dash;
+// the rest stay lines.
+function sktLinesHtml(text){
+  const out = []; let list = [];
+  const flush = () => { if (list.length){ out.push('<ul>' + list.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>'); list = []; } };
+  String(text || '').split('\n').forEach(l => {
+    const m = /^\s*[-*•]\s+(.*)$/.exec(l);
+    if (m) list.push(m[1]); else { flush(); out.push(esc(l) + '<br>'); }
+  });
+  flush();
+  return out.join('').replace(/<br>$/, '');
+}
 // A quest as the players see it (the phone, and the DM's preview).
 function sktQuestCardHtml(q){
   const steps = q.steps || [], done = steps.filter(s => s.done).length;
   const chip = q.status === 'done' ? '<span class="qst-chip done">Done</span>' : q.status === 'failed' ? '<span class="qst-chip failed">Failed</span>' : '';
   return '<div class="qst-pc st-' + esc(q.status || 'active') + '"><div class="qst-pc-h"><span class="qst-pc-t">' + esc(q.title || 'Untitled quest') + '</span>' + chip + '</div>'
     + (q.giver ? '<div class="qst-pc-g">From ' + esc(q.giver) + '</div>' : '')
-    + (q.summary ? '<div class="qst-pc-s">' + esc(q.summary).replace(/\n/g, '<br>') + '</div>' : '')
+    + (q.summary ? '<div class="qst-pc-s">' + sktLinesHtml(q.summary) + '</div>' : '')
     + (steps.length ? '<ul class="qst-pc-steps" aria-label="' + done + ' of ' + steps.length + ' done">' + steps.map(s => '<li class="' + (s.done ? 'done' : '') + '">' + esc(s.text || '') + '</li>').join('') + '</ul>' : '')
     + (q.reward ? '<div class="qst-pc-r"><span>Reward</span> ' + esc(q.reward) + '</div>' : '')
     + '</div>';

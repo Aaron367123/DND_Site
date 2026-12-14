@@ -40420,6 +40420,24 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         save(); if (me0) paSetPc(me0); else if (state.party[0]) paSetPc(state.party[0].id); paTab = tab0; paRender(); paHideTurnBanner(); await sleep(100);
       }
     }
+    // -- Round 752: a quest's finished step is ticked with a ✓ (it showed "¹3": the escape for the tick lost its backslash on the way into the file); and "- " lines in what the players know are bullets, a long one wrapped under its own text --
+    if (PLAYER){
+      const box = document.createElement('div'); box.id = 'r752'; box.style.cssText = 'position:fixed;left:0;top:0;width:300px;z-index:99999';
+      try {
+        box.innerHTML = sktQuestCardHtml({ title: 'Secure the Weevil', giver: 'Xolkin', status: 'active',
+          summary: 'They owe the Zhents.\n- bring back the Weevil alive, and not a scratch on him, or the debt doubles\n- he likes to gamble\n- <i>sly</i>\n<b>no tags</b>', steps: [{ text: 'Find him', done: true }, { text: 'Bring him back', done: false }] });
+        document.body.appendChild(box); await sleep(30);
+        const s = box.querySelector('.qst-pc-s'), lis = [...s.querySelectorAll('li')];
+        ok('quests: “- ” lines are bullets, the other lines stay lines', lis.length === 3 && lis[0].textContent.startsWith('bring back') && /They owe the Zhents\./.test(s.firstChild.textContent || '') && !s.querySelector('b, i') && /<b>no tags<\/b>/.test(s.textContent) && lis[2].textContent === '<i>sly</i>',
+           s.innerHTML);
+        const r = lis[0].getBoundingClientRect(), rng = document.createRange(); rng.selectNodeContents(lis[0]); const rs = [...rng.getClientRects()];
+        ok('…a wrapped bullet lines up under its own text', rs.length >= 2 && Math.abs(rs[0].left - rs[rs.length - 1].left) <= 1 && rs[0].left > box.querySelector('.qst-pc-g').getBoundingClientRect().left + 6,
+           JSON.stringify(rs.map(x => Math.round(x.left))));
+        const done = box.querySelector('.qst-pc-steps li.done');
+        ok('quests: a finished step is ticked ✓', !!done && getComputedStyle(done, '::before').content === '"✓"', done && getComputedStyle(done, '::before').content);
+      } catch(e){ ok('quests: round 752 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { box.remove(); }
+    }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone

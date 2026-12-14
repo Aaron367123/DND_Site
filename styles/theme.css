@@ -482,11 +482,14 @@ html:has(body.player-app), body.player-app, #cs-root .cs-body { overscroll-behav
 .qst-pc-t { font-weight: 600; flex: 1; }
 .qst-pc-g, .qst-pc-r span { font-size: var(--fs-xs); color: var(--text-muted); }
 .qst-pc-s { font-size: var(--fs-sm); }
+/* "- " lines in what the players know: bullets, a wrapped line under its text. */
+.qst-pc-s ul, .fac-pc-s ul { margin: 2px 0; padding-left: 16px; }
+.qst-pc-s li, .fac-pc-s li { margin: 1px 0; }
 .qst-pc-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); }
 .qst-pc-steps li { padding-left: 22px; position: relative; }
 .qst-pc-steps li::before { content: ''; position: absolute; left: 2px; top: 3px; width: 11px; height: 11px; border: 1.5px solid var(--text-muted); border-radius: 3px; }
 .qst-pc-steps li.done { color: var(--text-muted); text-decoration: line-through; }
-.qst-pc-steps li.done::before { content: '¹3'; border-color: var(--accent); background: var(--accent); color: var(--bg); font-size: 9px; font-weight: 700; line-height: 11px; text-align: center; text-decoration: none; }
+.qst-pc-steps li.done::before { content: '\2713'; border-color: var(--accent); background: var(--accent); color: var(--bg); font-size: 9px; font-weight: 700; line-height: 11px; text-align: center; text-decoration: none; }
 .qst-pc-r { font-size: var(--fs-sm); }
 .qst-past { margin-top: 10px; }
 .qst-past > summary { cursor: pointer; color: var(--text-muted); font-size: var(--fs-sm); padding: 4px 0; }
