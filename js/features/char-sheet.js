@@ -456,6 +456,7 @@ function csTop(pc){
     + (pc.hitDice && pc.hitDice.max && !CS.play ? '<span class="cs-hd">Hit dice <b>' + Math.max(0, pc.hitDice.current ?? pc.hitDice.max) + '/' + pc.hitDice.max + '</b> ' + csE((pc.sheet && pc.sheet.hitDiceByClass) || pc.hitDice.dieType || '') + '</span>' : '')
     + (pc.concentration ? '<span class="cs-chip conc">Concentrating: ' + csE(pc.concentration) + (ro ? '' : '<button data-cs="dropconc" aria-label="Drop concentration">×</button>') + '</span>' : '')
     + '</div>';
+  { const cl = csCondLines(pc); if (cl.length) h += '<div class="cs-condfx">' + cl.map(x => '<div><b>' + csE(x.k) + '</b> ' + csE(x.t) + '</div>').join('') + '</div>'; }
   // "Prone" told you that you were prone; the rule is a tap on the chip.
   const exhOpen = CS.condOpen === 'Exhaustion' && +pc.exhaustion > 0;
   if (CS.condOpen && (conds.includes(CS.condOpen) || exhOpen)){
@@ -505,15 +506,43 @@ function csStatesHtml(pc){
 // Exhaustion slows: 5 ft a level in 2024; halved at 2 and nothing at 5 in 2014.
 const CS_MOVES = { walk: 'Walk', fly: 'Fly', swim: 'Swim', climb: 'Climb', burrow: 'Burrow' };
 function csSpeed(pc, mode){ return sktSpeedNow(pc, mode).ft; }
-// In words, what the conditions are doing to rolls right now.
+// In words, what the conditions are doing to rolls right now — less what a
+// condition's own line under its chip already says (csCondLines).
 function csEffectLine(pc){
-  const parts = [];
+  const parts = [], told = new Set(csCondLines(pc).map(x => x.k.toLowerCase()));
   const a = csRollEffects(pc, 'attack'), c = csRollEffects(pc, 'check'), s = csRollEffects(pc, 'save:dex');
-  if (a.dis.length) parts.push('attacks at disadvantage'); else if (a.adv.length) parts.push('attacks at advantage');
-  if (c.dis.length) parts.push('ability checks at disadvantage');
+  const left = l => l.filter(x => !told.has(String(x).toLowerCase()));
+  if (left(a.dis).length) parts.push('attacks at disadvantage'); else if (left(a.adv).length && !a.dis.length) parts.push('attacks at advantage');
+  if (left(c.dis).length) parts.push('ability checks at disadvantage');
   if (c.bonus) parts.push('d20 tests ' + c.bonus);
-  if (s.autoFail) parts.push('fails STR and DEX saves');
+  if (s.autoFail && !told.has(String(s.autoFail).toLowerCase())) parts.push('fails STR and DEX saves');
   return parts.join(' · ');
+}
+// What each condition does, a line under its chip (the whole rule is a tap
+// on the chip): those that differ, 2014's first and 2024's second.
+const CS_COND_SHORT = {
+  Blinded: 'can’t see · your attacks at disadvantage, attacks on you at advantage',
+  Charmed: 'can’t attack the charmer · it has advantage on social checks with you',
+  Deafened: 'can’t hear',
+  Frightened: 'disadvantage on attacks and checks while you can see the source · can’t move closer to it',
+  Grappled: ['speed 0', 'speed 0 · disadvantage attacking anyone but the grappler'],
+  Incapacitated: ['can’t act or react', 'can’t act or react · concentration ends · can’t speak'],
+  Invisible: 'your attacks at advantage, attacks on you at disadvantage',
+  Paralyzed: 'can’t act, react or move · fails STR and DEX saves · attacks on you at advantage, a hit from 5 ft is a crit',
+  Petrified: 'stone: can’t act, react or move · fails STR and DEX saves · attacks on you at advantage · resistance to all damage',
+  Poisoned: 'disadvantage on attacks and ability checks',
+  Prone: 'crawl, or half your speed to stand · your attacks at disadvantage · melee on you at advantage, ranged at disadvantage',
+  Restrained: 'speed 0 · your attacks and DEX saves at disadvantage, attacks on you at advantage',
+  Stunned: ['can’t act, react or move · fails STR and DEX saves · attacks on you at advantage', 'can’t act or react · fails STR and DEX saves · attacks on you at advantage'],
+  Unconscious: 'can’t act, react or move · prone · fails STR and DEX saves · attacks on you at advantage, a hit from 5 ft is a crit',
+};
+function csCondLines(pc){
+  const ed = (pc.build && pc.build.edition) || pc.rules || '2024';
+  return _csConditions(pc).map(c => {
+    const k = (/^[A-Za-z]+/.exec(String(c)) || [''])[0].replace(/^./, m => m.toUpperCase());
+    const t = CS_COND_SHORT[k]; if (!t) return null;
+    return { c: String(c), k, t: Array.isArray(t) ? t[ed === '2014' ? 0 : 1] : t };
+  }).filter(Boolean);
 }
 // The short rest panel: hit dice to spend, one at a time, then Finish.
 function csRestHtml(pc){

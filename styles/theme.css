@@ -1059,3 +1059,7 @@ select.cs-hand-n { width: 100%; min-width: 0; }
 .cs-hand-hit { font-weight: 700; font-size: var(--fs-md, 15px); }
 .cs-hand-b .btn span:not(.dt) { font-weight: 400; color: var(--text-dim); font-size: var(--fs-xs); }
 .cs-hand-x { font-size: var(--fs-xs); }
+/* What each condition does, under its chip (char-sheet.js csCondLines). */
+.cs-condfx { display: flex; flex-direction: column; gap: 3px; margin: -2px 0 10px; font-size: var(--fs-sm); color: var(--text-dim); }
+.cs-condfx b { color: var(--text); font-weight: 600; margin-right: 2px; }
+.pa-play-l.pa-out { color: var(--danger, #e06666); }

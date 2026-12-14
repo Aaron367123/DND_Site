@@ -6511,7 +6511,7 @@
         q('[data-cs-mode="normal"]').click(); await sleep(20);
         q('[data-cs-roll="save:con"]').click(); await sleep(30);
         ok('rolls: but a save is not affected by poison', CS.log[0].mode === 'normal');
-        ok('rolls: the sheet says what the conditions do', /attacks at disadvantage/.test(q('.cs-fx').textContent));
+        ok('rolls: the sheet says what the conditions do', /Poisoned\s*disadvantage on attacks and ability checks/.test((q('.cs-condfx') || {}).textContent || ''));
         me().conditions = ['Stunned']; csRender();
         q('[data-cs-roll="save:dex"]').click(); await sleep(30);
         ok('rolls: stunned, a DEX save fails automatically', CS.log[0].autoFail && /automatic failure/.test(CS.log[0].why));
@@ -40320,6 +40320,46 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('potions: round 748 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally {
         window.sktD = keepD; paPlayPick = null; paHideRoll(); CS.actF = null; CS.drink = null;
+        state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; state.sharedPanels = sh0; state.party = JSON.parse(party0);
+        save(); if (me0) paSetPc(me0); else if (state.party[0]) paSetPc(state.party[0].id); paTab = tab0; paRender(); paHideTurnBanner(); await sleep(100);
+      }
+    }
+    // -- Round 749: what a condition does, a line under its chip (the rule by the character's edition), without the line of roll effects saying it again; and stunned, paralyzed or asleep in a fight, the turn card says no actions (or reactions) instead of offering them --
+    if (PLAYER){
+      const party0 = JSON.stringify(state.party), tab0 = paTab, me0 = paMe().pcId;
+      const cb0 = JSON.stringify(state.combatants || []), act0 = state.activeCombatantId, rd0 = state.combatRound, sh0 = state.sharedPanels;
+      const q = sel => document.querySelector('#pa-screen ' + sel);
+      try {
+        const mk = (id, ed) => ({ id, name: id, cls: 'fighter', level: 3, rules: ed, hp: 30, hpMax: 30, ac: 15, abilities: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 10 },
+          sheet: { profBonus: 2, attacks: [{ name: 'Mace', atkBonus: '+5', damage: '1d6+3 bludgeoning' }] } });
+        state.party.push(mk('r749', '2024'), mk('r749o', '2014'));
+        state.sharedPanels = [...new Set([...(state.sharedPanels || []), 'combat'])];
+        const cbt = id => ({ id, name: id, isPC: true, hp: 30, hpMax: 30, initiative: 15, conditions: [] });
+        state.combatants = [cbt('r749'), cbt('r749o'), { id: 'ogre_749', name: 'Ogre', hp: 59, hpMax: 59, initiative: 8, conditions: [] }];
+        state.activeCombatantId = 'r749'; state.combatRound = 1;
+        const C = id => state.combatants.find(c => c.id === id);
+        const lines = () => [...document.querySelectorAll('#pa-screen .cs-condfx > div')].map(d => d.textContent.replace(/\s+/g, ' ').trim());
+        const fx = () => (q('.cs-fx') || {}).textContent || '';
+        const show = async id => { paSetPc(id); paTab = 'you'; paPlayPick = null; save(); paRender(); paHideTurnBanner(); await sleep(120); };
+        await show('r749');
+        ok('conditions: none, no lines', !q('.cs-condfx'));
+        C('r749').conditions = ['Poisoned']; await show('r749');
+        ok('conditions: Poisoned says what it does under the chip', lines().length === 1 && lines()[0] === 'Poisoned disadvantage on attacks and ability checks', JSON.stringify(lines()));
+        ok('…and the roll-effects line doesn’t say it again', !/disadvantage/.test(fx()), fx());
+        state.party.find(p => p.id === 'r749').sheet.rollDis = [{ label: 'Reduce', on: ['attack'] }]; await show('r749');
+        ok('…but still says what else puts attacks at disadvantage (Reduce)', /attacks at disadvantage/.test(fx()), fx());
+        C('r749').conditions = ['Grappled']; C('r749o').conditions = ['Grappled']; await show('r749');
+        const g24 = lines()[0]; await show('r749o'); const g14 = lines()[0];
+        ok('conditions: by edition — Grappled 2024 has the attack disadvantage, 2014’s only speed 0', /grappler/.test(g24 || '') && g14 === 'Grappled speed 0', JSON.stringify([g24, g14]));
+        C('r749').conditions = ['Stunned']; await show('r749');
+        ok('stunned on your turn: the turn card says no actions, none to tick', /Stunned: no actions/.test((q('.pa-econ') || {}).textContent || '') && !q('[data-pa-econ="actionUsed"]'), (q('.pa-econ') || {}).textContent);
+        state.activeCombatantId = 'ogre_749'; await show('r749');
+        ok('…on another’s turn, no reactions', /Stunned: no reactions/.test((q('.pa-play-bar') || {}).textContent || '') && !q('[data-pa-econ="reactionUsed"]'), (q('.pa-play-bar') || {}).textContent);
+        C('r749').conditions = ['Prone']; await show('r749');
+        ok('…prone, the reaction is there', !!q('[data-pa-econ="reactionUsed"]'));
+      } catch(e){ ok('conditions: round 749 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        paPlayPick = null;
         state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; state.sharedPanels = sh0; state.party = JSON.parse(party0);
         save(); if (me0) paSetPc(me0); else if (state.party[0]) paSetPc(state.party[0].id); paTab = tab0; paRender(); paHideTurnBanner(); await sleep(100);
       }

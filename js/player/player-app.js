@@ -1749,7 +1749,13 @@ function paEconHtml(){
   const m = paPlayMode();
   const seg = '<span class="cb-seg pa-play" role="group" aria-label="What the sheet shows">' + [['table', 'Table'], ['act', 'Act'], ['react', 'React']]
     .map(([k, l]) => `<button class="${m === k ? 'on' : ''}" data-pa-play="${k}" aria-pressed="${m === k}">${l}</button>`).join('') + '</span>';
-  if (paIsMyTurn()) return `<div class="pa-play-bar">${seg}<span class="pa-play-l mine">Your turn</span></div><div class="pa-econ mine"><div class="pa-econ-row">${b('actionUsed', 'Action')}${b('bonusUsed', 'Bonus')}${b('reactionUsed', 'Reaction')}</div></div>`;
+  // Stunned, paralyzed, asleep: no action, bonus action or reaction to spend.
+  const me = (state.party || []).find(p => p.id === c.id) || {};
+  const out = [...(c.conditions || []), ...(me.conditions || [])].map(x => (/^[A-Za-z]+/.exec(String(x)) || [''])[0].toLowerCase())
+    .find(x => ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'].includes(x));
+  const outL = out ? `<span class="pa-play-l pa-out">${out[0].toUpperCase() + out.slice(1)}: no ${paIsMyTurn() ? 'actions' : 'reactions'}</span>` : '';
+  if (paIsMyTurn()) return `<div class="pa-play-bar">${seg}<span class="pa-play-l mine">Your turn</span></div>` + (out ? `<div class="pa-econ mine">${outL}</div>` : `<div class="pa-econ mine"><div class="pa-econ-row">${b('actionUsed', 'Action')}${b('bonusUsed', 'Bonus')}${b('reactionUsed', 'Reaction')}</div></div>`);
+  if (out) return `<div class="pa-play-bar">${seg}<div class="pa-econ">${outL}</div></div>`;
   return `<div class="pa-play-bar">${seg}<div class="pa-econ"><div class="pa-econ-row">${b('reactionUsed', c.reactionUsed ? 'Reaction used' : 'Reaction ready')}</div></div></div>`;
 }
 function paToggleEcon(k){
