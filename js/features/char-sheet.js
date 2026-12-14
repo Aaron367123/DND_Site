@@ -1107,6 +1107,23 @@ function csHandsHtml(pc, mode){
     + (off ? card(off.a, 'Off hand <span>' + off.why + '</span>', '', 'bonus') : '') + '</div>';
 }
 
+// Wild Shape on Act and React: the beast's attacks from its stat block, each
+// a card like a hand's (the to-hit, the damage), and the way back. A druid in
+// the form attacks as the beast and casts no spells until Beast Spells (18th).
+function csWildForm(pc){ return pc && pc.wildshape && pc.wildshape.name ? pc.wildshape : null; }
+function csBeastSpells(pc){ return ((pc.sheet || {}).featureList || []).some(f => /^Beast Spells$/i.test(f.name)); }
+function csWildHtml(pc, ws, mode){
+  const list = csCreatureAttacks(ws), ro = CS.readOnly;
+  const head = '<div class="cs-hand-h">' + csE(ws.name) + ' <span>Wild Shape' + (mode === 'react' ? ' · opportunity attack' : '') + '</span></div>';
+  const cards = list.map((a, k) => '<div class="cs-hand"><b class="cs-hand-n">' + csE(a.name) + '</b><div class="cs-hand-b">'
+    + (a.toHit && a.toHit !== 'auto' ? '<button class="btn cs-hand-hit" data-cs-cratk="ws:' + k + '" data-cs-econ="' + (mode === 'react' ? 'reaction' : 'action') + '">' + csE(csAtkText(a.toHit)) + ' <span>to hit</span></button>' : '')
+    + (a.save ? '<span class="cs-save">DC ' + csE(a.save.dc) + ' ' + csE(a.save.ability) + '</span>' : '')
+    + ((a.parts || []).length ? '<button class="btn cs-hand-dmg" data-cs-crdmg="ws:' + k + '">' + csDmgHtml(a.parts.map(p => p.dice + (p.type ? ' ' + p.type : '')).join(' + ')) + '</button>' : '')
+    + '</div></div>').join('');
+  return '<div class="cs-wild">' + head + (cards ? '<div class="cs-hands' + (list.length > 1 ? ' two' : '') + '">' + cards + '</div>' : '<div class="cb-dim">No attacks in its stat block.</div>')
+    + (mode === 'act' && !ro ? '<button class="btn small cs-wild-end" data-cs="endwild">Return to your form</button>' : '') + '</div>';
+}
+
 // Act and React, a player's phone in a fight (player-app.js paPlayMode): the
 // Actions tab's own rows, those for the moment — on your turn the attacks,
 // actions, bonus actions and what's limited, and the spells cast with an
@@ -1118,11 +1135,13 @@ function csPlayHtml(pc, mode){
   const rows = f => { CS.playF = f; try { return CS_TAB_RENDER.actions(pc); } finally { CS.playF = null; } };
   const spells = csSpellsHtml(pc, { time: mode === 'act' ? ['action', 'bonus'] : ['reaction'] });
   const sp = spells ? '<div class="cs-play-sp"><h4 class="cs-play-h">Spells' + (mode === 'act' ? '' : ' <span class="cb-dim">cast as a reaction</span>') + '</h4>' + spells + '</div>' : '';
-  if (mode === 'act') return '<div class="cs-play act">' + csHandsHtml(pc, 'act') + rows('act') + sp + '</div>';
+  // In Wild Shape the beast's attacks, not the weapons; no spells before Beast Spells.
+  const ws = csWildForm(pc), wsp = ws && !csBeastSpells(pc) ? (spells ? '<div class="cs-wild-x cb-dim">No spells in Wild Shape.</div>' : '') : sp, wc = ws ? ' wild' : '';
+  if (mode === 'act') return '<div class="cs-play act' + wc + '">' + (ws ? csWildHtml(pc, ws, 'act') : csHandsHtml(pc, 'act')) + rows('act') + wsp + '</div>';
   const saveOf = k => sh.saves && sh.saves[k] != null ? sh.saves[k] : csMod(ab[k]) + ((sh.saveProf || []).includes(k) ? pb : 0);
   const saves = '<h4 class="cs-play-h">Saving throws</h4><div class="cs-play-saves">' + Object.keys(CS_AB).map(k => '<button class="cs-box" data-cs-roll="save:' + k + '">'
     + '<span>' + k.toUpperCase() + csAdvMark(pc, 'save:' + k) + '</span><b>' + csSigned(saveOf(k)) + '</b></button>').join('') + '</div>';
-  return '<div class="cs-play react">' + rows('reaction') + csHandsHtml(pc, 'react') + sp + saves + rows('attack') + '</div>';
+  return '<div class="cs-play react' + wc + '">' + rows('reaction') + (ws ? csWildHtml(pc, ws, 'react') : csHandsHtml(pc, 'react')) + wsp + saves + rows('attack') + '</div>';
 }
 
 // Actions: attacks, then what each action type can do, then limited uses.
@@ -1391,10 +1410,11 @@ CS_TAB_RENDER.notes = pc => {
 
 // Extras: a familiar, a steed, a beast companion — any creature from the
 // bestiary, with its hit points kept here and its stat block a tap away.
-function csMonster(name){
+function csMonster(name, source){
   if (typeof _5eData === 'undefined' || !Array.isArray(_5eData)) return null;
-  const n = String(name || '').toLowerCase();
-  return _5eData.find(d => d.cat === 'monster' && String(d.name).toLowerCase() === n) || null;
+  const n = String(name || '').toLowerCase(), all = _5eData.filter(d => d.cat === 'monster' && String(d.name).toLowerCase() === n);
+  // The one from its book when we know it (a 2014 wolf bites for 2d4 + 2, a 2024 one for 1d6 + 2).
+  return (source && all.find(d => String(d._source || '').toLowerCase() === String(source).toLowerCase())) || all[0] || null;
 }
 // Companions a feature brings, as D&D Beyond adds them to Extras: the
 // Battle Smith's Steel Defender, the Drakewarden's drake, the Beast Master's
@@ -1457,7 +1477,7 @@ function csCreaturesStrip(pc){
 // the character's own Lucky or Bless — those are theirs) and the damage,
 // every type, doubled after a critical.
 function csCreatureAttacks(x){
-  const m = csMonster(x && x.name), raw = m && m._raw;
+  const m = csMonster(x && x.name, x && x.source), raw = m && m._raw;
   if (!raw || typeof panelDefs === 'undefined' || !panelDefs.attacks || typeof panelDefs.attacks._parsed !== 'function') return [];
   try { return (panelDefs.attacks._parsed(raw).attacks || []).filter(a => (a.toHit && a.toHit !== 'auto') || (a.parts || []).length || a.save); } catch(e){ return []; }
 }
@@ -1608,8 +1628,10 @@ function csOnClick(e){
     return csRender();
   }
   if (d.csCratk != null || d.csCrdmg != null){
-    const key = String(d.csCratk != null ? d.csCratk : d.csCrdmg), [i, k] = key.split(':').map(Number);
-    const x = (pc.extras || [])[i], a = x ? csCreatureAttacks(x)[k] : null; if (!a) return;
+    const key = String(d.csCratk != null ? d.csCratk : d.csCrdmg), at = key.indexOf(':'), si = key.slice(0, at), k = +key.slice(at + 1);
+    const x = si === 'ws' ? csWildForm(pc) : (pc.extras || [])[+si], a = x ? csCreatureAttacks(x)[k] : null; if (!a) return;
+    // The form's attack is the druid's own: the Attack action (or a reaction).
+    if (si === 'ws' && d.csCratk != null && typeof paMarkEcon === 'function') paMarkEcon(d.csEcon || 'action');
     if (d.csCratk != null){
       // (the crit once the d20 is in: with My dice, the typed one)
       csCreatureD20(x.name + ' · ' + a.name, parseInt(String(a.toHit).replace(/[^\d+-]/g, ''), 10) || 0, e, r => { CS.lastCrCrit = { key, crit: r.crit }; });

@@ -1089,3 +1089,9 @@ select.cs-hand-n { width: 100%; min-width: 0; }
 .deck-pick select { margin-left: 6px; }
 .deck-card { border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); padding: 10px 12px; }
 .deck-card-n { font-weight: 700; font-size: var(--fs-md, 15px); color: var(--accent); margin-bottom: 4px; }
+/* Wild Shape on Act and React (char-sheet.js csWildHtml): the beast's attacks, not the weapons. */
+.cs-wild { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 12px; }
+.cs-wild .cs-hands { margin: 0; }
+.cs-wild-end { align-self: flex-start; min-height: 34px; }
+.cs-wild-x { margin: 0 0 12px; font-size: var(--fs-sm); }
+.cs-play.wild .cs-asec[data-k="attack"] { display: none; }

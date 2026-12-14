@@ -40495,6 +40495,52 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('loot: round 753 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.sharedPanels = sh0; save(); if (L0 == null) localStorage.removeItem('skt-loot-v1'); else localStorage.setItem('skt-loot-v1', L0); paTab = tab0; paRender(); await sleep(60); }
     }
+    // -- Round 755: Wild Shape on Act and React. A druid in a beast's form saw the quarterstaff and the spells, and no bite: now the form's attacks from its stat block (by its book: a 2014 wolf bites for 2d4+2), each a card, the to-hit spending the Action (an opportunity attack the reaction); no spells until Beast Spells; and the way back --
+    if (PLAYER){
+      const party0 = JSON.stringify(state.party), tab0 = paTab, keepD = window.sktD, me0 = paMe().pcId;
+      const cb0 = JSON.stringify(state.combatants || []), act0 = state.activeCombatantId, rd0 = state.combatRound, sh0 = state.sharedPanels;
+      const q = sel => document.querySelector('#pa-screen #cs-root ' + sel), qa = sel => [...document.querySelectorAll('#pa-screen #cs-root ' + sel)];
+      try {
+        for (let k = 0; k < 100 && !(_5eData || []).some(d => d.cat === 'monster' && d.name === 'Wolf'); k++) await sleep(100);
+        state.party.push({ id: 'r755', name: 'R755 Fern', cls: 'druid', level: 5, rules: '2024', hp: 38, hpMax: 38, ac: 14, abilities: { str: 10, dex: 14, con: 14, int: 10, wis: 17, cha: 8 },
+          wildshape: { name: 'Wolf', source: 'MM', hp: 0, hpMax: 0, ac: 13, cr: '1/4', tempModel: true },
+          sheet: { profBonus: 3, spells: ['Produce Flame', 'Thunderwave', 'Healing Word'], featureList: [{ name: 'Wild Shape' }],
+            attacks: [{ name: 'Quarterstaff', atkBonus: '+3', damage: '1d6 bludgeoning', versatile: '1d8 bludgeoning', props: ['V'] }] } });
+        paSetPc('r755'); paTab = 'you';
+        state.sharedPanels = [...new Set([...(state.sharedPanels || []), 'combat'])];
+        state.combatants = [{ id: 'r755', name: 'R755 Fern', isPC: true, hp: 38, hpMax: 38, initiative: 15, conditions: [] },
+                            { id: 'ogre_755', name: 'Ogre', hp: 59, hpMax: 59, initiative: 8, conditions: [] }];
+        state.activeCombatantId = 'r755'; state.combatRound = 1; save(); paRender(); paHideTurnBanner(); await sleep(150);
+        const me = () => state.combatants.find(c => c.id === 'r755'), pc = () => state.party.find(p => p.id === 'r755');
+        const w = q('.cs-play.act .cs-wild');
+        ok('wild: Act as a wolf is the bite (2014 wolf: +4, 2d4+2), not the quarterstaff', !!w && /Wolf/.test(w.textContent) && /Bite/.test(w.textContent) && /\+4/.test(w.textContent) && /2d4\s*\+\s*2/.test(w.textContent)
+           && !q('.cs-play .cs-hands [data-cs-atk]') && !(q('.cs-asec[data-k="attack"]') || {}).offsetParent, w && w.textContent.replace(/\s+/g, ' '));
+        ok('wild: no spells in the form, and it says so', !q('.cs-play-sp') && /No spells in Wild Shape/.test((q('.cs-wild-x') || {}).textContent || ''), (q('.cs-play-sp') ? 'spells shown' : '') + ((q('.cs-wild-x') || {}).textContent || 'no note'));
+        window.sktD = () => 11;
+        q('.cs-wild [data-cs-cratk]').click(); await sleep(60);
+        ok('wild: the bite’s to-hit rolls as the wolf, and spends the Action', CS.log[0] && CS.log[0].label === 'Wolf · Bite' && CS.log[0].total === 15 && me().actionUsed,
+           JSON.stringify([CS.log[0] && CS.log[0].label, CS.log[0] && CS.log[0].total, me().actionUsed]));
+        q('.cs-wild [data-cs-crdmg]').click(); await sleep(60);
+        ok('…its damage, the form’s', CS.log[0] && /Wolf · Bite damage/.test(CS.log[0].label) && /piercing/.test(CS.log[0].type || ''), CS.log[0] && CS.log[0].label + ' ' + CS.log[0].type);
+        // The 2024 wolf from its own book.
+        pc().wildshape.source = 'XMM'; save(); paRender(); paHideTurnBanner(); await sleep(80);
+        ok('wild: the form’s book: a 2024 wolf bites for 1d6+2', /1d6\s*\+\s*2/.test((q('.cs-wild') || {}).textContent || ''), (q('.cs-wild') || {}).textContent);
+        pc().sheet.featureList.push({ name: 'Beast Spells' }); save(); paRender(); paHideTurnBanner(); await sleep(80);
+        ok('wild: with Beast Spells the spells are back', !!q('.cs-play-sp') && !q('.cs-wild-x'));
+        state.activeCombatantId = 'ogre_755'; save(); paRender(); paHideTurnBanner(); await sleep(80);
+        const r = q('.cs-play.react .cs-wild');
+        ok('wild: the ogre’s turn: React has the bite for an opportunity attack, no way back there', !!r && /opportunity attack/.test(r.textContent) && /Bite/.test(r.textContent) && !r.querySelector('[data-cs="endwild"]')
+           && (r.querySelector('[data-cs-cratk]') || { dataset: {} }).dataset.csEcon === 'reaction', r && r.textContent.replace(/\s+/g, ' '));
+        state.activeCombatantId = 'r755'; save(); paRender(); paHideTurnBanner(); await sleep(80);
+        q('.cs-wild [data-cs="endwild"]').click(); await sleep(100);
+        ok('wild: Return to your form: the quarterstaff is back in hand', !pc().wildshape && !q('.cs-wild') && !!q('.cs-play.act .cs-hands [data-cs-atk]'), JSON.stringify(pc().wildshape));
+      } catch(e){ ok('wild: round 755 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        window.sktD = keepD; paPlayPick = null; paHideRoll();
+        state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; state.sharedPanels = sh0; state.party = JSON.parse(party0);
+        save(); if (me0) paSetPc(me0); else if (state.party[0]) paSetPc(state.party[0].id); paTab = tab0; paRender(); paHideTurnBanner(); await sleep(100);
+      }
+    }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone
