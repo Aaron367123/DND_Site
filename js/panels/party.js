@@ -1828,6 +1828,15 @@ registerPanel('party',{
     });
   },
 
+  // A party rest in the game log, for everyone to see when it was: who
+  // rested, and who was away. Inside the rest's Undo, which takes it out again.
+  _logRest(label, mark, more){
+    if (typeof sktLogAdd !== 'function') return;
+    const who = state.party.filter(sktWithParty).map(p => p.name);
+    const away = state.party.filter(p => p && !p.foe && p.away).map(p => p.name);
+    sktLogAdd({ who: 'DM', from: 'dm', kind: 'note', label, total: mark,
+      text: [who.join(', '), more, away.length ? away.join(' and ') + ' away' : ''].filter(Boolean).join(' · ') });
+  },
   // " Creambak is away: left out.", for a whole-party question.
   _awayWords(){
     const away = state.party.filter(p => p && !p.foe && p.away).map(p => p.name);
@@ -1880,7 +1889,8 @@ registerPanel('party',{
       this._render();
       panelDefs.combat?._render?.();
       if (clock) sktAdvanceClock(8);
-    }, typeof SKT_REST_KEYS !== 'undefined' ? { keys: SKT_REST_KEYS } : undefined);
+      this._logRest('Long rest', '🛌', clock ? '8 hours pass' : '');
+    }, { keys: (typeof SKT_REST_KEYS !== 'undefined' ? SKT_REST_KEYS : SKT_UNDO_DEFAULT_KEYS).concat(['skt-gamelog-v1']) });
   },
 
   // One character's long rest. Split out because there were TWO of these: the
@@ -2043,7 +2053,8 @@ registerPanel('party',{
       save();
       this._render();
       panelDefs.combat?._render?.();
-    }, { quiet: true });
+      this._logRest('Short rest', '💤', '');
+    }, { quiet: true, keys: SKT_UNDO_DEFAULT_KEYS.concat(['skt-gamelog-v1']) });
     showToast('💤 Short rest — concentration dropped, short-rest resources refreshed'
       + (pactRestored ? ' · Pact Magic slots restored' : ''),
       { action: { label: 'Undo', run: sktUndo } });

@@ -35334,6 +35334,39 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.party = JSON.parse(party0); state.combatants = JSON.parse(cb0); save(); panelDefs.party._render(); panelDefs.combat?._render?.(); await sleep(60);
       }
     }
+    // -- Round 759: a party rest in the game log. The DM's long or short rest left no trace for the table: now a line, "DM · Long rest 🛌 · Ash, Birch · 8 hours pass · Cedar away", on every screen's log; undone, the line goes too and the rolls made since stay --
+    if (!PLAYER){
+      const party0 = JSON.stringify(state.party), cb0 = JSON.stringify(state.combatants || []), log0 = localStorage.getItem('skt-gamelog-v1'), time0 = localStorage.getItem('skt-time-v1');
+      const keep = { confirm: window.showConfirm, toast: window.showToast };
+      try {
+        window.showConfirm = () => Promise.resolve(true); window.showToast = () => {};
+        localStorage.setItem('skt-gamelog-v1', '[]');
+        const mk = (id, name, x) => Object.assign({ id, name, cls: 'fighter', level: 5, hp: 10, hpMax: 44, ac: 16, abilities: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 8 } }, x);
+        state.party = [mk('a759', 'A759 Ash'), mk('b759', 'B759 Birch'), mk('c759', 'C759 Cedar', { away: true })]; state.combatants = [];
+        save(); openPanel('party'); await sleep(100);
+        const log = () => JSON.parse(localStorage.getItem('skt-gamelog-v1') || '[]');
+        panelDefs.party._longRestAll(); await sleep(150);
+        const e = log().find(x => x.label === 'Long rest');
+        ok('rest log: the long rest is a line in the game log: who rested, the hours, who was away', !!e && e.who === 'DM' && e.text === 'A759 Ash, B759 Birch · 8 hours pass · C759 Cedar away',
+           JSON.stringify(e));
+        ok('…shown in the log window', /Long rest/.test(sktLogHtml(log())), sktLogHtml(log()).slice(0, 200));
+        sktLogAdd({ who: 'A759 Ash', pcId: 'a759', from: 'player', kind: 'free', label: 'd20', total: 14, text: '14' });
+        sktUndo(); await sleep(150);
+        ok('rest log: undone, the rest’s line goes; the roll made since stays; the hit points as they were', !log().some(x => x.label === 'Long rest') && log().some(x => x.label === 'd20' && x.who === 'A759 Ash')
+           && state.party.find(p => p.id === 'a759').hp === 10, JSON.stringify(log().map(x => x.label)) + ' hp ' + state.party.find(p => p.id === 'a759').hp);
+        panelDefs.party._applyShortRest(); await sleep(100);
+        ok('rest log: the short rest too', log().some(x => x.label === 'Short rest' && /A759 Ash, B759 Birch/.test(x.text)), JSON.stringify(log().map(x => x.label)));
+        sktUndo(); await sleep(100);
+        ok('…and its undo takes it out', !log().some(x => x.label === 'Short rest') && log().some(x => x.label === 'd20'), JSON.stringify(log().map(x => x.label)));
+      } catch(e){ ok('rest log: round 759 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        window.showConfirm = keep.confirm; window.showToast = keep.toast;
+        if (log0 == null) localStorage.removeItem('skt-gamelog-v1'); else localStorage.setItem('skt-gamelog-v1', log0);
+        if (time0 == null) localStorage.removeItem('skt-time-v1'); else localStorage.setItem('skt-time-v1', time0);
+        if (panelDefs.time){ panelDefs.time._data = null; }
+        state.party = JSON.parse(party0); state.combatants = JSON.parse(cb0); save(); panelDefs.party._render(); await sleep(60);
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

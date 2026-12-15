@@ -112,7 +112,9 @@ function _sktRevertKey(key, target, other){
   if (cur === other || cur == null) return target;   // nothing else moved since
   try {
     if (key === 'skt-combat-v1') return _sktRevertCombat(target, other, cur);
-    if (key === 'skt-party-v1'){
+    // (the game log too: a rest undone takes its own line out, and the rolls
+    // made since stay)
+    if (key === 'skt-party-v1' || key === 'skt-gamelog-v1'){
       return JSON.stringify(_sktRevertRecords(JSON.parse(target || '[]'), JSON.parse(other || '[]'), JSON.parse(cur || '[]')));
     }
   } catch(e){ /* fall through to the blunt restore */ }
