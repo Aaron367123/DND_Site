@@ -2738,6 +2738,9 @@ body.player-mode #campaign-btn{display:none !important}
 .map-fog-gap{flex:1}
 .map-fog-box{position:absolute;z-index:11;pointer-events:none;border:3px dashed var(--accent);background:color-mix(in srgb,var(--accent) 22%,transparent);box-shadow:0 0 0 1px rgba(0,0,0,.6)}
 .map-fog-box.hide{border-color:#ddd;background:rgba(0,0,0,.45)}
+.map-fog-cursor{position:absolute;z-index:11;pointer-events:none;border:2px solid var(--accent);box-shadow:0 0 0 1px rgba(0,0,0,.5);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.map-fog-cursor.hide{border-color:#ddd;background:rgba(0,0,0,.25)}
+@media (hover:none){.map-fog-alt{display:none}}  /* (no Alt key on a tablet) */
 .map-toolbar .btn{display:inline-flex;align-items:center;gap:5px;line-height:1}
 .map-toolbar .btn .ico{width:15px;height:15px}
 .bt-s{display:none}

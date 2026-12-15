@@ -1649,6 +1649,14 @@ registerPanel('battlemap',{
           mem.forEach(m => this._keyMove(m, gd[0], gd[1]));
           return;
         } }
+      // (painting the fog: [ and ] make the brush smaller and bigger)
+      if ((e.key === '[' || e.key === ']') && this._fogTool && !isPlayer && !this._fogBox){
+        e.preventDefault();
+        this._fogRadius = Math.max(1, Math.min(5, (this._fogRadius || 1) + (e.key === ']' ? 1 : -1)));
+        const sl = this._body && this._body.querySelector('#fog-radius'), v = this._body && this._body.querySelector('#fog-radius-val');
+        if (sl) sl.value = String(this._fogRadius); if (v) v.textContent = this._fogSizeWords(this._fogRadius);
+        return;
+      }
       if (e.key === 'Escape'){
         // (painting the fog: Esc is Done)
         if (this._fogTool && !isPlayer){ this._fogTool = false; this._render(); return; }
@@ -6899,6 +6907,7 @@ registerPanel('battlemap',{
       else if(act==='fog-paint'){this._fogTool=!this._fogTool;if(this._fogTool){this._tool='';this._measureHide();}this._render();}
       else if(act==='fog-do-reveal' || act==='fog-do-hide'){ this._fogPaintMode = act==='fog-do-hide' ? 'hide' : 'reveal'; this._saveMap(); this._render(); }
       else if(act==='fog-brush' || act==='fog-box'){ this._fogBox = act==='fog-box'; this._render(); }
+      else if(act==='fog-preview'){ this._fogPreview = !this._fogPreview; this._render(); }
       else if(act==='fog-hide-all'){this._fogAll(false);}
       else if(act==='fog-show-all'){this._fogAll(true);}
       else if(act==='open-player'){
@@ -7353,6 +7362,7 @@ registerPanel('battlemap',{
     });
     canvas.addEventListener('mousemove',e=>{
       if(this._isPainting&&this._fogTool)fogPaint(e);
+      if(this._fogTool&&this._fog!==null)this._fogCursorAt(e, canvas);
       // Cell-highlight hover tracking. Cheap: only updates when the cell
       // under the cursor actually changes, then repaints the grid canvas.
       if (this._cellHighlight){
@@ -7370,6 +7380,7 @@ registerPanel('battlemap',{
       }
     });
     canvas.addEventListener('mouseleave',()=>{
+      this._fogCursorAt(null);
       if (this._cellHighlight && this._hoverCell){
         this._hoverCell = null;
         this._invalidate({grid:true});
@@ -8760,9 +8771,10 @@ registerPanel('battlemap',{
       +   b('fog-do-hide', hide, 'Hide', 'A drag puts the fog back') + '</span>'
       + '<span class="map-fog-seg">' + b('fog-brush', !box, 'Brush', 'Paint over the map')
       +   b('fog-box', box, 'Box', 'Drag a box: a whole room at once') + '</span>'
-      + (box ? '' : '<label class="map-fog-size" title="Brush size">Size <input type="range" id="fog-radius" min="1" max="5" value="' + r + '"><span id="fog-radius-val">' + this._fogSizeWords(r) + '</span></label>')
-      + '<span class="map-fog-hint">' + (box ? 'Drag a box over the map to ' : 'Drag over the map to ') + (hide ? 'hide it' : 'reveal it') + ' · Alt-drag to ' + (hide ? 'reveal' : 'hide') + '</span>'
+      + (box ? '' : '<label class="map-fog-size" title="Brush size ( [ and ] )">Size <input type="range" id="fog-radius" min="1" max="5" value="' + r + '"><span id="fog-radius-val">' + this._fogSizeWords(r) + '</span></label>')
+      + '<span class="map-fog-hint">' + (box ? 'Drag a box over the map to ' : 'Drag over the map to ') + (hide ? 'hide it' : 'reveal it') + '<span class="map-fog-alt"> · Alt-drag to ' + (hide ? 'reveal' : 'hide') + '</span></span>'
       + '<span class="map-fog-gap"></span>'
+      + b('fog-preview', !!this._fogPreview, 'Players’ view', 'The fog as black as on the players’ screens, to check what they can see')
       + b('fog-show-all', false, 'Reveal all', 'The players see the whole map')
       + b('fog-hide-all', false, 'Hide all', 'Cover the whole map again')
       + '<button class="btn primary" data-mact="fog-toggle" title="Stop painting (Esc)">Done</button>'
@@ -8811,6 +8823,28 @@ registerPanel('battlemap',{
     const z = (typeof this._screenScale === 'function' && this._screenScale()) || 1;
     Object.assign(el.style, { left: Math.min(a.x, b.x) + 'px', top: Math.min(a.y, b.y) + 'px', width: Math.abs(b.x - a.x) + 'px', height: Math.abs(b.y - a.y) + 'px', borderWidth: (3 / z).toFixed(2) + 'px' });
   },
+  // The brush under the pointer, before a press: the squares a click will
+  // reveal (or hide, Alt held), or the free brush's mark. Not for a box
+  // (its corner is the pointer) or a finger (no hover).
+  _fogCursorAt(e, canvas){
+    const stage = this._body && this._body.querySelector('#map-stage'); if (!stage) return;
+    let el = stage.querySelector('.map-fog-cursor');
+    if (!e || !this._fogTool || this._fog === null || this._fogBox){ if (el) el.remove(); return; }
+    const p = this._stagePoint(e.clientX, e.clientY, canvas), cs = this._csScreen(), r = this._fogRadius || 1;
+    const hide = (this._fogPaintMode === 'hide') !== !!e.altKey, circle = (this._fogBrushShape || 'square') === 'circle';
+    let x, y, w;
+    if ((this._fogBrushMode || 'grid') === 'free'){ const rc = Math.max(0.25, r - 0.5) * cs; x = p.x - rc; y = p.y - rc; w = rc * 2; }
+    else {
+      const sc = _mapBgImage ? (this._bgMapScale || 1) : 1;
+      const offX = (((this._gridOffsetX || 0) * sc) % cs + cs) % cs, offY = (((this._gridOffsetY || 0) * sc) % cs + cs) % cs;
+      const gx = Math.floor((p.x - offX) / cs), gy = Math.floor((p.y - offY) / cs);
+      x = offX + (gx - r + 1) * cs; y = offY + (gy - r + 1) * cs; w = (2 * r - 1) * cs;
+    }
+    if (!el){ el = document.createElement('div'); el.className = 'map-fog-cursor'; stage.appendChild(el); }
+    el.classList.toggle('hide', hide);
+    const z = (typeof this._screenScale === 'function' && this._screenScale()) || 1;
+    Object.assign(el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: w + 'px', borderRadius: circle && r > 1 ? '50%' : '0', borderWidth: (2 / z).toFixed(2) + 'px' });
+  },
   _isFogged(px, py){
     if (!this._fog) return false;               // fog disabled entirely
     const cs = this._csScreen();
@@ -8856,7 +8890,8 @@ registerPanel('battlemap',{
     // Player view: fully opaque — players shouldn't see anything in unrevealed
     // cells. Detected via the body class set by initPlayerView().
     const isPlayer = document.body.classList.contains('player-mode');
-    const alpha = isPlayer ? 1 : 0.55;
+    // (the DM's Players' view, while painting: as black as theirs)
+    const alpha = isPlayer || (this._fogTool && this._fogPreview) ? 1 : 0.55;
 
     // Fog coverage is built as an OPAQUE mask on a scratch layer and stamped
     // once at the display opacity. Painting straight onto the visible canvas

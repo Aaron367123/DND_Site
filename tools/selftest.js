@@ -35530,6 +35530,56 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         try { B._saveMap(); B._render(); } catch(e){} closePanel('battlemap');
       }
     }
+    // -- Round 766: the fog brush shows where it will land: an outline of the squares a click reveals (or hides, Alt held) follows the pointer; none for a box or off the map. Players' view: the fog as black as theirs while painting. [ and ] change the brush's size --
+    if (!PLAYER){
+      const B = panelDefs.battlemap, F0 = B._fog, S0 = B._fogStrokes, K = { t: B._fogTool, r: B._fogRadius, m: B._fogPaintMode, b: B._fogBrushMode, s: B._fogBrushShape, tool: B._tool, h: B._fogHardness };
+      try {
+        openPanel('battlemap'); await sleep(400);
+        const w = B._body.closest('.window'), w0 = { w: w.style.width, h: w.style.height };
+        w.style.width = '1100px'; w.style.height = '760px'; await sleep(150);
+        B._fog = new Set(); B._fogStrokes = []; B._fogTool = true; B._fogBox = false; B._fogPreview = false; B._tool = ''; B._fogRadius = 2; B._fogPaintMode = 'reveal'; B._fogBrushMode = 'grid'; B._fogBrushShape = 'square'; B._render(); await sleep(250);
+        const canvas = () => [...B._body.querySelectorAll('#map-stage canvas')].find(c => getComputedStyle(c).pointerEvents !== 'none');
+        const cs = B._csScreen(), z = B._screenScale();
+        const sc = B._body.querySelector('#map-scroll').getBoundingClientRect(), st = B._body.querySelector('#map-stage').getBoundingClientRect();
+        const x0 = Math.round(Math.max(sc.left, st.left) + cs * z * 3.5), y0 = Math.round(Math.max(sc.top, st.top) + cs * z * 3.5);
+        const move = (o) => canvas().dispatchEvent(new MouseEvent('mousemove', Object.assign({ bubbles: true, cancelable: true, clientX: x0, clientY: y0 }, o || {})));
+        const cur = () => B._body.querySelector('.map-fog-cursor');
+        move(); await sleep(30);
+        const p = B._stagePoint(x0, y0, canvas()), gx = Math.floor(p.x / cs);
+        ok('fog cursor: over the map, an outline of the squares a click will reveal (3×3 for this brush)', !!cur() && Math.abs(parseFloat(cur().style.width) - 3 * cs) < 0.5 && !cur().classList.contains('hide')
+           && Math.abs(parseFloat(cur().style.left) - (gx - 1) * cs) < cs * 0.51, cur() ? cur().style.cssText : 'none');
+        move({ altKey: true }); await sleep(30);
+        ok('fog cursor: Alt held, it shows Hide', !!cur() && cur().classList.contains('hide'), cur() && cur().className);
+        canvas().dispatchEvent(new MouseEvent('mouseleave', { bubbles: false })); await sleep(30);
+        ok('fog cursor: off the map, gone', !cur(), '');
+        B._body.querySelector('[data-mact="fog-box"]').click(); await sleep(150);
+        move(); await sleep(30);
+        ok('fog cursor: none for a box', !cur(), '');
+        B._body.querySelector('[data-mact="fog-brush"]').click(); await sleep(150);
+        // [ and ]
+        w.classList.add('focused');
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: ']', bubbles: true, cancelable: true })); await sleep(30);
+        ok('fog: ] makes the brush bigger (the size reads 5×5)', B._fogRadius === 3 && B._body.querySelector('#fog-radius-val').textContent === '5×5' && B._body.querySelector('#fog-radius').value === '3', B._fogRadius);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true, cancelable: true }));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true, cancelable: true }));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true, cancelable: true })); await sleep(30);
+        ok('fog: [ smaller, not below 1×1', B._fogRadius === 1 && B._body.querySelector('#fog-radius-val').textContent === '1×1', B._fogRadius);
+        // Players' view: the fog's opacity at a covered spot
+        const fogA = () => { const c = B._body.querySelector('#fog-canvas'); const g = c.getContext('2d'); return g.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data[3]; };
+        B._fogHardness = 0; B._drawFog(); await sleep(30);
+        const a0 = fogA();
+        B._body.querySelector('[data-mact="fog-preview"]').click(); await sleep(200);
+        const a1 = fogA();
+        ok('fog: Players’ view makes the DM’s fog black, as on the players’ screens', a0 < 200 && a1 === 255 && B._body.querySelector('[data-mact="fog-preview"]').classList.contains('active'), JSON.stringify([a0, a1]));
+        B._body.querySelector('[data-mact="fog-toggle"]').click(); await sleep(200);
+        ok('…and only while painting: Done, see-through again', fogA() < 200, fogA());
+        w.style.width = w0.w; w.style.height = w0.h;
+      } catch(e){ ok('fog cursor: round 766 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        B._fog = F0; B._fogStrokes = S0; B._fogTool = K.t; B._fogRadius = K.r; B._fogPaintMode = K.m; B._fogBrushMode = K.b; B._fogBrushShape = K.s; B._fogBox = false; B._fogPreview = false; B._tool = K.tool; B._fogHardness = K.h;
+        try { B._saveMap(); B._render(); } catch(e){} closePanel('battlemap');
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
