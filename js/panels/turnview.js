@@ -4451,6 +4451,7 @@ registerPanel('turnview', {
     return {
       label,
       prompts: this._copyPrompts({ onHits: this._onHits, hit: this._lastPcHit, miss: this._lastPcMiss }),
+      glog: this._tvLogGet(),
       round: state.combatRound, active: state.activeCombatantId,
       combat: this._order().map(c => ({
         id:c.id, hp:c.hp, dead:c.dead, stable:c.stable, reactionUsed:c.reactionUsed, ac:c.ac, shieldAc:c.shieldAc,
@@ -4513,6 +4514,7 @@ registerPanel('turnview', {
     });
     state.combatRound = u.round;
     state.activeCombatantId = u.active;
+    if (u.glog) this._tvLogSet(u.glog);
     // The prompts as they stood: an undone hit takes its Sneak Attack offer
     // and its save line with it; an undone rescue brings the miss back.
     if (u.prompts){
@@ -4615,6 +4617,41 @@ registerPanel('turnview', {
       `<strong>${esc(a.who || 'A player')}</strong> answered from their own screen`);
     this._useReaction(a.pcId, a.key);
   },
+  // A monster's attack on a character, a line in the game log: the players
+  // saw their hit points drop on their phones and nothing said by what.
+  // "Hill Giant · Greatclub → Zoey · 18 · hit, 21 vs AC 16 · bludgeoning ·
+  // 47 → 29 HP". With the combat not shared with the players it stays on
+  // this screen, as the DM's hidden rolls do. Marked tv so an undo here
+  // takes the line back out (_tvLogSet).
+  _logOnPc(o, t, res){
+    if (typeof sktLogAdd !== 'function' || !t || !t.isPC || o.pcAtk || o.wsAtk) return;
+    const at = this._order().find(x => x.id === o.attackerId);
+    if (at && at.isPC) return;
+    const shared = typeof sktCanonShared === 'function' ? sktCanonShared(state.sharedPanels) : (state.sharedPanels || []);
+    const vs = o.total == null ? '' : o.total + ' vs AC ' + ((t.ac || 0) + (o.acBonus || 0));
+    const bits = res.miss ? ['missed', vs ? 'rolled ' + vs : '']
+      : [o.save ? (o.failText != null ? (o.failText ? 'failed: ' + o.failText : 'saved') : 'save') : (o.crit ? 'critical hit' : 'hit') + (vs ? ', ' + vs : ''),
+         res.types || '', res.before !== res.after ? res.before + ' → ' + res.after + ' HP' : ''];
+    sktLogAdd({ who: o.attacker || 'Monster', from: 'dm', target: t.id, tv: 1, kind: 'note',
+      label: String(o.label || 'Attack').replace(/\s*\((?:failed|saved)\)$/, '') + ' → ' + t.name,
+      total: res.miss ? 'Miss' : String(res.taken), crit: (!res.miss && o.crit) || undefined,
+      text: bits.filter(Boolean).join(' · ') }, !shared.includes('combat'));
+  },
+  // The game log's Turn View lines, for a snapshot, and put back as they
+  // were: an undone hit's line goes, a redone one's comes back.
+  _tvLogGet(){ return typeof sktLogEntries === 'function' ? sktLogEntries().filter(e => e.tv).map(e => Object.assign({}, e)) : null; },
+  _tvLogSet(list){
+    if (!list || typeof _sktLogRead !== 'function') return;
+    const want = new Map(list.map(e => [e.id, e]));
+    [[SKT_LOG_KEY, false], [SKT_LOG_PRIVATE_KEY, true]].forEach(([k, hid]) => {
+      const cur = _sktLogRead(k), has = new Set(cur.map(e => e.id));
+      const out = cur.filter(e => !e.tv || want.has(e.id))
+        .concat(list.filter(e => !!e.hidden === hid && !has.has(e.id)))
+        .sort((a, b) => (a.at || 0) - (b.at || 0));
+      if (out.length !== cur.length || out.some((e, i) => e.id !== cur[i].id)) try { localStorage.setItem(k, JSON.stringify(out)); } catch(e){}
+    });
+    if (typeof sktLogChanged === 'function') sktLogChanged();
+  },
   _commit(o, usedName){
     this._clearPrompt();          // whatever happens next, the question is closed
     const t = o.target;
@@ -4661,6 +4698,7 @@ registerPanel('turnview', {
       if (o.pcAtk && o.nat != null) this._lastPcMiss = { turn: this._turnKey(), used: [], o: Object.assign({}, o, { parts: (o.parts || []).map(x => ({ ...x })) }) };
       this._setResult(`<span class="miss">Miss</span> — ${esc(o.label)} vs ${esc(t.name)}:${vs}${tag}`, true);
       this._log.unshift(`<strong>${esc(o.attacker)}</strong> missed <strong>${esc(t.name)}</strong> with ${esc(o.label)}${usedName ? ' — ' + esc(usedName) : ''}`);
+      this._logOnPc(o, t, { miss: true });
       this._sentinelCheck(o, t);
       save();
       if (o.queued && this._queue){ this._queue.misses++; this._advanceQueue(); return; }
@@ -4717,6 +4755,8 @@ registerPanel('turnview', {
     const rollTxt = rollRaw ? ` <span style="opacity:.6">[${esc(rollRaw)}]</span>` : '';
     if (o.failText != null) this._log.unshift(`<strong>${esc(o.attacker)}</strong> — ${esc(String(o.label || '').replace(/\s*\((?:failed|saved)\)$/, ''))}: <strong>${esc(t.name)}</strong> ${dmgText}`);
     else this._log.unshift(`<strong>${esc(o.attacker)}</strong> hit <strong>${esc(t.name)}</strong> for <strong>${dmgText}</strong>${o.crit ? ' (crit)' : ''}${rollTxt}${usedName ? ' — ' + esc(usedName) : ''}${notes ? ' <span style="opacity:.85">· ' + esc(notes) + '</span>' : ''}${appliedTxt}${soakTxt} <span style="opacity:.7">· ${before} → ${after}</span>`);
+    this._logOnPc(o, t, { taken, before, after,
+      types: (o.parts && o.parts.length > 1) ? o.parts.filter(p => p.amt).map(p => p.amt + ' ' + p.type).join(' + ') : (o.failText != null || !taken ? '' : (o.type || '')) });
     if (o.onHit && !o.save) this._queueOnHit(o);
     if (o.charge && o.charge.cond && o.charge.dc) this._queueOnHit({ onHit: { cond: o.charge.cond, dc: o.charge.dc, ability: o.charge.ability }, target: t, attacker: o.attacker, attackerId: o.attackerId, label: o.label + ' (' + (o.charge.trait || 'Charge') + ')' });
     if (before > 0 && after <= 0) this._darkBlessing(o.attackerId, t);

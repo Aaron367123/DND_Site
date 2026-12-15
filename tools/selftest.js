@@ -35402,6 +35402,51 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         if (log0 == null) localStorage.removeItem('skt-gamelog-v1'); else localStorage.setItem('skt-gamelog-v1', log0);
       }
     }
+    // -- Round 762: a monster's attack on a character, a line in the game log. The players saw their hit points drop and nothing said by what: now "Ogre · Greatclub → Zoey · 13 · hit, 18 vs AC 16 · bludgeoning · 40 → 27 HP" on every screen, a miss too; kept on this screen when the combat isn't shared; an undo takes it back out --
+    if (!PLAYER){
+      const party0 = JSON.stringify(state.party), cb0 = JSON.stringify(state.combatants || []), log0 = localStorage.getItem('skt-gamelog-v1'), plog0 = localStorage.getItem('skt-gamelog-private-v1'), sh0 = JSON.stringify(state.sharedPanels || []);
+      const keep = { toast: window.showToast };
+      try {
+        window.showToast = () => {};
+        localStorage.setItem('skt-gamelog-v1', '[]'); localStorage.setItem('skt-gamelog-private-v1', '[]');
+        state.sharedPanels = ['combat', 'party'];
+        state.party = [{ id: 'z762', name: 'Z762 Zoey', cls: 'wizard', level: 5, hp: 40, hpMax: 40, ac: 16, abilities: { str: 8, dex: 14, con: 14, int: 18, wis: 12, cha: 10 } }];
+        state.combatants = [{ id: 'z762', name: 'Z762 Zoey', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 10 },
+                            { id: 'o762', name: 'O762 Ogre', hp: 59, hpMax: 59, ac: 11, initiative: 8 }];
+        save(); openPanel('turnview'); await sleep(150);
+        const TV = panelDefs.turnview, zc = () => state.combatants.find(c => c.id === 'z762');
+        const log = k => JSON.parse(localStorage.getItem(k || 'skt-gamelog-v1') || '[]');
+        TV._snapshot('O762 Ogre · Greatclub → Z762 Zoey');
+        TV._commit({ hit: true, attacker: 'O762 Ogre', attackerId: 'o762', label: 'Greatclub', target: zc(), total: 18, dmg: 13, type: 'bludgeoning', parts: [{ amt: 13, type: 'bludgeoning' }] }, null);
+        await sleep(100);
+        const e = log().find(x => x.who === 'O762 Ogre');
+        ok('monster log: a monster’s hit on a character is a game-log line: the attack, the damage, the roll against AC, the hit points', !!e && e.label === 'Greatclub → Z762 Zoey' && e.total === '13'
+           && e.text === 'hit, 18 vs AC 16 · bludgeoning · 40 → 27 HP' && e.target === 'z762', JSON.stringify(e));
+        ok('…shown in the log window', /Greatclub → Z762 Zoey/.test(sktLogHtml(sktLogEntries())), '');
+        sktUndo(); await sleep(120);
+        ok('monster log: undone, the hit’s line goes and the hit points come back', !log().some(x => x.who === 'O762 Ogre') && zc().hp === 40, JSON.stringify(log()) + ' hp ' + zc().hp);
+        sktRedo && sktRedo(); await sleep(120);
+        ok('monster log: redone, the line comes back', log().some(x => x.who === 'O762 Ogre' && x.total === '13') && zc().hp === 27, JSON.stringify(log().map(x => x.label)) + ' hp ' + zc().hp);
+        TV._commit({ hit: false, attacker: 'O762 Ogre', attackerId: 'o762', label: 'Javelin', target: zc(), total: 9, dmg: 6, type: 'piercing' }, null);
+        await sleep(80);
+        const m = log().find(x => /Javelin/.test(x.label));
+        ok('monster log: a miss too', !!m && m.total === 'Miss' && m.text === 'missed · rolled 9 vs AC 16', JSON.stringify(m));
+        TV._commit({ hit: true, attacker: 'Z762 Zoey', attackerId: 'z762', pcAtk: true, label: 'Fire Bolt', target: state.combatants.find(c => c.id === 'o762'), total: 15, dmg: 7, type: 'fire', parts: [{ amt: 7, type: 'fire' }] }, null);
+        await sleep(80);
+        ok('monster log: a character’s attack on a monster isn’t one (their own rolls log themselves)', !log().some(x => /Fire Bolt/.test(x.label)), JSON.stringify(log().map(x => x.label)));
+        state.sharedPanels = ['party'];
+        TV._commit({ hit: true, attacker: 'O762 Ogre', attackerId: 'o762', label: 'Slam', target: zc(), total: 20, dmg: 5, type: 'bludgeoning', parts: [{ amt: 5, type: 'bludgeoning' }] }, null);
+        await sleep(80);
+        ok('monster log: the combat not shared with the players, the line stays on this screen', !log().some(x => /Slam/.test(x.label)) && log('skt-gamelog-private-v1').some(x => /Slam/.test(x.label) && x.hidden), JSON.stringify(log('skt-gamelog-private-v1').map(x => x.label)));
+      } catch(e){ ok('monster log: round 762 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        window.showToast = keep.toast;
+        if (log0 == null) localStorage.removeItem('skt-gamelog-v1'); else localStorage.setItem('skt-gamelog-v1', log0);
+        if (plog0 == null) localStorage.removeItem('skt-gamelog-private-v1'); else localStorage.setItem('skt-gamelog-private-v1', plog0);
+        state.sharedPanels = JSON.parse(sh0);
+        state.party = JSON.parse(party0); state.combatants = JSON.parse(cb0); save(); panelDefs.party._render(); await sleep(60);
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
