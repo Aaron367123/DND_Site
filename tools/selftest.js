@@ -35257,6 +35257,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         box = [...document.querySelectorAll('.deck-draw')].pop();
         ok('deck: drawn, the Jester and its text; it doesn’t go back: 12 left, not in the list', /Jester/.test((box.querySelector('.deck-card-n') || {}).textContent || '') && /additional cards|10,000 XP/.test(box.querySelector('.deck-card').textContent)
            && /12 of 13 in the deck/.test(box.textContent) && ![...box.querySelectorAll('[data-deck-pick] option')].some(o => o.value === 'Jester'), box.textContent.slice(0, 300));
+        { const im = box.querySelector('.deck-card-img');
+          ok('deck: the drawn card shows its face, from the image host', !!im && /decks\/.*Deck%20of%20Many%20Things\/.*jester\.webp$/i.test(im.getAttribute('src') || '') && im.getAttribute('src') === assetUrl('decks/BMT/Deck of Many Things/' + (im.getAttribute('src').split('/').pop())), im && im.getAttribute('src')); }
         window.sktD = () => 1;   // Euryale: back in the deck after
         box.querySelector('[data-deck-draw]').click(); await sleep(300);
         box = [...document.querySelectorAll('.deck-draw')].pop();

@@ -1087,7 +1087,8 @@ select.cs-hand-n { width: 100%; min-width: 0; }
 .deck-draw-b { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .deck-left, .deck-pick, .deck-last { font-size: var(--fs-sm); color: var(--text-dim); }
 .deck-pick select { margin-left: 6px; }
-.deck-card { border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); padding: 10px 12px; }
+.deck-card { border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); padding: 10px 12px; display: flow-root; }
+.deck-card-img { float: right; width: 34%; max-width: 150px; margin: 0 0 6px 10px; border-radius: 6px; aspect-ratio: 850 / 1552; object-fit: cover; background: var(--panel-3); }
 .deck-card-n { font-weight: 700; font-size: var(--fs-md, 15px); color: var(--accent); margin-bottom: 4px; }
 /* Wild Shape on Act and React (char-sheet.js csWildHtml): the beast's attacks, not the weapons. */
 .cs-wild { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 12px; }

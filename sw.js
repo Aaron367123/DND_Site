@@ -34,11 +34,11 @@
  */
 'use strict';
 
-const BUILD = '9f375057cf';
+const BUILD = '0c5c466d3a';
 const PRECACHE = [
   'skt-workspace.html',
   'styles/main.css?v=6f2dd8ddf8',
-  'styles/theme.css?v=5914026a7a',
+  'styles/theme.css?v=2adf8ed3dc',
   'js/core/errors.js?v=67c70f2e1d',
   'js/core/data.js?v=183a16905e',
   'js/core/theme.js?v=9db78fe46f',
@@ -85,7 +85,7 @@ const PRECACHE = [
   'js/panels/timetracker.js?v=a4bf06c348',
   'js/panels/world.js?v=3363ff2d50',
   'js/content/data-loader.js?v=1b129a7196',
-  'js/content/search.js?v=f861cf887b',
+  'js/content/search.js?v=cc4ea4c991',
   'js/features/backup.js?v=544e2b6d21',
   'js/ui/qr.js?v=b696ff33f3',
   'js/ui/settings.js?v=a5c1618a7e',

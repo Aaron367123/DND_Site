@@ -1636,7 +1636,11 @@ async function sktDeckShow(box, deck, card){
   const tmp = document.createElement('div'); tmp.innerHTML = html;
   const fresh = tmp.firstElementChild; if (!fresh) return;
   box.replaceWith(fresh);
-  fresh.querySelector('.deck-out').innerHTML = '<div class="deck-card"><div class="deck-card-n">' + esc(card.name) + '</div>'
+  // The card's face, from the image host (the same place as the monsters' art).
+  const face = c.face && c.face.href && c.face.href.path && typeof assetUrl === 'function' ? assetUrl(c.face.href.path) : '';
+  fresh.querySelector('.deck-out').innerHTML = '<div class="deck-card">'
+    + (face ? '<img class="deck-card-img" src="' + esc(face) + '" alt="' + esc(card.name) + '" loading="lazy" onerror="this.remove()">' : '')
+    + '<div class="deck-card-n">' + esc(card.name) + '</div>'
     + (renderEntriesText(_parseEntries(c.entries || [])) || '<div class="cb-dim">No text for this card.</div>')
     + (card.back ? '' : '<div class="cb-dim">It doesn’t go back in the deck.</div>') + '</div>';
 }
