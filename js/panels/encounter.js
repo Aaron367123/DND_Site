@@ -145,7 +145,7 @@ registerPanel('encounter',{
   // up each character at their OWN level. Now: the Party Tracker's
   // characters (not rivals), each at their level, ticked in or out of this
   // fight. With no party, the typed level and size as before.
-  _members(){ return ((typeof state !== 'undefined' && state.party) || []).filter(p => p && !p.foe); },
+  _members(){ return ((typeof state !== 'undefined' && state.party) || []).filter(sktWithParty); },
   _lvlOf(p){ const n = this._ownLvl(p); return n || Math.min(Math.max(this._partyLevel, 1), 20); },
   // Their own level, or 0 when their sheet has none: they were counted at
   // the builder's 6 without a word.

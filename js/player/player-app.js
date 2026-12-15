@@ -1527,8 +1527,8 @@ function paPartyScreen(){
     const exh = Math.max(+p.exhaustion || 0, +(c && c.exhaustion) || 0);
     const conds = cl.map(x => `<span class="pa-cond sm">${paEsc(x)}</span>`).join('') + (exh ? `<span class="pa-cond sm">Exhaustion ${exh}</span>` : '');
     const open = paOpenMates.has(p.id);
-    const sub = [paClsName(p.cls), p.subclass, p.level ? 'Level ' + p.level : ''].filter(Boolean).join(' · ');
-    return `<div class="pa-mate${p.id === meId ? ' me' : ''}${open ? ' open' : ''}">
+    const sub = [paClsName(p.cls), p.subclass, p.level ? 'Level ' + p.level : '', p.away ? 'away from the party' : ''].filter(Boolean).join(' · ');
+    return `<div class="pa-mate${p.id === meId ? ' me' : ''}${p.away ? ' away' : ''}${open ? ' open' : ''}">
       <button class="pa-mate-head" data-pa-mate="${paEsc(p.id)}" aria-expanded="${open}">
         <span class="pa-mate-row">
           <span class="pa-caret">${open ? '▾' : '▸'}</span>

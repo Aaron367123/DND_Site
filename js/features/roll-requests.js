@@ -179,7 +179,7 @@ function sktOpenAskRoll(preset){
   preset = preset || {};
   document.getElementById('rr-ask-back')?.remove();
   const fighting = (state.combatants || []).some(c => c.isPC);
-  const party = (state.party || []).filter(p => p && !p.foe);
+  const party = (state.party || []).filter(sktWithParty);
   let kind = preset.kind || (fighting && !(state.combatants || []).some(c => +c.initiative) ? 'init' : 'check');
   const skills = typeof SKT_SKILLS !== 'undefined' ? Object.keys(SKT_SKILLS) : [];
   const pickWho = k => k === 'init'

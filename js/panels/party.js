@@ -171,7 +171,7 @@ registerPanel('party',{
   },
 
   _awardXp(){
-    const who = state.party.filter(c => c.build && c.build.advancement === 'xp' && !c.foe);
+    const who = state.party.filter(c => c.build && c.build.advancement === 'xp' && sktWithParty(c));
     if (!who.length) return;
     showModal('Award XP', [{ id: 'xp', label: 'Experience to share among ' + who.map(c => esc(c.name)).join(', '), type: 'number', min: 0, placeholder: '450' }], 'Award').then(r => {
       const n = Math.max(0, parseInt(r && r.xp, 10) || 0); if (!n) return;
@@ -355,7 +355,7 @@ registerPanel('party',{
     const raging = !!c.rage;
     const wildshaped = !!(c.wildshape && c.wildshape.name && !c.wildshape.tempModel);
     const classColor = this._classColor(c);
-    return '<div class="char-card'+(inCombat?' in-combat':'')+(downed?' downed':'')+(raging?' raging':'')+(wildshaped?' wildshaped':'')+'" data-cidx="'+i+'" draggable="true" title="Drag to Combat Tracker to add to combat" style="--class-color:'+classColor+'">'
+    return '<div class="char-card'+(c.away?' away':'')+(inCombat?' in-combat':'')+(downed?' downed':'')+(raging?' raging':'')+(wildshaped?' wildshaped':'')+'" data-cidx="'+i+'" draggable="true" title="Drag to Combat Tracker to add to combat" style="--class-color:'+classColor+'">'
       // Class-color accent stripe — purely decorative, set via CSS using the
       // --class-color custom property on the card root.
       +'<div class="char-class-stripe"></div>'
@@ -371,6 +371,7 @@ registerPanel('party',{
           +'<input class="char-name" value="'+esc(c.name)+'" data-field="name" data-idx="'+i+'" placeholder="Character name">'
           +sublineHtml
           // A level the DM gave that this character hasn't taken yet.
+          +(c.away ? '<span class="char-away" title="Away from the party: left out of rests, roll requests and the party into a fight. The ⋯ menu brings them back">Away</span>' : '')
           +((c.level || 1) < 20 && +c.levelTo > (c.level || 1) ? '<span class="char-lvlready" title="Waiting for the player to level up from their sheet">Level ' + ((c.level || 1) + 1) + ' ready</span>' : '')
         +'</div>'
         // One-click toggle to add/remove this PC from the combat tracker —
@@ -1827,13 +1828,18 @@ registerPanel('party',{
     });
   },
 
+  // " Creambak is away: left out.", for a whole-party question.
+  _awayWords(){
+    const away = state.party.filter(p => p && !p.foe && p.away).map(p => p.name);
+    return away.length ? ' ' + away.join(' and ') + (away.length > 1 ? ' are' : ' is') + ' away: left out.' : '';
+  },
   _longRestAll(){
     if (!state.party.length){ showToast('No party to rest'); return; }
     if (typeof showConfirm !== 'function'){
       this._applyLongRest();
       return;
     }
-    showConfirm('Long rest the whole party? HP to max, all spell slots and class resources restored, ' + sktHdRestWords(state.party.filter(p => !p.foe)) + ', exhaustion −1, concentration dropped.',
+    showConfirm('Long rest the whole party? HP to max, all spell slots and class resources restored, ' + sktHdRestWords(state.party.filter(sktWithParty)) + ', exhaustion −1, concentration dropped.' + this._awayWords(),
       {title:'Long rest', confirmLabel:'Rest', danger:false}).then(ok => {
         if (ok) this._applyLongRest();
       });
@@ -1869,7 +1875,7 @@ registerPanel('party',{
       // The party's rest, not a rival's: one fighting against the party
       // (Manage Party's rivals) rests on their own card's Long rest. The short
       // rest already left them out; the long rest gave them everything back.
-      state.party.forEach((c, i) => { if (!c.foe) this._longRestOne(c, i); });
+      state.party.forEach((c, i) => { if (sktWithParty(c)) this._longRestOne(c, i); });
       save();
       this._render();
       panelDefs.combat?._render?.();
@@ -2007,7 +2013,7 @@ registerPanel('party',{
   // still spend from their card's pips first. There used to be a party rest
   // that couldn't spend hit dice at all and a phone rest that could.
   _shortRestAll(){
-    const pcs = state.party.filter(p => !p.foe).map(p => p.id);
+    const pcs = state.party.filter(sktWithParty).map(p => p.id);
     if (!pcs.length){ showToast('No party to rest'); return; }
     if (typeof sktAskRoll !== 'function'){ this._applyShortRest(); return; }
     const r = sktAskRoll({ kind: 'rest', pcs });
@@ -2033,7 +2039,7 @@ registerPanel('party',{
   _applyShortRest(){
     let pactRestored = 0;
     sktUndoable('💤 Short rest', () => {
-      state.party.forEach((c, i) => { if (!c.foe && this._shortRestOne(c, i)) pactRestored++; });
+      state.party.forEach((c, i) => { if (sktWithParty(c) && this._shortRestOne(c, i)) pactRestored++; });
       save();
       this._render();
       panelDefs.combat?._render?.();
@@ -3265,6 +3271,19 @@ registerPanel('party',{
               });
             }});
             showContextMenu(rect.left, rect.bottom + 4, rollItems);
+          }
+        });
+        // Away from the party (the Donjon's prison, a player missing the
+        // session): out of the party's rests, roll requests and fights.
+        items.push({
+          label: c.away ? '↩ Back with the party' : '⏸ Away from the party',
+          onClick: () => {
+            const r = resolve(); if (!r) return;
+            const away = !r.c.away;
+            sktUndoable(r.c.name + (away ? ' away from the party' : ' back with the party'), () => {
+              if (away) r.c.away = true; else delete r.c.away;
+              save(); this._render(); panelDefs.combat?._render?.(); panelDefs.turnview?._render?.();
+            }, { keys: ['skt-party-v1'] });
           }
         });
         items.push({ label: '─────', disabled: true });

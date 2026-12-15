@@ -35281,6 +35281,59 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         document.querySelectorAll('.deck-draw').forEach(b => { const x = b.closest('.window') && b.closest('.window').querySelector('[data-wact="close"]'); if (x) x.click(); });
       }
     }
+    // -- Round 757: a character away from the party. Creambak vanished into another dimension (the Deck of Many Things' Donjon, session 26) and there was no saying so: he rested with the party, was asked to roll and joined the fight with "the whole party". Now the card's menu has "Away from the party": the card dims and says Away, and the party's rests, the roll requests, XP shared out, an encounter's difficulty and the whole party into a fight leave him out, until "Back with the party" --
+    if (!PLAYER){
+      const party0 = JSON.stringify(state.party), cb0 = JSON.stringify(state.combatants || []), rr0 = localStorage.getItem('skt-rollreq-v1');
+      const keep = { confirm: window.showConfirm, toast: window.showToast };
+      let asked = '';
+      try {
+        window.showConfirm = m => { asked = String(m); return Promise.resolve(true); }; window.showToast = () => {};
+        const mk = (id, name) => ({ id, name, cls: 'fighter', level: 5, hp: 10, hpMax: 44, ac: 16, abilities: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 8 } });
+        state.party = [mk('a757', 'A757 Ash'), mk('b757', 'B757 Birch'), mk('c757', 'C757 Cedar')]; state.combatants = [];
+        save(); openPanel('party'); panelDefs.party._render(); await sleep(150);
+        const card = id => document.querySelector('.char-card[data-cidx="' + state.party.findIndex(p => p.id === id) + '"]');
+        const menuPick = async (id, re) => {
+          card(id).querySelector('[data-act="actions-menu"]').click(); await sleep(80);
+          const it = [...document.querySelectorAll('.ctx-menu .ctx-menu-item')].find(b => re.test(b.textContent));
+          if (!it) throw new Error('no menu item ' + re + ' in ' + [...document.querySelectorAll('.ctx-menu .ctx-menu-item')].map(b => b.textContent).join('|'));
+          it.click(); await sleep(120);
+        };
+        await menuPick('c757', /Away from the party/);
+        const c = () => state.party.find(p => p.id === 'c757');
+        ok('away: the card’s menu sends one away: the card dims and says Away', c().away === true && card('c757').classList.contains('away') && /Away/.test((card('c757').querySelector('.char-away') || {}).textContent || ''),
+           JSON.stringify(c().away) + ' ' + (card('c757') && card('c757').className));
+        panelDefs.party._longRestAll(); await sleep(150);
+        ok('away: the party’s long rest leaves them out, and says so', state.party.find(p => p.id === 'a757').hp === 44 && state.party.find(p => p.id === 'b757').hp === 44 && c().hp === 10 && /C757 Cedar is away: left out/.test(asked),
+           state.party.map(p => p.hp).join(',') + ' | ' + asked.slice(-80));
+        panelDefs.party._shortRestAll(); await sleep(80);
+        const rr = JSON.parse(localStorage.getItem('skt-rollreq-v1') || 'null');
+        ok('away: the short rest isn’t asked of them', rr && rr.kind === 'rest' && rr.pcs.join() === 'a757,b757', rr && rr.pcs.join());
+        if (rr){ rr.closed = true; localStorage.setItem('skt-rollreq-v1', JSON.stringify(rr)); }
+        ok('away: an encounter’s difficulty counts those with the party', panelDefs.encounter._members().map(p => p.id).join() === 'a757,b757', panelDefs.encounter._members().map(p => p.id).join());
+        sktOpenAskRoll({ kind: 'check' }); await sleep(80);
+        const who = [...document.querySelectorAll('#rr-ask-back .rr-who input')].map(i => i.value);
+        ok('away: “Ask the players to roll” lists those with the party', who.join() === 'a757,b757', who.join());
+        document.getElementById('rr-ask-back')?.remove();
+        let offered = null; const km = window.showModal; window.showModal = (t, f) => { offered = (f[0].options || []).map(o => o.value); return Promise.resolve(null); };
+        try { sktAskBardic({ from: 'a757' }); await sleep(30); } finally { window.showModal = km; }
+        ok('away: Bardic Inspiration isn’t offered to one who’s away', offered && offered.join() === 'b757', JSON.stringify(offered));
+        openPanel('combat'); await sleep(100);
+        panelDefs.combat._openAddMenu(null); await sleep(80);
+        const items = [...document.querySelectorAll('.ctx-menu .ctx-menu-item')].map(b => b.textContent);
+        ok('away: “the whole party” into the fight is the two with it; the one away can still be added by name', items.some(t => /The whole party \(2\)/.test(t)) && items.some(t => /C757 Cedar \(away\)/.test(t)), items.join('|'));
+        document.querySelectorAll('.ctx-menu').forEach(m => m.remove());
+        { const h = panelDefs.turnview && typeof panelDefs.turnview._renderAddRow === 'function' ? panelDefs.turnview._renderAddRow() : '';
+          ok('away: Turn View’s Add row offers those with the party', /A757 Ash/.test(h) && /B757 Birch/.test(h) && !/C757 Cedar/.test(h), h.replace(/\s+/g, ' ').slice(0, 300)); }
+        await menuPick('c757', /Back with the party/);
+        ok('away: Back with the party: no longer away, the card as before', !('away' in c()) && !card('c757').classList.contains('away') && panelDefs.encounter._members().length === 3, JSON.stringify(c().away));
+      } catch(e){ ok('away: round 757 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        document.querySelectorAll('.ctx-menu').forEach(m => m.remove());
+        window.showConfirm = keep.confirm; window.showToast = keep.toast;
+        if (rr0 == null) localStorage.removeItem('skt-rollreq-v1'); else localStorage.setItem('skt-rollreq-v1', rr0);
+        state.party = JSON.parse(party0); state.combatants = JSON.parse(cb0); save(); panelDefs.party._render(); panelDefs.combat?._render?.(); await sleep(60);
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
@@ -40542,6 +40595,17 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; state.sharedPanels = sh0; state.party = JSON.parse(party0);
         save(); if (me0) paSetPc(me0); else if (state.party[0]) paSetPc(state.party[0].id); paTab = tab0; paRender(); paHideTurnBanner(); await sleep(100);
       }
+    }
+    // -- Round 758: away on a phone's Party tab. A friend away from the party (the card's menu, round 757) is dimmed there and says "away from the party" --
+    if (PLAYER){
+      const party0 = JSON.stringify(state.party), tab0 = paTab;
+      try {
+        const m = state.party.find(p => p.id !== paMe().pcId);
+        m.away = true; paTab = 'party'; paRender(); await sleep(100);
+        const row = [...document.querySelectorAll('#pa-screen .pa-mate')].find(r => r.textContent.includes(m.name));
+        ok('away: a friend away from the party is dimmed on the phone’s Party tab, and says so', !!row && row.classList.contains('away') && /away from the party/.test(row.textContent), row && row.className);
+      } catch(e){ ok('away: round 758 ran to completion', false, e.message); }
+      finally { state.party = JSON.parse(party0); paTab = tab0; paRender(); await sleep(60); }
     }
   }
 

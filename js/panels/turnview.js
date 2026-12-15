@@ -2803,7 +2803,7 @@ registerPanel('turnview', {
   // name / init / hp / ac form, which added monsters with no attacks.
   _renderAddRow(){
     const inFight = new Set(this._order().map(c => c.id));
-    const missing = (state.party || []).map((p, i) => ({ p, i })).filter(x => !x.p.foe && !inFight.has(x.p.id));
+    const missing = (state.party || []).map((p, i) => ({ p, i })).filter(x => sktWithParty(x.p) && !inFight.has(x.p.id));
     return `<div class="tv-init-add">
       <span class="tv-manual-l">Add</span>
       <button class="btn primary" data-tv="addmon">＋ Monsters…</button>

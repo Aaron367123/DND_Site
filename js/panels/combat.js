@@ -1635,8 +1635,10 @@ registerPanel('combat',{
     // The party, all at once: a fight's start was one trip to this menu
     // for each of them.
     const out = state.party.map((p, pi) => (!p.foe && !inFight.has(p.id)) ? pi : -1).filter(pi => pi >= 0);
-    if (out.length > 1) items.push({ label: '＋ The whole party (' + out.length + ')', onClick: () => { out.forEach(pi => { if (state.party[pi] && !state.combatants.some(c => c.isPC && c.id === state.party[pi].id)) this._addPartyToCombat(pi); }); showToast(out.length + ' joined the fight'); } });
-    out.forEach(pi => items.push({ label: '＋ ' + state.party[pi].name, onClick: () => this._addPartyToCombat(pi) }));
+    // (one who's away is still there to add by name, not with the party)
+    const whole = out.filter(pi => sktWithParty(state.party[pi]));
+    if (whole.length > 1) items.push({ label: '＋ The whole party (' + whole.length + ')', onClick: () => { whole.forEach(pi => { if (state.party[pi] && !state.combatants.some(c => c.isPC && c.id === state.party[pi].id)) this._addPartyToCombat(pi); }); showToast(out.length + ' joined the fight'); } });
+    out.forEach(pi => items.push({ label: '＋ ' + state.party[pi].name + (state.party[pi].away ? ' (away)' : ''), onClick: () => this._addPartyToCombat(pi) }));
     items.push({ label: '＋ Other — no stat block…', onClick: () => this._addPrompt() });
     if (typeof showContextMenu === 'function') showContextMenu(r.left, r.bottom + 4, items);
   },

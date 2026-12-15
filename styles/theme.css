@@ -1096,3 +1096,9 @@ select.cs-hand-n { width: 100%; min-width: 0; }
 .cs-wild-end { align-self: flex-start; min-height: 34px; }
 .cs-wild-x { margin: 0 0 12px; font-size: var(--fs-sm); }
 .cs-play.wild .cs-asec[data-k="attack"] { display: none; }
+/* A character away from the party (party.js; utils.js sktWithParty). */
+.char-card.away { opacity: .55; }
+.char-card.away:hover, .char-card.away:focus-within { opacity: .85; }
+.char-away { display: inline-block; margin-top: 2px; margin-right: 4px; padding: 1px 7px; border-radius: 999px; font-size: var(--fs-xs, 11px); font-weight: 600;
+  color: var(--text-dim); border: 1px solid var(--border); }
+.pa-mate.away { opacity: .6; }

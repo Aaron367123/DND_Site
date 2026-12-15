@@ -3474,6 +3474,12 @@ function sktPartyRecord(c){
   return (state.party || []).find(p => p.id === c.id) || null;
 }
 function sktIsFoeRecord(p){ return !!(p && p.foe); }
+// With the party: one of the players' characters (not a rival) who isn't away.
+// Away (the party card's menu): imprisoned by the Deck of Many Things' Donjon,
+// a player missing the session. Left out of the party's rests, the roll
+// requests, XP shared out, an encounter's difficulty and "the whole party"
+// into a fight, until the DM brings them back.
+function sktWithParty(p){ return !!p && !p.foe && !p.away; }
 // 'party' or 'foe'. Monsters are always foes; a sheet-backed character is
 // whichever its record says.
 function sktSideOf(c){
@@ -3585,7 +3591,7 @@ function sktAskBardic(opts){
     if (typeof opts.after === 'function') opts.after();
   };
   if (opts.from){
-    const mates = (state.party || []).filter(p => p.id !== opts.from && !p.foe), others = mates.filter(p => !p.bardicInspiration);
+    const mates = (state.party || []).filter(p => p.id !== opts.from && sktWithParty(p)), others = mates.filter(p => !p.bardicInspiration);
     // (a party of one has no one to give it to — "everyone already has one" said otherwise)
     if (!others.length){ say(mates.length ? 'Everyone already has a Bardic Inspiration die' : 'There’s no one else in the party to inspire'); return; }
     if (typeof showModal !== 'function') return done(opts.from, others[0].id);
