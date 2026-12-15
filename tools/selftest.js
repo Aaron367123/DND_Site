@@ -35447,6 +35447,89 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.party = JSON.parse(party0); state.combatants = JSON.parse(cb0); save(); panelDefs.party._render(); await sleep(60);
       }
     }
+    // -- Round 763: the fog, made plain. The toolbar's Fog switched the fog OFF (every reveal gone) when pressed to start painting; Reveal or Hide was only in ⚙; Reveal all and Hide all were two eye icons beside Sight's. Now Fog starts and stops painting and keeps the fog; its own row: Reveal | Hide, Brush | Box (a whole room in one drag), the size in squares, Reveal all, Hide all, Done; Alt-drag does the opposite; Esc or another tool puts the brush down --
+    if (!PLAYER){
+      const B = panelDefs.battlemap, F0 = B._fog, S0 = B._fogStrokes, K = { t: B._fogTool, r: B._fogRadius, m: B._fogPaintMode, b: B._fogBrushMode, s: B._fogBrushShape, tool: B._tool };
+      try {
+        openPanel('battlemap'); await sleep(400);
+        const w = B._body.closest('.window'), w0 = { w: w.style.width, h: w.style.height };
+        w.style.width = '1100px'; w.style.height = '760px'; await sleep(150);
+        B._fog = null; B._fogStrokes = []; B._fogTool = false; B._fogBox = false; B._tool = ''; B._fogRadius = 1; B._fogPaintMode = 'reveal'; B._fogBrushMode = 'grid'; B._fogBrushShape = 'square'; B._render(); await sleep(250);
+        const click = act => { const el = B._body.querySelector('[data-mact="' + act + '"]'); if (el) el.click(); return !!el; };
+        const bar = () => B._body.querySelector('.map-fog-bar');
+        click('fog-toggle'); await sleep(150);
+        ok('fog: the first press of Fog covers the map and starts painting, with the fog’s row: Reveal (on), Hide, Brush, Box, the size, Reveal all, Hide all, Done',
+           B._fog instanceof Set && B._fog.size === 0 && B._fogTool && !!bar() && bar().querySelector('[data-mact="fog-do-reveal"]').classList.contains('active')
+           && ['fog-do-hide', 'fog-brush', 'fog-box', 'fog-show-all', 'fog-hide-all'].every(a => !!bar().querySelector('[data-mact="' + a + '"]'))
+           && /Done/.test(bar().textContent) && /Reveal all/.test(bar().textContent) && /1×1/.test(bar().textContent), bar() ? bar().textContent : 'no bar');
+        ok('…and the eyes and pencil are gone from the toolbar', !B._body.querySelector('.map-toolbar [data-mact="fog-show-all"], .map-toolbar [data-mact="fog-paint"]') && !B._body.querySelector('[data-mact="fog-paint"]'), '');
+        const canvas = () => [...B._body.querySelectorAll('#map-stage canvas')].find(c => getComputedStyle(c).pointerEvents !== 'none');
+        const cs = B._csScreen(), z = B._screenScale();
+        const sc = B._body.querySelector('#map-scroll').getBoundingClientRect(), st = B._body.querySelector('#map-stage').getBoundingClientRect();
+        const x0 = Math.round(Math.max(sc.left, st.left) + cs * z * 0.5), y0 = Math.round(Math.max(sc.top, st.top) + cs * z * 2.5);
+        const press = (x, y, o) => {
+          const c = canvas();
+          c.dispatchEvent(new MouseEvent('mousedown', Object.assign({ bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1 }, o || {})));
+          return c;
+        };
+        const drag = (xa, ya, xb, yb, o) => {
+          const c = press(xa, ya, o);
+          c.dispatchEvent(new MouseEvent('mousemove', Object.assign({ bubbles: true, cancelable: true, clientX: Math.round((xa + xb) / 2), clientY: Math.round((ya + yb) / 2), buttons: 1 }, o || {})));
+          c.dispatchEvent(new MouseEvent('mousemove', Object.assign({ bubbles: true, cancelable: true, clientX: xb, clientY: yb, buttons: 1 }, o || {})));
+          document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, clientX: xb, clientY: yb, button: 0 }));
+        };
+        const tap = (x, y, o) => drag(x, y, x, y, o);
+        tap(x0, y0); await sleep(60);
+        ok('fog: a click reveals its square', B._fog.size === 1, JSON.stringify([...B._fog]));
+        const one = [...B._fog][0];
+        click('fog-toggle'); await sleep(150);
+        ok('fog: Fog pressed again stops painting and KEEPS the fog (it switched the fog off, every reveal lost)', B._fog instanceof Set && B._fog.has(one) && !B._fogTool && !bar(), JSON.stringify([B._fog && [...B._fog], B._fogTool]));
+        ok('…the map hint says what dragging does again', /Drag tokens/.test(B._body.querySelector('.map-foot-hint').textContent), B._body.querySelector('.map-foot-hint').textContent);
+        click('fog-toggle'); await sleep(150);
+        ok('fog: and again starts painting, the reveal still there; the hint says how to stop', B._fogTool && B._fog.has(one) && /Esc or Done/.test(B._body.querySelector('.map-foot-hint').textContent), B._body.querySelector('.map-foot-hint').textContent);
+        tap(x0, y0, { altKey: true }); await sleep(60);
+        ok('fog: Alt-click does the opposite (the square hidden again, Reveal still chosen)', !B._fog.has(one) && B._fogPaintMode === 'reveal', JSON.stringify([...B._fog]));
+        // a box: 0.5 → 3.5 squares across, 2.5 → 4.5 down: four columns, three rows
+        click('fog-box'); await sleep(150);
+        ok('fog: Box chosen, no size slider; the hint says drag a box', bar().querySelector('[data-mact="fog-box"]').classList.contains('active') && !bar().querySelector('#fog-radius') && /Drag a box/.test(bar().textContent), bar().textContent);
+        drag(x0, y0, Math.round(x0 + 3 * cs * z), Math.round(y0 + 2 * cs * z)); await sleep(80);
+        ok('fog: a box dragged over the map reveals every square it touches (4 × 3), at once as it’s let go', B._fog.size === 12 && !B._body.querySelector('.map-fog-box'), JSON.stringify([...B._fog]));
+        click('fog-do-hide'); await sleep(150);
+        drag(x0, y0, Math.round(x0 + 1 * cs * z), Math.round(y0 + 0 * cs * z)); await sleep(80);
+        ok('fog: Hide chosen, a box covers its squares again (2 of the 12)', B._fogPaintMode === 'hide' && B._fog.size === 10 && bar().querySelector('[data-mact="fog-do-hide"]').classList.contains('active'), B._fog.size);
+        // the free brush: a box is one mark, the size of the box
+        B._fogBrushMode = 'free'; B._fogPaintMode = 'reveal'; B._fog = new Set(); B._fogStrokes = []; B._render(); await sleep(150);
+        drag(x0, y0, Math.round(x0 + 3 * cs * z), Math.round(y0 + 2 * cs * z)); await sleep(80);
+        const p0 = B._stagePoint(x0, y0, canvas()), p1 = B._stagePoint(Math.round(x0 + 3 * cs * z), Math.round(y0 + 2 * cs * z), canvas());
+        const mid = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
+        ok('fog, free brush: a box is one mark; inside it is clear, a square beyond it fogged', B._fogStrokes.length === 1 && B._fogStrokes[0].shape === 'rect' && !B._isFogged(mid.x, mid.y) && !B._isFogged(p1.x - 2, p1.y - 2) && B._isFogged(p1.x + cs, mid.y),
+           JSON.stringify(B._fogStrokes));
+        click('fog-hide-all'); await sleep(80);
+        ok('fog: Hide all covers the box too (the free marks went with it)', B._fogStrokes.length === 0 && B._fog.size === 0 && B._isFogged(mid.x, mid.y), B._fogStrokes.length);
+        click('fog-show-all'); await sleep(80);
+        ok('fog: Reveal all', B._fog.size === B._cols * B._rows && !B._isFogged(mid.x, mid.y), B._fog.size);
+        click('fog-brush'); await sleep(150);
+        const r = bar().querySelector('#fog-radius'); r.value = '3'; r.dispatchEvent(new Event('input', { bubbles: true })); await sleep(30);
+        ok('fog: the brush’s size in squares', B._fogRadius === 3 && bar().querySelector('#fog-radius-val').textContent === '5×5', bar().querySelector('#fog-radius-val').textContent);
+        // another tool puts the brush down
+        click('tool-draw'); await sleep(150);
+        ok('fog: picking Draw puts the fog brush down (a press both painted fog and drew)', B._tool === 'draw' && !B._fogTool && !bar(), JSON.stringify([B._tool, B._fogTool]));
+        click('fog-toggle'); await sleep(150);
+        ok('…and Fog puts Draw down', B._fogTool && !B._tool, JSON.stringify([B._tool, B._fogTool]));
+        w.classList.add('focused');
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await sleep(150);
+        ok('fog: Esc is Done', !B._fogTool && !bar() && B._fog.size === B._cols * B._rows, B._fogTool);
+        click('toggle-settings'); await sleep(150);
+        const tiles = [...B._body.querySelectorAll('.bm-settings .bm-set-tile-label')].map(x => x.textContent);
+        ok('fog: ⚙ says Reveal all and Hide all too (were Clear and Fill)', tiles.includes('Reveal all') && tiles.includes('Hide all') && !tiles.includes('Clear') && !tiles.includes('Fill'), JSON.stringify(tiles));
+        click('toggle-settings'); await sleep(80);
+        w.style.width = w0.w; w.style.height = w0.h;
+      } catch(e){ ok('fog: round 763 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        B._fog = F0; B._fogStrokes = S0; B._fogTool = K.t; B._fogRadius = K.r; B._fogPaintMode = K.m; B._fogBrushMode = K.b; B._fogBrushShape = K.s; B._fogBox = false; B._tool = K.tool;
+        try { B._saveMap(); B._render(); } catch(e){} closePanel('battlemap');
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
@@ -40741,6 +40824,28 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         if (log0 == null) localStorage.removeItem('skt-gamelog-v1'); else localStorage.setItem('skt-gamelog-v1', log0);
       }
     }
+      // -- Round 764: a player's token walked into the fog vanished: the fog (opaque on their screen) was drawn over it, so they couldn't find it to move it again. A character's token, its name and its pills, sit above the fog on a player's screen; a monster in the fog is still not drawn at all --
+      if (PLAYER){
+        const B = panelDefs.battlemap, tab0 = paTab, F0 = B._fog, S0 = B._fogStrokes, T0 = B._tokens;
+        try {
+          paTab = 'map'; paRender(); await sleep(800);
+          if (!B._body){ ok('fog token: the map is on the phone', false, ''); }
+          else {
+            const cs = B._csScreen();
+            B._tokens = [{ id: 'tz764', label: 'Zoey', isPC: true, cid: 'zoey', x: cs * 4.5, y: cs * 2.5, color: '#48c', size: 1 },
+                         { id: 'tm764', label: 'M764 Ghoul', isPC: false, x: cs * 6.5, y: cs * 2.5, color: '#a33', size: 1 }];
+            B._fog = new Set(['0,2', '1,2', '2,2', '3,2']); B._fogStrokes = []; B._render(); await sleep(300);
+            const el = document.querySelector('.map-token[data-tid="tz764"]'), fog = document.querySelector('#fog-canvas');
+            const nm = document.querySelector('.map-token-name[data-tid="tz764"]');
+            const z = x => +getComputedStyle(x).zIndex || 0;
+            ok('fog token: the player’s own token in the fog is drawn above it (it was under the black, lost)', !!el && !!fog && B._tokenFogged(B._tokens[0]) && z(el) > z(fog), JSON.stringify([!!el, fog && z(fog), el && z(el)]));
+            ok('…its name too', !nm || z(nm) > z(fog), nm && z(nm));
+            ok('fog token: a monster in the fog is still not on their screen', !document.querySelector('.map-token[data-tid="tm764"]'), '');
+            B._fog = null; B._render(); await sleep(200);
+          }
+        } catch(e){ ok('fog token: round 764 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+        finally { B._fog = F0; B._fogStrokes = S0; B._tokens = T0; try { B._render(); } catch(e){} paTab = tab0; paRender(); await sleep(100); }
+      }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone

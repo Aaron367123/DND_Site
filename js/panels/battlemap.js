@@ -1650,6 +1650,8 @@ registerPanel('battlemap',{
           return;
         } }
       if (e.key === 'Escape'){
+        // (painting the fog: Esc is Done)
+        if (this._fogTool && !isPlayer){ this._fogTool = false; this._render(); return; }
         if (!this._tool && !this._selected) return;
         if (this._tool){ this._tool = ''; this._measureHide(); }
         this._selected = null; this._closePanel();
@@ -6489,15 +6491,14 @@ registerPanel('battlemap',{
       +'<button class="btn '+(this._tool==='ruler'?'active':'')+'" data-mact="tool-ruler" title="Ruler — drag across the map to measure a distance">'+ICO('i-ruler')+'<span class="bt-l">Ruler</span></button>'
       +(this._tool==='ruler' ? '<label class="bm-ruler-share" title="Your ruler shows on the players’ screens and the TV as you measure"><input type="checkbox" id="ruler-share"'+(this._rulerShareOn()?' checked':'')+'> Show players</label>' : '')
       +(this._tool==='area' ? this._areaControlsHtml() : '')
-      // Fog cluster — only the toggle is visible by default. When fog is on,
-      // its sub-controls (paint mode, brush radius, hide/show all) appear.
-      +'<button class="btn '+(this._fog!==null?'active':'')+'" data-mact="fog-toggle" style="flex-shrink:0" title="Toggle Fog of War">'+ICO('i-cloud')+'<span class="bt-l">Fog</span></button>'
+      // Fog: one button. The first press covers the map and starts painting;
+      // after that it starts and stops painting, and the fog's own row (below)
+      // holds the rest. It used to switch the fog off — every reveal thrown
+      // away by the press a DM made to start painting — beside an unlabelled
+      // pencil, a slider, and two eyes next to Sight's eye.
+      +'<button class="btn '+(this._fogTool?'active':'')+'" data-mact="fog-toggle" style="flex-shrink:0" title="'+(this._fog===null?'Fog of war: cover the map, then reveal it as the party explores':this._fogTool?'Stop painting the fog':'Paint the fog: reveal or hide parts of the map')+'">'+ICO('i-cloud')+'<span class="bt-l">Fog</span></button>'
       +(this._sightSrc().on ? '<button class="btn '+(this._dmSight?'active':'')+'" data-mact="dm-sight" style="flex-shrink:0" title="Shade the map as the party sees it: light, darkvision and walls">'+ICO('i-eye')+'<span class="bt-l">Sight</span></button>' : '')
       +(this._sightSrc().on && this._dmSight ? (() => { const pcs = (this._tokens || []).filter(t => t && t.isPC && t.x != null && !t.dead); return pcs.length > 1 ? '<select id="bm-seeas" title="Whose eyes the shade is for" style="flex-shrink:0;max-width:130px;font-size:var(--fs-sm);padding:2px 4px"><option value="">The party</option>' + pcs.map(t => '<option value="' + esc(String(t.id)) + '"' + (String(this._seeAs) === String(t.id) ? ' selected' : '') + '>' + esc(this._tokenDisplayLabel ? this._tokenDisplayLabel(t) : t.label) + '</option>').join('') + '</select>' : ''; })() : '')
-      +(this._fog!==null?'<button class="btn icon-btn '+(this._fogTool?'active':'')+'" data-mact="fog-paint" style="flex-shrink:0" title="Paint to reveal fog">'+ICO('i-pencil')+'</button>':'')
-      +(this._fog!==null&&this._fogTool?'<input type="range" id="fog-radius" min="1" max="5" value="'+(this._fogRadius||1)+'" style="width:50px;flex-shrink:0" title="Brush size">':'')
-      +(this._fog!==null?'<button class="btn icon-btn" data-mact="fog-hide-all" style="flex-shrink:0" title="Hide entire map (fog everything)">'+ICO('i-eye-off')+'</button>':'')
-      +(this._fog!==null?'<button class="btn icon-btn" data-mact="fog-show-all" style="flex-shrink:0" title="Reveal entire map">'+ICO('i-eye')+'</button>':'')
       // Setting the map up — the grid's size, style and alignment, snapping,
       // the background colour — is in ⚙. This row is what a fight needs.
       // There were twenty controls here, half of them setup, and the cell
@@ -6518,6 +6519,7 @@ registerPanel('battlemap',{
     +'</div>';
 
     } // end !_toolbarHidden
+    if (!this._toolbarHidden && this._fogTool && this._fog !== null && !document.body.classList.contains('player-mode')) html += this._fogBarHtml();
     // Party bar — list of party members not yet placed on the map. Visible
     // in both DM and player toolbars (when the toolbar isn't collapsed) so
     // players can see their party-icon row mirrored from the DM view.
@@ -6581,7 +6583,7 @@ registerPanel('battlemap',{
       // can't.
       // What THIS screen can do: right-click options are the DM's (a
       // player's right-click does nothing), and the TV moves no one.
-      +'<span class="map-foot-hint" style="font-size:var(--fs-2xs);color:var(--text-dim)">'+(!document.body.classList.contains('player-mode') ? 'Drag tokens · Right-click for options · Hold to ping'
+      +'<span class="map-foot-hint" style="font-size:var(--fs-2xs);color:var(--text-dim)">'+(!document.body.classList.contains('player-mode') ? (this._fogTool && this._fog !== null ? 'Painting the fog · Esc or Done to move tokens again' : 'Drag tokens · Right-click for options · Hold to ping')
           : (typeof paPc === 'function' && paPc()) ? 'Drag your token · Click a token to see it · Hold to ping' : 'Hold to ping')+'</span>'
       // …and the one a phone can do, which nobody would find on their own.
       +'<span class="map-foot-touch" style="font-size:var(--fs-2xs);color:var(--text-dim)">'+(!document.body.classList.contains('player-mode') ? 'Hold a token for its options · the map to ping' : 'Hold a finger on the map to ping')+'</span>'
@@ -6775,7 +6777,7 @@ registerPanel('battlemap',{
         else {
           this._measureHide();
           this._alignFirstClick = null; this._removeAlignMarker();
-          this._tool = 'area';
+          this._tool = 'area'; this._fogTool = false;
           const cur = this._tplShape, isB = s => this._isBuildShape(s);
           this._tplShape = toBuild ? (isB(cur) ? cur : isB(this._bldShape) ? this._bldShape : 'wall')
                                    : (!isB(cur) && cur ? cur : (!isB(this._aoeShape) && this._aoeShape) || 'circle');
@@ -6786,6 +6788,9 @@ registerPanel('battlemap',{
         const t=act.slice(5);
         // Toggle off if already active
         this._tool=this._tool===t?'':t;
+        // (another tool picked: the fog brush is put down, or a press both
+        // painted fog and drew)
+        if (this._tool) this._fogTool = false;
         if (this._tool !== 'ruler') this._measureHide();
         // Reset alignment-tool transient state when leaving the mode.
         if (this._tool !== 'align'){
@@ -6882,19 +6887,20 @@ registerPanel('battlemap',{
       else if(act==='undo'){this._undo();}
       else if(act==='redo'){this._redo();}
       else if(act==='fit-map'){this._fitMapToView();}
+      // No fog yet: the map covered, and painting. Fog on: painting started
+      // or stopped, the fog kept. (Taking the fog off the map is ⚙'s Fog of
+      // War tile.)
       else if(act==='fog-toggle'){
-        this._fog=this._fog!==null?null:new Set();
-        if(this._fog!==null)this._fogTool=true;
-        else this._fogTool=false;
-        this._saveMap();this._render();
+        if (this._fog === null){ this._fog = new Set(); this._fogStrokes = []; this._fogTool = true; this._saveMap(); }
+        else this._fogTool = !this._fogTool;
+        if (this._fogTool){ this._tool = ''; this._measureHide(); }
+        this._render();
       }
-      else if(act==='fog-paint'){this._fogTool=!this._fogTool;this._render();}
-      else if(act==='fog-hide-all'){this._fog=new Set();this._saveMap();this._drawFog();this._broadcast();}
-      else if(act==='fog-show-all'){
-        const all=new Set();
-        for(let x=0;x<this._cols;x++)for(let y=0;y<this._rows;y++)all.add(x+','+y);
-        this._fog=all;this._saveMap();this._drawFog();this._broadcast();
-      }
+      else if(act==='fog-paint'){this._fogTool=!this._fogTool;if(this._fogTool){this._tool='';this._measureHide();}this._render();}
+      else if(act==='fog-do-reveal' || act==='fog-do-hide'){ this._fogPaintMode = act==='fog-do-hide' ? 'hide' : 'reveal'; this._saveMap(); this._render(); }
+      else if(act==='fog-brush' || act==='fog-box'){ this._fogBox = act==='fog-box'; this._render(); }
+      else if(act==='fog-hide-all'){this._fogAll(false);}
+      else if(act==='fog-show-all'){this._fogAll(true);}
       else if(act==='open-player'){
         const url=window.location.href.split('?')[0]+'?player=1';
         const w=window.open(url,'skt-player','width=1280,height=720');
@@ -6943,7 +6949,7 @@ registerPanel('battlemap',{
       // longer campaign state.
       this._saveViewState();
     });
-    b.querySelector('#fog-radius')?.addEventListener('input',e=>{this._fogRadius=parseInt(e.target.value)||1;});
+    b.querySelector('#fog-radius')?.addEventListener('input',e=>{this._fogRadius=parseInt(e.target.value)||1;const v=b.querySelector('#fog-radius-val');if(v)v.textContent=this._fogSizeWords(this._fogRadius);});
     b.querySelector('#draw-color')?.addEventListener('input',e=>{this._drawColor=e.target.value;});
     b.querySelector('#draw-size')?.addEventListener('change',e=>{this._setDrawSize(parseInt(e.target.value));});
 
@@ -7261,7 +7267,17 @@ registerPanel('battlemap',{
       // wrong cell (and the brush cover a wrong-sized area).
       const cs = this._csScreen();
       const radius=this._fogRadius||1;
-      const mode  = this._fogPaintMode  || 'reveal';
+      // Alt does the opposite for as long as it's held: a stray reveal
+      // covered again without going back to Hide and then to Reveal.
+      const mode  = (this._fogPaintMode === 'hide') !== !!e.altKey ? 'hide' : 'reveal';
+      // A box: the corner pressed, and the box drawn as it's dragged; the
+      // squares change as it's let go (_docMouseUp).
+      if (this._fogBox){
+        if (start) this._fogBoxDrag = { a: { x: ex, y: ey }, b: { x: ex, y: ey }, mode };
+        else if (this._fogBoxDrag) this._fogBoxDrag.b = { x: ex, y: ey };
+        if (this._fogBoxDrag) this._fogBoxShow(this._fogBoxDrag.a, this._fogBoxDrag.b);
+        return;
+      }
       const shape = this._fogBrushShape || 'square';
       const free = (this._fogBrushMode || 'grid') === 'free';
       // Free brush radius (in cells): matches grid coverage roughly —
@@ -7366,6 +7382,8 @@ registerPanel('battlemap',{
     this._docMouseUp = ()=>{
       if(this._isPainting){
         this._isPainting=false;
+        const bx = this._fogBoxDrag; this._fogBoxDrag = null; this._fogBoxShow(null);
+        if (bx && this._fogBoxApply(bx.a, bx.b, bx.mode)){ this._drawFog(); this._saveMap(); this._broadcast(); return; }
         this._saveMap();
         // Free-mode painting deferred broadcast for performance — flush
         // a single payload now so players see the completed stroke.
@@ -7398,6 +7416,8 @@ registerPanel('battlemap',{
     const endFogTouch=()=>{
       if(this._isPainting){
         this._isPainting=false;
+        const bx = this._fogBoxDrag; this._fogBoxDrag = null; this._fogBoxShow(null);
+        if (bx && this._fogBoxApply(bx.a, bx.b, bx.mode)){ this._drawFog(); this._saveMap(); this._broadcast(); return; }
         this._saveMap();
         if(this._fogStrokeDirty){this._fogStrokeDirty=false;this._broadcast();}
       }
@@ -7829,14 +7849,10 @@ registerPanel('battlemap',{
         return;
       }
       if (k === 'fog-clear'){
-        // Reveal everything (clear fog)
-        const all=new Set();
-        for(let x=0;x<this._cols;x++)for(let y=0;y<this._rows;y++)all.add(x+','+y);
-        this._fog=all;this._fogStrokes=[];this._saveMap();this._drawFog();this._broadcast();
-        return;
+        this._fogAll(true); return;
       }
       if (k === 'fog-fill'){
-        this._fog = new Set(); this._fogStrokes=[]; this._saveMap(); this._drawFog(); this._broadcast(); return;
+        this._fogAll(false); return;
       }
       // Before the grid-TYPE branch below, which slices k at 5 chars.
       // 'grid-color-auto' doesn't match any of its three exact keys, but
@@ -8731,6 +8747,70 @@ registerPanel('battlemap',{
       if (!this._isFogged(t.x + (i - (s - 1) / 2) * u, t.y + (j - (s - 1) / 2) * u)) return false;
     return true;
   },
+  // The fog's row, while painting: what a drag does (Reveal or Hide), how
+  // (a brush, or a box for a whole room), the brush's size in squares, the
+  // whole map at once, and Done. The rest (grid or free brush, its shape, soft
+  // edges) stays in ⚙.
+  _fogBarHtml(){
+    const hide = this._fogPaintMode === 'hide', box = !!this._fogBox, r = this._fogRadius || 1;
+    const b = (act, on, label, title) => '<button class="btn' + (on ? ' active' : '') + '" data-mact="' + act + '" title="' + esc(title) + '">' + label + '</button>';
+    return '<div class="map-fog-bar">'
+      + '<span class="map-fog-lab">Fog</span>'
+      + '<span class="map-fog-seg">' + b('fog-do-reveal', !hide, 'Reveal', 'A drag clears the fog: the players see what’s under it')
+      +   b('fog-do-hide', hide, 'Hide', 'A drag puts the fog back') + '</span>'
+      + '<span class="map-fog-seg">' + b('fog-brush', !box, 'Brush', 'Paint over the map')
+      +   b('fog-box', box, 'Box', 'Drag a box: a whole room at once') + '</span>'
+      + (box ? '' : '<label class="map-fog-size" title="Brush size">Size <input type="range" id="fog-radius" min="1" max="5" value="' + r + '"><span id="fog-radius-val">' + this._fogSizeWords(r) + '</span></label>')
+      + '<span class="map-fog-hint">' + (box ? 'Drag a box over the map to ' : 'Drag over the map to ') + (hide ? 'hide it' : 'reveal it') + ' · Alt-drag to ' + (hide ? 'reveal' : 'hide') + '</span>'
+      + '<span class="map-fog-gap"></span>'
+      + b('fog-show-all', false, 'Reveal all', 'The players see the whole map')
+      + b('fog-hide-all', false, 'Hide all', 'Cover the whole map again')
+      + '<button class="btn primary" data-mact="fog-toggle" title="Stop painting (Esc)">Done</button>'
+      + '</div>';
+  },
+  // A brush of radius r covers a (2r−1)-square block: "3×3".
+  _fogSizeWords(r){ const n = 2 * (r || 1) - 1; return n + '×' + n; },
+  // The whole map revealed, or covered again: free-brush strokes go too, or
+  // a stroke painted before would still show through (or still cover).
+  _fogAll(reveal){
+    const all = new Set();
+    if (reveal) for (let x = 0; x < this._cols; x++) for (let y = 0; y < this._rows; y++) all.add(x + ',' + y);
+    this._fog = all; this._fogStrokes = [];
+    this._saveMap(); this._drawFog(); this._broadcast();
+  },
+  // A box's squares (or, with the free brush, the box itself) revealed or
+  // hidden. a and b are corners in stage pixels.
+  _fogBoxApply(a, b, mode){
+    if (this._fog === null || !a || !b) return false;
+    const cs = this._csScreen();
+    const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+    if ((this._fogBrushMode || 'grid') === 'free'){
+      if (x1 - x0 < 2 || y1 - y0 < 2) return false;
+      this._fogStrokes.push({ xc: (x0 + x1) / 2 / cs, yc: (y0 + y1) / 2 / cs, r: 0, rw: (x1 - x0) / 2 / cs, rh: (y1 - y0) / 2 / cs, op: mode, shape: 'rect' });
+      return true;
+    }
+    const sc = _mapBgImage ? (this._bgMapScale || 1) : 1;
+    const offX = (((this._gridOffsetX || 0) * sc) % cs + cs) % cs, offY = (((this._gridOffsetY || 0) * sc) % cs + cs) % cs;
+    const gx0 = Math.max(0, Math.floor((x0 - offX) / cs)), gx1 = Math.min(this._cols - 1, Math.floor((x1 - offX) / cs));
+    const gy0 = Math.max(0, Math.floor((y0 - offY) / cs)), gy1 = Math.min(this._rows - 1, Math.floor((y1 - offY) / cs));
+    let changed = false;
+    for (let x = gx0; x <= gx1; x++) for (let y = gy0; y <= gy1; y++){
+      const k = x + ',' + y;
+      if (mode === 'hide' ? this._fog.delete(k) : (!this._fog.has(k) && (this._fog.add(k), true))) changed = true;
+    }
+    return changed;
+  },
+  // The box being dragged, drawn on the stage (a dashed outline).
+  _fogBoxShow(a, b){
+    const stage = this._body && this._body.querySelector('#map-stage'); if (!stage) return;
+    let el = stage.querySelector('.map-fog-box');
+    if (!a){ if (el) el.remove(); return; }
+    if (!el){ el = document.createElement('div'); el.className = 'map-fog-box'; stage.appendChild(el); }
+    el.classList.toggle('hide', this._fogBoxDrag && this._fogBoxDrag.mode === 'hide');
+    // (the outline the same on screen at any zoom: the stage is scaled)
+    const z = (typeof this._screenScale === 'function' && this._screenScale()) || 1;
+    Object.assign(el.style, { left: Math.min(a.x, b.x) + 'px', top: Math.min(a.y, b.y) + 'px', width: Math.abs(b.x - a.x) + 'px', height: Math.abs(b.y - a.y) + 'px', borderWidth: (3 / z).toFixed(2) + 'px' });
+  },
   _isFogged(px, py){
     if (!this._fog) return false;               // fog disabled entirely
     const cs = this._csScreen();
@@ -8743,6 +8823,8 @@ registerPanel('battlemap',{
       const x = s.xc * cs, y = s.yc * cs, r = s.r * cs;
       const inside = s.shape === 'circle'
         ? ((px - x) * (px - x) + (py - y) * (py - y)) <= r * r
+        // (a box: its own width and height)
+        : s.shape === 'rect' ? (Math.abs(px - x) <= s.rw * cs && Math.abs(py - y) <= s.rh * cs)
         : (Math.abs(px - x) <= r && Math.abs(py - y) <= r);
       if (inside) fogged = (s.op === 'hide');
     }
@@ -8836,6 +8918,8 @@ registerPanel('battlemap',{
       const x = s.xc * cs, y = s.yc * cs, rad = s.r * cs;
       if (s.shape === 'circle'){
         mctx.beginPath(); mctx.arc(x, y, rad, 0, Math.PI*2); mctx.fill();
+      } else if (s.shape === 'rect'){
+        mctx.fillRect(x - s.rw * cs, y - s.rh * cs, s.rw * cs * 2, s.rh * cs * 2);
       } else {
         mctx.fillRect(x - rad, y - rad, rad*2, rad*2);
       }
@@ -8977,8 +9061,8 @@ registerPanel('battlemap',{
       + '<div class="bm-set-tiles four">'
       +   tile('fog-reveal',  'Reveal', '', fogOn && paint==='reveal', {disabled:!fogOn,title:fogOn?'':'Enable Fog of War first'})
       +   tile('fog-hide',    'Hide',   '', fogOn && paint==='hide',   {disabled:!fogOn,title:fogOn?'':'Enable Fog of War first'})
-      +   tile('fog-clear',   'Clear',  '', false,                    {disabled:!fogOn,title:fogOn?'':'Enable Fog of War first'})
-      +   tile('fog-fill',    'Fill',   '', false,                    {disabled:!fogOn,title:fogOn?'':'Enable Fog of War first'})
+      +   tile('fog-clear',   'Reveal all', '', false,                    {disabled:!fogOn,title:fogOn?'':'Enable Fog of War first'})
+      +   tile('fog-fill',    'Hide all', '', false,                    {disabled:!fogOn,title:fogOn?'':'Enable Fog of War first'})
       + '</div>'
 
       + '<div class="bm-set-section-head">BRUSH MODE</div>'
@@ -9105,6 +9189,10 @@ registerPanel('battlemap',{
       // In the dark, behind a wall, out of their darkvision's reach: unseen.
       if (isPlayer && !t.isPC && !this._playerSees(t, _sS, _sE)) return;
       const px=t.x;
+      // A character's token above the fog on a player's screen (the fog is
+      // opaque there, at 10): walked into it, it was under the black and
+      // couldn't be found to move again. A monster in the fog isn't drawn.
+      const zT = isPlayer && t.isPC ? 11 : 2;
       const py=t.y;
       // Visual diameter scales with the bg image so tokens stay proportional
       // to the map at any zoom level.
@@ -9153,7 +9241,7 @@ registerPanel('battlemap',{
       // Lettering that reads on the token's colour: dark on a light token
       // (a yellow PC had white text at 1.2:1), light on a dark one.
       const ink = (typeof _bmInk === 'function') ? _bmInk(t.color) : '#fff';
-      el.style.cssText=`left:${px}px;top:${py}px;width:${dim}px;height:${dim}px;background:${t.color};font-size:${fontSize.toFixed(1)}px;position:absolute;transform:translate(-50%,-50%)${this._rotDeg() ? ' rotate(' + (-this._rotDeg()) + 'deg)' : ''};z-index:2;border-radius:50%;border:2px solid rgba(212,165,116,0.8);display:flex;align-items:center;justify-content:center;cursor:pointer;user-select:none;font-weight:600;color:${ink};text-shadow:${ink === '#fff' ? '0 1px 2px rgba(0,0,0,.7)' : 'none'};text-align:center;line-height:1.1;overflow:visible;box-sizing:border-box`;
+      el.style.cssText=`left:${px}px;top:${py}px;width:${dim}px;height:${dim}px;background:${t.color};font-size:${fontSize.toFixed(1)}px;position:absolute;transform:translate(-50%,-50%)${this._rotDeg() ? ' rotate(' + (-this._rotDeg()) + 'deg)' : ''};z-index:${zT};border-radius:50%;border:2px solid rgba(212,165,116,0.8);display:flex;align-items:center;justify-content:center;cursor:pointer;user-select:none;font-weight:600;color:${ink};text-shadow:${ink === '#fff' ? '0 1px 2px rgba(0,0,0,.7)' : 'none'};text-align:center;line-height:1.1;overflow:visible;box-sizing:border-box`;
       if (hasIcon){
         // A picture sits in a round clip of its own. The token can't clip it
         // (it overflows on purpose, for the touch target), and a species
@@ -9174,7 +9262,7 @@ registerPanel('battlemap',{
         const facing = document.createElement('div');
         facing.className = 'map-token-facing' + (t.isPC ? ' pc' : ' npc-t');
         facing.dataset.tid = t.id;
-        facing.style.cssText = `left:${px}px;top:${py}px;width:${dim}px;height:${dim}px;position:absolute;transform:translate(-50%,-50%) rotate(${t.rotation}deg);pointer-events:none;z-index:2`;
+        facing.style.cssText = `left:${px}px;top:${py}px;width:${dim}px;height:${dim}px;position:absolute;transform:translate(-50%,-50%) rotate(${t.rotation}deg);pointer-events:none;z-index:${zT}`;
         frag.appendChild(facing);
       }
       // Name label rendered as a sibling so it sits BELOW the token circle
@@ -9191,7 +9279,7 @@ registerPanel('battlemap',{
       const nameFs = Math.max(11 / (this._viewScale || 1), 10 * tokScale);
       const nOff = this._stageDelta(0, dim / 2 + 4);
       nameEl.dataset.dx = nOff.x.toFixed(1); nameEl.dataset.dy = nOff.y.toFixed(1);
-      nameEl.style.cssText = `left:${px + nOff.x}px;top:${py + nOff.y}px;font-size:${nameFs.toFixed(1)}px;position:absolute;${this._uprightTf('translateX(-50%)')};z-index:2;pointer-events:none;color:#fff;background:rgba(0,0,0,.6);padding:1px 6px;border-radius:8px;text-shadow:0 1px 2px rgba(0,0,0,0.9);white-space:nowrap;font-weight:600;line-height:1.25;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis`;
+      nameEl.style.cssText = `left:${px + nOff.x}px;top:${py + nOff.y}px;font-size:${nameFs.toFixed(1)}px;position:absolute;${this._uprightTf('translateX(-50%)')};z-index:${zT};pointer-events:none;color:#fff;background:rgba(0,0,0,.6);padding:1px 6px;border-radius:8px;text-shadow:0 1px 2px rgba(0,0,0,0.9);white-space:nowrap;font-weight:600;line-height:1.25;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis`;
       nameEl.textContent = displayLabel;
       frag.appendChild(nameEl);
       // Its conditions, a small pill at the token's top right: "Prone",
@@ -9207,7 +9295,7 @@ registerPanel('battlemap',{
         ce.textContent = cap(t.conds[0]) + (t.conds.length > 1 ? ' +' + (t.conds.length - 1) : '');
         // Centred on the top edge and no wider than the token (zoomed far out:
         // wide enough to read), so two side by side don't overlap.
-        ce.style.cssText = `left:${px + cOff.x}px;top:${py + cOff.y}px;font-size:${(nameFs * 0.8).toFixed(1)}px;max-width:${Math.max(dim, 56 / (this._viewScale || 1)).toFixed(0)}px;position:absolute;${this._uprightTf('translate(-50%,-50%)')};z-index:3;pointer-events:none;overflow:hidden;text-overflow:ellipsis`;
+        ce.style.cssText = `left:${px + cOff.x}px;top:${py + cOff.y}px;font-size:${(nameFs * 0.8).toFixed(1)}px;max-width:${Math.max(dim, 56 / (this._viewScale || 1)).toFixed(0)}px;position:absolute;${this._uprightTf('translate(-50%,-50%)')};z-index:${zT + 1};pointer-events:none;overflow:hidden;text-overflow:ellipsis`;
         frag.appendChild(ce);
       }
       // Its height, a pill at the token's right edge: "↑30 ft".
@@ -9219,7 +9307,7 @@ registerPanel('battlemap',{
         ev.dataset.dx = eOff.x.toFixed(1); ev.dataset.dy = eOff.y.toFixed(1);
         ev.textContent = this._elevText(t);
         ev.title = (t.elev > 0 ? 'Flying ' + t.elev + ' ft up' : t.elev * -1 + ' ft below the ground');
-        ev.style.cssText = `left:${px + eOff.x}px;top:${py + eOff.y}px;font-size:${(nameFs * 0.8).toFixed(1)}px;position:absolute;${this._uprightTf('translate(-25%,-50%)')};z-index:3;pointer-events:none;white-space:nowrap`;
+        ev.style.cssText = `left:${px + eOff.x}px;top:${py + eOff.y}px;font-size:${(nameFs * 0.8).toFixed(1)}px;position:absolute;${this._uprightTf('translate(-25%,-50%)')};z-index:${zT + 1};pointer-events:none;white-space:nowrap`;
         frag.appendChild(ev);
       }
       // _fitTokenNames may have shortened it to fit beside a neighbour.

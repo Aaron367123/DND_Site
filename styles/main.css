@@ -2722,6 +2722,22 @@ body.player-mode #campaign-btn{display:none !important}
 .loot-tab-edit .ico{width:13px; height:13px}
 .loot-unpaid{opacity:1}
 .map-party-bar{flex-wrap:wrap}
+/* The fog's row, while painting (battlemap.js _fogBarHtml) */
+.map-fog-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:4px 8px;border-bottom:1px solid var(--border);background:var(--panel-2)}
+.map-fog-lab{font-size:var(--fs-xs);color:var(--text-muted);font-weight:600;margin-right:2px}
+.map-fog-seg{display:inline-flex}
+.map-fog-bar .btn{font-size:var(--fs-sm);padding:2px 8px}
+.map-fog-bar .btn.active{background:rgba(212,165,116,.22);border-color:var(--accent);color:var(--accent);position:relative;z-index:1}
+.map-fog-bar .btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.map-fog-seg .btn:first-child{border-top-right-radius:0;border-bottom-right-radius:0}
+.map-fog-seg .btn:last-child{border-top-left-radius:0;border-bottom-left-radius:0;margin-left:-1px}
+.map-fog-size{display:inline-flex;align-items:center;gap:5px;font-size:var(--fs-xs);color:var(--text-muted)}
+.map-fog-size input{width:70px}
+#fog-radius-val{min-width:2.6em;color:var(--text)}
+.map-fog-hint{font-size:var(--fs-xs);color:var(--text-dim)}
+.map-fog-gap{flex:1}
+.map-fog-box{position:absolute;z-index:11;pointer-events:none;border:3px dashed var(--accent);background:color-mix(in srgb,var(--accent) 22%,transparent);box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+.map-fog-box.hide{border-color:#ddd;background:rgba(0,0,0,.45)}
 .map-toolbar .btn{display:inline-flex;align-items:center;gap:5px;line-height:1}
 .map-toolbar .btn .ico{width:15px;height:15px}
 .bt-s{display:none}
