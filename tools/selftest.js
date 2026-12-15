@@ -40846,6 +40846,27 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){ ok('fog token: round 764 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
         finally { B._fog = F0; B._fogStrokes = S0; B._tokens = T0; try { B._render(); } catch(e){} paTab = tab0; paRender(); await sleep(100); }
       }
+      // -- Round 765: only the player's OWN token sits above the fog on their screen: another character walked into the fog is hidden by it like anything else (round 764 raised every character's) --
+      if (PLAYER){
+        const B = panelDefs.battlemap, tab0 = paTab, F0 = B._fog, S0 = B._fogStrokes, T0 = B._tokens;
+        try {
+          paTab = 'map'; paRender(); await sleep(800);
+          if (!B._body){ ok('fog own token: the map is on the phone', false, ''); }
+          else {
+            const cs = B._csScreen();
+            B._tokens = [{ id: 'tz765', label: 'Zoey', isPC: true, cid: 'zoey', x: cs * 4.5, y: cs * 2.5, color: '#48c', size: 1 },
+                         { id: 'to765', label: 'O765 Other', isPC: true, cid: 'o765', x: cs * 6.5, y: cs * 2.5, color: '#4a4', size: 1 }];
+            B._fog = new Set(['0,2', '1,2', '2,2', '3,2']); B._fogStrokes = []; B._render(); await sleep(300);
+            const fog = document.querySelector('#fog-canvas'), z = x => +getComputedStyle(x).zIndex || 0;
+            const mine = document.querySelector('.map-token[data-tid="tz765"]'), other = document.querySelector('.map-token[data-tid="to765"]');
+            const oname = document.querySelector('.map-token-name[data-tid="to765"]');
+            ok('fog own token: mine above the fog', !!mine && !!fog && z(mine) > z(fog), JSON.stringify([mine && z(mine), fog && z(fog)]));
+            ok('fog own token: another character in the fog stays under it (hidden), its name too', (!other || z(other) < z(fog)) && (!oname || z(oname) < z(fog)), JSON.stringify([other && z(other), oname && z(oname)]));
+            B._fog = null; B._render(); await sleep(200);
+          }
+        } catch(e){ ok('fog own token: round 765 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+        finally { B._fog = F0; B._fogStrokes = S0; B._tokens = T0; try { B._render(); } catch(e){} paTab = tab0; paRender(); await sleep(100); }
+      }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone

@@ -9189,10 +9189,12 @@ registerPanel('battlemap',{
       // In the dark, behind a wall, out of their darkvision's reach: unseen.
       if (isPlayer && !t.isPC && !this._playerSees(t, _sS, _sE)) return;
       const px=t.x;
-      // A character's token above the fog on a player's screen (the fog is
+      // The player's OWN token above the fog on their screen (the fog is
       // opaque there, at 10): walked into it, it was under the black and
-      // couldn't be found to move again. A monster in the fog isn't drawn.
-      const zT = isPlayer && t.isPC ? 11 : 2;
+      // couldn't be found to move again. Anyone else in the fog stays under
+      // it, hidden (a monster there isn't drawn at all). Theirs: their
+      // character, and what they move (a summon, a companion).
+      const zT = isPlayer && typeof sktPlayerMayMoveToken === 'function' && sktPlayerMayMoveToken(t) ? 11 : 2;
       const py=t.y;
       // Visual diameter scales with the bg image so tokens stay proportional
       // to the map at any zoom level.

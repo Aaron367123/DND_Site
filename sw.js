@@ -34,7 +34,7 @@
  */
 'use strict';
 
-const BUILD = '7116f48bfc';
+const BUILD = '831d8d11bb';
 const PRECACHE = [
   'skt-workspace.html',
   'styles/main.css?v=8a71dba4a6',
@@ -70,7 +70,7 @@ const PRECACHE = [
   'js/panels/quests.js?v=8ccae5c781',
   'js/panels/factions.js?v=2e8f37a553',
   'js/panels/homebrew.js?v=20e00336d0',
-  'js/panels/battlemap.js?v=3a05094eed',
+  'js/panels/battlemap.js?v=87eb374602',
   'js/panels/npc-library.js?v=3080576d3c',
   'js/panels/bestiary.js?v=da542163a4',
   'js/panels/content-panel.js?v=bc984f8676',
