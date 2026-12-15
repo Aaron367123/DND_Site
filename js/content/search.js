@@ -1614,11 +1614,26 @@ function sktDeckBlockHtml(deck){
     + '<div class="deck-draw-b"><button class="btn primary" data-deck-draw' + (left.length ? '' : ' disabled') + '>Draw a card</button>'
     + '<span class="deck-left">' + left.length + ' of ' + all.length + ' in the deck</span>'
     + (st.gone.length || st.last.length ? '<button class="btn small" data-deck-shuffle>Shuffle them all back</button>' : '') + '</div>'
+    + sktDeckWhoHtml(st)
     + '<label class="deck-pick">or the card drawn at the table <select class="cb-sel" data-deck-pick><option value="">Pick it…</option>'
     + names.map(n => '<option>' + esc(n) + '</option>').join('') + '</select></label>'
     + '<div class="deck-out"></div>'
     + (st.last.length ? '<div class="deck-last">Drawn: ' + st.last.map(x => esc(x.name)).join(', ') + '</div>' : '')
     + '</div>';
+}
+// Who's drawing: their draws go in the game log, for every screen and phone
+// to see ("Zoey · Drew Knight · Deck of Many Things"). No one: just looking.
+// On a player's phone it's them, unless they say otherwise.
+function sktDeckWho(st){
+  if (st && st.who != null) return st.who;
+  return document.body.classList.contains('player-mode') && typeof paMe === 'function' ? (paMe().pcId || '') : '';
+}
+function sktDeckWhoHtml(st){
+  const party = typeof sktWithParty === 'function' && typeof state !== 'undefined' ? (state.party || []).filter(sktWithParty) : [];
+  if (!party.length) return '';
+  const cur = sktDeckWho(st);
+  return '<label class="deck-pick">Drawing <select class="cb-sel" data-deck-who><option value="">No one, just looking</option>'
+    + party.map(p => '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></label>';
 }
 function renderDeckFull(d){
   const r = d._raw || {};
@@ -1632,6 +1647,9 @@ async function sktDeckShow(box, deck, card){
   if (!card.back) st.gone = (st.gone || []).concat([card.uid]);
   st.last = [{ name: card.name, at: Date.now() }].concat(st.last || []).slice(0, 10);
   sktDeckSave(key, st);
+  const pc = (typeof state !== 'undefined' && (state.party || []).find(p => p.id === sktDeckWho(st))) || null;
+  if (pc && typeof sktLogAdd === 'function') sktLogAdd({ who: pc.name, pcId: pc.id, from: document.body.classList.contains('player-mode') ? 'player' : 'dm',
+    kind: 'note', label: 'Drew ' + card.name, total: '🃏', text: deck.name + (card.back ? '' : ' · out of the deck') });
   const html = sktDeckBlockHtml(deck);
   const tmp = document.createElement('div'); tmp.innerHTML = html;
   const fresh = tmp.firstElementChild; if (!fresh) return;
@@ -1650,7 +1668,7 @@ document.addEventListener('click', e => {
   const box = b.closest('.deck-draw'), deck = box && _sktDeckRaw[box.dataset.deckKey]; if (!deck) return;
   const key = sktDeckKey(deck);
   if (b.matches('[data-deck-shuffle]')){
-    sktDeckSave(key, { gone: [], last: [] });
+    sktDeckSave(key, { gone: [], last: [], who: sktDeckState(key).who });   // (the one drawing stays)
     const tmp = document.createElement('div'); tmp.innerHTML = sktDeckBlockHtml(deck); box.replaceWith(tmp.firstElementChild);
     return;
   }
@@ -1659,6 +1677,11 @@ document.addEventListener('click', e => {
   sktDeckShow(box, deck, left[Math.max(0, Math.min(left.length - 1, n - 1))]);
 });
 document.addEventListener('change', e => {
+  const w = e.target.closest && e.target.closest('[data-deck-who]');
+  if (w){
+    const box = w.closest('.deck-draw'), deck = box && _sktDeckRaw[box.dataset.deckKey]; if (!deck) return;
+    const key = sktDeckKey(deck), st = sktDeckState(key); st.who = w.value; sktDeckSave(key, st); return;
+  }
   const s = e.target.closest && e.target.closest('[data-deck-pick]'); if (!s || !s.value) return;
   const box = s.closest('.deck-draw'), deck = box && _sktDeckRaw[box.dataset.deckKey]; if (!deck) return;
   const card = sktDeckLeft(deck, sktDeckState(sktDeckKey(deck))).find(c => c.name === s.value); if (!card) return;

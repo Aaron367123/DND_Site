@@ -35367,6 +35367,41 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.party = JSON.parse(party0); state.combatants = JSON.parse(cb0); save(); panelDefs.party._render(); await sleep(60);
       }
     }
+    // -- Round 760: who's drawing from a deck, and their draws in the game log. Session 26's draws were remembered on the one screen that drew them: now "Drawing: Zoey" beside Draw a card, and each card drawn for her is a line on every screen's log and phone, "Zoey · Drew Jester · Deck of Many Things (13 Cards) · out of the deck"; no one drawing, no line --
+    if (!PLAYER){
+      const keepD = window.sktD, k0 = localStorage.getItem('skt-deckdraw-v1'), log0 = localStorage.getItem('skt-gamelog-v1'); let host = null;
+      try {
+        for (let k = 0; k < 300 && !(typeof _5eData !== 'undefined' && (_5eData || []).some(x => x.cat === 'deck')); k++) await sleep(100);
+        localStorage.removeItem('skt-deckdraw-v1'); localStorage.setItem('skt-gamelog-v1', '[]');
+        const d = _5eData.find(x => x.cat === 'deck' && x.name === 'Deck of Many Things (13 Cards)' && x._source === 'XDMG');
+        host = document.createElement('div'); document.body.appendChild(host);
+        const draw = () => { host.innerHTML = renderDeckFull(d); return host.querySelector('.deck-draw'); };
+        const log = () => JSON.parse(localStorage.getItem('skt-gamelog-v1') || '[]');
+        const pc = state.party.find(sktWithParty);
+        let box = draw();
+        const who = box.querySelector('[data-deck-who]');
+        ok('deck who: “Drawing” lists the party, no one by default on the DM’s screen', !!who && who.value === '' && [...who.options].some(o => o.value === pc.id), who && [...who.options].map(o => o.value).join());
+        window.sktD = () => 3;
+        box.querySelector('[data-deck-draw]').click(); await sleep(300);
+        ok('deck who: no one drawing, no line in the log', !log().length, JSON.stringify(log()));
+        box = host.querySelector('.deck-draw');
+        box.querySelector('[data-deck-who]').value = pc.id; box.querySelector('[data-deck-who]').dispatchEvent(new Event('change', { bubbles: true }));
+        box.querySelector('[data-deck-draw]').click(); await sleep(300);
+        const e = log()[log().length - 1];
+        ok('deck who: drawn for them, a line in the game log under their name', !!e && e.who === pc.name && e.pcId === pc.id && /^Drew /.test(e.label) && /Deck of Many Things \(13 Cards\)/.test(e.text), JSON.stringify(e));
+        ok('…the one drawing is kept for the next draw', (host.querySelector('[data-deck-who]') || {}).value === pc.id);
+        const n0 = log().length; box = host.querySelector('.deck-draw');
+        const sel = box.querySelector('[data-deck-pick]'); sel.value = 'Key'; sel.dispatchEvent(new Event('change', { bubbles: true })); await sleep(300);
+        ok('deck who: a card picked from the list (drawn at the table) is logged too', log().length === n0 + 1 && log()[log().length - 1].label === 'Drew Key', JSON.stringify(log().map(x => x.label)));
+        host.querySelector('[data-deck-shuffle]').click(); await sleep(60);
+        ok('deck who: a shuffle keeps who’s drawing', (host.querySelector('[data-deck-who]') || {}).value === pc.id);
+      } catch(e){ ok('deck who: round 760 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        window.sktD = keepD; if (host) host.remove();
+        if (k0 == null) localStorage.removeItem('skt-deckdraw-v1'); else localStorage.setItem('skt-deckdraw-v1', k0);
+        if (log0 == null) localStorage.removeItem('skt-gamelog-v1'); else localStorage.setItem('skt-gamelog-v1', log0);
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
@@ -40639,6 +40674,27 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('away: a friend away from the party is dimmed on the phone’s Party tab, and says so', !!row && row.classList.contains('away') && /away from the party/.test(row.textContent), row && row.className);
       } catch(e){ ok('away: round 758 ran to completion', false, e.message); }
       finally { state.party = JSON.parse(party0); paTab = tab0; paRender(); await sleep(60); }
+    }
+    // -- Round 761: a deck on a player's phone draws as them. The card goes in the game log under their name, from the player --
+    if (PLAYER){
+      const keepD = window.sktD, k0 = localStorage.getItem('skt-deckdraw-v1'), log0 = localStorage.getItem('skt-gamelog-v1'); let host = null;
+      try {
+        for (let k = 0; k < 300 && !(typeof _5eData !== 'undefined' && (_5eData || []).some(x => x.cat === 'deck')); k++) await sleep(100);
+        localStorage.removeItem('skt-deckdraw-v1'); localStorage.setItem('skt-gamelog-v1', '[]');
+        const d = _5eData.find(x => x.cat === 'deck' && x.name === 'Deck of Many Things (13 Cards)' && x._source === 'XDMG');
+        host = document.createElement('div'); document.body.appendChild(host); host.innerHTML = renderDeckFull(d);
+        const me = paMe().pcId;
+        ok('deck who: on a phone, the one drawing is the player', (host.querySelector('[data-deck-who]') || {}).value === me, (host.querySelector('[data-deck-who]') || {}).value);
+        window.sktD = () => 1;
+        host.querySelector('[data-deck-draw]').click(); await sleep(300);
+        const e = JSON.parse(localStorage.getItem('skt-gamelog-v1') || '[]').pop();
+        ok('…their draw is in the game log as theirs', !!e && e.pcId === me && e.from === 'player' && /^Drew /.test(e.label), JSON.stringify(e));
+      } catch(e){ ok('deck who: round 761 ran to completion', false, e.message); }
+      finally {
+        window.sktD = keepD; if (host) host.remove();
+        if (k0 == null) localStorage.removeItem('skt-deckdraw-v1'); else localStorage.setItem('skt-deckdraw-v1', k0);
+        if (log0 == null) localStorage.removeItem('skt-gamelog-v1'); else localStorage.setItem('skt-gamelog-v1', log0);
+      }
     }
   }
 
