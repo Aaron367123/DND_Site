@@ -1118,7 +1118,8 @@ const PA_DRAW = [
   // fireball goes is theirs to show. Their own areas only: the DM's stay put.
   { act:'tool-area',  icon:'i-burst',  label:'Area',  tool:'area'  },
   // How high their character is flying (the Fly spell, wings, a broom).
-  { act:'height',     icon:'i-up',     label:'Height & light', mine:true },
+  // ("Height" on the button: under its icon on a phone there's room for a word)
+  { act:'height',     icon:'i-up',     label:'Height & light', short:'Height', mine:true },
   { act:'undo',       icon:'i-undo',   label:'Undo'                },
 ];
 let paHeightOpen = false;
@@ -1152,7 +1153,7 @@ function paAddDrawBar(host){
   if (!myTok) paHeightOpen = false;
   bar.innerHTML = (myTok ? `<button class="pa-draw-b" data-pa-me="1">${typeof ICO === 'function' ? ICO('i-target') : ''}<span>Me</span></button>` : '') + PA_DRAW.filter(d => !d.mine || myTok).map(d =>
     `<button class="pa-draw-b ${(d.tool && B && B._tool === d.tool) || (d.act === 'height' && paHeightOpen) ? 'on' : ''}" data-pa-draw="${d.act}" title="${d.label}" aria-label="${d.label}">
-       ${typeof ICO === 'function' ? ICO(d.icon) : ''}<span>${d.label}</span>
+       ${typeof ICO === 'function' ? ICO(d.icon) : ''}<span>${d.short || d.label}</span>
      </button>`).join('');
   // With the pencil on, its widths sit just above the bar: a dot each, drawn
   // the size and colour the line will be.

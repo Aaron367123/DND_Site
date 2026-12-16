@@ -40947,6 +40947,21 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){ ok('fog own token: round 765 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
         finally { B._fog = F0; B._fogStrokes = S0; B._tokens = T0; try { B._render(); } catch(e){} paTab = tab0; paRender(); await sleep(100); }
       }
+      // -- Round 768: the phone's map tools say what they are: on a phone held upright the bar was seven bare icons (the words only in titles, which a finger never sees): Area's burst read as a sun, Height as an arrow. Each has its word under it now, whole, none cut short --
+      if (PLAYER){
+        const tab0 = paTab;
+        try {
+          paTab = 'map'; paRender(); await sleep(900);
+          const bs = [...document.querySelectorAll('.pa-draw .pa-draw-b')];
+          const words = bs.map(b => { const s = b.querySelector('span'); return s ? { t: s.textContent.trim(), w: s.offsetWidth, sw: s.scrollWidth, cw: s.clientWidth } : null; });
+          ok('phone map tools: every tool has its word showing (' + bs.length + ')', bs.length >= 5 && words.every(w => w && w.t && w.w > 0), JSON.stringify(words));
+          ok('…none cut short', words.every(w => w && w.sw <= w.cw + 1), JSON.stringify(words));
+          ok('…Area and Height by name', words.some(w => w && w.t === 'Area') && (!document.querySelector('[data-pa-draw="height"]') || words.some(w => w && w.t === 'Height')), JSON.stringify(words.map(w => w && w.t)));
+          const hb = document.querySelector('[data-pa-draw="height"]');
+          ok('…the long name kept for a screen reader', !hb || hb.getAttribute('aria-label') === 'Height & light', hb && hb.getAttribute('aria-label'));
+        } catch(e){ ok('phone map tools: round 768 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+        finally { paTab = tab0; paRender(); await sleep(100); }
+      }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone

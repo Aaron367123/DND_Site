@@ -870,10 +870,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
   background: none; color: var(--text-muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .pa-area-b.on { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .pa-area-ft { min-width: 46px; text-align: center; font-size: var(--fs-sm); }
-/* Six tools on a phone: icons, the words in their titles. */
+/* Seven tools on a phone held upright: each its icon and its word under it,
+   a little smaller. The words were hidden ("in their titles", which a finger
+   never sees): seven bare icons, Area's burst read as a sun. */
 @media (max-width: 440px){
-  .pa-draw-b { padding: 8px 11px; }
-  .pa-draw-b span { display: none; }
+  .pa-draw-b { padding: 6px 0; }
+  .pa-draw-b span { font-size: 10px; }
 }
 /* A phone on its side: the bar across all 844 px with a gap between each
    icon, over a map with 250 px of height. Icons, as wide as they need. */
