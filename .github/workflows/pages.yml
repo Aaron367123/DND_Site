@@ -31,12 +31,15 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+# Two jobs, as GitHub's own Pages template has them. In one job the deploy
+# asked for the artifact 0.3 s after the upload finalized, and from December
+# 2026 GitHub's artifact listing often hadn't caught up: "No artifacts named
+# github-pages were found", three deploys in four (each needed a manual
+# re-run). The deploy job starts after the build job has finished and its
+# runner has been handed over, by which time the artifact is listed.
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,5 +59,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
