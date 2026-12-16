@@ -6437,7 +6437,9 @@ registerPanel('battlemap',{
       const iconHtml = renderIcon(sktPcIcon(p), p.name);
       return '<button class="btn small" data-mact="add-party" data-pi="'+pi+'" draggable="true" title="Click to add at the centre of your current view, or drag onto the map for precise placement" style="font-size:var(--fs-xs);display:inline-flex;align-items:center;gap:4px;cursor:grab">'
         +'<span class="map-party-icon">'+iconHtml+'</span>'
-        +'<span>'+esc(p.name)+'</span>'
+        // (on a player's phone, what it does: their name alone was a button
+        // nobody knew to press, its title unseen under a finger)
+        +'<span>'+(_isPlayer ? 'Put '+esc(String(p.name).split(/\s+/)[0])+' on the map' : esc(p.name))+'</span>'
       +'</button>';
     }).join('');
 

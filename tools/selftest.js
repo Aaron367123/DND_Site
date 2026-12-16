@@ -40962,6 +40962,22 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){ ok('phone map tools: round 768 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
         finally { paTab = tab0; paRender(); await sleep(100); }
       }
+      // -- Round 769: a player not yet on the map: the button at the top of their map said only their name (its "click to add" in a title a finger never sees). It says "Put Kael on the map", and a tap puts them there --
+      if (PLAYER){
+        const B = panelDefs.battlemap, tab0 = paTab, T0 = B._tokens;
+        try {
+          paTab = 'map'; paRender(); await sleep(800);
+          const me = typeof paPc === 'function' ? paPc() : null;
+          B._tokens = (B._tokens || []).filter(t => !(t && t.isPC && (t.cid === (me || {}).id || t.label === (me || {}).name)));
+          B._render(); await sleep(250);
+          const btn = document.querySelector('.map-party-bar [data-mact="add-party"]');
+          const first = me ? String(me.name).split(/\s+/)[0] : '';
+          ok('put on map: the button says what it does', !!btn && btn.lastElementChild.textContent.trim() === 'Put ' + first + ' on the map', btn ? btn.lastElementChild.textContent.trim() : 'no button');
+          btn && btn.click(); await sleep(300);
+          ok('…and a tap puts them on the map', !!(typeof paMyToken === 'function' && paMyToken()) && !document.querySelector('.map-party-bar [data-mact="add-party"]'), '');
+        } catch(e){ ok('put on map: round 769 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+        finally { B._tokens = T0; try { B._render(); } catch(e){} paTab = tab0; paRender(); await sleep(100); }
+      }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone
