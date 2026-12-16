@@ -954,6 +954,24 @@ function showModal(title, fields, confirmLabel) {
 //   showConfirm('…', {input:{label:'The d8 rolled', min:1, max:8}}) — with a
 //     number box for a die rolled at the table: resolves to that number, or
 //     true when it's left empty (roll it here), false on Cancel.
+// Escape closes a pop-up window, as its Cancel does. Most handle it
+// themselves; the Ask the players to roll window (and Send a handout) didn't,
+// and stayed up through Escape. Any one still open after its own handlers
+// have run gets its own Cancel or Close pressed: the window's way out, so a
+// caller waiting on its answer hears it. One with neither is left alone.
+function sktModalCancelBtn(back){
+  if (!back) return null;
+  const named = back.querySelector('#conf-cancel, [data-rr-go="cancel"], [data-cancel], [data-act="cancel"]');
+  if (named) return named;
+  return [...back.querySelectorAll('button')].find(b => /^(cancel|close|not now|[×✕])$/i.test((b.textContent || '').trim()) || /^close$/i.test(b.getAttribute('aria-label') || '')) || null;
+}
+if (typeof document !== 'undefined') document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  const top = () => [...document.querySelectorAll('.modal-backdrop')].filter(b => b.isConnected && b.getClientRects().length > 0).pop();
+  const was = top(); if (!was) return;
+  setTimeout(() => { if (!was.isConnected || top() !== was) return; const b = sktModalCancelBtn(was); if (b && !b.disabled) b.click(); }, 0);
+});
+
 function showConfirm(message, opts){
   opts = opts || {};
   var title = opts.title || 'Confirm';

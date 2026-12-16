@@ -35719,6 +35719,36 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('map toolbar: round 775 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { if (w && w0){ w.style.width = w0[0]; w.style.height = w0[1]; } try { B._fitToolbar(); } catch(e){} await sleep(60); }
     }
+    // -- Round 776: Escape closes a pop-up window as its Cancel does. The Ask the players to roll window stayed up through Escape. A fallback presses the window's own Cancel/Close when its own handlers left it open; a confirm on top closes alone; a window with no way out is left alone --
+    if (!PLAYER){
+      const esc = async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(120); };
+      try {
+        openPanel('combat'); await sleep(200);
+        const askBtn = panelDefs.combat._body.querySelector('[data-act="ask-init"]');
+        ok('escape: the Ask button is there', !!askBtn, '');
+        askBtn.click(); await sleep(200);
+        ok('escape: the Ask window opened', !!document.getElementById('rr-ask-back'), '');
+        await esc();
+        ok('escape: Escape closes the Ask window', !document.getElementById('rr-ask-back'), '');
+        // A confirm over it: one Escape, the confirm only.
+        askBtn.click(); await sleep(200);
+        // (a stand-in for a confirm that closes itself on Escape: an earlier round can leave showConfirm stubbed)
+        const c = document.createElement('div'); c.className = 'modal-backdrop'; c.id = 'r776-conf'; c.innerHTML = '<div class="modal"><button class="btn" id="r776-no">Cancel</button></div>'; document.body.appendChild(c);
+        let ans = 'none';
+        const own = e => { if (e.key === 'Escape'){ ans = false; c.remove(); document.removeEventListener('keydown', own); } };
+        document.addEventListener('keydown', own);
+        await esc(); await sleep(60);
+        ok('escape: a confirm on top closes alone, answering no', ans === false && !!document.getElementById('rr-ask-back') && !document.getElementById('r776-conf'), JSON.stringify([ans, !!document.getElementById('rr-ask-back')]));
+        await esc();
+        ok('escape: …the next Escape, the window under it', !document.getElementById('rr-ask-back'), '');
+        // No Cancel or Close: stays.
+        const b = document.createElement('div'); b.className = 'modal-backdrop'; b.id = 'r776-back'; b.innerHTML = '<div class="modal"><button class="btn primary">R776 Go</button></div>'; document.body.appendChild(b);
+        b.querySelector('button').onclick = () => b.remove();   // (pressing Go would close it: Escape mustn't)
+        await esc();
+        ok('escape: a window with no Cancel or Close is left alone', !!document.getElementById('r776-back'), '');
+      } catch(e){ ok('escape: round 776 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { ['rr-ask-back', 'r776-back', 'r776-conf'].forEach(id => document.getElementById(id)?.remove()); await sleep(60); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
