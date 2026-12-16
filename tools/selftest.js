@@ -35648,13 +35648,15 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         document.body.classList.add('player-mode'); TV._render(); await sleep(60);
         const pv = !!btn(); document.body.classList.remove('player-mode'); TV._render(); await sleep(60);
         ok('end fight: not on a player’s screen', !pv, '');
-        btn().click(); await sleep(150);
-        const cancel = document.getElementById('conf-cancel');
-        ok('end fight: asks first', !!cancel && state.combatants.length === 4, state.combatants.length);
-        if (cancel) cancel.click(); await sleep(150);
-        ok('end fight: Cancel keeps the fight', state.combatants.length === 4, state.combatants.length);
-        btn().click(); await sleep(150);
-        const okb = document.getElementById('conf-ok'); if (okb) okb.click(); await sleep(250);
+        // (its own stand-in for the dialog: an earlier round can leave one that always says yes)
+        let asked = 0, answer = false; const sc0 = window.showConfirm;
+        window.showConfirm = () => { asked++; return Promise.resolve(answer); };
+        try {
+          btn().click(); await sleep(150);
+          ok('end fight: asks first', asked === 1, asked);
+          ok('end fight: Cancel keeps the fight', state.combatants.length === 4, state.combatants.length);
+          answer = true; btn().click(); await sleep(250);
+        } finally { window.showConfirm = sc0; }
         ok('end fight: End ends it', state.combatants.length === 0 && !state.activeCombatantId, JSON.stringify([state.combatants.length, state.activeCombatantId]));
         sktUndo(); await sleep(250);
         ok('end fight: undo brings the fight back', state.combatants.length === 4 && state.combatants.some(x => x.id === 'g772'), state.combatants.length);
