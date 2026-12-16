@@ -523,6 +523,30 @@ registerPanel('combat',{
     if (changed) save();
     return changed;
   },
+  // Ending the fight, asked first: the ⏹ End button, and Turn View's
+  // "End the fight" once every foe is down.
+  _askEndCombat(){
+    const proceed = ok => {
+      if (!ok) return;
+      // The map comes along: ending combat sweeps the tracker's tokens
+      // off the board, and an undo that brought the combatants back but
+      // left the board empty would be worse than no undo at all.
+      sktUndoable('Combat ended', () => {
+        state.combatants.forEach(c => this._returnConditions(c)); this._syncExtras();
+        state.combatants = [];
+        state.combatRound = 0;
+        state.activeCombatantId = null;
+        save(); this._render();
+      }, { keys: ['skt-combat-v1', 'skt-party-v1', 'skt-battlemap-v1'] });
+    };
+    if (typeof showConfirm === 'function'){
+      showConfirm('End combat? All combatants will be removed, along with the tokens the tracker placed for them. Tokens you placed yourself stay.',
+        {title:'End combat', confirmLabel:'End', danger:true}).then(proceed);
+    } else {
+      // Fallback if utils.js failed to load — at least don't crash.
+      proceed(window.confirm('End combat? All combatants will be removed, along with the tokens the tracker placed for them. Tokens you placed yourself stay.'));
+    }
+  },
   // A concentration summon leaves when the caster's concentration on that
   // spell ends (Summon Beast's spirit "disappears"), and with its caster.
   _endSummons(){
@@ -1197,28 +1221,7 @@ registerPanel('combat',{
         save(); this._render();
       }
       else if(act==='open-bestiary') this._openBestiaryDetail(parseInt(el.dataset.idx));
-      else if(act==='end'){
-        const proceed = ok => {
-          if (!ok) return;
-          // The map comes along: ending combat sweeps the tracker's tokens
-          // off the board, and an undo that brought the combatants back but
-          // left the board empty would be worse than no undo at all.
-          sktUndoable('Combat ended', () => {
-            state.combatants.forEach(c => this._returnConditions(c)); this._syncExtras();
-            state.combatants = [];
-            state.combatRound = 0;
-            state.activeCombatantId = null;
-            save(); this._render();
-          }, { keys: ['skt-combat-v1', 'skt-party-v1', 'skt-battlemap-v1'] });
-        };
-        if (typeof showConfirm === 'function'){
-          showConfirm('End combat? All combatants will be removed, along with the tokens the tracker placed for them. Tokens you placed yourself stay.',
-            {title:'End combat', confirmLabel:'End', danger:true}).then(proceed);
-        } else {
-          // Fallback if utils.js failed to load — at least don't crash.
-          proceed(window.confirm('End combat? All combatants will be removed, along with the tokens the tracker placed for them. Tokens you placed yourself stay.'));
-        }
-      }
+      else if(act==='end') this._askEndCombat();
       else if(act==='add')            this._addPrompt();
       else if(act==='add-menu')       this._openAddMenu(el);
       else if(act==='add-monster')    this._openMonsterPicker();

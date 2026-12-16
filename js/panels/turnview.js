@@ -4007,6 +4007,12 @@ registerPanel('turnview', {
     const turn = this._turnOf();
     if (c && turn && c.id !== turn.id)
       return `Acting as <b>${esc(c.name)}</b>, off-turn · it is <b>${esc(turn.name)}</b>'s turn`;
+    // Every foe at 0: the fight's over but the tracker doesn't know. The
+    // saved fight of 2026-12 sat at round 3 with all three monsters down.
+    // The DM's one tap to end it (asked first, undoable); players see none.
+    const foes = o.filter(x => this._sideOf(x) === 'foe');
+    if (foes.length && foes.every(x => (x.hp || 0) <= 0) && !document.body.classList.contains('player-mode') && CT && typeof CT._askEndCombat === 'function')
+      return `Every foe is down <button class="btn small primary tv-endfight" data-tv="endfight">End the fight</button>`;
     return `Next up <b>${esc(n ? n.name : '—')}</b>`;
   },
   _renderLog(){
@@ -8220,6 +8226,7 @@ registerPanel('turnview', {
       }
       else if (act === 'manual'){ this._manualAttack(); }
       else if (act === 'adj'){ this._adjust(+el.dataset.sign); }
+      else if (act === 'endfight'){ const CT = panelDefs.combat; if (CT && typeof CT._askEndCombat === 'function') CT._askEndCombat(); }
       else if (act === 'end'){ this._endTurn(); }
       else if (act === 'oa'){ if (el.dataset.id) this._useOA(el.dataset.id); else { this._pending = null; this._render(); } }
       else if (act === 'react'){

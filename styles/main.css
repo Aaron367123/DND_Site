@@ -4504,6 +4504,7 @@ select.tv-in.wide { width:126px; }
   border-top:1px solid var(--border); flex-shrink:0; }
 .tv-turnline { flex:1; min-width:0; font-size:var(--fs-md); color:var(--text-muted); }
 .tv-turnline b { color:var(--text); font-weight:600; }
+.tv-turnline .tv-endfight { margin-left:8px; }
 .tv-end { font-size:var(--fs-lg); padding:8px 18px; white-space:nowrap; }
 
 /* Multiattack is the instruction for the whole turn, so it sits above the

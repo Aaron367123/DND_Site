@@ -35630,6 +35630,37 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('tv avatar: round 771 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.party = JSON.parse(party0); state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; save(); try { panelDefs.turnview._render(); } catch(e){} await sleep(60); }
     }
+    // -- Round 772: every foe at 0 HP and the fight still running (the saved fight sat at round 3 with all three monsters down). Turn View's footer says "Every foe is down" with an End the fight button: asked first, undoable; not while a foe stands, and a summon on the party's side isn't a foe --
+    if (!PLAYER){
+      const party0 = JSON.stringify(state.party), cb0 = JSON.stringify(state.combatants || []), act0 = state.activeCombatantId, rd0 = state.combatRound;
+      try {
+        state.party = [{ id: 'k772', name: 'K772 Kael', cls: 'ranger', level: 6, hp: 52, hpMax: 52, ac: 15, abilities: { str: 14, dex: 17, con: 15, int: 10, wis: 14, cha: 8 } }];
+        state.combatants = [{ id: 'k772', name: 'K772 Kael', isPC: true, hp: 52, hpMax: 52, ac: 15, initiative: 20 },
+                            { id: 's772', name: 'S772 Spirit', hp: 30, hpMax: 30, ac: 13, initiative: 20, summon: { level: 2, atk: 6, dc: 14 } },
+                            { id: 'g772', name: 'G772 Ghoul', hp: 22, hpMax: 22, ac: 12, initiative: 10 },
+                            { id: 'h772', name: 'H772 Ghast', hp: 0, hpMax: 36, ac: 13, initiative: 8 }];
+        state.activeCombatantId = 'k772'; state.combatRound = 3; save(); openPanel('turnview'); await sleep(200);
+        const TV = panelDefs.turnview, btn = () => TV._body.querySelector('[data-tv="endfight"]');
+        TV._render(); await sleep(80);
+        ok('end fight: no cue while a foe stands', !btn(), TV._body.querySelector('.tv-turnline').textContent);
+        state.combatants.find(x => x.id === 'g772').hp = 0; save(); TV._render(); await sleep(80);
+        ok('end fight: every foe at 0 (the party’s summon standing): the cue', !!btn() && /Every foe is down/.test(TV._body.querySelector('.tv-turnline').textContent), TV._body.querySelector('.tv-turnline').textContent);
+        document.body.classList.add('player-mode'); TV._render(); await sleep(60);
+        const pv = !!btn(); document.body.classList.remove('player-mode'); TV._render(); await sleep(60);
+        ok('end fight: not on a player’s screen', !pv, '');
+        btn().click(); await sleep(150);
+        const cancel = document.getElementById('conf-cancel');
+        ok('end fight: asks first', !!cancel && state.combatants.length === 4, state.combatants.length);
+        if (cancel) cancel.click(); await sleep(150);
+        ok('end fight: Cancel keeps the fight', state.combatants.length === 4, state.combatants.length);
+        btn().click(); await sleep(150);
+        const okb = document.getElementById('conf-ok'); if (okb) okb.click(); await sleep(250);
+        ok('end fight: End ends it', state.combatants.length === 0 && !state.activeCombatantId, JSON.stringify([state.combatants.length, state.activeCombatantId]));
+        sktUndo(); await sleep(250);
+        ok('end fight: undo brings the fight back', state.combatants.length === 4 && state.combatants.some(x => x.id === 'g772'), state.combatants.length);
+      } catch(e){ ok('end fight: round 772 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { const m = document.querySelector('#conf-cancel'); if (m) m.click(); document.body.classList.remove('player-mode'); state.party = JSON.parse(party0); state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; save(); try { panelDefs.turnview._render(); panelDefs.combat._render(); } catch(e){} await sleep(60); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
