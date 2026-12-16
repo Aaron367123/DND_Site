@@ -1587,11 +1587,25 @@ registerPanel('battlemap',{
     if (!kids.length) return false;
     // (wrapped: starting below the first row's bottom — a slider sits lower
     // in its row than the buttons, and isn't on a row of its own for that)
-    const top = Math.min(...kids.map(k => k.offsetTop));
-    const row1 = Math.max(...kids.filter(k => k.offsetTop <= top + 4).map(k => k.offsetTop + k.offsetHeight));
-    const wraps = kids.some(k => k.offsetTop >= row1);
-    tb.classList.toggle('compact', wraps);
-    return wraps;
+    const wrapped = () => {
+      const ks = [...tb.children].filter(k => k.offsetParent && k.offsetWidth);
+      const top = Math.min(...ks.map(k => k.offsetTop));
+      const row1 = Math.max(...ks.filter(k => k.offsetTop <= top + 4).map(k => k.offsetTop + k.offsetHeight));
+      return ks.some(k => k.offsetTop >= row1);
+    };
+    // One word at a time, the least needed first, Fog's last: all of them
+    // went at once, and at the usual 680 px Fog was a bare moon with room to
+    // spare for its word (the tool DMs found hardest to find their way in).
+    tb.querySelectorAll('.bt-drop').forEach(x => x.classList.remove('bt-drop'));
+    if (!wrapped()) return false;
+    const order = ['tool-erase', 'tool-ruler', 'tool-draw', 'map-menu', 'dm-sight', 'tool-area', 'tool-build', 'fog-toggle'];
+    const rank = x => order.indexOf(x.dataset.mact);   // (+ PC / + NPC, not listed: to their short words first)
+    const btns = [...tb.querySelectorAll('.btn')].filter(x => x.querySelector('.bt-l'))
+      .sort((x, y) => rank(x) - rank(y));
+    for (const x of btns){ x.classList.add('bt-drop'); if (!wrapped()) return true; }
+    tb.querySelectorAll('.bt-drop').forEach(x => x.classList.remove('bt-drop'));
+    tb.classList.add('compact');
+    return true;
   },
   _updateUndoButtons(){
     const b = this._body; if (!b) return;

@@ -35697,6 +35697,28 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('read in, worked out: round 774 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { if (ls0 != null) localStorage.setItem('skt-party-v1', ls0); state.party = keepP; save(); await sleep(60); }
     }
+    // -- Round 775: the map toolbar drops its words one at a time, the least needed first and Fog's last. All went at once when the row would wrap: at the usual 680 px Fog was a bare moon with room for its word. One row wherever it fits --
+    if (!PLAYER){
+      const B = panelDefs.battlemap; let w = null, w0 = null;
+      try {
+        openPanel('battlemap'); await sleep(300);
+        w = B._body.closest('.window'); w0 = [w.style.width, w.style.height];
+        const tb = () => B._body.querySelector('.map-toolbar');
+        const shows = mact => { const b = tb().querySelector('[data-mact="' + mact + '"] .bt-l'); return !!b && getComputedStyle(b).display !== 'none'; };
+        const oneRow = () => { const ks = [...tb().children].filter(k => k.offsetParent && k.offsetWidth); const top = Math.min(...ks.map(k => k.offsetTop)); return ks.every(k => k.offsetTop < top + 20); };
+        const at = async px => { w.style.width = px + 'px'; w.style.height = '520px'; B._fitToolbar(); await sleep(150); B._fitToolbar(); await sleep(50); };
+        await at(1400);
+        ok('map toolbar wide: every word', shows('tool-erase') && shows('fog-toggle') && !tb().classList.contains('compact') && oneRow(), tb().className);
+        await at(680);
+        ok('map toolbar 680 px: Fog keeps its word, one row', shows('fog-toggle') && oneRow(), JSON.stringify([shows('fog-toggle'), oneRow()]));
+        ok('map toolbar 680 px: the least needed went first (Erase’s word)', !shows('tool-erase'), '');
+        const pc = tb().querySelector('[data-mact="add-pc"], .btn .bt-s'); const bs = pc && pc.closest('.btn').querySelector('.bt-s');
+        ok('map toolbar 680 px: + PC down to its short word, not blank', !bs || (bs.closest('.btn').textContent.trim().length > 0 && (getComputedStyle(bs).display !== 'none' || getComputedStyle(bs.closest('.btn').querySelector('.bt-l')).display !== 'none')), bs && bs.closest('.btn').outerHTML.slice(0, 120));
+        await at(360);
+        ok('map toolbar narrow (no room even for pictures alone): every word gone, as before', tb().classList.contains('compact') && !shows('fog-toggle') && !tb().querySelector('.bt-drop'), tb().className);
+      } catch(e){ ok('map toolbar: round 775 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { if (w && w0){ w.style.width = w0[0]; w.style.height = w0[1]; } try { B._fitToolbar(); } catch(e){} await sleep(60); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

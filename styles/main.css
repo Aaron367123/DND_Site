@@ -2746,6 +2746,8 @@ body.player-mode #campaign-btn{display:none !important}
 .bt-s{display:none}
 /* the map's toolbar when its row would wrap: pictures, not words (see _fitToolbar) */
 .map-toolbar.compact .bt-l{display:none}
+.map-toolbar .bt-drop .bt-l{display:none}
+.map-toolbar .bt-drop .bt-s{display:inline}
 .map-toolbar.compact .bt-s{display:inline}
 .map-party-icon{display:inline-flex;width:14px;height:14px;align-items:center;justify-content:center;flex-shrink:0;line-height:1}
 .map-party-icon img{width:100%;height:100%;object-fit:cover;border-radius:50%}
