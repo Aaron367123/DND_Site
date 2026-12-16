@@ -1016,6 +1016,8 @@ function paMyToken(){
 // your turn zoom in until a square is big enough to put a finger on. Only
 // in: a player who has zoomed in further keeps their zoom.
 const PA_MIN_SQUARE = 32;
+// A map square on the screen, in px (Infinity with no map to measure).
+function paSquarePx(){ const B = panelDefs.battlemap; if (!B || typeof B._screenScale !== 'function' || typeof B._csScreen !== 'function') return Infinity; const v = B._csScreen() * B._screenScale(); return v > 0 ? v : Infinity; }
 function paCenterOnMe(smooth, zoomIn){
   const t = paMyToken(); if (!t) return false;
   return paCenterOnToken(t, smooth, zoomIn);
@@ -1082,7 +1084,10 @@ function paWatchMap(host){
       // later only follows, at the zoom they have.
       const settling = !paMapHeld && Date.now() - paMapOpened < 15000;
       if (k !== paMapLast) paCenterOnMe(paMapLast != null, paMapLast == null && settling);
-      else if (settling && (paMyOffset() || 0) > 8) paCenterOnMe(false, true);
+      // (or the map fitted itself to the phone after that first centring:
+      // the 60 ms one found 93 px squares, the fit then made them 14.5, and
+      // Kael opened his turn on nine tokens a fingertip wide)
+      else if (settling && ((paMyOffset() || 0) > 8 || paSquarePx() < PA_MIN_SQUARE)) paCenterOnMe(false, true);
     }, 120);
   });
   paMapObs.observe(box, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });

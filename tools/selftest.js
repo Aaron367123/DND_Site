@@ -41043,6 +41043,28 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){ ok('effects label: round 770 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
         finally { if (me && me.sheet){ const v = JSON.parse(st0); if (v == null) delete me.sheet.states; else me.sheet.states = v; } paTab = tab0; paRender(); await sleep(100); }
       }
+      // -- Round 773: the phone map opens on you at a square a finger can use, even when the map fits itself to the screen after that first centring (it found 93 px squares at 60 ms, the fit then made them 14.5, and Kael opened his turn on nine tokens a fingertip wide). Once the player touches the map, their zoom is theirs --
+      if (PLAYER){
+        const tab0 = paTab; let mv = null;
+        try {
+          paTab = 'map'; paRender(); await sleep(1200);
+          const B = panelDefs.battlemap;
+          ok('open on me: a token of mine to open on', !!paMyToken(), '');
+          // (in the middle of the map, where it can be centred; the fixture's is by the edge, always off centre)
+          const t = paMyToken(); if (t){ mv = { t, x: t.x, y: t.y }; t.x = Math.round(B._bgMapNaturalW / 2); t.y = Math.round(B._bgMapNaturalH / 2); B._render(); await sleep(900); }
+          const sh = []; 
+          // The late fit: the map shrinks to the phone while the view is still settling.
+          B._applyViewScale((B._viewScale || 1) * 14 / Math.max(1, paSquarePx())); B._isFitted = true; paCenterOnMe(false, false); // (still centred, as Kael was: only the size is wrong)
+          sh.push(Math.round(paMyOffset() || 0)); await sleep(700);
+          ok('open on me: a late fit gets zoomed back to a finger-sized square', paSquarePx() >= PA_MIN_SQUARE - 0.5, paSquarePx().toFixed(1) + ' (off centre after the fit: ' + sh[0] + ')');
+          // Now the player pinches out themselves: theirs.
+          document.querySelector('#pa-screen .pa-mount').dispatchEvent(new Event('touchstart', { bubbles: true }));
+          B._applyViewScale((B._viewScale || 1) * 10 / Math.max(1, paSquarePx()));
+          await sleep(700);
+          ok('open on me: after a touch the player’s own zoom stays', paSquarePx() < PA_MIN_SQUARE - 5, paSquarePx().toFixed(1));
+        } catch(e){ ok('open on me: round 773 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+        finally { if (mv){ mv.t.x = mv.x; mv.t.y = mv.y; try { panelDefs.battlemap._render(); } catch(e){} } paTab = tab0; paRender(); await sleep(150); }
+      }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone
