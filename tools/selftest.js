@@ -26283,11 +26283,11 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const tb = () => B._body.querySelector('.map-toolbar');
         const oneRow = () => { const k = [...tb().children].filter(x => x.offsetParent && x.offsetWidth); const t = Math.min(...k.map(x => x.offsetTop)); const r1 = Math.max(...k.filter(x => x.offsetTop <= t + 4).map(x => x.offsetTop + x.offsetHeight)); return k.every(x => x.offsetTop < r1); };
         w.style.width = '680px'; await sleep(250);
-        ok('680px: one row, Undo to ⚙ on it', oneRow() && tb().classList.contains('compact'), JSON.stringify({ h: tb().offsetHeight, compact: tb().classList.contains('compact') }));
+        ok('680px: one row, Undo to ⚙ on it (the least-needed words dropped; round 775)', oneRow() && !!tb().querySelector('.bt-drop'), JSON.stringify({ h: tb().offsetHeight, compact: tb().classList.contains('compact') }));
         const er = B._body.querySelector('[data-mact="tool-erase"]');
         ok('…the tools as pictures, each still named in its title', er.querySelector('.bt-l').offsetWidth === 0 && er.querySelector('.ico') && /Erase/i.test(er.title), er.title);
         B._render(); await sleep(120);
-        ok('…and after a redraw too', oneRow() && tb().classList.contains('compact'));
+        ok('…and after a redraw too', oneRow() && !!tb().querySelector('.bt-drop'));
         w.style.width = '1300px'; await sleep(250);
         ok('1300px: the words back', !tb().classList.contains('compact') && B._body.querySelector('[data-mact="tool-erase"] .bt-l').offsetWidth > 0 && oneRow());
       } catch(e){ ok('round 515 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }

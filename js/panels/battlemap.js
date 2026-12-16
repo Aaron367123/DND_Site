@@ -6684,6 +6684,15 @@ registerPanel('battlemap',{
     if (this._modeHint && !this._modeHint.isConnected) (b.querySelector('.bm-main') || b).appendChild(this._modeHint);
     this._setupMap();
     this._fitToolbar();
+    // And again when the row itself wraps with the window the same width:
+    // the zoom going from 22% to 160% widened it after the fit above, and
+    // with the words now dropped one at a time there's little to spare.
+    // Height only (a row more or less); the window's width has its own.
+    if (typeof ResizeObserver === 'function'){
+      if (this._tbObs) this._tbObs.disconnect();
+      const tbEl = b.querySelector('.map-toolbar');
+      if (tbEl){ let last = tbEl.offsetHeight; this._tbObs = new ResizeObserver(() => { if (tbEl.offsetHeight === last) return; this._fitToolbar(); last = tbEl.offsetHeight; }); this._tbObs.observe(tbEl); }
+    }
     // Restore scroll on the freshly-mounted #map-scroll so cursor-centered
     // wheel-zoom doesn't reset to top-left when the debounced re-render fires.
     const newScroll = b.querySelector('#map-scroll');
