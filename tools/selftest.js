@@ -40978,6 +40978,18 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){ ok('put on map: round 769 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
         finally { B._tokens = T0; try { B._render(); } catch(e){} paTab = tab0; paRender(); await sleep(100); }
       }
+      // -- Round 770: your own sheet's effect switches (Barkskin, Guidance…, most of them off) sat under "Active effects", which read as all of them at work. On your own sheet: "Effects: tap one when it's on"; someone else's, showing only what's on, keeps "Active effects" --
+      if (PLAYER){
+        const tab0 = paTab, me = typeof paPc === 'function' ? paPc() : null, st0 = me && me.sheet ? JSON.stringify(me.sheet.states || null) : null;
+        try {
+          if (me && me.sheet) me.sheet.states = [{ key: 'r770', label: 'R770 Ward', desc: 'A test.', on: false }];
+          paTab = 'you'; paRender(); await sleep(900);
+          const lab = document.querySelector('.cs-states > .cb-dim');
+          const offs = document.querySelectorAll('.cs-states .cs-stbtn:not(.on)').length;
+          ok('effects label: your own sheet says they are switches (' + offs + ' off)', !!lab && lab.textContent === 'Effects: tap one when it’s on', lab ? lab.textContent : 'no effects on this sheet');
+        } catch(e){ ok('effects label: round 770 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+        finally { if (me && me.sheet){ const v = JSON.parse(st0); if (v == null) delete me.sheet.states; else me.sheet.states = v; } paTab = tab0; paRender(); await sleep(100); }
+      }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone
