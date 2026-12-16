@@ -35580,6 +35580,36 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         try { B._saveMap(); B._render(); } catch(e){} closePanel('battlemap');
       }
     }
+    // -- Round 767: the line under the map says what the tool that's out does: it said "Drag tokens · Right-click for options" under a pencil, a wall or a ruler. Draw, Erase, Ruler, an Area, each thing Build lays (a wall, a light, rough ground), and Esc to stop --
+    if (!PLAYER){
+      const B = panelDefs.battlemap, T0 = B._tool, S0 = B._tplShape, FT = B._fogTool;
+      try {
+        openPanel('battlemap'); await sleep(400);
+        B._tool = ''; B._fogTool = false; B._render(); await sleep(150);
+        const hint = () => (B._body.querySelector('.map-foot-hint') || {}).textContent || '';
+        const click = a => { const el = B._body.querySelector('[data-mact="' + a + '"]'); if (el) el.click(); return !!el; };
+        ok('tool hint: nothing out, the usual line', /^Drag tokens/.test(hint()), hint());
+        click('tool-draw'); await sleep(120);
+        ok('tool hint: Draw', /^Drawing: drag on the map · Esc to stop$/.test(hint()), hint());
+        click('tool-erase'); await sleep(120);
+        ok('tool hint: Erase', /^Erasing: swipe across/.test(hint()), hint());
+        click('tool-ruler'); await sleep(120);
+        ok('tool hint: Ruler', /^Measuring: drag/.test(hint()), hint());
+        click('tool-area'); await sleep(120);
+        ok('tool hint: an Area', /^Area: click the map, or press a creature/.test(hint()), hint());
+        click('tool-build'); await sleep(150);
+        const sel = B._body.querySelector('#tpl-shape');
+        ok('tool hint: Build, a wall', /^Building: drag from one end of the wall/.test(hint()), hint());
+        sel.value = 'lamp'; sel.dispatchEvent(new Event('change', { bubbles: true })); await sleep(80);
+        ok('tool hint: a light, as soon as it’s chosen', /^Building: click to place a light/.test(hint()), hint());
+        sel.value = 'terrain'; sel.dispatchEvent(new Event('change', { bubbles: true })); await sleep(80);
+        ok('tool hint: rough ground', /drag a box over the rough ground/.test(hint()), hint());
+        B._body.closest('.window').classList.add('focused');
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await sleep(150);
+        ok('tool hint: Esc, the tool down, the usual line back', !B._tool && /^Drag tokens/.test(hint()), JSON.stringify([B._tool, hint()]));
+      } catch(e){ ok('tool hint: round 767 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { B._tool = T0; B._tplShape = S0; B._fogTool = FT; try { B._render(); } catch(e){} closePanel('battlemap'); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

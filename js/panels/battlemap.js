@@ -6591,7 +6591,7 @@ registerPanel('battlemap',{
       // can't.
       // What THIS screen can do: right-click options are the DM's (a
       // player's right-click does nothing), and the TV moves no one.
-      +'<span class="map-foot-hint" style="font-size:var(--fs-2xs);color:var(--text-dim)">'+(!document.body.classList.contains('player-mode') ? (this._fogTool && this._fog !== null ? 'Painting the fog · Esc or Done to move tokens again' : 'Drag tokens · Right-click for options · Hold to ping')
+      +'<span class="map-foot-hint" style="font-size:var(--fs-2xs);color:var(--text-dim)">'+(!document.body.classList.contains('player-mode') ? this._toolHint()
           : (typeof paPc === 'function' && paPc()) ? 'Drag your token · Click a token to see it · Hold to ping' : 'Hold to ping')+'</span>'
       // …and the one a phone can do, which nobody would find on their own.
       +'<span class="map-foot-touch" style="font-size:var(--fs-2xs);color:var(--text-dim)">'+(!document.body.classList.contains('player-mode') ? 'Hold a token for its options · the map to ping' : 'Hold a finger on the map to ping')+'</span>'
@@ -6734,6 +6734,7 @@ registerPanel('battlemap',{
       const s = this._body.querySelector('#tpl-wrap-s'); if (s) s.style.display = this._tplHas(tplSel.value, 'size') ? 'inline-flex' : 'none';
       const c = this._body.querySelector('#tpl-color'); if (c) c.style.display = this._tplHas(tplSel.value, 'colour') ? '' : 'none';
       this._renderAreas();
+      const hn = this._body.querySelector('.map-foot-hint'); if (hn && !document.body.classList.contains('player-mode')) hn.textContent = this._toolHint();
     };
     // A redraw (another device moved a token) rebuilds the stage: the ruler's
     // line comes back rather than vanishing under the player's finger.
@@ -8779,6 +8780,26 @@ registerPanel('battlemap',{
       + b('fog-hide-all', false, 'Hide all', 'Cover the whole map again')
       + '<button class="btn primary" data-mact="fog-toggle" title="Stop painting (Esc)">Done</button>'
       + '</div>';
+  },
+  // The DM's line under the map: what a press or a drag does with the tool
+  // that's out, and the way out. It said "Drag tokens · Right-click for
+  // options" whatever was out, under a pencil or a wall.
+  _toolHint(){
+    if (this._fogTool && this._fog !== null) return 'Painting the fog · Esc or Done to move tokens again';
+    const sh = this._tplShape;   // (not the menu: this runs while the toolbar is redrawn, the old menu still up)
+    switch (this._tool){
+      case 'draw':  return 'Drawing: drag on the map · Esc to stop';
+      case 'erase': return 'Erasing: swipe across a drawing or a token · Esc to stop';
+      case 'ruler': return 'Measuring: drag from one point to another · Esc to stop';
+      case 'align': return 'Align: click two corners of one printed square · Esc to stop';
+      case 'area':
+        if (sh === 'wall' || sh === 'door') return 'Building: drag from one end of the ' + sh + ' to the other · click one for its options · Esc to stop';
+        if (sh === 'lamp')    return 'Building: click to place a light · drag one to move it · Esc to stop';
+        if (sh === 'terrain') return 'Building: drag a box over the rough ground · click one for its options · Esc to stop';
+        if (sh === 'note')    return 'Building: click to leave a note only you see · Esc to stop';
+        return 'Area: click the map, or press a creature, to drop it · drag it to move, its dot to turn · Esc to stop';
+    }
+    return 'Drag tokens · Right-click for options · Hold to ping';
   },
   // A brush of radius r covers a (2r−1)-square block: "3×3".
   _fogSizeWords(r){ const n = 2 * (r || 1) - 1; return n + '×' + n; },
