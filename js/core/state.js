@@ -149,6 +149,8 @@ function loadDomain(domain, opts){
       migratePartyHpManual();
       migratePartyDetailTraits();
       migratePartyEdition();
+      // (worked out by this build's rules, in memory: see sktStatesSyncAll)
+      if (typeof sktStatesSyncAll === 'function'){ try { sktStatesSyncAll({ quiet: true }); } catch(e){} }
       if (!remote) reconcilePcHp();
     }else if(domain==='combat'){
       const r=localStorage.getItem(COMBAT_KEY);

@@ -35663,6 +35663,40 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('end fight: round 772 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { const m = document.querySelector('#conf-cancel'); if (m) m.click(); document.body.classList.remove('player-mode'); state.party = JSON.parse(party0); state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; save(); try { panelDefs.turnview._render(); panelDefs.combat._render(); } catch(e){} await sleep(60); }
     }
+    // -- Round 774: party data read in (opening the app, another device's change) is worked out by this build's rules, in memory, without a save. A phone only showing Kael showed his sheet as an older build had it: concentrating on Pass without Trace, Stealth +6 not +16, the switch gone. Nothing written back: the next save stores it --
+    if (!PLAYER){
+      const keepP = state.party, ls0 = localStorage.getItem('skt-party-v1');
+      try {
+        const R24 = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'r774', species: 'Human', cls: 'Druid', level: 3, cantrips: ['Guidance', 'Shillelagh'], spells: ['Pass without Trace'] });
+        const p = { id: 'r774', name: 'r774', build: b };
+        Object.assign(p, sktComputeCharacter(JSON.parse(JSON.stringify(b)), R24, p), { id: 'r774' });
+        const sk0 = p.sheet.skills ? p.sheet.skills.stealth : p.skills.stealth;
+        // As an older build left it: concentrating on the spell, its numbers worked out before that.
+        p.concentration = 'Pass without Trace'; p.rulesRev = '2026-01-01a';
+        const raw = JSON.stringify([p]);
+        localStorage.setItem('skt-party-v1', raw);
+        loadDomain('party', { remote: true });
+        const q = state.party.find(x => x.id === 'r774'), st = q && ((q.sheet || {}).states || []).find(s => s.key === 'Pass without Trace');
+        const sk = q && (q.sheet.skills ? q.sheet.skills.stealth : q.skills.stealth);
+        ok('read in, worked out: concentrating on Pass without Trace switches it on', !!st && st.on, JSON.stringify(st && [st.key, st.on]));
+        ok('read in, worked out: Stealth +10 with it', sk === sk0 + 10, JSON.stringify([sk0, sk]));
+        ok('read in, worked out: in memory only, nothing written back', localStorage.getItem('skt-party-v1') === raw, '');
+        // The rules not loaded yet (a phone just opened): worked out once they are, still without a save.
+        const rdy = _sktRulesReady['2024'], cch = _sktRulesCache['2024'];
+        try {
+          delete _sktRulesReady['2024']; delete _sktRulesCache['2024'];
+          p.rulesRev = '2026-01-01a'; const raw2 = JSON.stringify([p]); localStorage.setItem('skt-party-v1', raw2);
+          loadDomain('party', { remote: true });
+          for (let i = 0; i < 60 && !_sktRulesReady['2024']; i++) await sleep(100);
+          await sleep(300);
+          const q2 = state.party.find(x => x.id === 'r774');
+          ok('read in before the rules: worked out when they arrive', !!q2 && q2.rulesRev === SKT_RULES_REV, q2 && q2.rulesRev);
+          ok('read in before the rules: still nothing written back', localStorage.getItem('skt-party-v1') === raw2, '');
+        } finally { if (!_sktRulesReady['2024']) _sktRulesReady['2024'] = rdy; if (!_sktRulesCache['2024']) _sktRulesCache['2024'] = cch; }
+      } catch(e){ ok('read in, worked out: round 774 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { if (ls0 != null) localStorage.setItem('skt-party-v1', ls0); state.party = keepP; save(); await sleep(60); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

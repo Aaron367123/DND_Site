@@ -2279,7 +2279,14 @@ function sktPassiveGrants(text){
 // reach every saved character.
 const SKT_RULES_REV = '2026-12-11a';
 let _sktStatesBusy = false;
-function sktStatesSyncAll(){
+// quiet: work them out in memory and redraw, without saving: when party data
+// is read in (opening the app, another device's change). A phone only showing
+// Kael never saved, so it showed his sheet as an older build worked it out:
+// concentrating on Pass without Trace, and Stealth +6, not +16, with the
+// switch gone. Writing it back from there could cross someone's change in
+// flight; the next save stores it.
+function sktStatesSyncAll(opts){
+  const quiet = !!(opts && opts.quiet);
   if (_sktStatesBusy || typeof state === 'undefined' || !Array.isArray(state.party)) return;
   _sktStatesBusy = true;
   try {
@@ -2288,13 +2295,19 @@ function sktStatesSyncAll(){
       if ((p.rulesRev || '') >= SKT_RULES_REV && (p.sheet.stateSig || '') === sktStateSig(p)) return;
       const ed = (p.build.edition || p.rules) === '2014' ? '2014' : '2024';
       const R = _sktRulesReady[ed];
-      if (!R){ if (!_sktRulesCache[ed]) sktRulesLoad(ed).then(() => typeof save === 'function' && save(), () => {}); return; }
+      if (!R){ if (!_sktRulesCache[ed]) sktRulesLoad(ed).then(() => quiet ? (sktStatesSyncAll({ quiet: true }), _sktStatesRedraw()) : typeof save === 'function' && save(), () => {}); return; }
       const rec = sktComputeCharacter(JSON.parse(JSON.stringify(p.build)), R, p);
       Object.assign(p, rec, { id: p.id, portrait: p.portrait });
       const ci = typeof _findCombatantForPartyMember === 'function' ? _findCombatantForPartyMember(p) : -1;
       if (ci >= 0 && state.combatants[ci]) state.combatants[ci].ac = p.ac;
     });
   } finally { _sktStatesBusy = false; }
+}
+
+// After a quiet working-out that waited for the rules: what shows a character.
+function _sktStatesRedraw(){
+  try { if (typeof paRender === 'function' && document.body.classList.contains('player-mode')) paRender(); } catch(e){}
+  ['party', 'combat', 'turnview'].forEach(id => { const d = typeof panelDefs !== 'undefined' && panelDefs[id]; if (d && d._body && typeof d._render === 'function'){ try { d._render(); } catch(e){} } });
 }
 
 // Advantage on saving throws a trait or feat gives, read from its text, the
