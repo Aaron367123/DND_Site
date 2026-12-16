@@ -35610,6 +35610,26 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('tool hint: round 767 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { B._tool = T0; B._tplShape = S0; B._fogTool = FT; try { B._render(); } catch(e){} closePanel('battlemap'); }
     }
+    // -- Round 771: Turn View's header shows who's acting by their picture (a character's portrait, a monster's art), as the tracker and the party card do; it was always the first letter ("K" for Kael). No picture, the letter still --
+    if (!PLAYER){
+      const party0 = JSON.stringify(state.party), cb0 = JSON.stringify(state.combatants || []), act0 = state.activeCombatantId;
+      try {
+        state.party = [{ id: 'k771', name: 'K771 Kael', cls: 'ranger', level: 6, hp: 52, hpMax: 52, ac: 15, icon: 'img/r771-kael.webp', abilities: { str: 14, dex: 17, con: 15, int: 10, wis: 14, cha: 8 } }];
+        state.combatants = [{ id: 'k771', name: 'K771 Kael', isPC: true, hp: 52, hpMax: 52, ac: 15, initiative: 20 },
+                            { id: 'g771', name: 'G771 Ghoul', hp: 22, hpMax: 22, ac: 12, initiative: 10, portrait: 'img/bestiary/tokens/r771-ghoul.webp' },
+                            { id: 'x771', name: 'X771 Thing', hp: 9, hpMax: 9, ac: 10, initiative: 5 }];
+        state.activeCombatantId = 'k771'; save(); openPanel('turnview'); await sleep(200);
+        const TV = panelDefs.turnview, av = () => TV._body.querySelector('.tv-avatar');
+        const see = async id => { state.activeCombatantId = id; TV._render(); await sleep(80); return av(); };
+        let a = await see('k771');
+        ok('tv avatar: a character’s portrait, not their first letter', !!a && a.classList.contains('has-pic') && !!a.querySelector('img') && /r771-kael/.test(a.querySelector('img').getAttribute('src') || ''), a && a.innerHTML.slice(0, 160));
+        a = await see('g771');
+        ok('tv avatar: a monster’s art', !!a && !!a.querySelector('img') && /r771-ghoul/.test(a.querySelector('img').getAttribute('src') || ''), a && a.innerHTML.slice(0, 160));
+        a = await see('x771');
+        ok('tv avatar: nothing to show, the letter', !!a && !a.querySelector('img') && a.textContent.trim() === 'X', a && a.innerHTML.slice(0, 160));
+      } catch(e){ ok('tv avatar: round 771 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.party = JSON.parse(party0); state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; save(); try { panelDefs.turnview._render(); } catch(e){} await sleep(60); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

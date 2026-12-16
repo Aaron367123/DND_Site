@@ -2877,8 +2877,16 @@ registerPanel('turnview', {
              >${esc(a.name)}<span class="tv-rx-src">${esc(this._actShort(a))}</span></button>`;
       }).join('')}</div>` : ''}
       ${sel ? this._renderActDetail(c, sel) : ''}`;
+    // Their picture, as the tracker's row and the party card have it (a
+    // character's portrait, a monster's art); the first letter when there's
+    // none. Kael was a "K" here beside his portrait everywhere else.
+    const pic = (() => {
+      const pc0 = c.isPC ? (state.party || []).find(x => x.id === c.id) : null;
+      const src = String(c.portrait || (pc0 && typeof sktPcIcon === 'function' ? sktPcIcon(pc0) : '') || '');
+      return /^(data:image\/|img\/|https?:\/\/)/.test(src) && typeof renderIcon === 'function' ? renderIcon(src, c.name) : '';
+    })();
     return `<div class="tv-actor-head">
-        <div class="tv-avatar">${esc(String(c.name || '?').trim().charAt(0).toUpperCase())}</div>
+        <div class="tv-avatar${pic ? ' has-pic' : ''}">${pic || esc(String(c.name || '?').trim().charAt(0).toUpperCase())}</div>
         <div class="tv-actor-id">
           <div class="tv-actor-name">${esc(c.name)}</div>
           <div class="tv-actor-sub">${esc(sub)}</div>
