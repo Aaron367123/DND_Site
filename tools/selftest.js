@@ -41270,10 +41270,11 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       }
       // -- Round 782: Lucky on the sheet. A Luck Point after a d20 rolled straight: another d20, the higher kept, the point spent. Kael had 3 and nothing on the sheet spent one. With My dice it asks for the second die only, and spends nothing until it's in --
       if (PLAYER){
-        const tab0 = paTab, me = paPc(), rs0 = me ? JSON.stringify(me.resources || []) : null, mode0 = CS.mode, own0 = csOwnDice();
+        const tab0 = paTab, me = paPc(), rs0 = me ? JSON.stringify(me.resources || []) : null; let mode0 = null, own0 = null;
         try {
           me.resources = (me.resources || []).filter(x => x.name !== 'Luck Points').concat([{ name: 'Luck Points', type: 'pool', current: 2, max: 3, recharge: 'long' }]);
           paTab = 'you'; paRender(); await sleep(700);
+          mode0 = CS && CS.mode; own0 = csOwnDice();
           { const t = document.querySelector('[data-cs-tab="abilities"]'); if (t) t.click(); await sleep(300); }
           if (csOwnDice()) { document.querySelector('#cs-root [data-cs="owndice"]').click(); await sleep(150); }
           CS.mode = 'normal'; csRender(); await sleep(150);
@@ -41308,7 +41309,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
             ok('lucky, my dice: the typed 16 kept, a point spent', CS.log[0].natural === 16 && JSON.stringify(CS.log[0].rolls) === '[5,16]' && lp() === 1, JSON.stringify([CS.log[0].rolls, lp()]));
           } finally { window.csD = realD; }
         } catch(e){ ok('lucky: round 782 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
-        finally { const p = paPc(); if (p) p.resources = JSON.parse(rs0); CS.mode = mode0; if (csOwnDice() !== own0){ const b = document.querySelector('#cs-root [data-cs="owndice"]'); if (b) b.click(); } CS.pending = null; paTab = tab0; paRender(); await sleep(100); }
+        finally { const p = paPc(); if (p) p.resources = JSON.parse(rs0); if (CS && mode0) CS.mode = mode0; if (own0 != null && csOwnDice() !== own0){ const b = document.querySelector('#cs-root [data-cs="owndice"]'); if (b) b.click(); } if (CS) CS.pending = null; paTab = tab0; paRender(); await sleep(100); }
       }
   }
 
