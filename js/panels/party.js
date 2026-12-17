@@ -2287,9 +2287,6 @@ registerPanel('party',{
       + '<span class="char-proll-l">' + esc(r.label) + '</span><b>' + esc(String(r.total)) + '</b></button>';
   },
 
-
-
-
   // "2 to choose" on a card: the open choices on that character's sheet.
   _todoChip(c){
     if (!c || !c.build || c.foe || typeof cbTodoFor !== 'function' || typeof _sktRulesReady === 'undefined') return '';
