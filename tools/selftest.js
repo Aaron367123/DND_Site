@@ -35721,7 +35721,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
     }
     // -- Round 776: Escape closes a pop-up window as its Cancel does. The Ask the players to roll window stayed up through Escape. A fallback presses the window's own Cancel/Close when its own handlers left it open; a confirm on top closes alone; a window with no way out is left alone --
     if (!PLAYER){
-      const esc = async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(120); };
+      const esc = async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(120); };   // (from the page, as a key is: a handler reads e.target.closest)
       try {
         openPanel('combat'); await sleep(200);
         const askBtn = panelDefs.combat._body.querySelector('[data-act="ask-init"]');
