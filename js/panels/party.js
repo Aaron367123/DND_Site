@@ -380,6 +380,11 @@ registerPanel('party',{
         // The buttons as one group, so on a narrow card they drop below the
         // name together instead of squeezing it to "Na…".
         +'<div class="char-header-btns">'
+        // What the player still has to choose on their sheet (a spell, a
+        // mastery, a leftover feat): their phone says so, this card didn't,
+        // and the DM couldn't see who had something waiting. Beside Sheet,
+        // where there's room: under the name it pushed the card down a row.
+        +(!((c.level || 1) < 20 && +c.levelTo > (c.level || 1)) ? this._todoChip(c) : '')
         +'<button class="char-sheet-btn" data-act="open-sheet" data-idx="'+i+'" title="Open the full character sheet">Sheet</button>'
         +'<button class="char-combat-btn'+(inCombat?' in-combat':'')+'" data-act="toggle-combat" data-idx="'+i+'" title="'+(inCombat?'Remove from combat':'Add to combat')+'">'
           +(inCombat?'⚔ In':'+ ⚔')
@@ -2284,7 +2289,17 @@ registerPanel('party',{
 
 
 
-
+
+  // "2 to choose" on a card: the open choices on that character's sheet.
+  _todoChip(c){
+    if (!c || !c.build || c.foe || typeof cbTodoFor !== 'function' || typeof _sktRulesReady === 'undefined') return '';
+    const ed = (c.build.edition || c.rules) === '2014' ? '2014' : '2024', R = _sktRulesReady[ed];
+    // (the rules aren't loaded on the DM's screen until a sheet opens: load
+    // them once, quietly, and draw the cards again)
+    if (!R){ this._todoLoad = this._todoLoad || {}; if (!this._todoLoad[ed] && typeof sktRulesLoad === 'function'){ this._todoLoad[ed] = true; sktRulesLoad(ed).then(() => { if (this._body) this._render(); }, () => {}); } return ''; }
+    const t = cbTodoFor(c.build, R, c); if (!t || !t.length) return '';
+    return '<span class="char-lvlready char-todo" title="' + esc('Waiting on the player, from their sheet: ' + t.map(x => x.what).join('; ')) + '">' + t.length + ' to choose</span>';
+  },
   _iconPicker(i){
     return '<div class="icon-picker" data-picker="'+i+'">'
       +'<button class="icon-upload-btn" data-act="upload-icon" data-idx="'+i+'" title="Upload custom image">📷</button>'

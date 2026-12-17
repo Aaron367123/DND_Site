@@ -35766,6 +35766,36 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('always prepared: none picked twice, nothing said', !t2.some(w => /always prepared/.test(w)), JSON.stringify(t2));
       } catch(e){ ok('always prepared: round 779 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
     }
+    // -- Round 780: the DM's party card shows "N to choose" when the player has choices open on their sheet (a spell, a mastery, a leftover feat). Their phone said so; the card didn't, and the DM couldn't see who had something waiting. The rules load quietly for it --
+    if (!PLAYER){
+      const keepP = state.party;
+      try {
+        const R24 = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'R780 Cleric', cls: 'Cleric', subclass: 'Life', species: 'Human', level: 3 });
+        const sc = sktBuildSpellcasting(b, R24, sktBuildAbilities(b, R24)) || {}, want = +(sc.prepared || sc.spells || 4);
+        const always = sktBuildAlwaysPrepared(b, R24), pool = sktSpellOptions(R24, b, 1).map(o => o.name).filter(n => !always.includes(n));
+        b.cantrips = sktSpellOptions(R24, b, 0).map(o => o.name).slice(0, 3); b.spells = ['Bless'].concat(pool.slice(0, want - 1));
+        const mk = (id, bb) => { const p = { id, name: bb.name, build: bb }; Object.assign(p, sktComputeCharacter(JSON.parse(JSON.stringify(bb)), R24, p), { id }); return p; };
+        const p1 = mk('r780a', b), p2 = { id: 'r780b', name: 'R780 Plain', hp: 10, hpMax: 10, ac: 12 }, p3 = Object.assign(mk('r780c', Object.assign(JSON.parse(JSON.stringify(b)), { name: 'R780 Rival' })), { foe: true });
+        state.party = [p1, p2, p3]; save(); openPanel('party'); await sleep(200); panelDefs.party._render(); await sleep(150);
+        const want1 = cbTodoFor(p1.build, R24, p1) || [];
+                const chips = [...panelDefs.party._body.querySelectorAll('.char-todo')];
+        ok('party card: "N to choose" on the one with choices open, its count the sheet’s', chips.length === 1 && chips[0].textContent === want1.length + ' to choose' && want1.length >= 1, JSON.stringify([chips.map(c => c.textContent), want1.map(x => x.what)]));
+        ok('party card: its title says what', chips[0] && /Waiting on the player/.test(chips[0].title) && /Bless is always prepared already/.test(chips[0].title), chips[0] && chips[0].title);
+        ok('party card: none on a character without a build, nor on a rival (one chip in all)', chips.length === 1, chips.length);
+        // The DM's screen before any sheet opened: no rules yet. Loaded quietly, the cards drawn again.
+        const rdy = _sktRulesReady['2024'], cch = _sktRulesCache['2024'];
+        try {
+          delete _sktRulesReady['2024']; delete _sktRulesCache['2024']; panelDefs.party._todoLoad = {};
+          panelDefs.party._render(); await sleep(50);
+          const before = panelDefs.party._body.querySelectorAll('.char-todo').length;
+          for (let i = 0; i < 60 && !_sktRulesReady['2024']; i++) await sleep(100);
+          await sleep(300);
+          ok('party card: with no rules loaded yet, they load and the chip comes', before === 0 && panelDefs.party._body.querySelectorAll('.char-todo').length === 1, JSON.stringify([before, panelDefs.party._body.querySelectorAll('.char-todo').length]));
+        } finally { if (!_sktRulesReady['2024']) _sktRulesReady['2024'] = rdy; if (!_sktRulesCache['2024']) _sktRulesCache['2024'] = cch; }
+      } catch(e){ ok('party card: round 780 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.party = keepP; save(); try { panelDefs.party._render(); } catch(e){} await sleep(60); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
