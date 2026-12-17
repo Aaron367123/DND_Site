@@ -920,6 +920,16 @@ function csCleaveBtn(pc, a, i){
   if (CS.readOnly || !csHasCleave(pc, a)) return '';
   return '<button class="btn small cs-cleave' + (csCleaveArmed(Object.assign({}, a, { i })) ? ' active' : '') + '" data-cs-cleave="' + i + '" title="Cleave: one more attack at a creature within 5 ft of the one you hit, once a turn. Its damage is the weapon’s dice without your modifier">Cleave</button>';
 }
+// Graze (a weapon mastery): a miss still deals the ability modifier, of the
+// weapon's type. Turn View offered it; the sheet only said so.
+function csGrazeN(pc, a){
+  if (!a || a.spell || (typeof sktMasteryOf === 'function' ? sktMasteryOf(pc, a) : a.mastery) !== 'Graze') return 0;
+  return Math.max(0, typeof sktMasteryMod === 'function' ? sktMasteryMod(pc, a) : 0);
+}
+function csGrazeBtn(pc, a, i){
+  const n = CS.readOnly ? 0 : csGrazeN(pc, a); if (!n) return '';
+  return '<button class="btn small cs-cleave" data-cs-graze="' + i + '" title="Graze: you missed, and the target still takes ' + n + ' damage">Graze ' + n + '</button>';
+}
 function csCleaverSel(pc){
   const v = (pc.active || {})['Elemental Cleaver'] || '';
   if (CS.readOnly) return v ? '<span class="cs-chip">Cleaver: ' + csE(v) + '</span>' : '';
@@ -1115,7 +1125,7 @@ function csHandsHtml(pc, mode){
     + '<div class="cs-hand-b"><button class="btn cs-hand-hit" data-cs-atk="' + a.i + '"' + (econ ? ' data-cs-econ="' + econ + '"' : '') + '>' + csE(csSigned(parseInt(a.atkBonus, 10) || 0)) + ' <span>to hit</span></button>'
     + (a.damage ? '<button class="btn cs-hand-dmg" data-cs-dmg="' + a.i + '">' + (csCleaveArmed(a) ? csDmgHtml(csCleaveDmg(pc, a, csAtkDmg(pc, a, a.damage))) + ' <span>Cleave</span>' : csDmgHtml(csAtkDmg(pc, a, a.damage))) + '</button>' : '')
     + (a.versatile ? '<button class="btn cs-hand-dmg" data-cs-dmg2="' + a.i + '" title="Two-handed">' + csDmgHtml(csAtkDmg(pc, a, a.versatile)) + ' <span>two hands</span></button>' : '') + '</div>'
-    + (csAtkNotes(pc, a) || csCleaveBtn(pc, a, a.i) ? '<div class="cs-hand-x cb-dim">' + csCleaveBtn(pc, a, a.i) + csAtkNotes(pc, a) + '</div>' : '') + '</div>';
+    + (csAtkNotes(pc, a) || csCleaveBtn(pc, a, a.i) || csGrazeBtn(pc, a, a.i) ? '<div class="cs-hand-x cb-dim">' + csCleaveBtn(pc, a, a.i) + csGrazeBtn(pc, a, a.i) + csAtkNotes(pc, a) + '</div>' : '') + '</div>';
   const list = csHandRows(pc);
   const sel = list.length > 1 && !ro ? '<select class="cb-sel cs-hand-n" data-cs-hand aria-label="Main hand">' + list.map(a => '<option value="' + csE(a.name) + '"' + (a.i === main.i ? ' selected' : '') + '>' + csE(a.name) + '</option>').join('') + '</select>' : '';
   const per = sh.attacksPerAction > 1 && mode === 'act' ? ' <span>' + sh.attacksPerAction + ' attacks</span>' : '';
@@ -1180,7 +1190,7 @@ CS_TAB_RENDER.actions = pc => {
       + (/^[+-]?\d+$/.test(String(a.atkBonus || '').trim()) ? '<button class="btn small" data-cs-atk="' + i + '">' + csE(a.atkBonus) + '</button>' : '<span>' + csE(a.atkBonus || '') + '</span>')
       + (a.damage ? '<span class="cs-dmgs"><button class="btn small" data-cs-dmg="' + i + '">' + (csCleaveArmed(a) ? csDmgHtml(csCleaveDmg(pc, a, csAtkDmg(pc, a, a.damage))) + ' Cleave' : csDmgHtml(csAtkDmg(pc, a, a.damage))) + '</button>'
         + (a.versatile ? '<button class="btn small" data-cs-dmg2="' + i + '" title="Two-handed">' + csDmgHtml(csAtkDmg(pc, a, a.versatile)) + '</button>' : '') + '</span>' : '<span></span>')
-      + '<span class="cb-dim">' + csCleaveBtn(pc, a, i) + csAtkNotes(pc, a) + '</span></div>'; }).join('') + '</div>'
+      + '<span class="cb-dim">' + csCleaveBtn(pc, a, i) + csGrazeBtn(pc, a, i) + csAtkNotes(pc, a) + '</span></div>'; }).join('') + '</div>'
     : '<div class="cb-dim">No attacks recorded.</div>';
   // Levelled spells that attack or call for a save, as D&D Beyond lists them.
   const spl = [...new Set(sh.spells || [])].map(n => csSpell(n)).filter(s => s && s.level > 0 && ((s.spellAttack || []).length || (s.savingThrow || []).length) && csSpellDamage(s, s.level));
@@ -1660,6 +1670,13 @@ function csOnClick(e){
         detail: rs.map(r => r.detail + (rs.length > 1 && r.type ? ' ' + r.type : '')).join(' + '), type: [...new Set(rs.map(r => r.type).filter(Boolean))].join(' + '), crit });
       CS.lastCrCrit = null;
     }
+    return csRender();
+  }
+  if (d.csGraze != null){
+    const a = (pc.sheet.attacks || [])[+d.csGraze], n = csGrazeN(pc, a); if (!n) return;
+    const type = (/[a-z]{3,}.*$/i.exec(a.damage || '') || [''])[0];
+    CS.cleave = null; CS.lastAtkCrit = null;
+    csRollDamage(a.name + ' — Graze (a miss)', n + (type ? ' ' + type : ''), false);
     return csRender();
   }
   if (d.csCleave != null){

@@ -41176,6 +41176,25 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){ ok('cleave: round 777 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
         finally { if (me && me.sheet){ me.sheet.attacks = JSON.parse(at0); me.abilities = JSON.parse(ab0); } try { CS.cleave = null; } catch(e){} paTab = tab0; paRender(); await sleep(100); }
       }
+      // -- Round 778: Graze on the sheet. A Graze weapon's miss still deals the ability modifier; Turn View offered it, the sheet only said so (William's Greatsword). A "Graze 5" button records the 5, of the weapon's type; none on a weapon without it, none at a modifier of 0 --
+      if (PLAYER){
+        const tab0 = paTab, me = paPc(), at0 = me && me.sheet ? JSON.stringify(me.sheet.attacks || []) : null, ab0 = me ? JSON.stringify(me.abilities || {}) : null;
+        try {
+          me.abilities = Object.assign({}, me.abilities, { str: 20 });
+          me.sheet.attacks = (me.sheet.attacks || []).concat([{ name: 'R778 Greatsword', atkBonus: '+8', damage: '2d6+5 slashing', mastery: 'Graze', props: ['H', '2H'], str: true }, { name: 'R778 Javelin', atkBonus: '+8', damage: '1d6+5 piercing', mastery: 'Slow', str: true }]);
+          const gi = me.sheet.attacks.length - 2, ji = gi + 1;
+          paTab = 'you'; paRender(); await sleep(700);
+          const tabBtn = document.querySelector('[data-cs-tab="actions"]'); if (tabBtn) tabBtn.click(); await sleep(400);
+          const q = x => document.querySelector(x), g = () => q('[data-cs-graze="' + gi + '"]');
+          ok('graze: a Graze 5 button on a Graze weapon, none on another', !!g() && g().textContent.trim() === 'Graze 5' && !q('[data-cs-graze="' + ji + '"]'), g() ? g().textContent : 'none');
+          g().click(); await sleep(250);
+          const last = (q('.cs-last') || {}).textContent || '';
+          ok('graze: it records 5 slashing, named a miss', /^5\b/.test(last.trim()) && /R778 Greatsword — Graze \(a miss\)/.test(last) && /slashing/.test(last), last);
+          me.abilities.str = 10; paRender(); await sleep(400); { const t2 = document.querySelector('[data-cs-tab="actions"]'); if (t2) t2.click(); await sleep(300); }
+          ok('graze: no button when the modifier is 0', !g(), '');
+        } catch(e){ ok('graze: round 778 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+        finally { if (me && me.sheet){ me.sheet.attacks = JSON.parse(at0); me.abilities = JSON.parse(ab0); } paTab = tab0; paRender(); await sleep(100); }
+      }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone
