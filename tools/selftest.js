@@ -41311,6 +41311,44 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){ ok('lucky: round 782 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
         finally { const p = paPc(); if (p) p.resources = JSON.parse(rs0); if (CS && mode0) CS.mode = mode0; if (own0 != null && csOwnDice() !== own0){ const b = document.querySelector('#cs-root [data-cs="owndice"]'); if (b) b.click(); } if (CS) CS.pending = null; paTab = tab0; paRender(); await sleep(100); }
       }
+      // -- Round 783: a Bardic Inspiration die rolled into the d20 roll just made ("+ Bardic d8"), the total right for the DM too. The die on its own said "add it to the roll": Namroc's 7 save and a 5, the DM saw 7. With My dice it asks for the bard's die (1 to 8), spent once it's in --
+      if (PLAYER){
+        const tab0 = paTab, me = paPc(), b0 = me ? [me.bardicInspiration, me.bardicFrom] : null; let mode0 = null, own0 = null;
+        const realD = csD;
+        try {
+          me.bardicInspiration = 'd8'; me.bardicFrom = 'R783 Bard';
+          paTab = 'you'; paRender(); await sleep(700);
+          mode0 = CS && CS.mode; own0 = csOwnDice();
+          { const t = document.querySelector('[data-cs-tab="abilities"]'); if (t) t.click(); await sleep(300); }
+          if (csOwnDice()) { document.querySelector('#cs-root [data-cs="owndice"]').click(); await sleep(150); }
+          CS.mode = 'normal'; csRender(); await sleep(150);
+          const q = x => document.querySelector('#cs-root ' + x), bd = () => paPc().bardicInspiration;
+          let seq = [6, 5]; window.csD = n => seq.length ? seq.shift() : realD(n);
+          q('[data-cs-roll^="skill:"]').click(); await sleep(250);
+          const L0 = CS.log[0], btn = q('[data-cs="bardicadd"]');
+          ok('bardic: "+ Bardic d8" after a d20 roll, naming the bard', !!btn && btn.textContent === '+ Bardic d8' && /R783 Bard/.test(btn.title), btn && btn.textContent);
+          btn.click(); await sleep(250);
+          const L1 = CS.log[0];
+          ok('bardic: the die added to that roll, the total 5 more', L1.total === L0.total + 5 && L1.natural === L0.natural && L1.bardic === 5 && /\+ Bardic/.test(L1.label) && /R783 Bard: \+5/.test(L1.why), JSON.stringify([L0.total, L1.total, L1.why]));
+          ok('bardic: the die used, the button gone, the kept roll the new total', !bd() && !q('[data-cs="bardicadd"]') && (paPc().rolls || [])[0].total === L1.total, JSON.stringify([bd(), (paPc().rolls || [])[0]]));
+          paPc().bardicInspiration = 'd6'; csRender(); await sleep(150);
+          ok('bardic: a new die given, none for the roll that already had one', !q('[data-cs="bardicadd"]'), '');
+          paPc().bardicInspiration = false; csRender(); await sleep(100);
+          q('[data-cs-roll^="skill:"]').click(); await sleep(250);
+          ok('bardic: none without a die', !q('[data-cs="bardicadd"]'), '');
+          paPc().bardicInspiration = 'd8'; paPc().bardicFrom = 'R783 Bard'; q('[data-cs="owndice"]').click(); await sleep(150);
+          q('[data-cs-roll^="skill:"]').click(); await sleep(250);
+          document.querySelector('[data-cs-owndie]').value = '11'; document.querySelector('[data-cs="owndie"]').click(); await sleep(250);
+          const T0 = CS.log[0]; q('[data-cs="bardicadd"]').click(); await sleep(250);
+          const inp = document.querySelector('[data-cs-owndie]'), ask = (document.querySelector('.cs-ask .pa-roll-d') || {}).textContent || '';
+          ok('bardic, my dice: it asks for the d8 (1 to 8), the die still held', /^the Bardic d8 from R783 Bard \(added to the \d+\)$/.test(ask) && inp && inp.max === '8' && bd() === 'd8', JSON.stringify([ask, inp && inp.max, bd()]));
+          inp.value = '9'; document.querySelector('[data-cs="owndie"]').click(); await sleep(200);
+          ok('bardic, my dice: a 9 on a d8 is refused', bd() === 'd8' && CS.log[0] === T0 && !!document.querySelector('[data-cs-owndie]'), '');
+          document.querySelector('[data-cs-owndie]').value = '3'; document.querySelector('[data-cs="owndie"]').click(); await sleep(250);
+          ok('bardic, my dice: the typed 3 added, the die used', CS.log[0].total === T0.total + 3 && !bd(), JSON.stringify([T0.total, CS.log[0].total, bd()]));
+        } catch(e){ ok('bardic: round 783 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+        finally { window.csD = realD; const p = paPc(); if (p && b0){ p.bardicInspiration = b0[0]; p.bardicFrom = b0[1]; } if (CS && mode0) CS.mode = mode0; if (own0 != null && csOwnDice() !== own0){ const b = document.querySelector('#cs-root [data-cs="owndice"]'); if (b) b.click(); } if (CS) CS.pending = null; paTab = tab0; paRender(); await sleep(100); }
+      }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone
