@@ -41330,6 +41330,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           btn.click(); await sleep(250);
           const L1 = CS.log[0];
           ok('bardic: the die added to that roll, the total 5 more', L1.total === L0.total + 5 && L1.natural === L0.natural && L1.bardic === 5 && /\+ Bardic/.test(L1.label) && /R783 Bard: \+5/.test(L1.why), JSON.stringify([L0.total, L1.total, L1.why]));
+          ok('bardic: the dice line says it ("d20 6 +4 + Bardic 5"), on the card and in the kept text', / \+ Bardic 5\)/.test(csRollPlain(L1)) && /\+ Bardic 5</.test(csRollCard(L1)), csRollPlain(L1));
           ok('bardic: the die used, the button gone, the kept roll the new total', !bd() && !q('[data-cs="bardicadd"]') && (paPc().rolls || [])[0].total === L1.total, JSON.stringify([bd(), (paPc().rolls || [])[0]]));
           paPc().bardicInspiration = 'd6'; csRender(); await sleep(150);
           ok('bardic: a new die given, none for the roll that already had one', !q('[data-cs="bardicadd"]'), '');
