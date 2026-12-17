@@ -1265,6 +1265,8 @@ function csCunningDc(pc){
 // Damage a hit can add: a rogue's Sneak Attack, a paladin's smite (paid
 // with a slot), Hex and Hunter's Mark — rolled on their own, like D&D
 // Beyond's damage buttons.
+// The tracked uses an extra-damage row spends, by its name.
+function csXdmgRes(pc, label){ const r = (pc.resources || []).find(y => y.name === label); return r && +r.max > 0 ? r : null; }
 function csExtraDamageHtml(pc){
   const sh = pc.sheet || {}, ro = CS.readOnly;
   const rows = [];
@@ -1291,7 +1293,12 @@ function csExtraDamageHtml(pc){
   if ((sh.spells || []).some(n => /Hunter.s Mark/.test(n))) rows.push('<div class="cs-act"><div class="cs-act-h"><b>Hunter’s Mark</b><span class="cb-dim">each weapon hit on the marked target</span><button class="btn small" data-cs-xdmg="Hunter’s Mark|1d6 force">1d6</button></div></div>');
   // (Elemental Cleaver's 1d6 is in the infused weapon's damage, in its type:
   // a button of its own rolled it untyped, raging or not)
-  (sh.extraDamage || []).filter(x => x.label !== 'Elemental Cleaver').forEach(x => rows.push('<div class="cs-act"><div class="cs-act-h"><b>' + csE(x.label) + '</b><span class="cb-dim">' + csE(x.note || '') + '</span><button class="btn small" data-cs-xdmg="' + csE(x.label + '|' + x.dice) + '">' + csE(x.dice) + '</button></div></div>'));
+  // (one with uses of its own, Dread Ambusher's Dreadful Strike, says how
+  // many are left and spends one when rolled: Kael's roll left his 1/1)
+  (sh.extraDamage || []).filter(x => x.label !== 'Elemental Cleaver').forEach(x => { const r = csXdmgRes(pc, x.label), out = r && !(+r.current > 0);
+    rows.push('<div class="cs-act"><div class="cs-act-h"><b>' + csE(x.label) + '</b><span class="cb-dim">' + csE(x.note || '') + '</span>'
+    + (r ? '<span class="cs-xdmg-left' + (out ? ' out' : '') + '">' + (out ? 'no uses left' : (+r.current) + '/' + (+r.max) + ' left') + '</span>' : '')
+    + '<button class="btn small" data-cs-xdmg="' + csE(x.label + '|' + x.dice) + '"' + (out ? ' disabled title="No uses left: back on a ' + (r.recharge === 'short' ? 'short or long' : 'long') + ' rest"' : '') + '>' + csE(x.dice) + '</button></div></div>'); });
   return rows.length ? '<h4>Extra damage</h4>' + rows.join('') : '';
 }
 function csActHtml(pc, a){
@@ -1709,6 +1716,8 @@ function csOnClick(e){
   if (d.csXdmg){
     const [label, expr] = d.csXdmg.split('|');
     const crit = !!(CS.lastAtkCrit && CS.lastAtkCrit.crit);
+    const xr = csXdmgRes(pc, label);
+    if (xr){ if (!(+xr.current > 0)) return; csEdit('Used ' + label, p => { const r = (p.resources || []).find(y => y.name === label); if (r) r.current = Math.max(0, (+r.current || 0) - 1); }); }
     csRollDamage(label + (crit ? ' (crit)' : ''), expr, crit);
     return csRender();
   }

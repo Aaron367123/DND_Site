@@ -41242,6 +41242,32 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){ ok('graze: round 778 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
         finally { if (me && me.sheet){ me.sheet.attacks = JSON.parse(at0); me.abilities = JSON.parse(ab0); } paTab = tab0; paRender(); await sleep(100); }
       }
+      // -- Round 781: extra damage with uses of its own (a Gloom Stalker's Dreadful Strike, tracked as Dread Ambusher) spends one when rolled and says how many are left; at none the button is off. Kael rolled his and still had 1/1 --
+      if (PLAYER){
+        const tab0 = paTab, me = paPc(), xd0 = me && me.sheet ? JSON.stringify(me.sheet.extraDamage || []) : null, rs0 = me ? JSON.stringify(me.resources || []) : null;
+        try {
+          me.sheet.extraDamage = (me.sheet.extraDamage || []).concat([{ label: 'R781 Ambush', dice: '2d6 psychic', note: 'on a weapon hit' }, { label: 'R781 Plain', dice: '1d4', note: 'each hit' }]);
+          me.resources = (me.resources || []).concat([{ name: 'R781 Ambush', type: 'pool', current: 2, max: 2, recharge: 'long' }]);
+          paTab = 'you'; paRender(); await sleep(700);
+          const tabBtn = document.querySelector('[data-cs-tab="actions"]'); if (tabBtn) tabBtn.click(); await sleep(400);
+          const row = n => [...document.querySelectorAll('#cs-root .cs-act')].find(r => ((r.querySelector('b') || {}).textContent || '') === n);
+          const res = () => (paPc().resources || []).find(x => x.name === 'R781 Ambush');
+          ok('extra damage uses: "2/2 left" on the row with a tracker, nothing on one without', /^2\/2 left$/.test(((row('R781 Ambush') || document).querySelector('.cs-xdmg-left') || {}).textContent || '') && row('R781 Plain') && !row('R781 Plain').querySelector('.cs-xdmg-left'), '');
+          row('R781 Ambush').querySelector('[data-cs-xdmg]').click(); await sleep(300);
+          const last = (document.querySelector('.cs-last') || {}).textContent || '';
+          ok('extra damage uses: rolling it spends one and records the roll', res().current === 1 && /R781 Ambush/.test(last) && /psychic/.test(last), JSON.stringify([res().current, last]));
+          { const t2 = document.querySelector('[data-cs-tab="actions"]'); if (t2 && !t2.classList.contains('on')) t2.click(); await sleep(200); }
+          row('R781 Ambush').querySelector('[data-cs-xdmg]').click(); await sleep(300);
+          const b = row('R781 Ambush').querySelector('[data-cs-xdmg]');
+          ok('extra damage uses: at none, "no uses left" and the button off', res().current === 0 && b.disabled && /no uses left/.test(row('R781 Ambush').querySelector('.cs-xdmg-left').textContent) && /long rest/.test(b.title), JSON.stringify([res().current, b.disabled, b.title]));
+          const last0 = (document.querySelector('.cs-last') || {}).textContent || '';
+          b.disabled = false; b.click(); await sleep(250);
+          ok('extra damage uses: at none, a click rolls nothing and spends nothing', res().current === 0 && ((document.querySelector('.cs-last') || {}).textContent || '') === last0, JSON.stringify([res().current, last0]));
+          row('R781 Plain').querySelector('[data-cs-xdmg]').click(); await sleep(250);
+          ok('extra damage uses: one without a tracker rolls and spends nothing', /R781 Plain/.test((document.querySelector('.cs-last') || {}).textContent || '') && res().current === 0, '');
+        } catch(e){ ok('extra damage uses: round 781 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+        finally { if (me && me.sheet){ const p = paPc(); p.sheet.extraDamage = JSON.parse(xd0); p.resources = JSON.parse(rs0); } paTab = tab0; paRender(); await sleep(100); }
+      }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone

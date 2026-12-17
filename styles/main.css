@@ -5508,6 +5508,8 @@ button.cs-ab:hover, button.cs-box:hover, .cs-row:hover { border-color:var(--acce
 .cs-mastery { background:none; border:none; padding:0; font:inherit; color:inherit; cursor:pointer; text-decoration:underline dotted; text-underline-offset:3px; }
 .cs-mastery b { color:var(--accent); font-weight:600; }
 .cs-cleave { margin-right:8px; }
+.cs-xdmg-left { margin-left:auto; margin-right:8px; font-size:var(--fs-xs, 11px); color:var(--text-dim, #9a9a9a); white-space:nowrap; }
+.cs-xdmg-left.out { color:var(--danger, #c0392b); }
 .tv-mastery { font-size:var(--fs-2xs); font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--accent);
   border:1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius:var(--r-sm); padding:0 4px; margin-left:4px; vertical-align:middle; }
 .cs-kv { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:2px 0; }
