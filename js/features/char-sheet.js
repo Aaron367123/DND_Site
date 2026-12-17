@@ -477,6 +477,9 @@ function csTop(pc){
       .map(([k, l]) => '<button class="' + (CS.mode === k ? 'on' : '') + '" data-cs-mode="' + k + '">' + l + '</button>').join('') + '</span>'
     + (ro ? '' : '<button class="btn small cs-owndice' + (csOwnDice() ? ' on' : '') + '" data-cs="owndice" aria-pressed="' + csOwnDice() + '" title="Roll your own dice: a tap asks what the die showed, and the sheet adds the rest">My dice</button>')
     + (!ro && pc.inspiration && CS.log[0] && CS.log[0].kind === 'd20' && !CS.log[0].rerolled ? '<button class="btn small" data-cs="reroll" title="Spend Heroic Inspiration to roll that again">✦ Reroll</button>' : '')
+    // Lucky: a Luck Point for another d20, the higher kept. Kael had 3 and
+    // nothing on the sheet spent one.
+    + (!ro && csLuckOk(pc, CS.log[0]) ? '<button class="btn small" data-cs="luck" title="Spend a Luck Point: roll another d20 and keep the higher">Luck Point (' + csLuckRes(pc).current + ')</button>' : '')
     + (!ro && CS.pending && !CS.embed ? csAskHtml(CS.pending) : '')
     + (CS.log.length > 1 ? '<button class="btn small" data-cs="log">' + (CS.showLog ? 'Hide log' : 'Log') + '</button>' : '')
     + '<span class="cs-last" aria-live="polite">' + (CS.log[0] ? csRollText(CS.log[0]) : '<span class="cb-dim">' + (window.matchMedia && matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click') + ' a score, save, skill or attack to roll.<span class="cs-keys"> Shift: advantage · Alt: disadvantage.</span></span>') + '</span></div>'
@@ -821,6 +824,18 @@ function sktRollD20For(pcNow, label, mod, kind, pick, table){
 }
 // `after(r)` runs once the roll is final: at once, or — rolling your own
 // dice — when the number is typed in (see csLog).
+// The Lucky feat's points, and whether the last roll can take one: a d20
+// rolled straight (with advantage already there's nothing to add, a Luck
+// Point's own roll among them; with disadvantage the two cancel).
+function csLuckRes(pc){ return ((pc || {}).resources || []).find(r => r.name === 'Luck Points') || null; }
+function csLuckOk(pc, last){ const r = csLuckRes(pc); return !!(r && +r.current > 0 && last && last.kind === 'd20' && last.mode === 'normal' && last.natural != null); }
+// The roll again with a second d20 (a number off the table, with My dice),
+// the higher kept; what else was in it (Bless's d4, the modifier) unchanged.
+function csLuckRoll(last, n2){
+  const kept = Math.max(last.natural, n2);
+  return Object.assign({}, last, { label: last.label + ' (Luck Point)', rolls: [last.natural, n2], natural: kept, total: last.total + kept - last.natural,
+    crit: kept === 20, fumble: kept === 1, mode: 'adv', table: false, typed: false, why: (last.why ? last.why + '; ' : '') + 'Luck Point: ' + last.natural + ' and ' + n2 + ', the ' + kept + ' kept' });
+}
 function csRollD20(label, mod, ev, kind, after){
   const pick = ev && ev.shiftKey ? 'adv' : ev && ev.altKey ? 'dis' : CS.mode;
   const r = sktRollD20For(csPc(), label, mod, kind, pick);
@@ -975,7 +990,7 @@ function csAskable(r){ return !r.typed && !r.noAsk && (r.kind === 'd20' ? r.natu
 function csAskHtml(p){
   const r = p.r, d20 = r.kind === 'd20';
   const flat = d20 ? r.total - r.natural : r.total - r.dice;
-  const what = d20 ? 'd20' + (r.mode === 'adv' ? ' with advantage: the higher' : r.mode === 'dis' ? ' with disadvantage: the lower' : '') + (flat ? ' ' + csSigned(flat) : '')
+  const what = r.askWhat ? csE(r.askWhat) : d20 ? 'd20' + (r.mode === 'adv' ? ' with advantage: the higher' : r.mode === 'dis' ? ' with disadvantage: the lower' : '') + (flat ? ' ' + csSigned(flat) : '')
     : csE(String(r.detail || '').replace(/ \[[^\]]*\]/g, '')) + (r.type ? ' ' + csE(r.type) : '');
   return '<div class="pa-roll-in cs-ask"><span class="pa-roll-l">' + csE(r.label) + '</span><span class="pa-roll-d">' + (d20 ? what : 'the dice: ' + what) + '</span>'
     + '<span class="cs-ask-row"><input type="number" inputmode="numeric" min="' + (d20 ? 1 : 0) + '"' + (d20 ? ' max="20"' : '') + ' data-cs-owndie aria-label="' + (d20 ? 'The d20 rolled' : 'What the dice came to') + '" placeholder="' + (d20 ? 'd20' : 'dice') + '">'
@@ -1014,7 +1029,7 @@ function csOwnDieAct(act, scope){
       x = Object.assign(r, { total: Math.max(0, v + flat), dice: v, detail: v + ' rolled at the table' + (flat ? ' ' + csSigned(flat) : '') });
     }
   }
-  x.typed = true; delete x.redo; delete r.redo;
+  x.typed = true; delete x.redo; delete r.redo; delete x.askWhat;
   CS.pending = null;
   csLog(x, p.fin);
   csRender();
@@ -1641,6 +1656,15 @@ function csOnClick(e){
   if (d.cs === 'owndice'){ try { localStorage.setItem(CS_OWN_DICE, csOwnDice() ? '0' : '1'); } catch(err){} if (!csOwnDice() && CS.pending) CS.pending = null; return csRender(); }
   if (d.cs === 'owndie' || d.cs === 'owndieroll' || d.cs === 'owndiex') return csOwnDieAct(d.cs, document.getElementById('cs-root'));
   if (d.cs === 'log'){ CS.showLog = !CS.showLog; return csRender(); }
+  if (d.cs === 'luck' && !CS.readOnly){
+    const last = CS.log[0]; if (!csLuckOk(pc, last)) return;
+    // (spent once the roll is in: a die typed at the table, or not at all if
+    // the player thinks better of it)
+    const r = csLuckRoll(last, csD(20)); r.redo = v => csLuckRoll(last, v);
+    r.askWhat = 'the second d20 (the first was ' + last.natural + '; the higher is kept)';
+    csLog(r, () => csEdit('Spent a Luck Point', p => { const x = csLuckRes(p); if (x) x.current = Math.max(0, (+x.current || 0) - 1); }));
+    return csRender();
+  }
   if (d.cs === 'reroll' && !CS.readOnly && pc.inspiration){
     const last = CS.log[0]; if (!last || last.kind !== 'd20') return;
     csEdit('Spent Heroic Inspiration', p => { p.inspiration = false; });

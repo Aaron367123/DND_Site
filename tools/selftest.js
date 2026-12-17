@@ -41268,6 +41268,48 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){ ok('extra damage uses: round 781 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
         finally { if (me && me.sheet){ const p = paPc(); p.sheet.extraDamage = JSON.parse(xd0); p.resources = JSON.parse(rs0); } paTab = tab0; paRender(); await sleep(100); }
       }
+      // -- Round 782: Lucky on the sheet. A Luck Point after a d20 rolled straight: another d20, the higher kept, the point spent. Kael had 3 and nothing on the sheet spent one. With My dice it asks for the second die only, and spends nothing until it's in --
+      if (PLAYER){
+        const tab0 = paTab, me = paPc(), rs0 = me ? JSON.stringify(me.resources || []) : null, mode0 = CS.mode, own0 = csOwnDice();
+        try {
+          me.resources = (me.resources || []).filter(x => x.name !== 'Luck Points').concat([{ name: 'Luck Points', type: 'pool', current: 2, max: 3, recharge: 'long' }]);
+          paTab = 'you'; paRender(); await sleep(700);
+          { const t = document.querySelector('[data-cs-tab="abilities"]'); if (t) t.click(); await sleep(300); }
+          if (csOwnDice()) { document.querySelector('#cs-root [data-cs="owndice"]').click(); await sleep(150); }
+          CS.mode = 'normal'; csRender(); await sleep(150);
+          const q = x => document.querySelector('#cs-root ' + x), lp = () => ((paPc().resources || []).find(x => x.name === 'Luck Points') || {}).current;
+          const realD = csD; let seq = [6, 15]; window.csD = n => n === 20 && seq.length ? seq.shift() : realD(n);
+          try {
+            q('[data-cs-roll^="skill:"]').click(); await sleep(250);
+            const L0 = CS.log[0];
+            ok('lucky: "Luck Point (2)" after a straight d20', !!q('[data-cs="luck"]') && q('[data-cs="luck"]').textContent === 'Luck Point (2)' && L0.natural === 6, JSON.stringify([q('[data-cs="luck"]') && q('[data-cs="luck"]').textContent, L0.natural]));
+            q('[data-cs="luck"]').click(); await sleep(250);
+            const L1 = CS.log[0];
+            ok('lucky: the second d20 rolled, the higher kept, the total moved by the difference', L1.natural === 15 && L1.total === L0.total + 9 && JSON.stringify(L1.rolls) === '[6,15]' && /Luck Point/.test(L1.label), JSON.stringify([L1.rolls, L1.natural, L1.total, L0.total]));
+            ok('lucky: a point spent, and no second one on the same roll', lp() === 1 && !q('[data-cs="luck"]'), JSON.stringify([lp(), !!q('[data-cs="luck"]')]));
+            seq = [18, 3]; q('[data-cs-roll^="skill:"]').click(); await sleep(250); const H0 = CS.log[0]; q('[data-cs="luck"]').click(); await sleep(250);
+            ok('lucky: a lower second die keeps the first', CS.log[0].natural === 18 && CS.log[0].total === H0.total && lp() === 0, JSON.stringify([CS.log[0].natural, lp()]));
+            seq = [9]; q('[data-cs-roll^="skill:"]').click(); await sleep(250);
+            ok('lucky: none left, no button', !q('[data-cs="luck"]'), '');
+            paPc().resources.find(x => x.name === 'Luck Points').current = 2;
+            CS.mode = 'adv'; csRender(); await sleep(100); seq = [9, 4]; q('[data-cs-roll^="skill:"]').click(); await sleep(250);
+            ok('lucky: none on a roll with advantage already', CS.log[0].mode === 'adv' && !q('[data-cs="luck"]'), CS.log[0].mode);
+            CS.mode = 'normal'; csRender(); await sleep(100);
+            q('[data-cs="owndice"]').click(); await sleep(150);
+            q('[data-cs-roll^="skill:"]').click(); await sleep(250);
+            document.querySelector('[data-cs-owndie]').value = '5'; document.querySelector('[data-cs="owndie"]').click(); await sleep(250);
+            q('[data-cs="luck"]').click(); await sleep(250);
+            const ask = (document.querySelector('.cs-ask .pa-roll-d') || {}).textContent || '';
+            ok('lucky, my dice: it asks for the second d20 only, nothing spent yet', /^the second d20 \(the first was 5; the higher is kept\)$/.test(ask) && lp() === 2, JSON.stringify([ask, lp()]));
+            document.querySelector('[data-cs="owndiex"]').click(); await sleep(200);
+            ok('lucky, my dice: thought better of, nothing spent', lp() === 2 && CS.log[0].natural === 5, lp());
+            q('[data-cs="luck"]').click(); await sleep(250);
+            document.querySelector('[data-cs-owndie]').value = '16'; document.querySelector('[data-cs="owndie"]').click(); await sleep(250);
+            ok('lucky, my dice: the typed 16 kept, a point spent', CS.log[0].natural === 16 && JSON.stringify(CS.log[0].rolls) === '[5,16]' && lp() === 1, JSON.stringify([CS.log[0].rolls, lp()]));
+          } finally { window.csD = realD; }
+        } catch(e){ ok('lucky: round 782 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+        finally { const p = paPc(); if (p) p.resources = JSON.parse(rs0); CS.mode = mode0; if (csOwnDice() !== own0){ const b = document.querySelector('#cs-root [data-cs="owndice"]'); if (b) b.click(); } CS.pending = null; paTab = tab0; paRender(); await sleep(100); }
+      }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone
