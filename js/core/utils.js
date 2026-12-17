@@ -3439,11 +3439,17 @@ const SKT_MASTERY_TEXT = {
 // Graze's damage on a miss, Topple's save DC. The ability is the one the
 // attack uses (Strength, or Dexterity for a ranged or finesse weapon that
 // isn't marked as using Strength).
+// The ability modifier a weapon attack uses (Graze's damage, the +3 Cleave's
+// damage goes without).
+function sktMasteryMod(pc, a){
+  const ab = (pc && pc.abilities) || {}, m = k => Math.floor(((+ab[k] || 10) - 10) / 2);
+  return a.str ? m('str') : (a.range && !(a.props || []).includes('T')) || (a.props || []).includes('F') ? Math.max(m('dex'), (a.props || []).includes('F') ? m('str') : -99) : m('str');
+}
 function sktMasteryText(pc, a, ms){
   const base = SKT_MASTERY_TEXT[ms] || '';
   if (!pc || !a) return base;
   const ab = pc.abilities || {}, m = k => Math.floor(((+ab[k] || 10) - 10) / 2);
-  const mod = a.str ? m('str') : (a.range && !(a.props || []).includes('T')) || (a.props || []).includes('F') ? Math.max(m('dex'), (a.props || []).includes('F') ? m('str') : -99) : m('str');
+  const mod = sktMasteryMod(pc, a);
   const pb = +((pc.sheet || {}).profBonus) || (2 + Math.floor(((+pc.level || 1) - 1) / 4));
   if (ms === 'Graze') return 'On a miss, the target still takes ' + Math.max(0, mod) + ' damage (your ' + (a.str ? 'Strength' : 'ability') + ' modifier), of the weapon’s type.';
   if (ms === 'Topple') return 'On a hit, the target makes a DC ' + (8 + mod + pb) + ' Constitution save or falls Prone.';

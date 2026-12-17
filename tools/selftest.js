@@ -41151,6 +41151,31 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){ ok('open on me: round 773 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
         finally { if (mv){ mv.t.x = mv.x; mv.t.y = mv.y; try { panelDefs.battlemap._render(); } catch(e){} } paTab = tab0; paRender(); await sleep(150); }
       }
+      // -- Round 777: Cleave on the sheet. Turn View rolled Cleave's second attack with the weapon's dice alone; the sheet only said so, and Ulrick's phone rolled his second creature's damage with his +3 (2026-12-15). A Cleave button rolls that attack, the Damage after it goes without the modifier, once --
+      if (PLAYER){
+        const tab0 = paTab, me = paPc(), at0 = me && me.sheet ? JSON.stringify(me.sheet.attacks || []) : null, ab0 = me ? JSON.stringify(me.abilities || {}) : null;
+        try {
+          me.abilities = Object.assign({}, me.abilities, { str: 16 });
+          me.sheet.attacks = (me.sheet.attacks || []).concat([{ name: 'R777 Greataxe', atkBonus: '+6', damage: '1d12+3 slashing', mastery: 'Cleave', props: ['H', '2H'] }, { name: 'R777 Club', atkBonus: '+6', damage: '1d4+3 bludgeoning', mastery: 'Slow' }]);
+          const gi = me.sheet.attacks.length - 2, ci = gi + 1;
+          paTab = 'you'; paRender(); await sleep(700);
+          const tabBtn = document.querySelector('[data-cs-tab="actions"]'); if (tabBtn) tabBtn.click(); await sleep(400);
+          const q = x => document.querySelector(x);
+          ok('cleave: a Cleave button on a Cleave weapon, none on another', !!q('[data-cs-cleave="' + gi + '"]') && !q('[data-cs-cleave="' + ci + '"]'), '');
+          const dmgBtn = () => q('.cs-atk [data-cs-dmg="' + gi + '"]');
+          q('[data-cs-cleave="' + gi + '"]').click(); await sleep(250);
+          ok('cleave: it rolls the second attack, named so', /R777 Greataxe attack \(Cleave\)/.test((q('.cs-last') || {}).textContent || ''), (q('.cs-last') || {}).textContent);
+          ok('cleave: the Damage after it is the dice without the +3', /^1d12 slashing/.test(dmgBtn().textContent.trim()), dmgBtn().textContent);
+          dmgBtn().click(); await sleep(250);
+          const last = (q('.cs-last') || {}).textContent || '';
+          ok('cleave: rolled without the +3', /R777 Greataxe damage \(Cleave\)/.test(last) && !/\+\s*3/.test(last), last);
+          ok('cleave: once: the next Damage has its +3 again', /^1d12\+3/.test(dmgBtn().textContent.trim()), dmgBtn().textContent);
+          q('[data-cs-cleave="' + gi + '"]').click(); await sleep(200);
+          q('[data-cs-atk="' + gi + '"]').click(); await sleep(200);
+          ok('cleave: an ordinary attack in between puts the +3 back', /^1d12\+3/.test(dmgBtn().textContent.trim()), dmgBtn().textContent);
+        } catch(e){ ok('cleave: round 777 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+        finally { if (me && me.sheet){ me.sheet.attacks = JSON.parse(at0); me.abilities = JSON.parse(ab0); } try { CS.cleave = null; } catch(e){} paTab = tab0; paRender(); await sleep(100); }
+      }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone

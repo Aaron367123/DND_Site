@@ -905,6 +905,21 @@ function csAtkDmg(pc, a, expr){
   const die = (/^\d+d\d+/.exec(String((x || {}).dice || '')) || ['1d6'])[0];
   return s.replace(/\s*[a-z]{2,}.*$/i, '') + '+' + die + ' ' + v;
 }
+// Cleave (a weapon mastery): on a hit, one more attack at a creature within
+// 5 ft, its damage the weapon's dice without the ability modifier. Turn View
+// had it; the sheet only said so, and Ulrick's phone rolled his second
+// creature's damage with his +3 (2026-12-15). The Cleave button rolls that
+// attack; the weapon's Damage that follows goes without the +3, once.
+function csHasCleave(pc, a){ return !!a && !a.spell && (typeof sktMasteryOf === 'function' ? sktMasteryOf(pc, a) : a.mastery) === 'Cleave'; }
+function csCleaveDmg(pc, a, expr){
+  const mod = typeof sktMasteryMod === 'function' ? sktMasteryMod(pc, a) : 0, s = String(expr || '');
+  return mod > 0 ? s.replace(new RegExp('\\s*\\+\\s*' + mod + '(?![\\d.]|\\s*d)'), '') : s;
+}
+function csCleaveArmed(a){ return !!(CS.cleave && a && CS.cleave.i === a.i); }
+function csCleaveBtn(pc, a, i){
+  if (CS.readOnly || !csHasCleave(pc, a)) return '';
+  return '<button class="btn small cs-cleave' + (csCleaveArmed(Object.assign({}, a, { i })) ? ' active' : '') + '" data-cs-cleave="' + i + '" title="Cleave: one more attack at a creature within 5 ft of the one you hit, once a turn. Its damage is the weapon’s dice without your modifier">Cleave</button>';
+}
 function csCleaverSel(pc){
   const v = (pc.active || {})['Elemental Cleaver'] || '';
   if (CS.readOnly) return v ? '<span class="cs-chip">Cleaver: ' + csE(v) + '</span>' : '';
@@ -1098,9 +1113,9 @@ function csHandsHtml(pc, mode){
     + '<div class="cs-hand-h">' + head + '</div>'
     + (sel || '<b class="cs-hand-n">' + csE(sktAtkLabel(a).replace(/ \((off-hand|bonus action)\)$/, '')) + '</b>')
     + '<div class="cs-hand-b"><button class="btn cs-hand-hit" data-cs-atk="' + a.i + '"' + (econ ? ' data-cs-econ="' + econ + '"' : '') + '>' + csE(csSigned(parseInt(a.atkBonus, 10) || 0)) + ' <span>to hit</span></button>'
-    + (a.damage ? '<button class="btn cs-hand-dmg" data-cs-dmg="' + a.i + '">' + csDmgHtml(csAtkDmg(pc, a, a.damage)) + '</button>' : '')
+    + (a.damage ? '<button class="btn cs-hand-dmg" data-cs-dmg="' + a.i + '">' + (csCleaveArmed(a) ? csDmgHtml(csCleaveDmg(pc, a, csAtkDmg(pc, a, a.damage))) + ' <span>Cleave</span>' : csDmgHtml(csAtkDmg(pc, a, a.damage))) + '</button>' : '')
     + (a.versatile ? '<button class="btn cs-hand-dmg" data-cs-dmg2="' + a.i + '" title="Two-handed">' + csDmgHtml(csAtkDmg(pc, a, a.versatile)) + ' <span>two hands</span></button>' : '') + '</div>'
-    + (csAtkNotes(pc, a) ? '<div class="cs-hand-x cb-dim">' + csAtkNotes(pc, a) + '</div>' : '') + '</div>';
+    + (csAtkNotes(pc, a) || csCleaveBtn(pc, a, a.i) ? '<div class="cs-hand-x cb-dim">' + csCleaveBtn(pc, a, a.i) + csAtkNotes(pc, a) + '</div>' : '') + '</div>';
   const list = csHandRows(pc);
   const sel = list.length > 1 && !ro ? '<select class="cb-sel cs-hand-n" data-cs-hand aria-label="Main hand">' + list.map(a => '<option value="' + csE(a.name) + '"' + (a.i === main.i ? ' selected' : '') + '>' + csE(a.name) + '</option>').join('') + '</select>' : '';
   const per = sh.attacksPerAction > 1 && mode === 'act' ? ' <span>' + sh.attacksPerAction + ' attacks</span>' : '';
@@ -1163,9 +1178,9 @@ CS_TAB_RENDER.actions = pc => {
   h += atks.length ? '<div class="cs-atks"><div class="cs-atk cs-atk-h"><span>Name</span><span>Hit / DC</span><span>Damage</span><span>Notes</span></div>'
     + atks.map(a => { const i = a.i; return '<div class="cs-atk"><b>' + csE(sktAtkLabel(a)) + (a.n > 1 ? ' <span class="cs-atk-x">×' + a.n + '</span>' : '') + '</b>'
       + (/^[+-]?\d+$/.test(String(a.atkBonus || '').trim()) ? '<button class="btn small" data-cs-atk="' + i + '">' + csE(a.atkBonus) + '</button>' : '<span>' + csE(a.atkBonus || '') + '</span>')
-      + (a.damage ? '<span class="cs-dmgs"><button class="btn small" data-cs-dmg="' + i + '">' + csDmgHtml(csAtkDmg(pc, a, a.damage)) + '</button>'
+      + (a.damage ? '<span class="cs-dmgs"><button class="btn small" data-cs-dmg="' + i + '">' + (csCleaveArmed(a) ? csDmgHtml(csCleaveDmg(pc, a, csAtkDmg(pc, a, a.damage))) + ' Cleave' : csDmgHtml(csAtkDmg(pc, a, a.damage))) + '</button>'
         + (a.versatile ? '<button class="btn small" data-cs-dmg2="' + i + '" title="Two-handed">' + csDmgHtml(csAtkDmg(pc, a, a.versatile)) + '</button>' : '') + '</span>' : '<span></span>')
-      + '<span class="cb-dim">' + csAtkNotes(pc, a) + '</span></div>'; }).join('') + '</div>'
+      + '<span class="cb-dim">' + csCleaveBtn(pc, a, i) + csAtkNotes(pc, a) + '</span></div>'; }).join('') + '</div>'
     : '<div class="cb-dim">No attacks recorded.</div>';
   // Levelled spells that attack or call for a save, as D&D Beyond lists them.
   const spl = [...new Set(sh.spells || [])].map(n => csSpell(n)).filter(s => s && s.level > 0 && ((s.spellAttack || []).length || (s.savingThrow || []).length) && csSpellDamage(s, s.level));
@@ -1647,8 +1662,21 @@ function csOnClick(e){
     }
     return csRender();
   }
+  if (d.csCleave != null){
+    const a = (pc.sheet.attacks || [])[+d.csCleave]; if (!a || !csHasCleave(pc, a)) return;
+    const ai = +d.csCleave, mod = typeof sktMasteryMod === 'function' ? sktMasteryMod(pc, a) : 0;
+    CS.rollNote = 'Cleave: a creature within 5 ft of the first. On a hit, its damage is the weapon’s dice' + (mod > 0 ? ' without your +' + mod : '') + ' (the Damage button).';
+    CS.atkEcon = null;
+    csRollD20(a.name + ' attack (Cleave)', parseInt(a.atkBonus, 10) || 0, e, a.str ? 'attack:str' : 'attack', r => {
+      if (r.natural >= ((pc.sheet || {}).critRange || 20) && !r.crit){ r.crit = true; r.why = [r.why, 'critical on ' + pc.sheet.critRange + '+'].filter(Boolean).join('; '); }
+      CS.lastAtkCrit = { i: ai, crit: r.crit };
+    });
+    CS.cleave = { i: ai };
+    return csRender();
+  }
   if (d.csAtk != null){
     const a = (pc.sheet.attacks || [])[+d.csAtk]; if (!a) return;
+    CS.cleave = null;
     { const ms = typeof sktMasteryOf === 'function' ? sktMasteryOf(pc, a) : ''; CS.rollNote = ms ? ms + ': ' + sktMasteryText(pc, a, ms) : null; }
     const ai = +d.csAtk;
     // The off hand's attack is the Bonus Action, not the Attack action.
@@ -1694,15 +1722,19 @@ function csOnClick(e){
   }
   if (d.csDmg2 != null){
     const a = (pc.sheet.attacks || [])[+d.csDmg2]; if (!a || !a.versatile) return;
+    const cl = CS.cleave && CS.cleave.i === +d.csDmg2; CS.cleave = null;
     const crit = !!(CS.lastAtkCrit && CS.lastAtkCrit.i === +d.csDmg2 && CS.lastAtkCrit.crit);
     const type = (/[a-z]{3,}.*$/i.exec(a.damage || '') || [''])[0];
-    csRollDamage(a.name + ' damage (two hands)', csAtkDmg(pc, a, a.versatile + (type ? ' ' + type : '')), crit, csDamageOpts(pc, a, true)); CS.lastAtkCrit = null;
+    const ex2 = csAtkDmg(pc, a, a.versatile + (type ? ' ' + type : ''));
+    csRollDamage(a.name + ' damage (two hands' + (cl ? ', Cleave' : '') + ')', cl ? csCleaveDmg(pc, a, ex2) : ex2, crit, csDamageOpts(pc, a, true)); CS.lastAtkCrit = null;
     return csRender();
   }
   if (d.csDmg != null){
     const a = (pc.sheet.attacks || [])[+d.csDmg]; if (!a) return;
     const crit = !!(CS.lastAtkCrit && CS.lastAtkCrit.i === +d.csDmg && CS.lastAtkCrit.crit);
-    csRollDamage(a.name + ' damage', csAtkDmg(pc, a, a.damage), crit, csDamageOpts(pc, a, false)); CS.lastAtkCrit = null;
+    const cl = CS.cleave && CS.cleave.i === +d.csDmg; CS.cleave = null;
+    const ex = csAtkDmg(pc, a, a.damage);
+    csRollDamage(a.name + ' damage' + (cl ? ' (Cleave)' : ''), cl ? csCleaveDmg(pc, a, ex) : ex, crit, csDamageOpts(pc, a, false)); CS.lastAtkCrit = null;
     return csRender();
   }
   if (CS.readOnly) return;
