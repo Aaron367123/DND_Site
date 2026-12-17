@@ -482,7 +482,7 @@ function csTop(pc){
     // A bard's die for the roll just made: rolled into it, the total right
     // (the die on its own said "add it to the roll", and the DM saw the roll
     // without it).
-    + (!ro && csBardicDie(pc) && CS.log[0] && CS.log[0].kind === 'd20' && !CS.log[0].bardic ? '<button class="btn small" data-cs="bardicadd" title="Roll your Bardic Inspiration die' + (pc.bardicFrom ? ' from ' + csE(pc.bardicFrom) : '') + ' and add it to that roll">+ Bardic ' + csE(csBardicDie(pc)) + '</button>' : '')
+    + (!ro && csBardicDie(pc) && csBardicFits(pc, CS.log[0]) ? '<button class="btn small" data-cs="bardicadd" title="Roll your Bardic Inspiration die' + (pc.bardicFrom ? ' from ' + csE(pc.bardicFrom) : '') + ' and add it to that roll">+ Bardic ' + csE(csBardicDie(pc)) + '</button>' : '')
     + (!ro && csLuckOk(pc, CS.log[0]) ? '<button class="btn small" data-cs="luck" title="Spend a Luck Point: roll another d20 and keep the higher">Luck Point (' + csLuckRes(pc).current + ')</button>' : '')
     + (!ro && CS.pending && !CS.embed ? csAskHtml(CS.pending) : '')
     + (CS.log.length > 1 ? '<button class="btn small" data-cs="log">' + (CS.showLog ? 'Hide log' : 'Log') + '</button>' : '')
@@ -833,9 +833,14 @@ function sktRollD20For(pcNow, label, mod, kind, pick, table){
 // Point's own roll among them; with disadvantage the two cancel).
 // The Bardic Inspiration die this character holds ('d8'), or ''.
 function csBardicDie(pc){ const b = (pc || {}).bardicInspiration; return b ? (typeof b === 'string' ? b : 'd6') : ''; }
+// Whether the bard's die can go on that roll: a d20 roll, or, a Valor
+// bard's (Combat Inspiration), the damage of an attack. Once a roll.
+function csBardicValor(pc){ const b = (state.party || []).find(x => x && x.name === (pc || {}).bardicFrom); return !!(b && ((b.sheet || {}).featureList || []).some(f => f.name === 'Combat Inspiration')); }
+function csBardicFits(pc, last){ return !!(last && !last.bardic && (last.kind === 'd20' || (last.kind === 'dmg' && !last.plain && last.dice != null && csBardicValor(pc)))); }
 // The last d20 roll with the bard's die added.
 function csBardicRoll(last, die, n, from){
   return Object.assign({}, last, { label: last.label + ' (+ Bardic)', total: last.total + n, bardic: n, table: false, typed: false,
+    ...(last.kind === 'dmg' ? { dice: last.dice + n, detail: (last.detail || '') + ' + Bardic ' + n } : {}),
     why: (last.why ? last.why + '; ' : '') + 'Bardic Inspiration ' + die + (from ? ' from ' + from : '') + ': +' + n });
 }
 function csLuckRes(pc){ return ((pc || {}).resources || []).find(r => r.name === 'Luck Points') || null; }
@@ -1003,7 +1008,7 @@ function csAskHtml(p){
   const flat = d20 ? r.total - r.natural : r.total - r.dice;
   const what = r.askWhat ? csE(r.askWhat) : d20 ? 'd20' + (r.mode === 'adv' ? ' with advantage: the higher' : r.mode === 'dis' ? ' with disadvantage: the lower' : '') + (flat ? ' ' + csSigned(flat) : '')
     : csE(String(r.detail || '').replace(/ \[[^\]]*\]/g, '')) + (r.type ? ' ' + csE(r.type) : '');
-  return '<div class="pa-roll-in cs-ask"><span class="pa-roll-l">' + csE(r.label) + '</span><span class="pa-roll-d">' + (d20 ? what : 'the dice: ' + what) + '</span>'
+  return '<div class="pa-roll-in cs-ask"><span class="pa-roll-l">' + csE(r.label) + '</span><span class="pa-roll-d">' + (d20 || r.askWhat ? what : 'the dice: ' + what) + '</span>'
     + '<span class="cs-ask-row"><input type="number" inputmode="numeric" min="' + (d20 ? 1 : 0) + '"' + (d20 ? ' max="' + (r.askMax || 20) + '"' : '') + ' data-cs-owndie aria-label="' + (d20 ? 'The d20 rolled' : 'What the dice came to') + '" placeholder="' + (d20 ? 'd20' : 'dice') + '">'
     + '<button class="btn primary" data-cs="owndie">Use it</button><button class="btn" data-cs="owndieroll">Roll for me</button><button class="btn" data-cs="owndiex" aria-label="Never mind">✕</button></span></div>';
 }
@@ -1037,8 +1042,9 @@ function csOwnDieAct(act, scope){
       x.why = [x.why, 'rolled at the table'].filter(Boolean).join('; ');
     } else {
       if (!(v >= 0)){ if (typeof showToast === 'function') showToast('Type what the dice came to'); return; }
+      if (r.askMax && v > r.askMax){ if (typeof showToast === 'function') showToast('Type the d' + r.askMax + ' rolled, 1 to ' + r.askMax); return; }
       const flat = r.total - r.dice;
-      x = Object.assign(r, { total: Math.max(0, v + flat), dice: v, detail: v + ' rolled at the table' + (flat ? ' ' + csSigned(flat) : '') });
+      x = r.redo ? r.redo(v) : Object.assign(r, { total: Math.max(0, v + flat), dice: v, detail: v + ' rolled at the table' + (flat ? ' ' + csSigned(flat) : '') });
     }
   }
   x.typed = true; delete x.redo; delete r.redo; delete x.askWhat; delete x.askMax;
@@ -1669,7 +1675,7 @@ function csOnClick(e){
   if (d.cs === 'owndie' || d.cs === 'owndieroll' || d.cs === 'owndiex') return csOwnDieAct(d.cs, document.getElementById('cs-root'));
   if (d.cs === 'log'){ CS.showLog = !CS.showLog; return csRender(); }
   if (d.cs === 'bardicadd' && !CS.readOnly){
-    const last = CS.log[0], die = csBardicDie(pc); if (!die || !last || last.kind !== 'd20' || last.bardic) return;
+    const last = CS.log[0], die = csBardicDie(pc); if (!die || !csBardicFits(pc, last)) return;
     const sides = parseInt(die.replace(/\D/g, ''), 10) || 6, from = pc.bardicFrom;
     const r = csBardicRoll(last, die, csD(sides), from); r.redo = v => csBardicRoll(last, die, v, from);
     r.askWhat = 'the Bardic ' + die + (from ? ' from ' + from : '') + ' (added to the ' + last.total + ')'; r.askMax = sides;

@@ -41350,6 +41350,42 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){ ok('bardic: round 783 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
         finally { window.csD = realD; const p = paPc(); if (p && b0){ p.bardicInspiration = b0[0]; p.bardicFrom = b0[1]; } if (CS && mode0) CS.mode = mode0; if (own0 != null && csOwnDice() !== own0){ const b = document.querySelector('#cs-root [data-cs="owndice"]'); if (b) b.click(); } if (CS) CS.pending = null; paTab = tab0; paRender(); await sleep(100); }
       }
+      // -- Round 784: a Valor bard's die on a damage roll (Combat Inspiration): "+ Bardic d8" after an attack's damage, added to it. Zindle is Valor and Namroc holds his d8; the button came only after d20 rolls. Not for another bard's die, not on a plain roll; with My dice it asks for the d8 --
+      if (PLAYER){
+        const tab0 = paTab, me = paPc(), b0 = me ? [me.bardicInspiration, me.bardicFrom] : null, party0 = state.party.slice(), at0 = me && me.sheet ? JSON.stringify(me.sheet.attacks || []) : null; let own0 = null;
+        try {
+          state.party.push({ id: 'r784v', name: 'R784 Valor', sheet: { featureList: [{ name: 'Bardic Inspiration' }, { name: 'Combat Inspiration' }] } }, { id: 'r784l', name: 'R784 Lore', sheet: { featureList: [{ name: 'Bardic Inspiration' }] } });
+          me.bardicInspiration = 'd8'; me.bardicFrom = 'R784 Valor';
+          me.sheet.attacks = (me.sheet.attacks || []).concat([{ name: 'R784 Mace', atkBonus: '+5', damage: '1d6+3 bludgeoning', str: true }]); const mi = me.sheet.attacks.length - 1;
+          paTab = 'you'; paRender(); await sleep(700);
+          own0 = csOwnDice(); if (own0) { document.querySelector('#cs-root [data-cs="owndice"]').click(); await sleep(150); }
+          const tabA = () => { const t = document.querySelector('[data-cs-tab="actions"]'); if (t) t.click(); };
+          tabA(); await sleep(350);
+          const q = x => document.querySelector('#cs-root ' + x), bd = () => paPc().bardicInspiration;
+          q('[data-cs-dmg="' + mi + '"]').click(); await sleep(250);
+          const L0 = CS.log[0];
+          ok('valor: "+ Bardic d8" after an attack’s damage, the die from a Valor bard', L0.kind === 'dmg' && !!q('[data-cs="bardicadd"]'), JSON.stringify([L0.kind, !!q('[data-cs="bardicadd"]')]));
+          q('[data-cs="bardicadd"]').click(); await sleep(250);
+          const L1 = CS.log[0];
+          ok('valor: the die added to the damage, its type kept, the detail saying so', L1.total === L0.total + L1.bardic && L1.bardic >= 1 && L1.bardic <= 8 && L1.type === L0.type && / \+ Bardic \d$/.test(L1.detail) && !bd(), JSON.stringify([L0.total, L1.total, L1.detail, bd()]));
+          ok('valor: the DM’s kept roll is the damage with the die', (paPc().rolls || [])[0].kind === 'damage' && (paPc().rolls || [])[0].total === L1.total, JSON.stringify((paPc().rolls || [])[0]));
+          paPc().bardicInspiration = 'd8'; paPc().bardicFrom = 'R784 Lore'; csRender(); await sleep(150); tabA(); await sleep(250);
+          q('[data-cs-dmg="' + mi + '"]').click(); await sleep(250);
+          ok('valor: another bard’s die, none on damage', !q('[data-cs="bardicadd"]'), '');
+          paPc().bardicFrom = 'R784 Valor'; csRender(); await sleep(150); tabA(); await sleep(250);
+          q('[data-cs="owndice"]').click(); await sleep(150);
+          q('[data-cs-dmg="' + mi + '"]').click(); await sleep(250);
+          document.querySelector('[data-cs-owndie]').value = '4'; document.querySelector('[data-cs="owndie"]').click(); await sleep(250);
+          const T0 = CS.log[0]; q('[data-cs="bardicadd"]').click(); await sleep(250);
+          const ask = (document.querySelector('.cs-ask .pa-roll-d') || {}).textContent || '';
+          ok('valor, my dice: it asks for the d8 by name', /^the Bardic d8 from R784 Valor \(added to the \d+\)$/.test(ask) && bd() === 'd8', ask);
+          document.querySelector('[data-cs-owndie]').value = '9'; document.querySelector('[data-cs="owndie"]').click(); await sleep(200);
+          ok('valor, my dice: a 9 refused', bd() === 'd8' && CS.log[0] === T0, '');
+          document.querySelector('[data-cs-owndie]').value = '6'; document.querySelector('[data-cs="owndie"]').click(); await sleep(250);
+          ok('valor, my dice: the typed 6 added to the damage', CS.log[0].total === T0.total + 6 && / \+ Bardic 6$/.test(CS.log[0].detail) && !bd(), JSON.stringify([T0.total, CS.log[0].total, CS.log[0].detail]));
+        } catch(e){ ok('valor: round 784 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+        finally { state.party = party0; const p = paPc(); if (p && p.sheet && at0) p.sheet.attacks = JSON.parse(at0); if (p && b0){ p.bardicInspiration = b0[0]; p.bardicFrom = b0[1]; } if (own0 != null && csOwnDice() !== own0){ const b = document.querySelector('#cs-root [data-cs="owndice"]'); if (b) b.click(); } if (CS) CS.pending = null; paTab = tab0; paRender(); await sleep(100); }
+      }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone
