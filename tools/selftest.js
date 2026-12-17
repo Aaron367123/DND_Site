@@ -34721,7 +34721,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         b.spells = ['Fog Cloud'].concat(opts.slice(0, 9));
         ok('Fog Cloud among 10 picks: 9 count', sktPickedSpells(b, R, b.spells).length === 9, sktPickedSpells(b, R, b.spells).length);
         const todo = sktBuildTodo(b, R).filter(t => t.step === 'spells').map(t => t.what).join(' | ');
-        ok('…the rules’ to-do: 1 spell', todo.split(' | ').includes('1 spell') && !/remove/.test(todo), todo);
+        ok('…the rules’ to-do: 1 spell, saying Fog Cloud is why (round 779)', todo.split(' | ').includes('1 spell (Fog Cloud is always prepared already: choose another in its place)') && !/remove/.test(todo), todo);
         // The sheet: a character with it.
         const rec = sktComputeCharacter(JSON.parse(JSON.stringify(b)), R);
         const pc = Object.assign({ id: 'polar_t', name: 'Polar Test' }, rec, { build: JSON.parse(JSON.stringify(b)) });
