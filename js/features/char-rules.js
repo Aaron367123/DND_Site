@@ -3960,7 +3960,11 @@ function sktBuildTodo(build, R){
       if (s.spellbook && (lst.spellbook || []).length < s.spellbook)
         todo.push({ step: 'spells', what: pre + _sktCountOf(s.spellbook - (lst.spellbook || []).length, 'spell') + ' for the spellbook' });
       const picked = sktPickedSpells(build, R, lst.spells);
-      if (want && picked.length < want) todo.push({ step: 'spells', what: pre + _sktCountOf(want - picked.length, 'spell'), soft: true });
+      // (and why, when the gap is a pick the character has prepared anyway:
+      // Namroc's Fog Cloud, one of his Land circle's, said only "1 spell")
+      const dupe = (lst.spells || []).filter((n, i, x) => x.indexOf(n) === i && !picked.includes(n));
+      if (want && picked.length < want) todo.push({ step: 'spells', what: pre + _sktCountOf(want - picked.length, 'spell')
+        + (dupe.length ? ' (' + dupe.join(', ') + (dupe.length === 1 ? ' is' : ' are') + ' always prepared already: choose ' + (dupe.length === 1 ? 'another in its' : 'others in their') + ' place)' : ''), soft: true });
       sktSpellExcess(Object.assign({}, lst, { spells: picked }), s, R).forEach(x => todo.push({ step: 'spells', what: pre + x }));
     });
   }

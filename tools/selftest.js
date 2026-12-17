@@ -35749,6 +35749,23 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('escape: round 776 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { ['rr-ask-back', 'r776-back', 'r776-conf'].forEach(id => document.getElementById(id)?.remove()); await sleep(60); }
     }
+    // -- Round 779: a spell picked that the character has prepared anyway (a domain's, a Land circle's) left a "1 spell" to choose with no reason given: Namroc's Fog Cloud. The count says which pick it is --
+    if (!PLAYER){
+      try {
+        const R24 = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'r779', cls: 'Cleric', subclass: 'Life', species: 'Human', level: 3 });
+        const always = sktBuildAlwaysPrepared(b, R24);
+        ok('always prepared: a Life cleric 3 has Bless from the domain', always.includes('Bless'), JSON.stringify(always));
+        const want = (sktBuildSpellcasting(b, R24, sktBuildAbilities(b, R24)) || {}).prepared || (sktBuildSpellcasting(b, R24, sktBuildAbilities(b, R24)) || {}).spells || 0;
+        const pool = sktSpellOptions(R24, b, 1).map(o => o.name).filter(n => !always.includes(n));
+        b.spells = ['Bless'].concat(pool.slice(0, Math.max(0, (+want || 4) - 1)));
+        const t = sktBuildTodo(b, R24).filter(x => x.step === 'spells').map(x => x.what);
+        ok('always prepared: the missing spell says it’s Bless, already prepared', t.some(w => /^1 spell \(Bless is always prepared already: choose another in its place\)$/.test(w)), JSON.stringify([want, t]));
+        b.spells = pool.slice(0, +want || 4);
+        const t2 = sktBuildTodo(b, R24).filter(x => x.step === 'spells').map(x => x.what);
+        ok('always prepared: none picked twice, nothing said', !t2.some(w => /always prepared/.test(w)), JSON.stringify(t2));
+      } catch(e){ ok('always prepared: round 779 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
