@@ -297,7 +297,11 @@
   both(['class:monk:Slow Fall'], ctx => act(ctx, { name: 'Slow Fall', action: 'Reaction', feature: 'Slow Fall',
     desc: 'Reduce falling damage by ' + (5 * ctx.level) + '.' }));
   both(['class:monk:Stunning Strike'], ctx => act(ctx, { name: 'Stunning Strike', action: 'Free', resource: 'Focus Points', amount: 1, feature: 'Stunning Strike',
-    desc: 'After you hit with a monk weapon or unarmed strike, the target makes a Constitution save (DC ' + (8 + ctx.pb + ctx.mod.wis) + ') or is Stunned until the start of your next turn.' }));
+    // (2014: any melee weapon attack, Stunned to the end of your next turn;
+    // 2024: once a turn, to the start of it, and a save still costs the target)
+    desc: ctx.edition === '2024'
+      ? 'Once per turn, after you hit with a Monk weapon or an Unarmed Strike: the target makes a Constitution save (DC ' + (8 + ctx.pb + ctx.mod.wis) + ') or is Stunned until the start of your next turn. On a success, its Speed is halved and the next attack roll against it has Advantage until then.'
+      : 'After you hit with a melee weapon attack: the target makes a Constitution save (DC ' + (8 + ctx.pb + ctx.mod.wis) + ') or is Stunned until the end of your next turn.' }));
   def('2014:class:monk:Ki-Empowered Strikes', ctx => { ctx.kiEmpowered = true; note(ctx, 'Ki-Empowered Strikes: your unarmed strikes count as magical.'); });
   def('2024:class:monk:Empowered Strikes', ctx => note(ctx, 'Empowered Strikes: your unarmed strikes can deal force damage instead of bludgeoning.'));
   def('2014:class:monk:Stillness of Mind', ctx => act(ctx, { name: 'Stillness of Mind', action: 'Action', feature: 'Stillness of Mind', desc: 'End one effect on yourself that is causing you to be Charmed or Frightened.' }));

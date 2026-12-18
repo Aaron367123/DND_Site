@@ -36063,6 +36063,20 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
       }
     }
+    // -- Round 794: Stunning Strike's text by edition: 2024's is once a turn, to the start of your next turn, and a save still halves the target's Speed and gives the next attack Advantage; 2014's is any melee weapon attack, to the end of your next turn. The sheet said 2014's limits with 2024's duration --
+    if (!PLAYER){
+      try {
+        const R24 = await sktRulesLoad('2024'), R14 = await sktRulesLoad('2014');
+        const mk = (R, ed) => { const b = Object.assign(sktBlankBuild(ed), { name: 'r794', cls: 'Monk', species: 'Human', level: 5 });
+          b.abilities = { method: 'manual', base: { str: 8, dex: 16, con: 14, int: 10, wis: 16, cha: 10 }, assign: {} };
+          return (sktComputeCharacter(b, R).sheet.activations || []).find(a => a.name === 'Stunning Strike'); };
+        const s24 = mk(R24, '2024'), s14 = mk(R14, '2014');
+        ok('stunning strike: 2024 — once a turn, DC 14, start of your next turn', !!s24 && /^Once per turn, after you hit with a Monk weapon or an Unarmed Strike: the target makes a Constitution save \(DC 14\) or is Stunned until the start of your next turn\./.test(s24.desc), JSON.stringify(s24));
+        ok('stunning strike: 2024 — a save still halves its Speed, the next attack at Advantage', !!s24 && /On a success, its Speed is halved and the next attack roll against it has Advantage until then\.$/.test(s24.desc), '');
+        ok('stunning strike: 2014 — a melee weapon attack, to the end of your next turn', !!s14 && s14.desc === 'After you hit with a melee weapon attack: the target makes a Constitution save (DC 14) or is Stunned until the end of your next turn.', JSON.stringify(s14));
+        ok('stunning strike: a Focus Point either way', s24.resource === 'Focus Points' && s14.resource === 'Focus Points' && s24.amount === 1, '');
+      } catch(e){ ok('stunning strike: round 794 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
