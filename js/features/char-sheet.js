@@ -485,6 +485,7 @@ function csTop(pc){
     // (the die on its own said "add it to the roll", and the DM saw the roll
     // without it).
     + (!ro && csBardicDie(pc) && csBardicFits(pc, CS.log[0]) ? '<button class="btn small" data-cs="bardicadd" title="Roll your Bardic Inspiration die' + (pc.bardicFrom ? ' from ' + csE(pc.bardicFrom) : '') + ' and add it to that roll">+ Bardic ' + csE(csBardicDie(pc)) + '</button>' : '')
+    + (!ro && csSaveAdv(pc, CS.log[0]) ? '<button class="btn small" data-cs="saveadv" title="' + csE(csSaveAdv(pc, CS.log[0]).text) + ': if this save is that, roll a second d20 and keep the higher">Advantage: ' + csE(csSaveAdv(pc, CS.log[0]).src || 'feature') + '</button>' : '')
     + (!ro && csLuckOk(pc, CS.log[0]) ? '<button class="btn small" data-cs="luck" title="Spend a Luck Point: roll another d20 and keep the higher">Luck Point (' + csLuckRes(pc).current + ')</button>' : '')
     + (!ro && CS.pending && !CS.embed ? csAskHtml(CS.pending) : '')
     + (CS.log.length > 1 ? '<button class="btn small" data-cs="log">' + (CS.showLog ? 'Hide log' : 'Log') + '</button>' : '')
@@ -856,10 +857,20 @@ function csLuckRes(pc){ return ((pc || {}).resources || []).find(r => r.name ===
 function csLuckOk(pc, last){ const r = csLuckRes(pc); return !!(r && +r.current > 0 && last && last.kind === 'd20' && last.mode === 'normal' && last.natural != null); }
 // The roll again with a second d20 (a number off the table, with My dice),
 // the higher kept; what else was in it (Bless's d4, the modifier) unchanged.
-function csLuckRoll(last, n2){
+function csLuckRoll(last, n2){ return csAdvRoll(last, n2, 'Luck Point'); }
+function csAdvRoll(last, n2, what){
   const kept = Math.max(last.natural, n2);
-  return Object.assign({}, last, { label: last.label + ' (Luck Point)', rolls: [last.natural, n2], natural: kept, total: last.total + kept - last.natural,
-    crit: kept === 20, fumble: kept === 1, mode: 'adv', table: false, typed: false, why: (last.why ? last.why + '; ' : '') + 'Luck Point: ' + last.natural + ' and ' + n2 + ', the ' + kept + ' kept' });
+  return Object.assign({}, last, { label: last.label + ' (' + what + ')', rolls: [last.natural, n2], natural: kept, total: last.total + kept - last.natural,
+    crit: kept === 20, fumble: kept === 1, mode: 'adv', table: false, typed: false, why: (last.why ? last.why + '; ' : '') + what + ': ' + last.natural + ' and ' + n2 + ', the ' + kept + ' kept' });
+}
+// Advantage a feature gives a save only sometimes: Fey Ancestry's "against
+// being charmed", on four of the party. The save said so in a note and was
+// rolled straight. After it, a button for that advantage: a second d20, the
+// higher kept (not on a roll at advantage or disadvantage already).
+function csSaveAdv(pc, last){
+  if (!last || last.kind !== 'd20' || last.mode !== 'normal' || last.natural == null || last.autoFail) return null;
+  const m = /^save:(\w+)$/.exec(last.kindTag || ''); if (!m) return null;
+  return (((pc || {}).sheet || {}).saveMods || []).find(x => x && /^advantage\b/i.test(x.text || '') && (x.abs || []).some(a => a === 'all' || a === m[1])) || null;
 }
 function csRollD20(label, mod, ev, kind, after){
   let pick = ev && ev.shiftKey ? 'adv' : ev && ev.altKey ? 'dis' : CS.mode;
@@ -1745,6 +1756,14 @@ function csOnClick(e){
     const r = csLuckRoll(last, csD(20)); r.redo = v => csLuckRoll(last, v);
     r.askWhat = 'the second d20 (the first was ' + last.natural + '; the higher is kept)';
     csLog(r, () => csEdit('Spent a Luck Point', p => { const x = csLuckRes(p); if (x) x.current = Math.max(0, (+x.current || 0) - 1); }));
+    return csRender();
+  }
+  if (d.cs === 'saveadv' && !CS.readOnly){
+    const last = CS.log[0], m = csSaveAdv(pc, last); if (!m) return;
+    const what = m.src || 'Advantage';
+    const r = csAdvRoll(last, csD(20), what); r.redo = v => csAdvRoll(last, v, what);
+    r.askWhat = 'the second d20 (the first was ' + last.natural + '; the higher is kept)';
+    csLog(r);
     return csRender();
   }
   if (d.cs === 'vexoff' && !CS.readOnly){ csVexSet(pc, null); return csRender(); }

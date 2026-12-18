@@ -41502,6 +41502,50 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){ ok('mode: round 786 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
         finally { const p = paPc(); if (p){ p.inspiration = insp0; p.extras = ex0; } if (CS && CS.open) delete CS.open['ex:0']; if (own0 != null && csOwnDice() !== own0){ if (!CS) { paTab = 'you'; paRender(); await sleep(300); } const b = document.querySelector('#cs-root [data-cs="owndice"]'); if (b) b.click(); } if (CS){ CS.pending = null; CS.mode = 'normal'; } paTab = tab0; paRender(); await sleep(100); }
       }
+      // -- Round 787: advantage a feature gives a save only sometimes (Fey Ancestry: against being charmed, on four of the party). The save said so in a note and was rolled straight; after it, "Advantage: Fey Ancestry" rolls a second d20 and keeps the higher --
+      if (PLAYER){
+        const tab0 = paTab, me = paPc(), sm0 = me && me.sheet ? me.sheet.saveMods : null; let own0 = null;
+        try {
+          me.sheet.saveMods = [{ abs: ['all'], text: 'Advantage on saving throws against being charmed', src: 'Fey Ancestry' }];
+          paTab = 'you'; paRender(); await sleep(700);
+          own0 = csOwnDice(); if (own0) { document.querySelector('#cs-root [data-cs="owndice"]').click(); await sleep(150); }
+          CS.mode = 'normal';
+          const tabAb = async () => { csRender(); await sleep(120); const t = document.querySelector('[data-cs-tab="abilities"]'); if (t) t.click(); await sleep(250); };
+          await tabAb();
+          const q = x => document.querySelector('#cs-root ' + x), b = () => q('[data-cs="saveadv"]');
+          q('[data-cs-roll="save:wis"]').click(); await sleep(250); await tabAb();
+          const S0 = CS.log[0];
+          ok('save adv: after a save, "Advantage: Fey Ancestry"', !!b() && b().textContent === 'Advantage: Fey Ancestry' && /against being charmed/.test(b().title), b() ? b().textContent : 'none');
+          b().click(); await sleep(250); await tabAb();
+          const S1 = CS.log[0];
+          ok('save adv: a second d20, the higher kept, the rest of the roll as it was', S1.mode === 'adv' && S1.rolls.length === 2 && S1.rolls[0] === S0.natural && S1.natural === Math.max(S0.natural, S1.rolls[1]) && S1.total === S0.total + S1.natural - S0.natural && S1.label === S0.label + ' (Fey Ancestry)' && /Fey Ancestry: \d+ and \d+, the \d+ kept/.test(S1.why), JSON.stringify([S0.natural, S0.total, S1.rolls, S1.total, S1.label, S1.why]));
+          ok('save adv: the DM’s kept roll is the new one', (paPc().rolls || [])[0].total === S1.total && /Fey Ancestry/.test((paPc().rolls || [])[0].label), JSON.stringify((paPc().rolls || [])[0]));
+          ok('save adv: once: no button on the roll it made', !b(), '');
+          q('[data-cs-roll^="skill:"]').click(); await sleep(250); await tabAb();
+          ok('save adv: none after a skill check', !b(), '');
+          q('[data-cs-mode="adv"]').click(); await sleep(150); q('[data-cs-roll="save:wis"]').click(); await sleep(250); await tabAb();
+          ok('save adv: none on a save at advantage already', CS.log[0].mode === 'adv' && !b(), CS.log[0].mode);
+          paPc().sheet.saveMods = [{ abs: ['dex'], text: 'Advantage on Dexterity saves against effects you can see', src: 'Danger Sense' }, { abs: ['all'], text: 'Resistance to poison damage', src: 'R787' }]; await tabAb();
+          q('[data-cs-roll="save:wis"]').click(); await sleep(250); await tabAb();
+          ok('save adv: one for Dexterity saves only, none on a Wisdom save (nor for a note that isn’t advantage)', !b(), '');
+          q('[data-cs-roll="save:dex"]').click(); await sleep(250); await tabAb();
+          ok('save adv: …and on a Dexterity save, named', !!b() && b().textContent === 'Advantage: Danger Sense', b() ? b().textContent : 'none');
+          // My dice: asks for the second d20.
+          q('[data-cs="owndice"]').click(); await sleep(150); await tabAb();
+          q('[data-cs-roll="save:dex"]').click(); await sleep(250);
+          document.querySelector('[data-cs-owndie]').value = '3'; document.querySelector('[data-cs="owndie"]').click(); await sleep(250); await tabAb();
+          const T0 = CS.log[0]; b().click(); await sleep(250);
+          const ask = (document.querySelector('.cs-ask .pa-roll-d') || {}).textContent || '';
+          document.querySelector('[data-cs-owndie]').value = '17'; document.querySelector('[data-cs="owndie"]').click(); await sleep(250);
+          ok('save adv, my dice: it asks for the second d20, and keeps the 17', /^the second d20 \(the first was 3; the higher is kept\)$/.test(ask) && CS.log[0].natural === 17 && CS.log[0].total === T0.total + 14, JSON.stringify([ask, CS.log[0].natural, T0.total, CS.log[0].total]));
+          await tabAb(); q('[data-cs-roll="save:dex"]').click(); await sleep(250);
+          document.querySelector('[data-cs-owndie]').value = '15'; document.querySelector('[data-cs="owndie"]').click(); await sleep(250); await tabAb();
+          const U0 = CS.log[0]; b().click(); await sleep(250);
+          document.querySelector('[data-cs-owndie]').value = '4'; document.querySelector('[data-cs="owndie"]').click(); await sleep(250);
+          ok('save adv, my dice: a lower second d20 keeps the first 15', CS.log[0].natural === 15 && CS.log[0].total === U0.total && JSON.stringify(CS.log[0].rolls) === '[15,4]', JSON.stringify([CS.log[0].rolls, U0.total, CS.log[0].total]));
+        } catch(e){ ok('save adv: round 787 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+        finally { const p = paPc(); if (p && p.sheet) p.sheet.saveMods = sm0; if (own0 != null && csOwnDice() !== own0){ if (!CS) { paTab = 'you'; paRender(); await sleep(300); } const x = document.querySelector('#cs-root [data-cs="owndice"]'); if (x) x.click(); } if (CS){ CS.pending = null; CS.mode = 'normal'; } paTab = tab0; paRender(); await sleep(100); }
+      }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone
