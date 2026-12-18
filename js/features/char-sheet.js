@@ -867,6 +867,23 @@ function csAdvRoll(last, n2, what){
 // being charmed", on four of the party. The save said so in a note and was
 // rolled straight. After it, a button for that advantage: a second d20, the
 // higher kept (not on a roll at advantage or disadvantage already).
+// The same advantages on a save the DM asks for: which of them this one is.
+// The request's name (a condition, "Charmed"; a spell, "Hypnotic Pattern",
+// and that spell's text) against the feature's words: charmed, poisoned,
+// frightened…, or magic and spells for a spell. fits: it is; the rest are
+// said, for the player to judge.
+function csSaveAdvFits(pc, ab, name){
+  const mods = (((pc || {}).sheet || {}).saveMods || []).filter(x => x && /^advantage\b/i.test(x.text || '') && (x.abs || []).some(a => a === 'all' || a === ab));
+  if (!mods.length) return [];
+  const n = String(name || '').toLowerCase();
+  const sp = n && typeof _5eData !== 'undefined' && Array.isArray(_5eData) ? _5eData.find(d => d && d.cat === 'spell' && String(d.name).toLowerCase() === n) : null;
+  const hay = n + ' ' + (sp ? String(sp.desc || '').toLowerCase() : '');
+  return mods.map(m => {
+    const t = String(m.text).toLowerCase();
+    const words = t.match(/charm|poison|frighten|paraly|petrif|stun|blind|deafen|prone|restrain|grappl|disease|exhaust/g) || [];
+    return { m, fits: !!n && (words.some(w => hay.includes(w)) || (!!sp && /\b(magic|magical|spells?)\b/.test(t))) };
+  });
+}
 function csSaveAdv(pc, last){
   if (!last || last.kind !== 'd20' || last.mode !== 'normal' || last.natural == null || last.autoFail) return null;
   const m = /^save:(\w+)$/.exec(last.kindTag || ''); if (!m) return null;

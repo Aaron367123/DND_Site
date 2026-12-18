@@ -41546,6 +41546,47 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){ ok('save adv: round 787 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
         finally { const p = paPc(); if (p && p.sheet) p.sheet.saveMods = sm0; if (own0 != null && csOwnDice() !== own0){ if (!CS) { paTab = 'you'; paRender(); await sleep(300); } const x = document.querySelector('#cs-root [data-cs="owndice"]'); if (x) x.click(); } if (CS){ CS.pending = null; CS.mode = 'normal'; } paTab = tab0; paRender(); await sleep(100); }
       }
+      // -- Round 788: Fey Ancestry on a save the DM asks for: the phone's card says it, and "Roll for me" rolls with advantage when the request is against being charmed ("Charmed", Hypnotic Pattern). The card rolled it straight and never mentioned it --
+      if (PLAYER){
+        const me = paPc(), sm0 = me && me.sheet ? me.sheet.saveMods : null, rr0 = localStorage.getItem('skt-rollreq-v1'), res0 = me ? me.resources : null;
+        try {
+          const ask = o => { document.getElementById('pa-roll-req')?.remove(); localStorage.setItem('skt-rollreq-v1', JSON.stringify(Object.assign({ id: 'r788_' + Math.random().toString(36).slice(2, 7), askedAt: Date.now(), kind: 'save', ab: 'WIS', dc: 14, showDc: true, name: 'Charmed', pcs: [me.id], answers: {}, closed: false }, o || {}))); paOnSaveRequest(); };
+          const card = () => document.getElementById('pa-roll-req'), line = () => [...(card() || document).querySelectorAll('.pa-save-adv')].map(x => x.textContent).join(' | ');
+          const roll = async () => { card().querySelector('[data-pa-rr="roll"]').click(); await sleep(60); return card().querySelector('#pa-rr-dice').textContent; };
+          me.sheet.saveMods = [{ abs: ['all'], text: 'Advantage on saving throws against being charmed', src: 'Fey Ancestry' }];
+          ask(); await sleep(80);
+          ok('save req: Fey Ancestry said on a save against Charmed, and that Roll for me uses it', /^Fey Ancestry: Advantage on saving throws against being charmed — “Roll for me” rolls with it$/.test(line()), line());
+          let t = await roll();
+          ok('save req: Roll for me at advantage, the line saying why', /^2d20 \(\d+, \d+\) keep \d+/.test(t) && /advantage: Fey Ancestry/.test(t), t);
+          ask({ name: 'Hypnotic Pattern' }); await sleep(80); t = await roll();
+          ok('save req: a spell that charms (its text says so) is that too', /— “Roll for me” rolls with it$/.test(line()) && /^2d20/.test(t), JSON.stringify([line(), t]));
+          ask({ ab: 'DEX', name: 'Fireball' }); await sleep(80); t = await roll();
+          ok('save req: a Fireball: said, for the player to judge, and rolled straight', /— if this is that, tap Adv$/.test(line()) && /^d20 \(\d+\)/.test(t) && !/Fey Ancestry/.test(t), JSON.stringify([line(), t]));
+          me.sheet.saveMods = [{ abs: ['int', 'wis', 'cha'], text: 'Advantage on Intelligence, Wisdom and Charisma saves against magic', src: 'Gnome Cunning' }];
+          ask({ name: 'Hold Person' }); await sleep(80); t = await roll();
+          ok('save req: "against magic", and the request a spell: rolled with it', /^Gnome Cunning: .*rolls with it$/.test(line()) && /^2d20/.test(t), JSON.stringify([line(), t]));
+          ask({ name: 'Charmed' }); await sleep(80); t = await roll();
+          ok('save req: …but a condition is not a spell: said only', /tap Adv$/.test(line()) && /^d20 \(/.test(t), JSON.stringify([line(), t]));
+          ask({ ab: 'DEX', name: 'Fireball' }); await sleep(80);
+          ok('save req: none for a save it doesn’t cover (Dexterity)', !line(), line());
+          // A Luck Point (2024) is Advantage: none offered on a roll that had it.
+          me.sheet.saveMods = [{ abs: ['all'], text: 'Advantage on saving throws against being charmed', src: 'Fey Ancestry' }];
+          me.resources = (res0 || []).filter(x => x.name !== 'Luck Points').concat([{ name: 'Luck Points', current: 3, max: 3 }]);
+          const luckB = () => card().querySelector('[data-pa-rr="res"][data-r="luck"]');
+          ask({ dc: 40 }); await sleep(80); await roll();
+          ok('save req: missed at advantage (Fey Ancestry): no Luck Point offered', !luckB(), card().querySelector('#pa-rr-res').textContent);
+          ask({ dc: 40, ab: 'DEX', name: 'Fireball' }); await sleep(80); await roll();
+          ok('save req: missed rolled straight: the Luck Point offered', !!luckB(), card().querySelector('#pa-rr-res').textContent);
+          ask({ kind: 'check', ab: 'DEX', skill: 'stealth', dc: 40, name: '' }); await sleep(80); card().querySelector('[data-pa-rr="adv"]').click(); await sleep(60);
+          ok('check req: missed with Adv: no Luck Point offered either', !luckB() && /^2d20/.test(card().querySelector('#pa-rr-dice').textContent), card().querySelector('#pa-rr-res').textContent);
+          ask({ kind: 'check', ab: 'DEX', skill: 'stealth', dc: 40, name: '' }); await sleep(80); await roll();
+          ok('check req: missed straight: offered', !!luckB(), card().querySelector('#pa-rr-res').textContent);
+          me.sheet.saveMods = [];
+          ask(); await sleep(80); t = await roll();
+          ok('save req: none without such a feature, and Roll for me straight', !line() && /^d20 \(/.test(t), JSON.stringify([line(), t]));
+        } catch(e){ ok('save req: round 788 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+        finally { const p = paPc(); if (p && p.sheet) p.sheet.saveMods = sm0; if (p) p.resources = res0; document.getElementById('pa-roll-req')?.remove(); if (rr0 == null) localStorage.removeItem('skt-rollreq-v1'); else localStorage.setItem('skt-rollreq-v1', rr0); }
+      }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone

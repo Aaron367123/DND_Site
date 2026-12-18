@@ -247,6 +247,12 @@ function paOnRollRequest(){
   const sign = n => (n >= 0 ? '+' : '') + n;
   // Surprised (2024): initiative at disadvantage — "Roll for me" rolls it so.
   const surprised = r.kind === 'init' && Array.isArray(r.surprised) && r.surprised.includes(me);
+  // Fey Ancestry and the like: advantage on this save when it's against
+  // what the feature names. Against being charmed and the DM's request is
+  // "Charmed" or Hypnotic Pattern: "Roll for me" rolls with it; otherwise
+  // it's said, for the player to tap Adv. The card rolled it straight.
+  const svAdv = r.kind === 'save' && typeof csSaveAdvFits === 'function' ? csSaveAdvFits(paPc() || pc, String(r.ab || '').slice(0, 3).toLowerCase(), r.name) : [];
+  const svFit = svAdv.find(x => x.fits);
   const title = r.kind === 'init' ? '⚔ Roll initiative!'
     : r.kind === 'save' ? '🛡 ' + (PA_ABS[r.ab] || r.ab) + ' saving throw!'
     : '🎲 ' + (typeof sktRollTitle === 'function' ? sktRollTitle(r) : 'Check') + '!';
@@ -258,6 +264,7 @@ function paOnRollRequest(){
     +   (r.showDc && r.dc ? ' · beat <b>' + r.dc + '</b>' : '')
     +   (r.name ? '<span class="pa-save-src">' + paEsc(r.name) + '</span>' : '') + '</div>'
     + (surprised ? '<div class="pa-init-who pa-surprised">😲 You’re surprised — roll with disadvantage</div>' : '')
+    + svAdv.map(x => '<div class="pa-init-who pa-save-adv">' + paEsc((x.m.src ? x.m.src + ': ' : '') + x.m.text) + (x.fits ? ' — “Roll for me” rolls with it' : ' — if this is that, tap Adv') + '</div>').join('')
     + '<div class="pa-init-roll">'
     +   '<button class="btn primary" data-pa-rr="roll">🎲 Roll for me</button>'
     +   '<button class="btn" data-pa-rr="adv" title="Advantage">🎲🎲 Adv</button>'
@@ -285,8 +292,8 @@ function paOnRollRequest(){
     if (btns) box.innerHTML = '<div class="pa-init-who">Still:</div><div class="pa-init-roll pa-cs-res">' + btns + '</div>'
       + '<label class="pa-init-type">Rolled the die yourself? Type it <input id="pa-rr-die" type="number" inputmode="numeric" placeholder="e.g. 3"></label>';
   };
-  const rowFor = (total, nat) => (r.kind === 'save' || r.kind === 'check') && r.showDc && r.dc
-    ? Object.assign({ total, nat, passed: total >= r.dc, detail: '', used: [] }, r.kind === 'check' ? { check: r.skill || '' } : {}) : null;
+  const rowFor = (total, nat, adv) => (r.kind === 'save' || r.kind === 'check') && r.showDc && r.dc
+    ? Object.assign({ total, nat, passed: total >= r.dc, detail: '', used: [] }, r.kind === 'check' ? { check: r.skill || '' } : {}, adv ? { adv: true } : {}) : null;
   val.addEventListener('input', () => { send.disabled = val.value === ''; dice.textContent = ''; const v = parseInt(val.value, 10); row = isNaN(v) ? null : rowFor(v, v - bonus); offer(); });
   ov.addEventListener('click', e => {
     const b = e.target.closest('[data-pa-rr]'); if (!b) return;
@@ -303,7 +310,7 @@ function paOnRollRequest(){
       return;
     }
     if (act === 'roll' || act === 'adv' || act === 'dis'){
-      const how = act === 'roll' && surprised ? 'dis' : act;
+      const how = act === 'roll' && surprised ? 'dis' : act === 'roll' && svFit ? 'adv' : act;
       // By the sheet's own rules, as a tap on the sheet rolls: a condition's
       // disadvantage (Poisoned on a check), exhaustion, Bless's d4, Lucky,
       // Reliable Talent. "Roll for me" was a bare d20 and the bonus.
@@ -314,8 +321,9 @@ function paOnRollRequest(){
       const total = x.autoFail ? 0 : x.total;
       val.value = String(total); send.disabled = false;
       dice.textContent = (x.b == null ? 'd20 (' + x.a + ')' : '2d20 (' + x.a + ', ' + x.b + ') keep ' + x.nat)
-        + ' ' + sign(x.mod) + ' = ' + total + (x.autoFail ? ' — ' + x.autoFail + ': fails' : '') + (x.why ? ' · ' + x.why : '') + verdict(total);
-      row = x.autoFail ? null : rowFor(total, x.nat); offer();
+        + ' ' + sign(x.mod) + ' = ' + total + (x.autoFail ? ' — ' + x.autoFail + ': fails' : '') + (x.why ? ' · ' + x.why : '')
+        + (act === 'roll' && svFit ? ' · advantage: ' + (svFit.m.src || 'a feature') : '') + verdict(total);
+      row = x.autoFail ? null : rowFor(total, x.nat, x.mode === 'adv'); offer();
     } else if (act === 'send' && val.value !== ''){
       paAnswerRoll(parseInt(val.value, 10));
     }

@@ -34,7 +34,7 @@
  */
 'use strict';
 
-const BUILD = '89b4c72d6c';
+const BUILD = '607a5a93a3';
 const PRECACHE = [
   'skt-workspace.html',
   'styles/main.css?v=91ce3642b4',
@@ -53,7 +53,7 @@ const PRECACHE = [
   'js/features/roll-requests.js?v=d5aae96aee',
   'js/features/monster-picker.js?v=c742f66779',
   'js/core/window-manager.js?v=6f4262424e',
-  'js/panels/combat.js?v=edeb0cd598',
+  'js/panels/combat.js?v=18a2bcf431',
   'js/panels/attacks.js?v=99097afcf2',
   'js/generated/reactions.js?v=0e74ab8786',
   'js/generated/rules.js?v=8efb8beae9',
@@ -96,11 +96,11 @@ const PRECACHE = [
   'js/ui/command-palette.js?v=fd1d3547c2',
   'js/features/char-rules.js?v=b893a0c4e5',
   'js/features/char-effects.js?v=b8334b9495',
-  'js/features/char-sheet.js?v=43da468bd6',
+  'js/features/char-sheet.js?v=7b4aa914f0',
   'js/features/char-print.js?v=15358eb7f9',
   'js/features/char-builder.js?v=f475bcc93a',
   'js/features/pdf-import.js?v=95d9f5740f',
-  'js/player/player-app.js?v=7fbf901118',
+  'js/player/player-app.js?v=a604957d99',
   'js/ui/player-view.js?v=2481f28c78',
   'js/sync/realtime.js?v=4ac30de81d',
   'js/sync/presence.js?v=50e9bead2e',

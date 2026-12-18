@@ -3108,7 +3108,8 @@ registerPanel('combat',{
     const res = n => (p.resources || []).find(r => r.name === n);
     const res0 = (q, n) => (q.resources || []).find(r => r.name === n);
     const luck = res('Luck Points');
-    if (luck && (+luck.current || 0) >= 1)
+    // (2024: a Luck Point is Advantage, nothing on a roll that had it already)
+    if (luck && (+luck.current || 0) >= 1 && !(row.adv && ed !== '2014'))
       out.push({ key: 'luck', label: 'Luck Point', dice: 'd20', ok: true, why: 'roll another d20 and keep the higher (' + luck.current + ' left)' });
     if (p.inspiration && ed !== '2014')
       out.push({ key: 'hero', label: 'Heroic Inspiration', dice: 'd20', ok: true, why: 'reroll the d20 — the new roll stands' });
@@ -3220,7 +3221,8 @@ registerPanel('combat',{
         why: need > top ? 'it needs ' + need + ' — more than a ' + die + ' can roll' : 'needs ' + need + ' or more on the ' + die + (p.bardicFrom ? ' (from ' + p.bardicFrom + ')' : '') });
     }
     const luck = res('Luck Points');
-    if (luck && (+luck.current || 0) >= 1)
+    // (2024: a Luck Point is Advantage, nothing on a roll that had it already)
+    if (luck && (+luck.current || 0) >= 1 && !(row.adv && ed !== '2014'))
       out.push({ key: 'luck', label: 'Luck Point', dice: 'd20', ok: true, why: 'roll another d20 and keep the higher (' + luck.current + ' left)' });
     if (p.inspiration && ed !== '2014')
       out.push({ key: 'hero', label: 'Heroic Inspiration', dice: 'd20', ok: true, why: 'reroll the d20 — the new roll stands' });
