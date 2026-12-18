@@ -3227,16 +3227,7 @@ registerPanel('combat',{
     if (p.inspiration && ed !== '2014')
       out.push({ key: 'hero', label: 'Heroic Inspiration', dice: 'd20', ok: true, why: 'reroll the d20 — the new roll stands' });
     const prof = row.check && +(((p.sheet || {}).skillProf || {})[row.check]) > 0;
-    ((p.sheet || {}).activations || []).forEach(a => {
-      const d = String(a.desc || '');
-      const any = /\b(?:when|if) you fail an ability check\b/i.test(d), skill = /\bafter failing a check with a skill or tool you.re proficient in\b/i.test(d);
-      if (!any && !(skill && prof)) return;
-      const dm = /\badd (\d*d\d+)\b/i.exec(d), dice = a.dice || (dm ? (/^d/.test(dm[1]) ? '1' : '') + dm[1] : '');
-      if (!dice) return;
-      const pool = a.resource ? res(a.resource) : null;
-      if (a.resource && !(pool && (+pool.current || 0) >= (+a.amount || 1))) return;
-      const top = (/(\d*)d(\d+)/.exec(dice) || []).slice(1).reduce((n, x, i) => i ? n * (+x || 0) : (+x || 1), 0);
-      const onlyIfPass = /\b(?:if it still fails, the use isn.t spent|spent only if the check then succeeds)\b/i.test(d);
+    sktCheckAdds(p, prof).forEach(({ a, dice, pool, top, onlyIfPass }) => {
       out.push({ key: 'act:' + a.name, label: a.name, dice, ok: need <= top, act: a, onlyIfPass,
         why: need > top ? 'it needs ' + need + ' — more than ' + dice + ' can roll' : 'add ' + dice + (pool ? ' (' + sktResLabel(p, a.resource) + ', ' + pool.current + ' left' + (onlyIfPass ? '; spent only if it then succeeds' : '') + ')' : '') });
     });

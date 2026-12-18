@@ -485,6 +485,10 @@ function csTop(pc){
     // (the die on its own said "add it to the roll", and the DM saw the roll
     // without it).
     + (!ro && csBardicDie(pc) && csBardicFits(pc, CS.log[0]) ? '<button class="btn small" data-cs="bardicadd" title="Roll your Bardic Inspiration die' + (pc.bardicFrom ? ' from ' + csE(pc.bardicFrom) : '') + ' and add it to that roll">+ Bardic ' + csE(csBardicDie(pc)) + '</button>' : '')
+    + (ro ? '' : csCheckAdds(pc, CS.log[0]).map(x => '<button class="btn small" data-cs-checkadd="' + csE(x.a.name) + '" title="If the check failed: roll ' + csE(x.dice) + ' and add it'
+        + (x.pool ? ' (' + csE(sktResLabel(pc, x.a.resource)) + ', ' + x.pool.current + ' left' + (x.onlyIfPass ? '; kept if it still fails' : '') + ')' : '') + '">+ ' + csE(x.a.name) + ' ' + csE(x.dice.replace(/^1d/, 'd')) + '</button>').join(''))
+    // (Tactical Mind: the use isn't spent if the check still fails)
+    + (!ro && CS.log[0] && CS.log[0].giveBack && !CS.log[0].givenBack ? '<button class="btn small ghost" data-cs="checkaddback" title="' + csE(CS.log[0].checkAdd) + ' isn’t spent if the check still fails">Still failed: keep the use</button>' : '')
     + (!ro && csSaveAdv(pc, CS.log[0]) ? '<button class="btn small" data-cs="saveadv" title="' + csE(csSaveAdv(pc, CS.log[0]).text) + ': if this save is that, roll a second d20 and keep the higher">Advantage: ' + csE(csSaveAdv(pc, CS.log[0]).src || 'feature') + '</button>' : '')
     + (!ro && csLuckOk(pc, CS.log[0]) ? '<button class="btn small" data-cs="luck" title="Spend a Luck Point: roll another d20 and keep the higher">Luck Point (' + csLuckRes(pc).current + ')</button>' : '')
     + (!ro && CS.pending && !CS.embed ? csAskHtml(CS.pending) : '')
@@ -852,6 +856,19 @@ function csBardicRoll(last, die, n, from){
   return Object.assign({}, last, { label: last.label + ' (+ Bardic)', total: last.total + n, bardic: n, table: false, typed: false,
     ...(last.kind === 'dmg' ? { dice: last.dice + n, detail: (last.detail || '') + ' + Bardic ' + n } : {}),
     why: (last.why ? last.why + '; ' : '') + 'Bardic Inspiration ' + die + (from ? ' from ' + from : '') + ': +' + n });
+}
+// A check just rolled here, and what adds its die if it failed (Tactical
+// Mind: 1d10, a Second Wind use; Psi-Bolstered Knack, with a skill the
+// character is proficient in): the DM's check dialog offered them, the
+// sheet's own check didn't. Once a roll.
+function csCheckAdds(pc, last){
+  if (!last || last.kind !== 'd20' || last.checkAdd || !/^(check|abcheck):/.test(last.kindTag || '') || typeof sktCheckAdds !== 'function') return [];
+  const sk = /^check:/.test(last.kindTag) ? last.kindTag.slice(6) : '';
+  return sktCheckAdds(pc, !!sk && csSkillProf(pc.sheet || {}, sk) >= 1);
+}
+function csCheckAddRoll(last, x, n){
+  return Object.assign({}, last, { label: last.label + ' (+ ' + x.a.name + ')', total: last.total + n, checkAdd: x.a.name, giveBack: x.onlyIfPass || undefined, table: false, typed: false,
+    why: (last.why ? last.why + '; ' : '') + x.a.name + ' ' + x.dice + ': +' + n });
 }
 function csLuckRes(pc){ return ((pc || {}).resources || []).find(r => r.name === 'Luck Points') || null; }
 function csLuckOk(pc, last){ const r = csLuckRes(pc); return !!(r && +r.current > 0 && last && last.kind === 'd20' && last.mode === 'normal' && last.natural != null); }
@@ -1786,6 +1803,22 @@ function csOnClick(e){
     const r = csBardicRoll(last, die, csD(sides), from); r.redo = v => csBardicRoll(last, die, v, from);
     r.askWhat = 'the Bardic ' + die + (from ? ' from ' + from : '') + ' (added to the ' + last.total + ')'; r.askMax = sides;
     csLog(r, () => csEdit('Used Bardic Inspiration', p => { p.bardicInspiration = false; p.bardicFrom = null; }));
+    return csRender();
+  }
+  if (d.csCheckadd && !CS.readOnly){
+    const last = CS.log[0], x = csCheckAdds(pc, last).find(y => y.a.name === d.csCheckadd); if (!x) return;
+    const r = csCheckAddRoll(last, x, sktRollDice(x.dice).total); r.redo = v => csCheckAddRoll(last, x, v);
+    r.askWhat = 'the ' + x.dice.replace(/^1d/, 'd') + ' for ' + x.a.name + ' (added to the ' + last.total + ')'; r.askMax = x.top;
+    // (spent once the roll is in; Tactical Mind's given back if it still fails)
+    csLog(r, () => { if (x.a.resource) csEdit('Used ' + x.a.name, p => { const q = (p.resources || []).find(y => y.name === x.a.resource); if (q) q.current = Math.max(0, (+q.current || 0) - (+x.a.amount || 1)); }); });
+    return csRender();
+  }
+  if (d.cs === 'checkaddback' && !CS.readOnly){
+    const last = CS.log[0]; if (!last || !last.giveBack || last.givenBack) return;
+    const a = (pc.sheet.activations || []).find(y => y.name === last.checkAdd); if (!a || !a.resource) return;
+    last.givenBack = true;
+    csEdit(a.name + ': still failed, the use kept', p => { const q = (p.resources || []).find(y => y.name === a.resource); if (q) q.current = Math.min(+q.max || Infinity, (+q.current || 0) + (+a.amount || 1)); });
+    if (typeof showToast === 'function') showToast(a.name + ': the check still failed, so the ' + sktResLabel(pc, a.resource) + ' use isn’t spent');
     return csRender();
   }
   if (d.cs === 'luck' && !CS.readOnly){

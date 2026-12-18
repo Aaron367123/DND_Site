@@ -35955,6 +35955,62 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
       }
     }
+    // -- Round 792: Tactical Mind on the sheet's own check: "+ Tactical Mind d10" after a check rolls the d10 into it and spends a Second Wind use, and "Still failed: keep the use" gives it back. Only the DM's check dialog offered it --
+    if (!PLAYER){
+      const p0 = localStorage.getItem('skt-party-v1'), rt = window.showToast, d0 = window.sktD, toasts = [];
+      let own = false;
+      try {
+        window.showToast = m => toasts.push(String(m));
+        const R24 = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'pc_r792', cls: 'Fighter', species: 'Human', level: 2 });
+        b.abilities = { method: 'manual', base: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 8 }, assign: {} };
+        const rec = sktComputeCharacter(b, R24); rec.id = 'pc_r792'; state.party.push(rec); save();
+        const me = () => state.party.find(p => p.id === 'pc_r792'), uses = () => me().resources.find(r => r.name === 'Second Wind').current;
+        ok('tactical mind: the helper finds it, a d10 on a Second Wind use, kept if it still fails', (() => { const x = sktCheckAdds(me(), false)[0]; return x && x.a.name === 'Tactical Mind' && x.dice === '1d10' && x.top === 10 && x.onlyIfPass === true; })(), JSON.stringify(sktCheckAdds(me(), false).map(x => [x.a.name, x.dice, x.top, x.onlyIfPass])));
+        openCharSheet('pc_r792'); await sleep(400);
+        const q = s => document.querySelector('#cs-root ' + s), add = () => q('[data-cs-checkadd="Tactical Mind"]');
+        const u0 = uses();
+        window.sktD = n => n === 20 ? 8 : 6;
+        q('[data-cs-roll="skill:athletics"]').click(); await sleep(100);
+        ok('tactical mind: offered after a check', !!add() && add().textContent === '+ Tactical Mind d10', q('.cs-rollbar') && q('.cs-rollbar').innerHTML.slice(0, 600));
+        const t0 = CS.log[0].total;
+        add().click(); await sleep(100);
+        ok('tactical mind: the d10 goes on the check', CS.log[0].total === t0 + 6 && /Tactical Mind 1d10: \+6/.test(CS.log[0].why || '') && CS.log[0].label === 'Athletics (+ Tactical Mind)', JSON.stringify(CS.log[0]));
+        ok('tactical mind: a Second Wind use spent', uses() === u0 - 1, JSON.stringify([u0, uses()]));
+        ok('tactical mind: once a roll', !add(), '');
+        const back = () => q('[data-cs="checkaddback"]');
+        ok('tactical mind: "Still failed: keep the use" offered', !!back() && back().textContent === 'Still failed: keep the use', '');
+        back().click(); await sleep(100);
+        ok('tactical mind: still failed, the use back', uses() === u0 && !back() && toasts.some(t => /still failed, so the Second Wind use isn’t spent/.test(t)), JSON.stringify([uses(), toasts]));
+        // A plain ability check too; not after a save or an attack.
+        q('[data-cs-roll="ab:str"]').click(); await sleep(100);
+        ok('tactical mind: after a Strength check too', !!add(), '');
+        q('[data-cs-roll="save:str"]').click(); await sleep(100);
+        ok('tactical mind: not after a save', !add(), '');
+        // Rolled at the table: the d10 typed.
+        q('[data-cs-roll="skill:athletics"]').click(); await sleep(100);
+        const t1 = CS.log[0].total;
+        q('[data-cs="owndice"]').click(); own = true; await sleep(100);
+        add().click(); await sleep(100);
+        ok('tactical mind: with My dice it asks for the d10, nothing spent yet', !!q('[data-cs-owndie]') && uses() === u0 && q('[data-cs-owndie]').max === '10', JSON.stringify([uses(), q('[data-cs-owndie]') && q('[data-cs-owndie]').max]));
+        q('[data-cs-owndie]').value = '9'; q('[data-cs="owndie"]').click(); await sleep(100);
+        ok('tactical mind: the d10 typed goes on, the use spent', CS.log[0].total === t1 + 9 && uses() === u0 - 1, JSON.stringify([CS.log[0].total, t1, uses()]));
+        q('[data-cs="owndice"]').click(); own = false; await sleep(100);
+        // None left: not offered.
+        me().resources.find(r => r.name === 'Second Wind').current = 0; save(); csRender();
+        q('[data-cs-roll="skill:athletics"]').click(); await sleep(100);
+        ok('tactical mind: no Second Wind left, not offered', !add(), '');
+        csClose();
+      } catch(e){ ok('tactical mind: round 792 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        try { if (own && CS) document.querySelector('#cs-root [data-cs="owndice"]').click(); } catch(e){}
+        window.showToast = rt; window.sktD = d0;
+        if (typeof csClose === 'function' && CS) csClose();
+        _remoteUpdate = true;
+        try { if (p0 != null) localStorage.setItem('skt-party-v1', p0); } finally { _remoteUpdate = false; }
+        loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

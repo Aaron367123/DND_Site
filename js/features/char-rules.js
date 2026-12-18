@@ -4332,6 +4332,29 @@ function _sktOptionalOne(build, R){
   return out;
 }
 
+// What adds its die to an ability check just failed: a feature for "when you
+// fail an ability check" (Tactical Mind: 1d10, a Second Wind use), or "after
+// failing a check with a skill or tool you're proficient in" (Psi-Bolstered
+// Knack) when `prof`. Only those with a use left. onlyIfPass: the use is
+// spent only if the check then succeeds. The DM's check dialog (combat.js
+// _checkRescues) and the sheet's own check (char-sheet.js) both offer them.
+function sktCheckAdds(p, prof){
+  const res = n => ((p && p.resources) || []).find(r => r.name === n), out = [];
+  (((p && p.sheet) || {}).activations || []).forEach(a => {
+    const d = String((a && a.desc) || '');
+    const any = /\b(?:when|if) you fail an ability check\b/i.test(d), skill = /\bafter failing a check with a skill or tool you.re proficient in\b/i.test(d);
+    if (!any && !(skill && prof)) return;
+    const dm = /\badd (\d*d\d+)\b/i.exec(d), dice = a.dice || (dm ? (/^d/.test(dm[1]) ? '1' : '') + dm[1] : '');
+    if (!dice) return;
+    const pool = a.resource ? res(a.resource) : null;
+    if (a.resource && !(pool && (+pool.current || 0) >= (+a.amount || 1))) return;
+    const top = (/(\d*)d(\d+)/.exec(dice) || []).slice(1).reduce((n, x, i) => i ? n * (+x || 0) : (+x || 1), 0);
+    const onlyIfPass = /\b(?:if it still fails, the use isn.t spent|spent only if the check then succeeds)\b/i.test(d);
+    out.push({ a, dice, pool, top, onlyIfPass });
+  });
+  return out;
+}
+
 if (typeof module !== 'undefined' && module.exports){
   module.exports = { sktSigned, sktDefineEffect, sktDefineChoice, sktBuildChoices, _fxPool, _fxAction, _fxNote, _fxCol, SKT_FEATURE_CHOICES,
                      sktRulesLoad, sktComputeCharacter, sktBuildEquipment, sktEquipmentOptions, sktBlankBuild, sktBuildTodo, sktBuildFeatures,
