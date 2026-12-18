@@ -4756,6 +4756,7 @@ body.player-app .panel-dock, body.player-app .zoom-controls, body.player-app .pv
 .pa-roll-d{font-size:var(--fs-2xs); color:var(--text-dim)}
 .pa-roll-dmg{font-size:var(--fs-2xl); font-weight:700; color:var(--danger);
   font-variant-numeric:tabular-nums}
+.pa-roll-dmg.heal{color:var(--success)} .pa-roll-dmg.plain{color:var(--text)}
 .pa-roll-dmg i{font-size:var(--fs-sm); font-style:normal; color:var(--text-muted);
   font-weight:400; margin-left:3px}
 .pa-roll-tag{font-size:var(--fs-2xs); text-transform:uppercase; letter-spacing:.07em;

@@ -1030,7 +1030,10 @@ function csActDmgType(pc, a){
   const re = new RegExp('\\b' + (die[1] && die[1] !== '1' ? die[1] : '1?') + 'd' + die[2] + '(?: ?\\+ ?(?:\\d+|your [A-Za-z]+ modifier))? (' + CS_DTYPE_WORDS + ') damage\\b', 'gi');
   // (or the other way round: "Radiant damage equal to 1d8 + your Wisdom modifier")
   const re2 = new RegExp('\\b(' + CS_DTYPE_WORDS + ') damage equal to ' + (die[1] && die[1] !== '1' ? die[1] : '1?') + 'd' + die[2] + '\\b', 'gi');
-  const seen = new Set([...t.matchAll(re), ...t.matchAll(re2)].map(m => m[1].toLowerCase()));
+  // (or the Martial Arts die: Hand of Harm's "extra Necrotic damage equal to
+  // one roll of your Martial Arts die plus your Wisdom modifier")
+  const re3 = new RegExp('\\b(' + CS_DTYPE_WORDS + ') damage equal to (?:a|one) roll of your Martial Arts die\\b', 'gi');
+  const seen = new Set([...t.matchAll(re), ...t.matchAll(re2), ...t.matchAll(re3)].map(m => m[1].toLowerCase()));
   // (and none when the same dice are temporary hit points somewhere in it:
   // a Beasthide shifter's 1d6, beside a Longtooth's 1d6 piercing)
   if (new RegExp('\\b' + (die[1] && die[1] !== '1' ? die[1] : '1?') + 'd' + die[2] + '\\b[^.]{0,40}\\btemporary hit points', 'i').test(t)) return '';
@@ -1178,7 +1181,9 @@ function csRollPlain(r){
 function csRollCard(r){
   const cls = r.crit ? ' crit' : r.fumble || r.autoFail ? ' fumble' : '';
   const die = typeof sktDieHtml === 'function' ? (r.kind === 'dmg' ? sktDieHtml(sktDieSides(r), 'd' + sktDieSides(r)) : sktDieHtml(20, r.natural != null ? r.natural : (r.rolls || [])[0], cls.trim())) : '';
-  if (r.kind === 'dmg') return '<div class="pa-roll-in' + cls + '">' + die + '<span class="pa-roll-l">' + csE(r.label) + '</span><span class="pa-roll-dmg">' + r.total
+  // A heal (Hand of Healing, Healing Light) is no damage: "Damage 5 hit
+  // points", in red, said otherwise; a plain roll (Portent) is a roll.
+  if (r.kind === 'dmg') return '<div class="pa-roll-in' + cls + '">' + die + '<span class="pa-roll-l">' + csE(r.label) + '</span><span class="pa-roll-dmg' + (typeof sktDmgKind === 'function' ? sktDmgKind(r) : '') + '">' + r.total
     + '<i> ' + csE(r.type || '') + '</i></span><span class="pa-roll-d">' + csE(r.detail || '') + '</span></div>';
   return '<div class="pa-roll-in' + cls + '">' + die + '<span class="pa-roll-l">' + csE(r.label) + '</span><span class="pa-roll-hit">' + (r.autoFail ? 'Fails' : r.total) + '</span>'
     + '<span class="pa-roll-d">d20 ' + csE((r.rolls || []).join(' / ')) + (r.mod ? ' ' + csSigned(r.mod) : '') + (r.bardic ? ' + Bardic ' + r.bardic : '') + (r.mode && r.mode !== 'normal' ? ' (' + (r.mode === 'adv' ? 'advantage' : 'disadvantage') + ')' : '') + '</span>'

@@ -51,6 +51,10 @@ function sktDiceAnimate(root){
 }
 // The desktop tray: the die, what was rolled, the total. Gone after a few
 // seconds; three at most at once.
+// A roll of the damage kind that is no damage: ' heal' (hit points
+// regained: Hand of Healing said "Damage 5"), ' plain' (a number: Portent),
+// else ''.
+function sktDmgKind(r){ return !r ? '' : r.type === 'hit points' ? ' heal' : r.plain ? ' plain' : ''; }
 function sktDiceFx(r){
   if (!r || typeof document === 'undefined') return false;
   let tray = document.getElementById('skt-dice');
@@ -70,7 +74,7 @@ function sktDiceFx(r){
     + '<span class="dfx-detail">' + esc(detail) + (cls === 'crit' ? ' · natural 20!' : cls === 'fumble' && r.fumble ? ' · natural 1' : '') + '</span>'
     + (r.why ? '<span class="dfx-why">' + esc(r.why) + '</span>' : '') + '</div>'
     // The total, on its own and labelled, the way D&D Beyond shows it.
-    + '<div class="dfx-sum"><small>' + (dmg ? 'Damage' : 'Total') + '</small>'
+    + '<div class="dfx-sum' + (dmg ? sktDmgKind(r) : '') + '"><small>' + (dmg ? ({ ' heal': 'Healing', ' plain': 'Roll' })[sktDmgKind(r)] || 'Damage' : 'Total') + '</small>'
     + '<span class="dfx-total">' + (r.autoFail ? 'Fails' : esc(String(r.total))) + '</span>'
     + (dmg && r.type ? '<i>' + esc(r.type) + '</i>' : '') + '</div>';
   tray.appendChild(el);

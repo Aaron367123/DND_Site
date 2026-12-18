@@ -2053,6 +2053,14 @@ function sktActivationFromText(text, name, ctx){
   const scope = at >= 0 ? sents.slice(at, at + 3).join(' ') : t;
   let dice = null;
   if (pool && pool.die && /\broll (?:the |a |that |one )?(?:die|dice|superiority die|psionic energy die|bardic inspiration die)\b|\bdie\b.*\b(?:roll|add)/i.test(scope)) dice = String(pool.die).replace(/^1?d/, '1d');
+  // "A roll of your Martial Arts die plus your Wisdom modifier" (a Mercy
+  // monk's Hand of Healing and Hand of Harm): Use spent the Focus Point and
+  // rolled nothing.
+  if (!dice && ctx.martialArtsDie){
+    const ma = /\b(?:a|one) roll of your Martial Arts die(?:\s*(?:plus|\+)\s*your (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) modifier)?/i.exec(t);
+    if (ma){ const k = ma[1] ? _SKT_AB_WORD[ma[1].toLowerCase()] : '', v = k ? +(ctx.mod || {})[k] || 0 : 0;
+      dice = String(ctx.martialArtsDie).replace(/^d/, '1d') + (v ? (v > 0 ? '+' : '') + v : ''); }
+  }
   if (!dice){ const d = /\b(\d+d\d+)(?:\s*\+\s*(\d+))?\b/.exec(scope) || /\b(\d+d\d+)\b/.exec(t); if (d) dice = d[1] + (d[2] ? '+' + d[2] : ''); }
   // "You can then…", "In addition, …": the sentence before says what this follows.
   const back = at > 0 && /^(?:you can then|then|in addition|additionally|also|this|it|when you do|if you do)\b/i.test(sents[at]) ? 1 : 0;
@@ -2277,7 +2285,7 @@ function sktPassiveGrants(text){
 // moves forward: an older build doesn't know it, keeps it as it is, and
 // can't undo the newer work. Raise SKT_RULES_REV when a rules change should
 // reach every saved character.
-const SKT_RULES_REV = '2026-12-11a';
+const SKT_RULES_REV = '2026-12-18a';
 let _sktStatesBusy = false;
 // quiet: work them out in memory and redraw, without saving: when party data
 // is read in (opening the app, another device's change). A phone only showing

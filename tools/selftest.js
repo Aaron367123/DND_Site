@@ -35796,6 +35796,39 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('party card: round 780 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.party = keepP; save(); try { panelDefs.party._render(); } catch(e){} await sleep(60); }
     }
+    // -- Round 789: a Mercy monk's Hand of Healing and Hand of Harm roll their "Martial Arts die plus your Wisdom modifier": Use spent Creambak's Focus Point and rolled nothing. Hand of Harm's damage is necrotic --
+    if (!PLAYER){
+      try {
+        const R24 = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'r789', cls: 'Monk', subclass: 'Mercy', species: 'Human', level: 6 });
+        b.abilities = { method: 'manual', base: { str: 8, dex: 16, con: 14, int: 10, wis: 16, cha: 10 }, assign: {} };
+        const rec = sktComputeCharacter(b, R24, null), acts = rec.sheet.activations || [];
+        const hh = acts.find(a => a.name === 'Hand of Healing'), hm = acts.find(a => a.name === 'Hand of Harm');
+        ok('mercy: Hand of Healing rolls the Martial Arts die plus Wisdom', !!hh && /^1d8\+[34]$/.test(hh.dice) && hh.resource === 'Focus Points', JSON.stringify(hh));
+        ok('mercy: Hand of Harm too', !!hm && hm.dice === hh.dice, JSON.stringify(hm));
+        const pc = { sheet: rec.sheet };
+        ok('mercy: Hand of Harm’s damage is necrotic', csActDmgType(pc, hm) === 'necrotic' && csActDmgType(pc, hh) === '', JSON.stringify([csActDmgType(pc, hm), csActDmgType(pc, hh)]));
+        // The wordings, and a character with no Martial Arts die.
+        const ctx = (die, w) => ({ resources: [{ name: 'Focus Points', current: 5, max: 5 }], martialArtsDie: die, mod: { wis: w }, actions: [] });
+        const T14 = 'As an action, you can spend 1 ki point to touch a creature and restore a number of hit points equal to a roll of your Martial Arts die + your Wisdom modifier.';
+        const T0 = 'As a bonus action, you can spend 1 ki point to heal one roll of your Martial Arts die.';
+        ok('mercy: the 2014 wording ("+ your Wisdom modifier")', (sktActivationFromText(T14, 'R789a', ctx('1d6', 3)) || {}).dice === '1d6+3', JSON.stringify(sktActivationFromText(T14, 'R789a', ctx('1d6', 3))));
+        ok('mercy: a negative modifier', (sktActivationFromText(T14, 'R789a', ctx('1d6', -1)) || {}).dice === '1d6-1', '');
+        ok('mercy: the die alone, with no modifier named', (sktActivationFromText(T0, 'R789b', ctx('1d10', 3)) || {}).dice === '1d10', JSON.stringify(sktActivationFromText(T0, 'R789b', ctx('1d10', 3))));
+        ok('mercy: no Martial Arts die, no dice', !(sktActivationFromText(T14, 'R789a', ctx(undefined, 3)) || {}).dice, '');
+        // A heal's card says Healing, not Damage; a plain roll, Roll.
+        const kinds = [['heal', { kind: 'dmg', label: 'R789 heal', total: 5, dice: 4, type: 'hit points', detail: '1d8 [4] + 1' }, 'Healing'], ['plain', { kind: 'dmg', label: 'R789 plain', total: 3, dice: 3, plain: true, type: '', detail: '1d6 [3]' }, 'Roll'], ['dmg', { kind: 'dmg', label: 'R789 dmg', total: 7, dice: 4, type: 'necrotic', detail: '1d8 [4] + 3' }, 'Damage']];
+        const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:360px'; document.body.appendChild(box);
+        const got = kinds.map(([k, r, want]) => { box.innerHTML = csRollCard(r); const el = box.querySelector('.pa-roll-dmg'); return [k, getComputedStyle(el, '::before').content.replace(/"/g, ''), getComputedStyle(el).color, want]; });
+        box.remove();
+        ok('heal card: Healing, Roll and Damage over the number', got.every(g => g[1] === g[3]), JSON.stringify(got));
+        ok('heal card: a heal’s number isn’t the damage red', got[0][2] !== got[2][2] && got[1][2] !== got[2][2], JSON.stringify(got));
+        const tray = () => [...document.querySelectorAll('#skt-dice .dfx-sum small')].pop();
+        const fx = kinds.map(([k, r]) => { sktDiceFx(Object.assign({}, r)); return (tray() || {}).textContent; });
+        document.getElementById('skt-dice')?.remove();
+        ok('heal tray: the dice tray says so too', JSON.stringify(fx) === '["Healing","Roll","Damage"]', JSON.stringify(fx));
+      } catch(e){ ok('mercy: round 789 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

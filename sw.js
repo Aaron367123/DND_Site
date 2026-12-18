@@ -34,11 +34,11 @@
  */
 'use strict';
 
-const BUILD = '607a5a93a3';
+const BUILD = '8bd62d3544';
 const PRECACHE = [
   'skt-workspace.html',
-  'styles/main.css?v=91ce3642b4',
-  'styles/theme.css?v=45bcb3e8d3',
+  'styles/main.css?v=fa9930bf6c',
+  'styles/theme.css?v=2e28b70ee0',
   'js/core/errors.js?v=67c70f2e1d',
   'js/core/data.js?v=183a16905e',
   'js/core/theme.js?v=9db78fe46f',
@@ -47,7 +47,7 @@ const PRECACHE = [
   'js/generated/species-portraits.js?v=56581792b0',
   'js/core/campaign.js?v=171a617f55',
   'js/core/utils.js?v=1251e502e8',
-  'js/ui/dice-fx.js?v=1acff2694d',
+  'js/ui/dice-fx.js?v=2302444723',
   'js/core/state.js?v=26c63377b4',
   'js/core/undo.js?v=855defb63e',
   'js/features/roll-requests.js?v=d5aae96aee',
@@ -94,9 +94,9 @@ const PRECACHE = [
   'js/ui/zoom-pan.js?v=b38c43a001',
   'js/ui/workspaces.js?v=07664d648a',
   'js/ui/command-palette.js?v=fd1d3547c2',
-  'js/features/char-rules.js?v=b893a0c4e5',
+  'js/features/char-rules.js?v=855a8ee035',
   'js/features/char-effects.js?v=b8334b9495',
-  'js/features/char-sheet.js?v=7b4aa914f0',
+  'js/features/char-sheet.js?v=eaf2447eca',
   'js/features/char-print.js?v=15358eb7f9',
   'js/features/char-builder.js?v=f475bcc93a',
   'js/features/pdf-import.js?v=95d9f5740f',
