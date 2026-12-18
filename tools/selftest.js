@@ -35878,6 +35878,83 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
       }
     }
+    // -- Round 791: Second Wind heals: Use rolls 1d10 + the fighter level and gives it to the fighter (it spent William's use and healed nothing). Uncanny Metabolism heals and fills the Focus Points --
+    if (!PLAYER){
+      const p0 = localStorage.getItem('skt-party-v1'), rt = window.showToast, d0 = window.sktD, toasts = [];
+      const had = { mark: window.paMarkEcon, kind: window.paActKind, find: window._findCombatantForPartyMember }, marks = [];
+      let own = false;
+      try {
+        window.showToast = m => toasts.push(String(m));
+        window._findCombatantForPartyMember = () => -1;
+        const R24 = await sktRulesLoad('2024'), R14 = await sktRulesLoad('2014');
+        const mk = (R, ed, id) => { const b = Object.assign(sktBlankBuild(ed), { name: id, cls: 'Fighter', species: 'Human', level: 3 });
+          b.abilities = { method: 'manual', base: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 8 }, assign: {} };
+          const r = sktComputeCharacter(b, R); r.id = id; state.party.push(r); save(); return r; };
+        mk(R24, '2024', 'pc_r791'); mk(R14, '2014', 'pc_r791b');
+        const me = (id = 'pc_r791') => state.party.find(p => p.id === id), uses = id => (me(id).resources.find(r => r.name === 'Second Wind') || {}).current;
+        const sw = me().sheet.activations.find(a => a.name === 'Second Wind');
+        ok('second wind: it heals 1d10 + the fighter level', !!sw && (csSelfHeal(sw) || {}).dice === '1d10+3' && sw.resource === 'Second Wind', JSON.stringify(sw));
+        const max = me().hpMax; me().hp = max - 12; save();
+        openCharSheet('pc_r791'); await sleep(400);
+        const row = n => [...document.querySelectorAll('#cs-root .cs-act')].find(e => (e.querySelector('b') || {}).textContent === n);
+        const use = () => row('Second Wind').querySelector('[data-cs-use]');
+        ok('second wind: Use says it heals', /1d10\+3/.test(use().title || ''), use().outerHTML);
+        const u0 = uses('pc_r791');
+        window.sktD = () => 6;
+        use().click(); await sleep(150);
+        ok('second wind: Use heals by the roll', me().hp === max - 12 + 9 && uses('pc_r791') === u0 - 1, JSON.stringify([me().hp, max, u0, uses('pc_r791')]));
+        ok('second wind: the card says Healing, given already', CS.log[0].label === 'Second Wind heals' && CS.log[0].total === 9 && CS.log[0].type === 'hit points' && CS.log[0].applied === true, JSON.stringify(CS.log[0]));
+        ok('second wind: the DM isn’t asked to give it again', (me().rolls || [])[0] && me().rolls[0].applied === true, JSON.stringify((me().rolls || [])[0]));
+        // No more than the maximum.
+        me().hp = max - 2; save(); csRender(); await sleep(50);
+        use().click(); await sleep(150);
+        ok('second wind: no more than the hit point maximum', me().hp === max, JSON.stringify([me().hp, max]));
+        // Rolled at the table: the dice asked for, nothing spent until they're in; ✕ spends nothing.
+        me().hp = max - 12; me().resources.find(r => r.name === 'Second Wind').current = 2; save(); csRender(); await sleep(50);
+        document.querySelector('#cs-root [data-cs="owndice"]').click(); own = true; await sleep(100);
+        use().click(); await sleep(150);
+        const box = () => document.querySelector('#cs-root [data-cs-owndie]');
+        ok('second wind: with My dice it asks for the d10', !!box() && uses('pc_r791') === 2 && me().hp === max - 12, JSON.stringify([!!box(), uses('pc_r791'), me().hp]));
+        document.querySelector('#cs-root [data-cs="owndiex"]').click(); await sleep(100);
+        ok('second wind: ✕ spends nothing', uses('pc_r791') === 2 && me().hp === max - 12, JSON.stringify([uses('pc_r791'), me().hp]));
+        use().click(); await sleep(150);
+        box().value = '2'; document.querySelector('#cs-root [data-cs="owndie"]').click(); await sleep(150);
+        ok('second wind: the d10 typed heals (2 + 3)', me().hp === max - 12 + 5 && uses('pc_r791') === 1, JSON.stringify([me().hp, uses('pc_r791')]));
+        document.querySelector('#cs-root [data-cs="owndice"]').click(); own = false; await sleep(100);
+        // In a fight on the phone it's the Bonus Action.
+        window.paActKind = had.kind || (t => /bonus/i.test(t) ? 'bonus' : 'action');
+        window.paMarkEcon = k => { marks.push(k); return false; };
+        const emb = CS.embed; CS.embed = true;
+        try { use().click(); await sleep(150); } finally { CS.embed = emb; }
+        ok('second wind: in a fight it’s the Bonus Action', JSON.stringify(marks) === '["bonus"]' && uses('pc_r791') === 0, JSON.stringify([marks, uses('pc_r791')]));
+        ok('second wind: none left, Use is off', use().disabled, '');
+        csClose(); await sleep(50);
+        // 2014's is the same roll.
+        const sw14 = me('pc_r791b').sheet.activations.find(a => a.name === 'Second Wind');
+        ok('second wind: 2014’s heals 1d10 + level too', !!sw14 && (csSelfHeal(sw14) || {}).dice === '1d10+3', JSON.stringify(sw14));
+        // Uncanny Metabolism: the Martial Arts die + monk level, and every Focus Point back.
+        { const b = Object.assign(sktBlankBuild('2024'), { name: 'pc_r791m', cls: 'Monk', species: 'Human', level: 2 });
+          b.abilities = { method: 'manual', base: { str: 8, dex: 16, con: 14, int: 10, wis: 16, cha: 10 }, assign: {} };
+          const m = sktComputeCharacter(b, R24); m.id = 'pc_r791m'; state.party.push(m); save();
+          const um = m.sheet.activations.find(a => a.name === 'Uncanny Metabolism');
+          ok('uncanny metabolism: read as 1d6 + 2, Focus Points back', JSON.stringify(csSelfHeal(um)) === '{"dice":"1d6+2","refill":"Focus Points"}', JSON.stringify([um, csSelfHeal(um)]));
+          me('pc_r791m').hp = me('pc_r791m').hpMax - 9; me('pc_r791m').resources.find(r => r.name === 'Focus Points').current = 0; save();
+          openCharSheet('pc_r791m'); await sleep(400);
+          window.sktD = () => 4;
+          row('Uncanny Metabolism').querySelector('[data-cs-use]').click(); await sleep(150);
+          const fp = me('pc_r791m').resources.find(r => r.name === 'Focus Points'), uu = me('pc_r791m').resources.find(r => r.name === 'Uncanny Metabolism');
+          ok('uncanny metabolism: Use heals 4 + 2 and fills the Focus Points', me('pc_r791m').hp === me('pc_r791m').hpMax - 3 && fp.current === fp.max && fp.max >= 2 && uu.current === 0, JSON.stringify([me('pc_r791m').hp, me('pc_r791m').hpMax, fp, uu]));
+          csClose(); await sleep(50); }
+      } catch(e){ ok('second wind: round 791 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        try { if (own && CS) document.querySelector('#cs-root [data-cs="owndice"]').click(); } catch(e){}
+        window.showToast = rt; window.sktD = d0; window.paMarkEcon = had.mark; window.paActKind = had.kind; window._findCombatantForPartyMember = had.find;
+        if (typeof csClose === 'function' && CS) csClose();
+        _remoteUpdate = true;
+        try { if (p0 != null) localStorage.setItem('skt-party-v1', p0); } finally { _remoteUpdate = false; }
+        loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

@@ -1456,12 +1456,19 @@ function csActHtml(pc, a){
   return '<div class="cs-act"><div class="cs-act-h"><b>' + csE(a.name) + '</b>'
     + (a.dice ? '<button class="btn small" data-cs-actroll="' + csE(a.name) + '" title="Roll ' + csE(a.dice) + '">' + ICO('i-dice') + ' ' + csE(a.dice) + '</button>' : '')
     + (r ? '<span class="cb-dim">' + (a.amount || 1) + ' ' + csE(csResUnit(pc, r.name, a.amount || 1)) + ' · ' + (r.current || 0) + ' left' + (a.restored ? ' (its own use is spent)' : '') + '</span>'
-         + '<button class="btn small" data-cs-use="' + csE(a.name) + '"' + (can ? '' : ' disabled') + '>Use</button>' : '')
+         + '<button class="btn small" data-cs-use="' + csE(a.name) + '"' + (can ? '' : ' disabled') + (csSelfHeal(a) ? ' title="Roll ' + csE(csSelfHeal(a).dice) + ' and regain that many hit points' + (csSelfHeal(a).refill ? '; all ' + csE(csSelfHeal(a).refill) + ' back' : '') + '"' : '') + '>Use</button>' : '')
     + '</div>' + (a.desc ? '<div class="cs-act-d">' + csE(a.desc) + '</div>' : '')
     // The part that costs nothing (a 2024 monk's Disengage; Dash): its own line and button.
     + (a.free && r ? '<div class="cs-act-free"><span class="cs-act-d">Without a ' + csE(csResUnit(pc, r.name, 1)) + ': ' + csE(a.free) + ' only.</span>'
          + '<button class="btn small ghost" data-cs-freeact="' + csE(a.name) + '"' + (CS.readOnly ? ' disabled' : '') + ' title="' + csE(a.free) + ' as a Bonus Action, without a ' + csE(csResUnit(pc, r.name, 1)) + '">' + csE(a.free) + '</button></div>' : '')
     + '</div>';
+}
+// A use that heals its user by a roll, read as the DM's Turn View reads it:
+// "Regain 1d10 + 6 hit points." (Second Wind); "When you roll initiative,
+// regain all Focus Points and 1d8 + 6 hit points." (Uncanny Metabolism).
+function csSelfHeal(a){
+  const m = /^(?:When you [^,]+, )?regain (?:all ([^,]+?) and )?(\d*d\d+) \+ (\d+) hit points\.?$/i.exec(String((a && a.desc) || ''));
+  return m ? { dice: m[2].replace(/^d/, '1d') + '+' + m[3], refill: m[1] ? m[1].trim() : '' } : null;
 }
 // "1 Focus Point", not "1 Focus Points" (only a pool named "… Points":
 // Lay on Hands is no plural).
@@ -2162,6 +2169,29 @@ function csOnClick(e){
       });
       if (typeof showToast === 'function') showToast(a.name + ': ' + fx.text);
       return;
+    }
+    // One that heals you by a roll (Second Wind: 1d10 + fighter level;
+    // Uncanny Metabolism, which fills the Focus Points too): the roll, given
+    // to you, and the use spent once it's in (with My dice, once the dice are
+    // typed; ✕ spends nothing). Use spent William's use and healed nothing.
+    const sh = csSelfHeal(a);
+    if (sh){
+      const P = panelDefs.party, i = csIdx(); if (!P || typeof P._applyHpDelta !== 'function' || i < 0 || CS.readOnly) return;
+      const r = Object.assign({ kind: 'dmg', label: a.name + ' heals' }, sktDamageRoll(sh.dice, false));
+      r.type = 'hit points'; r.applied = true;
+      csLog(r, x => {
+        const p1 = csPc(), pl = p1 && (p1.resources || []).find(y => y.name === a.resource);
+        if (!pl || (+pl.current || 0) < (a.amount || 1)){ if (typeof showToast === 'function') showToast('No ' + sktResLabel(p1, a.resource) + ' left'); return; }
+        csEdit('Used ' + a.name, p => {
+          const q = (p.resources || []).find(y => y.name === a.resource);
+          if (q) q.current = Math.max(0, (q.current || 0) - (a.amount || 1));
+          const f = sh.refill && (p.resources || []).find(y => y.name === sh.refill);
+          if (f) f.current = f.max;
+          P._applyHpDelta(i, x.total, null);
+          if (CS.embed && typeof paMarkEcon === 'function' && typeof paActKind === 'function') paMarkEcon(paActKind(a.action));
+        });
+      });
+      csRender(); return;
     }
     // Rage turns on what raging does (resistances, the damage bonus) via the
     // party card's own switch, told the use is already spent here.
