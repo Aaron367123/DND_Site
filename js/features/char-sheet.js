@@ -489,6 +489,7 @@ function csTop(pc){
         + (x.pool ? ' (' + csE(sktResLabel(pc, x.a.resource)) + ', ' + x.pool.current + ' left' + (x.onlyIfPass ? '; kept if it still fails' : '') + ')' : '') + '">+ ' + csE(x.a.name) + ' ' + csE(x.dice.replace(/^1d/, 'd')) + '</button>').join(''))
     // (Tactical Mind: the use isn't spent if the check still fails)
     + (!ro && CS.log[0] && CS.log[0].giveBack && !CS.log[0].givenBack ? '<button class="btn small ghost" data-cs="checkaddback" title="' + csE(CS.log[0].checkAdd) + ' isn’t spent if the check still fails">Still failed: keep the use</button>' : '')
+    + (!ro && csDmgAdd(pc, CS.log[0]) ? (x => '<button class="btn small" data-cs="dmgadd" title="' + csE(x.a.name) + ': against a creature larger than you, once a turn — ' + x.n + ' more damage' + (x.left != null ? ' (' + x.left + ' left)' : '') + '">+ ' + csE(x.a.name) + ' ' + x.n + '</button>')(csDmgAdd(pc, CS.log[0])) : '')
     + (!ro && csSaveAdv(pc, CS.log[0]) ? '<button class="btn small" data-cs="saveadv" title="' + csE(csSaveAdv(pc, CS.log[0]).text) + ': if this save is that, roll a second d20 and keep the higher">Advantage: ' + csE(csSaveAdv(pc, CS.log[0]).src || 'feature') + '</button>' : '')
     + (!ro && csLuckOk(pc, CS.log[0]) ? '<button class="btn small" data-cs="luck" title="Spend a Luck Point: roll another d20 and keep the higher">Luck Point (' + csLuckRes(pc).current + ')</button>' : '')
     + (!ro && CS.pending && !CS.embed ? csAskHtml(CS.pending) : '')
@@ -869,6 +870,22 @@ function csCheckAdds(pc, last){
 function csCheckAddRoll(last, x, n){
   return Object.assign({}, last, { label: last.label + ' (+ ' + x.a.name + ')', total: last.total + n, checkAdd: x.a.name, giveBack: x.onlyIfPass || undefined, table: false, typed: false,
     why: (last.why ? last.why + '; ' : '') + x.a.name + ' ' + x.dice + ': +' + n });
+}
+// A feature that adds to the damage just rolled: Fury of the Small (a
+// goblin's, on a creature larger than you) — "the extra damage equals your
+// Proficiency Bonus" (2014: "your level"). Its Use spent one and added
+// nothing to William's damage. Once a roll; with a use left.
+function csDmgAdd(pc, last){
+  if (!pc || !last || last.kind !== 'dmg' || last.plain || last.type === 'hit points' || last.dmgAdd || !(last.total > 0)) return null;
+  const sh = pc.sheet || {};
+  for (const a of sh.activations || []){
+    const m = /\bextra damage equals your (proficiency bonus|level)\b/i.exec(String((a && a.desc) || '')); if (!m) continue;
+    const r = a.resource ? (pc.resources || []).find(x => x.name === a.resource) : null;
+    if (a.resource && !(r && (+r.current || 0) >= (+a.amount || 1))) continue;
+    const n = /level/i.test(m[1]) ? (+pc.level || 0) : (+sh.profBonus || 0); if (!(n > 0)) continue;
+    return { a, n, left: r ? +r.current : null };
+  }
+  return null;
 }
 function csLuckRes(pc){ return ((pc || {}).resources || []).find(r => r.name === 'Luck Points') || null; }
 function csLuckOk(pc, last){ const r = csLuckRes(pc); return !!(r && +r.current > 0 && last && last.kind === 'd20' && last.mode === 'normal' && last.natural != null); }
@@ -1819,6 +1836,15 @@ function csOnClick(e){
     last.givenBack = true;
     csEdit(a.name + ': still failed, the use kept', p => { const q = (p.resources || []).find(y => y.name === a.resource); if (q) q.current = Math.min(+q.max || Infinity, (+q.current || 0) + (+a.amount || 1)); });
     if (typeof showToast === 'function') showToast(a.name + ': the check still failed, so the ' + sktResLabel(pc, a.resource) + ' use isn’t spent');
+    return csRender();
+  }
+  if (d.cs === 'dmgadd' && !CS.readOnly){
+    const last = CS.log[0], x = csDmgAdd(pc, last); if (!x) return;
+    // (a number, no die: nothing to ask with My dice)
+    const r = Object.assign({}, last, { label: last.label + ' (+ ' + x.a.name + ')', total: last.total + x.n, dmgAdd: x.a.name, noAsk: true, typed: false,
+      detail: (last.detail || '') + ' + ' + x.a.name + ' ' + x.n });
+    delete r.redo;
+    csLog(r, () => { if (x.a.resource) csEdit('Used ' + x.a.name, p => { const q = (p.resources || []).find(y => y.name === x.a.resource); if (q) q.current = Math.max(0, (+q.current || 0) - (+x.a.amount || 1)); }); });
     return csRender();
   }
   if (d.cs === 'luck' && !CS.readOnly){

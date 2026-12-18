@@ -36011,6 +36011,58 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
       }
     }
+    // -- Round 793: Fury of the Small on the damage just rolled: "+ Fury of the Small 3" adds the proficiency bonus and spends a use. Its Use spent one and added nothing to William's damage --
+    if (!PLAYER){
+      const p0 = localStorage.getItem('skt-party-v1'), d0 = window.sktD;
+      let own = false;
+      try {
+        const R24 = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'pc_r793', cls: 'Fighter', species: 'Human', level: 5 });
+        b.abilities = { method: 'manual', base: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 8 }, assign: {} };
+        const rec = sktComputeCharacter(b, R24); rec.id = 'pc_r793';
+        const FURY = 'When you damage a creature with an attack or a spell and the creature\'s size is larger than yours, you can cause the attack or spell to deal extra damage to the creature. The extra damage equals your proficiency bonus.';
+        rec.sheet.activations.push({ name: 'Fury of the Small', action: 'Special', resource: 'Fury of the Small', amount: 1, desc: FURY, feature: 'Fury of the Small', auto: true });
+        rec.resources.push({ name: 'Fury of the Small', type: 'pool', current: 3, max: 3, recharge: 'long', auto: true });
+        state.party.push(rec); save();
+        const me = () => state.party.find(p => p.id === 'pc_r793'), left = () => me().resources.find(r => r.name === 'Fury of the Small').current;
+        openCharSheet('pc_r793'); await sleep(400);
+        const q = s => document.querySelector('#cs-root ' + s), fury = () => q('[data-cs="dmgadd"]');
+        window.sktD = () => 5;
+        const at = q('[data-cs-tab="actions"]'); if (at) { at.click(); await sleep(150); }
+        q('[data-cs-dmg="0"]').click(); await sleep(100);
+        const t0 = CS.log[0].total;
+        ok('fury: offered after a weapon’s damage, the proficiency bonus', !!fury() && fury().textContent === '+ Fury of the Small 3' && /3 left/.test(fury().title), fury() ? fury().outerHTML : JSON.stringify(CS.log[0]));
+        fury().click(); await sleep(100);
+        ok('fury: 3 more damage, same type', CS.log[0].total === t0 + 3 && CS.log[0].type === CS.log[1].type && CS.log[0].type && /\+ Fury of the Small 3$/.test(CS.log[0].detail) && CS.log[0].label === CS.log[1].label + ' (+ Fury of the Small)', JSON.stringify(CS.log.slice(0, 2)));
+        ok('fury: a use spent', left() === 2, String(left()));
+        ok('fury: once a roll', !fury(), '');
+        ok('fury: what the DM sees has it', (me().rolls || [])[0] && me().rolls[0].total === t0 + 3 && me().rolls[0].kind === 'damage', JSON.stringify((me().rolls || [])[0]));
+        // My dice: a number, nothing to ask.
+        q('[data-cs="owndice"]').click(); own = true; await sleep(100);
+        q('[data-cs-dmg="0"]').click(); await sleep(100);
+        q('[data-cs-owndie]').value = '7'; q('[data-cs="owndie"]').click(); await sleep(100);
+        fury().click(); await sleep(100);
+        ok('fury: with My dice it goes straight on', !q('[data-cs-owndie]') && left() === 1 && CS.log[0].dmgAdd === 'Fury of the Small', JSON.stringify([left(), CS.log[0]]));
+        q('[data-cs="owndice"]').click(); own = false; await sleep(100);
+        // Not after a d20 roll or a heal; not with none left.
+        q('[data-cs-roll="save:str"]').click(); await sleep(100);
+        ok('fury: not after a save', !fury(), '');
+        me().resources.find(r => r.name === 'Fury of the Small').current = 0; save(); csRender();
+        q('[data-cs-dmg="0"]').click(); await sleep(100);
+        ok('fury: none left, not offered', !fury(), '');
+        ok('fury: 2014’s is the level', (() => { const p = JSON.parse(JSON.stringify(me())); p.resources.find(r => r.name === 'Fury of the Small').current = 1; p.level = 5; p.sheet.activations.find(a => a.name === 'Fury of the Small').desc = FURY.replace('proficiency bonus', 'level'); const x = csDmgAdd(p, { kind: 'dmg', total: 4, type: 'slashing' }); return x && x.n === 5; })(), '');
+        ok('fury: not on a heal', !csDmgAdd(Object.assign({}, me(), { resources: [{ name: 'Fury of the Small', current: 2, max: 3 }] }), { kind: 'dmg', total: 4, type: 'hit points' }), '');
+        csClose();
+      } catch(e){ ok('fury: round 793 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        try { if (own && CS) document.querySelector('#cs-root [data-cs="owndice"]').click(); } catch(e){}
+        window.sktD = d0;
+        if (typeof csClose === 'function' && CS) csClose();
+        _remoteUpdate = true;
+        try { if (p0 != null) localStorage.setItem('skt-party-v1', p0); } finally { _remoteUpdate = false; }
+        loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
