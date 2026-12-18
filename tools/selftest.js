@@ -36077,6 +36077,69 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('stunning strike: a Focus Point either way', s24.resource === 'Focus Points' && s14.resource === 'Focus Points' && s24.amount === 1, '');
       } catch(e){ ok('stunning strike: round 794 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
     }
+    // -- Round 795: Savage Attacker on the sheet: after a weapon's damage, "Savage Attacker" rolls its dice again and keeps the better. The DM's Turn View offered it on a hit; Ulrick's phone didn't --
+    if (!PLAYER){
+      const p0 = localStorage.getItem('skt-party-v1'), d0 = window.sktD;
+      let own = false;
+      try {
+        const R24 = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'pc_r795', cls: 'Fighter', species: 'Human', level: 5 });
+        b.abilities = { method: 'manual', base: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 8 }, assign: {} };
+        const rec = sktComputeCharacter(b, R24); rec.id = 'pc_r795';
+        rec.sheet.featureList = (rec.sheet.featureList || []).filter(f => f.name !== 'Savage Attacker').concat([{ name: 'Savage Attacker', from: 'feat', text: 'Once per turn, roll a weapon’s damage dice twice and use either roll.' }]);
+        state.party.push(rec); save();
+        const me = () => state.party.find(p => p.id === 'pc_r795');
+        const ai = me().sheet.attacks.findIndex(a => /^\d*d\d+/.test(String(a.damage || '')) && !a.spell);
+        const A = me().sheet.attacks[ai], die = +/d(\d+)/.exec(A.damage)[1];
+        openCharSheet('pc_r795'); await sleep(400);
+        const q = s => document.querySelector('#cs-root ' + s), sav = () => q('[data-cs="savage"]');
+        const at = q('[data-cs-tab="actions"]'); if (at) { at.click(); await sleep(150); }
+        const dmg = () => q('[data-cs-dmg="' + ai + '"]');
+        // A low first roll, a high second.
+        let k = 0; window.sktD = n => (k++ === 0 ? 1 : n);
+        dmg().click(); await sleep(100);
+        const first = CS.log[0];
+        ok('savage: offered after a weapon’s damage, naming its dice', !!sav() && sav().textContent === 'Savage Attacker' && sav().title.includes('again (they came to ' + first.sav.old + ')') && first.sav.w === A.name, JSON.stringify([first, A]));
+        sav().click(); await sleep(100);
+        const gain = CS.log[0].sav.n * die - first.sav.old;
+        ok('savage: the better roll used', CS.log[0].total === first.total + gain && gain > 0 && /Savage Attacker: \d+d\d+ again \[\d+\], \+\d+$/.test(CS.log[0].detail) && CS.log[0].type === first.type, JSON.stringify([first, CS.log[0]]));
+        ok('savage: once a roll', !sav(), '');
+        ok('savage: what the DM sees has it', (me().rolls || [])[0] && me().rolls[0].total === first.total + gain, JSON.stringify((me().rolls || [])[0]));
+        // A worse second roll: the first stands.
+        window.sktD = n => n;
+        dmg().click(); await sleep(100);
+        const hi = CS.log[0];
+        window.sktD = () => 1;
+        sav().click(); await sleep(100);
+        ok('savage: a worse second roll, the first stands', CS.log[0].total === hi.total && /, the first roll stands$/.test(CS.log[0].detail), JSON.stringify(CS.log[0]));
+        // Rolled at the table: the dice typed, then the reroll typed.
+        q('[data-cs="owndice"]').click(); own = true; await sleep(100);
+        dmg().click(); await sleep(100);
+        q('[data-cs-owndie]').value = '2'; q('[data-cs="owndie"]').click(); await sleep(100);
+        const t2 = CS.log[0];
+        ok('savage: offered after dice typed at the table', !!sav() && t2.sav && t2.sav.old === 2, JSON.stringify(t2));
+        sav().click(); await sleep(100);
+        ok('savage: it asks for the dice again', !!q('[data-cs-owndie]') && /again \(they came to 2; the better is kept\)/.test(q('.cs-ask').textContent), q('.cs-rollbar') && q('.cs-rollbar').textContent);
+        q('[data-cs-owndie]').value = '5'; q('[data-cs="owndie"]').click(); await sleep(100);
+        ok('savage: the dice typed, the better kept', CS.log[0].total === t2.total + 3 && CS.log[0].savage && /Savage Attacker: \d+d\d+ again \[5\], \+3$/.test(CS.log[0].detail), JSON.stringify(CS.log[0]));
+        q('[data-cs="owndice"]').click(); own = false; await sleep(100);
+        // Not without the feat, not after a d20.
+        q('[data-cs-roll="save:str"]').click(); await sleep(100);
+        ok('savage: not after a save', !sav(), '');
+        me().sheet.featureList = me().sheet.featureList.filter(f => f.name !== 'Savage Attacker'); save(); csRender();
+        dmg().click(); await sleep(100);
+        ok('savage: not without the feat', !sav() && !CS.log[0].sav, JSON.stringify(CS.log[0]));
+        csClose();
+      } catch(e){ ok('savage: round 795 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        try { if (own && CS) document.querySelector('#cs-root [data-cs="owndice"]').click(); } catch(e){}
+        window.sktD = d0;
+        if (typeof csClose === 'function' && CS) csClose();
+        _remoteUpdate = true;
+        try { if (p0 != null) localStorage.setItem('skt-party-v1', p0); } finally { _remoteUpdate = false; }
+        loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

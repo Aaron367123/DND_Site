@@ -489,6 +489,7 @@ function csTop(pc){
         + (x.pool ? ' (' + csE(sktResLabel(pc, x.a.resource)) + ', ' + x.pool.current + ' left' + (x.onlyIfPass ? '; kept if it still fails' : '') + ')' : '') + '">+ ' + csE(x.a.name) + ' ' + csE(x.dice.replace(/^1d/, 'd')) + '</button>').join(''))
     // (Tactical Mind: the use isn't spent if the check still fails)
     + (!ro && CS.log[0] && CS.log[0].giveBack && !CS.log[0].givenBack ? '<button class="btn small ghost" data-cs="checkaddback" title="' + csE(CS.log[0].checkAdd) + ' isn’t spent if the check still fails">Still failed: keep the use</button>' : '')
+    + (!ro && csSavageOk(CS.log[0]) ? '<button class="btn small" data-cs="savage" title="Savage Attacker, once a turn: roll the ' + csE(CS.log[0].sav.w) + '’s ' + CS.log[0].sav.n + 'd' + CS.log[0].sav.d + ' again (they came to ' + CS.log[0].sav.old + ') and keep the better">Savage Attacker</button>' : '')
     + (!ro && csDmgAdd(pc, CS.log[0]) ? (x => '<button class="btn small" data-cs="dmgadd" title="' + csE(x.a.name) + ': against a creature larger than you, once a turn — ' + x.n + ' more damage' + (x.left != null ? ' (' + x.left + ' left)' : '') + '">+ ' + csE(x.a.name) + ' ' + x.n + '</button>')(csDmgAdd(pc, CS.log[0])) : '')
     + (!ro && csSaveAdv(pc, CS.log[0]) ? '<button class="btn small" data-cs="saveadv" title="' + csE(csSaveAdv(pc, CS.log[0]).text) + ': if this save is that, roll a second d20 and keep the higher">Advantage: ' + csE(csSaveAdv(pc, CS.log[0]).src || 'feature') + '</button>' : '')
     + (!ro && csLuckOk(pc, CS.log[0]) ? '<button class="btn small" data-cs="luck" title="Spend a Luck Point: roll another d20 and keep the higher">Luck Point (' + csLuckRes(pc).current + ')</button>' : '')
@@ -1110,6 +1111,31 @@ function csVexWho(v){
   return t ? t.name : 'the creature you hit';
 }
 // A Vex weapon's damage roll that dealt some: the mark.
+// Savage Attacker (a feat): once a turn, the weapon's damage dice rolled
+// again and the better roll used (2014: a melee weapon). The DM's Turn View
+// offered it on a hit; Ulrick's phone didn't. A weapon's damage roll is
+// marked with its dice (x.sav: how many, which, what they came to) for the
+// roll bar's button.
+function csSavageMark(pc, a, ex, crit){
+  if (!pc || !a || a.spell || !(((pc.sheet || {}).featureList) || []).some(f => f && f.name === 'Savage Attacker' && !f.info)) return null;
+  const ed = (pc.build && pc.build.edition) || pc.rules || '2024';
+  if (ed === '2014' && (a.props || []).includes('A')) return null;
+  const terms = String(ex || '').split(/[a-z]{2,}/i)[0].match(/\d*d\d+/gi) || []; if (!terms.length) return null;
+  const gwf = (csDamageOpts(pc, a, false) || {}).gwf || null;
+  return x => {
+    if (!x) return;
+    const m = /^(\d+)d(\d+) \[([^\]]*)\]/.exec(String(x.detail || ''));
+    if (m) x.sav = { n: +m[1], d: +m[2], old: m[3].split(',').reduce((t, v) => t + (+v || 0), 0), gwf, w: a.name };
+    // (rolled at the table: the dice typed are the weapon's, when they're all it has)
+    else if (terms.length === 1 && x.dice != null){ const t = /(\d*)d(\d+)/i.exec(terms[0]); x.sav = { n: (+t[1] || 1) * (crit ? 2 : 1), d: +t[2], old: +x.dice, gwf, w: a.name }; }
+  };
+}
+function csSavageOk(last){ return !!(last && last.kind === 'dmg' && last.sav && !last.savage); }
+function csSavageRoll(last, n2){
+  const s0 = last.sav, gain = Math.max(0, n2 - s0.old), term = s0.n + 'd' + s0.d;
+  return Object.assign({}, last, { label: last.label + ' (Savage Attacker)', total: last.total + gain, dice: n2, savage: true, typed: false,
+    detail: (last.detail || '') + ' · Savage Attacker: ' + term + ' again [' + n2 + ']' + (gain ? ', +' + gain : ', the first roll stands') });
+}
 function csVexAfter(pc, a){
   if ((typeof sktMasteryOf === 'function' ? sktMasteryOf(pc, a) : a.mastery) !== 'Vex') return undefined;
   return x => { if (x && x.total > 0) csVexSet(csPc(), { w: a.name }); };
@@ -1838,6 +1864,15 @@ function csOnClick(e){
     if (typeof showToast === 'function') showToast(a.name + ': the check still failed, so the ' + sktResLabel(pc, a.resource) + ' use isn’t spent');
     return csRender();
   }
+  if (d.cs === 'savage' && !CS.readOnly){
+    const last = CS.log[0]; if (!csSavageOk(last)) return;
+    const s0 = last.sav, term = s0.n + 'd' + s0.d;
+    const r = csSavageRoll(last, sktDamageRoll(term, false, { gwf: s0.gwf }).dice);
+    r.redo = v => csSavageRoll(last, v);
+    r.askWhat = 'the ' + term + ' again (they came to ' + s0.old + '; the better is kept)'; r.askMax = s0.n * s0.d;
+    csLog(r);
+    return csRender();
+  }
   if (d.cs === 'dmgadd' && !CS.readOnly){
     const last = CS.log[0], x = csDmgAdd(pc, last); if (!x) return;
     // (a number, no die: nothing to ask with My dice)
@@ -1989,7 +2024,8 @@ function csOnClick(e){
     const crit = !!(CS.lastAtkCrit && CS.lastAtkCrit.i === +d.csDmg && CS.lastAtkCrit.crit);
     const cl = CS.cleave && CS.cleave.i === +d.csDmg; CS.cleave = null;
     const ex = csAtkDmg(pc, a, a.damage);
-    csRollDamage(a.name + ' damage' + (cl ? ' (Cleave)' : ''), cl ? csCleaveDmg(pc, a, ex) : ex, crit, csDamageOpts(pc, a, false), csVexAfter(pc, a)); CS.lastAtkCrit = null;
+    const vf = csVexAfter(pc, a), sv = csSavageMark(pc, a, ex, crit);
+    csRollDamage(a.name + ' damage' + (cl ? ' (Cleave)' : ''), cl ? csCleaveDmg(pc, a, ex) : ex, crit, csDamageOpts(pc, a, false), x => { if (sv) sv(x); if (vf) vf(x); }); CS.lastAtkCrit = null;
     return csRender();
   }
   if (CS.readOnly) return;
