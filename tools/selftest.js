@@ -36140,6 +36140,62 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
       }
     }
+    // -- Round 796: Savage Attacker and Fury of the Small once a turn in a fight, on the combatant's own record (c.onceTurn) the DM's Turn View keeps: used on the phone, not offered again that turn there or here; the next turn, again. The sheet offered both after every damage roll --
+    if (!PLAYER){
+      const p0 = localStorage.getItem('skt-party-v1'), d0 = window.sktD;
+      const f0 = { combatants: state.combatants, active: state.activeCombatantId, round: state.combatRound };
+      try {
+        const R24 = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'pc_r796', cls: 'Fighter', species: 'Human', level: 5 });
+        b.abilities = { method: 'manual', base: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 8 }, assign: {} };
+        const rec = sktComputeCharacter(b, R24); rec.id = 'pc_r796';
+        rec.sheet.featureList = (rec.sheet.featureList || []).concat([{ name: 'Savage Attacker', from: 'feat', text: 'Once per turn, roll a weapon’s damage dice twice and use either roll.' }]);
+        rec.sheet.activations.push({ name: 'Fury of the Small', action: 'Special', resource: 'Fury of the Small', amount: 1, feature: 'Fury of the Small',
+          desc: 'When you damage a creature with an attack or a spell and the creature\'s size is larger than yours, you can cause the attack or spell to deal extra damage to the creature. The extra damage equals your proficiency bonus.' });
+        rec.resources.push({ name: 'Fury of the Small', type: 'pool', current: 3, max: 3, recharge: 'long' });
+        state.party.push(rec);
+        state.combatants = [{ id: 'pc_r796', isPC: true, name: 'pc_r796', hp: rec.hp, maxHp: rec.hpMax, initiative: 15 }, { id: 'r796_ogre', name: 'R796 Ogre', hp: 59, maxHp: 59, initiative: 10 }];
+        state.activeCombatantId = 'pc_r796'; state.combatRound = 1; save();
+        const ai = rec.sheet.attacks.findIndex(a => /^\d*d\d+/.test(String(a.damage || '')) && !a.spell);
+        openCharSheet('pc_r796'); await sleep(400);
+        const q = s => document.querySelector('#cs-root ' + s), sav = () => q('[data-cs="savage"]'), fury = () => q('[data-cs="dmgadd"]');
+        const at = q('[data-cs-tab="actions"]'); if (at) { at.click(); await sleep(150); }
+        const dmg = async () => { q('[data-cs-dmg="' + ai + '"]').click(); await sleep(100); };
+        const me = () => state.combatants.find(c => c.id === 'pc_r796');
+        window.sktD = () => 1;
+        await dmg();
+        ok('once a turn: both offered on the first damage', !!sav() && !!fury(), '');
+        sav().click(); await sleep(100);
+        ok('once a turn: Savage Attacker used, on the combatant for this turn', (me().onceTurn || {})['Savage Attacker'] === 'pc_r796#1', JSON.stringify(me()));
+        fury().click(); await sleep(100);
+        ok('once a turn: Fury of the Small too', (me().onceTurn || {})['Fury of the Small'] === 'pc_r796#1' && (me().onceTurn || {})['Savage Attacker'] === 'pc_r796#1', JSON.stringify(me().onceTurn));
+        await dmg();
+        ok('once a turn: not offered again this turn', !sav() && !fury(), '');
+        // The Turn View's own record: used there, not here.
+        state.activeCombatantId = 'r796_ogre'; save(); csRender(); await dmg();
+        ok('once a turn: on another creature’s turn, again', !!sav() && !!fury(), '');
+        me().onceTurn = Object.assign({}, me().onceTurn, { 'Savage Attacker': 'r796_ogre#1' }); save(); csRender();
+        ok('once a turn: used from the Turn View, not offered here', !sav() && !!fury(), '');
+        // Next round, out of the fight.
+        state.activeCombatantId = 'pc_r796'; state.combatRound = 2; save(); csRender(); await dmg();
+        ok('once a turn: the next round, again', !!sav() && !!fury(), '');
+        // A fight set up but not started: no turn yet, nothing once-a-turn.
+        state.activeCombatantId = null; state.combatRound = 0; me().onceTurn = { 'Savage Attacker': 'null#0' }; save(); csRender(); await dmg();
+        ok('once a turn: a fight not started yet has no turns', !!sav(), JSON.stringify(me()));
+        state.combatants = []; state.activeCombatantId = null; save(); csRender(); await dmg();
+        sav().click(); await sleep(100); await dmg();
+        ok('once a turn: out of a fight, after each roll', !!sav(), '');
+        csClose();
+      } catch(e){ ok('once a turn: round 796 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        window.sktD = d0;
+        if (typeof csClose === 'function' && CS) csClose();
+        state.combatants = f0.combatants; state.activeCombatantId = f0.active; state.combatRound = f0.round; save();
+        _remoteUpdate = true;
+        try { if (p0 != null) localStorage.setItem('skt-party-v1', p0); } finally { _remoteUpdate = false; }
+        loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

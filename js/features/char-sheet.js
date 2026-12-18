@@ -489,7 +489,7 @@ function csTop(pc){
         + (x.pool ? ' (' + csE(sktResLabel(pc, x.a.resource)) + ', ' + x.pool.current + ' left' + (x.onlyIfPass ? '; kept if it still fails' : '') + ')' : '') + '">+ ' + csE(x.a.name) + ' ' + csE(x.dice.replace(/^1d/, 'd')) + '</button>').join(''))
     // (Tactical Mind: the use isn't spent if the check still fails)
     + (!ro && CS.log[0] && CS.log[0].giveBack && !CS.log[0].givenBack ? '<button class="btn small ghost" data-cs="checkaddback" title="' + csE(CS.log[0].checkAdd) + ' isn’t spent if the check still fails">Still failed: keep the use</button>' : '')
-    + (!ro && csSavageOk(CS.log[0]) ? '<button class="btn small" data-cs="savage" title="Savage Attacker, once a turn: roll the ' + csE(CS.log[0].sav.w) + '’s ' + CS.log[0].sav.n + 'd' + CS.log[0].sav.d + ' again (they came to ' + CS.log[0].sav.old + ') and keep the better">Savage Attacker</button>' : '')
+    + (!ro && csSavageOk(pc, CS.log[0]) ? '<button class="btn small" data-cs="savage" title="Savage Attacker, once a turn: roll the ' + csE(CS.log[0].sav.w) + '’s ' + CS.log[0].sav.n + 'd' + CS.log[0].sav.d + ' again (they came to ' + CS.log[0].sav.old + ') and keep the better">Savage Attacker</button>' : '')
     + (!ro && csDmgAdd(pc, CS.log[0]) ? (x => '<button class="btn small" data-cs="dmgadd" title="' + csE(x.a.name) + ': against a creature larger than you, once a turn — ' + x.n + ' more damage' + (x.left != null ? ' (' + x.left + ' left)' : '') + '">+ ' + csE(x.a.name) + ' ' + x.n + '</button>')(csDmgAdd(pc, CS.log[0])) : '')
     + (!ro && csSaveAdv(pc, CS.log[0]) ? '<button class="btn small" data-cs="saveadv" title="' + csE(csSaveAdv(pc, CS.log[0]).text) + ': if this save is that, roll a second d20 and keep the higher">Advantage: ' + csE(csSaveAdv(pc, CS.log[0]).src || 'feature') + '</button>' : '')
     + (!ro && csLuckOk(pc, CS.log[0]) ? '<button class="btn small" data-cs="luck" title="Spend a Luck Point: roll another d20 and keep the higher">Luck Point (' + csLuckRes(pc).current + ')</button>' : '')
@@ -880,7 +880,7 @@ function csDmgAdd(pc, last){
   if (!pc || !last || last.kind !== 'dmg' || last.plain || last.type === 'hit points' || last.dmgAdd || !(last.total > 0)) return null;
   const sh = pc.sheet || {};
   for (const a of sh.activations || []){
-    const m = /\bextra damage equals your (proficiency bonus|level)\b/i.exec(String((a && a.desc) || '')); if (!m) continue;
+    const m = /\bextra damage equals your (proficiency bonus|level)\b/i.exec(String((a && a.desc) || '')); if (!m || csOnceUsed(pc, a.name)) continue;
     const r = a.resource ? (pc.resources || []).find(x => x.name === a.resource) : null;
     if (a.resource && !(r && (+r.current || 0) >= (+a.amount || 1))) continue;
     const n = /level/i.test(m[1]) ? (+pc.level || 0) : (+sh.profBonus || 0); if (!(n > 0)) continue;
@@ -1130,7 +1130,14 @@ function csSavageMark(pc, a, ex, crit){
     else if (terms.length === 1 && x.dice != null){ const t = /(\d*)d(\d+)/i.exec(terms[0]); x.sav = { n: (+t[1] || 1) * (crit ? 2 : 1), d: +t[2], old: +x.dice, gwf, w: a.name }; }
   };
 }
-function csSavageOk(last){ return !!(last && last.kind === 'dmg' && last.sav && !last.savage); }
+function csSavageOk(pc, last){ return !!(last && last.kind === 'dmg' && last.sav && !last.savage && !csOnceUsed(pc, 'Savage Attacker')); }
+// Once a turn, in a fight: the combatant's own record (c.onceTurn), the one
+// the DM's Turn View keeps and reads — used on the phone, it isn't offered
+// again there that turn, nor here after the Turn View used it. Out of a
+// fight, the button after each roll.
+function csTurnKey(){ return String(state.activeCombatantId) + '#' + (state.combatRound || 0); }
+function csOnceUsed(pc, k){ const c = state.activeCombatantId ? csVexCombatant(pc) : null; return !!(c && (c.onceTurn || {})[k] === csTurnKey()); }
+function csOnceMark(pc, k){ const c = state.activeCombatantId ? csVexCombatant(pc) : null; if (!c) return; c.onceTurn = Object.assign({}, c.onceTurn, { [k]: csTurnKey() }); save(); }
 function csSavageRoll(last, n2){
   const s0 = last.sav, gain = Math.max(0, n2 - s0.old), term = s0.n + 'd' + s0.d;
   return Object.assign({}, last, { label: last.label + ' (Savage Attacker)', total: last.total + gain, dice: n2, savage: true, typed: false,
@@ -1865,12 +1872,12 @@ function csOnClick(e){
     return csRender();
   }
   if (d.cs === 'savage' && !CS.readOnly){
-    const last = CS.log[0]; if (!csSavageOk(last)) return;
+    const last = CS.log[0]; if (!csSavageOk(pc, last)) return;
     const s0 = last.sav, term = s0.n + 'd' + s0.d;
     const r = csSavageRoll(last, sktDamageRoll(term, false, { gwf: s0.gwf }).dice);
     r.redo = v => csSavageRoll(last, v);
     r.askWhat = 'the ' + term + ' again (they came to ' + s0.old + '; the better is kept)'; r.askMax = s0.n * s0.d;
-    csLog(r);
+    csLog(r, () => csOnceMark(csPc(), 'Savage Attacker'));
     return csRender();
   }
   if (d.cs === 'dmgadd' && !CS.readOnly){
@@ -1879,7 +1886,7 @@ function csOnClick(e){
     const r = Object.assign({}, last, { label: last.label + ' (+ ' + x.a.name + ')', total: last.total + x.n, dmgAdd: x.a.name, noAsk: true, typed: false,
       detail: (last.detail || '') + ' + ' + x.a.name + ' ' + x.n });
     delete r.redo;
-    csLog(r, () => { if (x.a.resource) csEdit('Used ' + x.a.name, p => { const q = (p.resources || []).find(y => y.name === x.a.resource); if (q) q.current = Math.max(0, (+q.current || 0) - (+x.a.amount || 1)); }); });
+    csLog(r, () => { csOnceMark(csPc(), x.a.name); if (x.a.resource) csEdit('Used ' + x.a.name, p => { const q = (p.resources || []).find(y => y.name === x.a.resource); if (q) q.current = Math.max(0, (+q.current || 0) - (+x.a.amount || 1)); }); });
     return csRender();
   }
   if (d.cs === 'luck' && !CS.readOnly){
