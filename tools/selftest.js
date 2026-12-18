@@ -41386,6 +41386,74 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){ ok('valor: round 784 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
         finally { state.party = party0; const p = paPc(); if (p && p.sheet && at0) p.sheet.attacks = JSON.parse(at0); if (p && b0){ p.bardicInspiration = b0[0]; p.bardicFrom = b0[1]; } if (own0 != null && csOwnDice() !== own0){ const b = document.querySelector('#cs-root [data-cs="owndice"]'); if (b) b.click(); } if (CS) CS.pending = null; paTab = tab0; paRender(); await sleep(100); }
       }
+      // -- Round 785: Vex (a weapon mastery) on the sheet: a Vex weapon's damage marks the next attack for advantage; the next attack spends it; a chip by the roll mode says so and drops it. Kael and Zoey hit with theirs and rolled the next attack straight. In a fight the mark is the combatant's (the tracker ends it with the turn) --
+      if (PLAYER){
+        const tab0 = paTab, me = paPc(), at0 = me && me.sheet ? JSON.stringify(me.sheet.attacks || []) : null, cb0 = state.combatants, act0 = state.activeCombatantId, insp0 = me ? me.inspiration : null, mode0 = CS ? CS.mode : 'normal'; let own0 = null;
+        try {
+          state.combatants = [];
+          me.sheet.attacks = (me.sheet.attacks || []).concat([{ name: 'R785 Rapier', atkBonus: '+5', damage: '1d8+3 piercing', mastery: 'Vex' }, { name: 'R785 Club', atkBonus: '+5', damage: '1d4+3 bludgeoning', mastery: 'Sap' }]);
+          const vi = me.sheet.attacks.length - 2, si = vi + 1;
+          paTab = 'you'; paRender(); await sleep(700);
+          own0 = csOwnDice(); if (own0) { document.querySelector('#cs-root [data-cs="owndice"]').click(); await sleep(150); }
+          CS.mode = 'normal';
+          const tabA = async () => { csRender(); await sleep(150); const t = document.querySelector('[data-cs-tab="actions"]'); if (t) t.click(); await sleep(250); };
+          const q = x => document.querySelector('#cs-root ' + x), chip = () => (q('.cs-vex') || {}).textContent || '';
+          await tabA();
+          ok('vex: no chip before a hit', !chip(), chip());
+          q('[data-cs-dmg="' + vi + '"]').click(); await sleep(250); await tabA();
+          ok('vex: a Vex weapon’s damage marks it: the chip says so', /^Vex: next attack at advantage, against the creature you hit/.test(chip()), chip());
+          q('[data-cs-atk="' + si + '"]').click(); await sleep(250);
+          const A = CS.log[0];
+          ok('vex: the next attack at advantage, the note saying why', A.kind === 'd20' && A.mode === 'adv' && A.rolls.length === 2 && /Vex: advantage \(your R785 Rapier hit\), if this is the creature you hit/.test(A.why || ''), JSON.stringify([A.mode, A.rolls, A.why]));
+          await tabA();
+          ok('vex: spent by that attack, the chip gone', !chip(), chip());
+          q('[data-cs-atk="' + si + '"]').click(); await sleep(250);
+          ok('vex: the attack after it straight', CS.log[0].mode === 'normal' && !/Vex: advantage/.test(CS.log[0].why || ''), JSON.stringify([CS.log[0].mode, CS.log[0].why]));
+          q('[data-cs-dmg="' + si + '"]').click(); await sleep(250); await tabA();
+          ok('vex: another mastery’s damage (Sap) marks nothing', !chip(), chip());
+          q('[data-cs-dmg="' + vi + '"]').click(); await sleep(250); await tabA();
+          q('[data-cs="vexoff"]').click(); await sleep(200); await tabA();
+          q('[data-cs-atk="' + vi + '"]').click(); await sleep(250);
+          ok('vex: the chip’s ✕ drops it: the next attack straight', !chip() && CS.log[0].mode === 'normal', JSON.stringify([chip(), CS.log[0].mode]));
+          q('[data-cs-dmg="' + vi + '"]').click(); await sleep(250);
+          CS.mode = 'dis'; await tabA();
+          q('[data-cs-atk="' + vi + '"]').click(); await sleep(250);
+          ok('vex: with disadvantage asked for, the two cancel, and it says so', CS.log[0].mode === 'normal' && /cancelled by disadvantage/.test(CS.log[0].why || ''), JSON.stringify([CS.log[0].mode, CS.log[0].why]));
+          CS.mode = 'normal';
+          paPc().inspiration = true;
+          q('[data-cs-dmg="' + vi + '"]').click(); await sleep(250); await tabA();
+          q('[data-cs-atk="' + vi + '"]').click(); await sleep(250); await tabA();
+          q('[data-cs="reroll"]').click(); await sleep(250); await tabA();
+          ok('vex: a Heroic Inspiration reroll of it at advantage too, and the mark spent', CS.log[0].mode === 'adv' && /\(reroll\)$/.test(CS.log[0].label) && !chip(), JSON.stringify([CS.log[0].label, CS.log[0].mode, chip()]));
+          // In a fight: the combatant's mark, which the turn ends.
+          state.combatants = [{ id: me.id, isPC: true, name: me.name }, { id: 'r785o', name: 'R785 Ogre' }]; state.activeCombatantId = me.id;
+          await tabA();
+          q('[data-cs-dmg="' + vi + '"]').click(); await sleep(250); await tabA();
+          const c = state.combatants[0];
+          ok('vex, in a fight: the mark on the combatant, two turn ends on your own turn', c.vex && c.vex.left === 2 && c.vex.tgt === null && c.vex.w === 'R785 Rapier' && !!chip(), JSON.stringify([c.vex, chip()]));
+          state.activeCombatantId = 'r785o'; c.vex = undefined;
+          q('[data-cs-dmg="' + vi + '"]').click(); await sleep(250);
+          ok('vex, in a fight: a hit on another’s turn (a reaction), one turn end', c.vex && c.vex.left === 1, JSON.stringify(c.vex));
+          c.vex = { tgt: 'r785o', left: 2 }; await tabA();
+          ok('vex: the DM’s Turn View mark, with its target named', /against R785 Ogre/.test(chip()), chip());
+          if (panelDefs.combat && typeof panelDefs.combat._endTurnEconomy === 'function'){ panelDefs.combat._endTurnEconomy(me.id); panelDefs.combat._endTurnEconomy(me.id); }
+          else c.vex = undefined;
+          await tabA();
+          ok('vex: gone at the end of your next turn', !c.vex && !chip(), JSON.stringify([c.vex, chip()]));
+          // My dice: marked once the damage is typed; the attack asks with advantage.
+          state.combatants = [];
+          q('[data-cs="owndice"]').click(); await sleep(150); await tabA();
+          q('[data-cs-dmg="' + vi + '"]').click(); await sleep(250);
+          const pre = chip();
+          document.querySelector('[data-cs-owndie]').value = '5'; document.querySelector('[data-cs="owndie"]').click(); await sleep(250); await tabA();
+          ok('vex, my dice: marked once the damage is typed in', !pre && !!chip(), JSON.stringify([pre, chip()]));
+          q('[data-cs-atk="' + vi + '"]').click(); await sleep(250);
+          const ask = (document.querySelector('.cs-ask .pa-roll-d') || {}).textContent || '';
+          document.querySelector('[data-cs-owndie]').value = '14'; document.querySelector('[data-cs="owndie"]').click(); await sleep(250); await tabA();
+          ok('vex, my dice: the attack asks for the higher d20, and spends it', /with advantage: the higher/.test(ask) && CS.log[0].mode === 'adv' && !chip(), JSON.stringify([ask, CS.log[0].mode, chip()]));
+        } catch(e){ ok('vex: round 785 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+        finally { state.combatants = cb0; state.activeCombatantId = act0; const p = paPc(); if (p && p.sheet && at0) p.sheet.attacks = JSON.parse(at0); if (p) p.inspiration = insp0; if (typeof csVexSet === 'function' && p){ try { csVexOut = null; } catch(e){} } if (own0 != null && csOwnDice() !== own0){ if (!CS) { paTab = 'you'; paRender(); await sleep(300); } const b = document.querySelector('#cs-root [data-cs="owndice"]'); if (b) b.click(); } if (CS){ CS.pending = null; CS.mode = mode0 || 'normal'; } paTab = tab0; paRender(); await sleep(100); }
+      }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone

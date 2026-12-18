@@ -475,6 +475,8 @@ function csTop(pc){
   // How a click rolls, and what it rolled.
   h += '<div class="cs-rollbar"><span class="cb-seg cs-mode">' + [['normal', 'Normal'], ['adv', 'Advantage'], ['dis', 'Disadvantage']]
       .map(([k, l]) => '<button class="' + (CS.mode === k ? 'on' : '') + '" data-cs-mode="' + k + '">' + l + '</button>').join('') + '</span>'
+    + (csVexGet(pc) ? '<span class="cs-vex" title="Vex (weapon mastery): advantage on your next attack roll against the creature you hit, before the end of your next turn">Vex: next attack at advantage, against ' + csE(csVexWho(csVexGet(pc)))
+        + (ro ? '' : '<button class="cs-vex-x" data-cs="vexoff" aria-label="Drop Vex (attacking another creature)" title="Drop it: attacking another creature">✕</button>') + '</span>' : '')
     + (ro ? '' : '<button class="btn small cs-owndice' + (csOwnDice() ? ' on' : '') + '" data-cs="owndice" aria-pressed="' + csOwnDice() + '" title="Roll your own dice: a tap asks what the die showed, and the sheet adds the rest">My dice</button>')
     + (!ro && pc.inspiration && CS.log[0] && CS.log[0].kind === 'd20' && !CS.log[0].rerolled ? '<button class="btn small" data-cs="reroll" title="Spend Heroic Inspiration to roll that again">✦ Reroll</button>' : '')
     // Lucky: a Luck Point for another d20, the higher kept. Kael had 3 and
@@ -853,14 +855,21 @@ function csLuckRoll(last, n2){
     crit: kept === 20, fumble: kept === 1, mode: 'adv', table: false, typed: false, why: (last.why ? last.why + '; ' : '') + 'Luck Point: ' + last.natural + ' and ' + n2 + ', the ' + kept + ' kept' });
 }
 function csRollD20(label, mod, ev, kind, after){
-  const pick = ev && ev.shiftKey ? 'adv' : ev && ev.altKey ? 'dis' : CS.mode;
+  let pick = ev && ev.shiftKey ? 'adv' : ev && ev.altKey ? 'dis' : CS.mode;
+  // Vex marked by a hit: this attack at advantage (disadvantage asked for
+  // cancels it), spent once the roll is in.
+  const vx = CS.atkVex ? csVexGet(csPc()) : null; CS.atkVex = false;
+  if (vx) pick = pick === 'dis' ? 'normal' : 'adv';
+  const vxNote = vx ? 'Vex: advantage' + (vx.w ? ' (your ' + vx.w + ' hit)' : '') + (pick === 'normal' ? ', cancelled by disadvantage' : '') + ', if this is ' + csVexWho(vx) : '';
   const r = sktRollD20For(csPc(), label, mod, kind, pick);
+  if (vx) r.vexd = vx;
   const econ = CS.atkEcon || 'action'; CS.atkEcon = null;
-  const note = csTakeRollNote(); if (note) r.why = r.why ? r.why + '; ' + note : note;
+  const note = [vxNote, csTakeRollNote()].filter(Boolean).join('; '); if (note) r.why = r.why ? r.why + '; ' + note : note;
   // The d20 off the table, through the same rules (advantage, Reliable
   // Talent, Bless's d4, exhaustion).
   r.redo = v => { const x = sktRollD20For(csPc(), label, mod, kind, pick, v); if (note) x.why = x.why ? x.why + '; ' + note : note; return x; };
   return csLog(r, x => {
+    if (vx) csVexSet(csPc(), null);
     // A weapon attack is the Attack action (the player app's turn card).
     if (CS.embed && /^attack(:str)?$/.test(kind || '') && typeof paMarkEcon === 'function' && paMarkEcon(econ)) save();
     // The party card's own strip shows the DM the same roll.
@@ -989,10 +998,46 @@ function csActDmgType(pc, a){
   if (new RegExp('\\b' + (die[1] && die[1] !== '1' ? die[1] : '1?') + 'd' + die[2] + '\\b[^.]{0,40}\\btemporary hit points', 'i').test(t)) return '';
   return seen.size === 1 ? [...seen][0] : '';
 }
-function csRollDamage(label, expr, crit, opts){
+function csRollDamage(label, expr, crit, opts, fin){
   const r = Object.assign({ kind: 'dmg', label }, sktDamageRoll(expr, crit, opts));
-  csLog(r);
+  csLog(r, fin);
   return r;
+}
+// Vex (a weapon mastery): "If you hit a creature with this weapon and deal
+// damage to the creature, you have Advantage on your next attack roll against
+// that creature before the end of your next turn." Kael and Zoey hit with
+// theirs and rolled the next attack straight: nothing marked it. Its damage
+// rolled marks it; the next attack roll is at advantage and spends it; the
+// chip by the roll mode drops it (attacking another creature). In a fight the
+// mark is the combatant's own (c.vex), where the Combat Tracker ends it with
+// the turn and the DM's Turn View sets and reads it; out of one, here.
+let csVexOut = null;   // { id, w }
+function csVexCombatant(pc){ return pc ? (state.combatants || []).find(c => c && c.isPC && c.id === pc.id) || null : null; }
+function csVexGet(pc){
+  if (!pc) return null;
+  const c = csVexCombatant(pc);
+  if (c) return c.vex || null;
+  return csVexOut && csVexOut.id === pc.id ? csVexOut : null;
+}
+function csVexSet(pc, v){
+  if (!pc) return;
+  const c = csVexCombatant(pc);
+  if (c){
+    // "Before the end of your next turn": hit on your own turn, two turn ends.
+    c.vex = v ? Object.assign({ tgt: null, left: state.activeCombatantId === c.id ? 2 : 1 }, v) : undefined;
+    if (typeof save === 'function') save();
+    return;
+  }
+  csVexOut = v ? Object.assign({ id: pc.id }, v) : null;
+}
+function csVexWho(v){
+  const t = v && v.tgt != null ? (state.combatants || []).find(c => c && c.id === v.tgt) : null;
+  return t ? t.name : 'the creature you hit';
+}
+// A Vex weapon's damage roll that dealt some: the mark.
+function csVexAfter(pc, a){
+  if ((typeof sktMasteryOf === 'function' ? sktMasteryOf(pc, a) : a.mastery) !== 'Vex') return undefined;
+  return x => { if (x && x.total > 0) csVexSet(csPc(), { w: a.name }); };
 }
 // ─── Rolling your own dice ──────────────────────────────────────────────────
 // The roll bar's "My dice": a tap asks what the die showed instead of rolling
@@ -1691,9 +1736,12 @@ function csOnClick(e){
     csLog(r, () => csEdit('Spent a Luck Point', p => { const x = csLuckRes(p); if (x) x.current = Math.max(0, (+x.current || 0) - 1); }));
     return csRender();
   }
+  if (d.cs === 'vexoff' && !CS.readOnly){ csVexSet(pc, null); return csRender(); }
   if (d.cs === 'reroll' && !CS.readOnly && pc.inspiration){
     const last = CS.log[0]; if (!last || last.kind !== 'd20') return;
     csEdit('Spent Heroic Inspiration', p => { p.inspiration = false; });
+    // Rolled at advantage for Vex: so is the reroll.
+    if (last.vexd){ csVexSet(csPc(), last.vexd); CS.atkVex = true; }
     csRollD20(last.label + ' (reroll)', last.mod - 0, null, last.kindTag || null, r => { r.rerolled = true; });
     return csRender();
   }
@@ -1755,6 +1803,7 @@ function csOnClick(e){
     const ai = +d.csAtk;
     // The off hand's attack is the Bonus Action, not the Attack action.
     CS.atkEcon = d.csEcon || (a.offhand || /\(bonus action\)$/.test(a.name) ? 'bonus' : null);
+    CS.atkVex = true;
     csRollD20(a.name + ' attack', parseInt(a.atkBonus, 10) || 0, e, a.spell ? 'attack:spell' : a.str ? 'attack:str' : 'attack', r => {
       // A Champion crits on a 19 (or 18).
       if (!a.spell && r.natural >= ((pc.sheet || {}).critRange || 20) && !r.crit){ r.crit = true; r.why = [r.why, 'critical on ' + pc.sheet.critRange + '+'].filter(Boolean).join('; '); }
@@ -1802,7 +1851,7 @@ function csOnClick(e){
     const crit = !!(CS.lastAtkCrit && CS.lastAtkCrit.i === +d.csDmg2 && CS.lastAtkCrit.crit);
     const type = (/[a-z]{3,}.*$/i.exec(a.damage || '') || [''])[0];
     const ex2 = csAtkDmg(pc, a, a.versatile + (type ? ' ' + type : ''));
-    csRollDamage(a.name + ' damage (two hands' + (cl ? ', Cleave' : '') + ')', cl ? csCleaveDmg(pc, a, ex2) : ex2, crit, csDamageOpts(pc, a, true)); CS.lastAtkCrit = null;
+    csRollDamage(a.name + ' damage (two hands' + (cl ? ', Cleave' : '') + ')', cl ? csCleaveDmg(pc, a, ex2) : ex2, crit, csDamageOpts(pc, a, true), csVexAfter(pc, a)); CS.lastAtkCrit = null;
     return csRender();
   }
   if (d.csDmg != null){
@@ -1810,7 +1859,7 @@ function csOnClick(e){
     const crit = !!(CS.lastAtkCrit && CS.lastAtkCrit.i === +d.csDmg && CS.lastAtkCrit.crit);
     const cl = CS.cleave && CS.cleave.i === +d.csDmg; CS.cleave = null;
     const ex = csAtkDmg(pc, a, a.damage);
-    csRollDamage(a.name + ' damage' + (cl ? ' (Cleave)' : ''), cl ? csCleaveDmg(pc, a, ex) : ex, crit, csDamageOpts(pc, a, false)); CS.lastAtkCrit = null;
+    csRollDamage(a.name + ' damage' + (cl ? ' (Cleave)' : ''), cl ? csCleaveDmg(pc, a, ex) : ex, crit, csDamageOpts(pc, a, false), csVexAfter(pc, a)); CS.lastAtkCrit = null;
     return csRender();
   }
   if (CS.readOnly) return;

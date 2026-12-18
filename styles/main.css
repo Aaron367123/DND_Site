@@ -5660,6 +5660,8 @@ body.player-mode .dm-only{display:none !important}
 .cs-lootacts { display:inline-flex; gap:4px; flex:0 0 auto; margin-left:auto; }
 /* Rolling your own dice: the switch, and the question. */
 .cs-owndice.on { border-color:var(--accent); color:var(--accent); }
+.cs-vex { display:inline-flex; align-items:center; gap:6px; padding:2px 4px 2px 8px; border:1px solid var(--accent); border-radius:var(--r-sm); font-size:12px; color:var(--accent); }
+.cs-vex-x { border:0; background:none; color:inherit; cursor:pointer; padding:2px 6px; font-size:12px; }
 .cs-ask { flex-wrap:wrap; }
 .cs-ask-row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; width:100%; }
 .cs-ask-row input { width:5.5em; font-size:var(--fs-lg); text-align:center; }
