@@ -41454,6 +41454,54 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){ ok('vex: round 785 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
         finally { state.combatants = cb0; state.activeCombatantId = act0; const p = paPc(); if (p && p.sheet && at0) p.sheet.attacks = JSON.parse(at0); if (p) p.inspiration = insp0; if (typeof csVexSet === 'function' && p){ try { csVexOut = null; } catch(e){} } if (own0 != null && csOwnDice() !== own0){ if (!CS) { paTab = 'you'; paRender(); await sleep(300); } const b = document.querySelector('#cs-root [data-cs="owndice"]'); if (b) b.click(); } if (CS){ CS.pending = null; CS.mode = mode0 || 'normal'; } paTab = tab0; paRender(); await sleep(100); }
       }
+      // -- Round 786: Advantage or Disadvantage in the roll bar is for the next d20 roll, then Normal again. It stayed on until switched off by hand: Kael rolled Acrobatics, Arcana, Sleight of Hand, Insight, Athletics, a Dexterity check and Persuasion at advantage, one after another --
+      if (PLAYER){
+        const tab0 = paTab, me = paPc(), insp0 = me ? me.inspiration : null, ex0 = me ? me.extras : null; let own0 = null;
+        try {
+          paTab = 'you'; paRender(); await sleep(700);
+          own0 = csOwnDice(); if (own0) { document.querySelector('#cs-root [data-cs="owndice"]').click(); await sleep(150); }
+          CS.mode = 'normal'; csRender(); await sleep(150);
+          const tabAb = async () => { const t = document.querySelector('[data-cs-tab="abilities"]'); if (t) t.click(); await sleep(250); };
+          await tabAb();
+          const q = x => document.querySelector('#cs-root ' + x), on = () => ((q('.cs-mode button.on') || {}).dataset || {}).csMode;
+          const skill = () => q('[data-cs-roll^="skill:"]'), save = () => q('[data-cs-roll^="save:"]');
+          q('[data-cs-mode="adv"]').click(); await sleep(150);
+          ok('mode: Advantage tapped is on in the bar', on() === 'adv' && q('[data-cs-mode="adv"]').getAttribute('aria-pressed') === 'true', String(on()));
+          skill().click(); await sleep(250);
+          ok('mode: the next roll at advantage', CS.log[0].mode === 'adv' && CS.log[0].rolls.length === 2, JSON.stringify([CS.log[0].label, CS.log[0].mode]));
+          ok('mode: then Normal again, in the bar', CS.mode === 'normal' && on() === 'normal', JSON.stringify([CS.mode, on()]));
+          skill().click(); await sleep(250);
+          ok('mode: the roll after it straight', CS.log[0].mode === 'normal' && CS.log[0].rolls.length === 1, JSON.stringify([CS.log[0].mode]));
+          q('[data-cs-mode="adv"]').click(); await sleep(150); q('[data-cs-mode="adv"]').click(); await sleep(150);
+          ok('mode: Advantage tapped again turns it off', on() === 'normal' && CS.mode === 'normal', String(on()));
+          q('[data-cs-mode="dis"]').click(); await sleep(150);
+          save().click(); await sleep(250);
+          ok('mode: Disadvantage for one roll too', CS.log[0].mode === 'dis' && CS.mode === 'normal' && on() === 'normal', JSON.stringify([CS.log[0].mode, CS.mode, on()]));
+          q('[data-cs-mode="dis"]').click(); await sleep(150);
+          skill().dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })); await sleep(250);
+          ok('mode: a Shift-click’s advantage leaves the picked Disadvantage for the next roll', CS.log[0].mode === 'adv' && CS.mode === 'dis', JSON.stringify([CS.log[0].mode, CS.mode]));
+          skill().click(); await sleep(250);
+          ok('mode: …which it then spends', CS.log[0].mode === 'dis' && CS.mode === 'normal', JSON.stringify([CS.log[0].mode, CS.mode]));
+          paPc().inspiration = true; csRender(); await sleep(150); await tabAb();
+          q('[data-cs-mode="adv"]').click(); await sleep(150); skill().click(); await sleep(250);
+          q('[data-cs="reroll"]').click(); await sleep(250);
+          ok('mode: a Heroic Inspiration reroll of an advantage roll at advantage, the bar Normal after', /\(reroll\)$/.test(CS.log[0].label) && CS.log[0].mode === 'adv' && CS.mode === 'normal', JSON.stringify([CS.log[0].label, CS.log[0].mode, CS.mode]));
+          // A companion's own d20 (Extras): the same.
+          paPc().extras = [{ name: 'Wolf', hp: 11, hpMax: 11, ac: 12 }]; CS.open['ex:0'] = true; csRender(); await sleep(150);
+          { const t = document.querySelector('[data-cs-tab="extras"]'); if (t) t.click(); await sleep(250); }
+          q('[data-cs-mode="adv"]').click(); await sleep(150);
+          const cr = q('[data-cs-crchk]'); if (cr) { cr.click(); await sleep(250); }
+          ok('mode: a companion’s check (Extras) spends it too', !!cr && CS.log[0].mode === 'adv' && CS.mode === 'normal' && on() === 'normal', JSON.stringify([!!cr, CS.log[0].label, CS.log[0].mode, CS.mode, on()]));
+          paPc().extras = ex0; delete CS.open['ex:0']; csRender(); await sleep(150); await tabAb();
+          // My dice: it waits for the d20.
+          q('[data-cs="owndice"]').click(); await sleep(150); await tabAb();
+          q('[data-cs-mode="adv"]').click(); await sleep(150); skill().click(); await sleep(250);
+          const ask = (document.querySelector('.cs-ask .pa-roll-d') || {}).textContent || '', mid = CS.mode;
+          document.querySelector('[data-cs-owndie]').value = '12'; document.querySelector('[data-cs="owndie"]').click(); await sleep(250); await tabAb();
+          ok('mode, my dice: asks for the higher, and stays on until the d20 is typed', /with advantage: the higher/.test(ask) && mid === 'adv' && CS.log[0].mode === 'adv' && CS.mode === 'normal' && on() === 'normal', JSON.stringify([ask, mid, CS.log[0].mode, CS.mode, on()]));
+        } catch(e){ ok('mode: round 786 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+        finally { const p = paPc(); if (p){ p.inspiration = insp0; p.extras = ex0; } if (CS && CS.open) delete CS.open['ex:0']; if (own0 != null && csOwnDice() !== own0){ if (!CS) { paTab = 'you'; paRender(); await sleep(300); } const b = document.querySelector('#cs-root [data-cs="owndice"]'); if (b) b.click(); } if (CS){ CS.pending = null; CS.mode = 'normal'; } paTab = tab0; paRender(); await sleep(100); }
+      }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone

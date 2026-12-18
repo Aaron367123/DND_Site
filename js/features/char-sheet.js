@@ -474,7 +474,7 @@ function csTop(pc){
   }
   // How a click rolls, and what it rolled.
   h += '<div class="cs-rollbar"><span class="cb-seg cs-mode">' + [['normal', 'Normal'], ['adv', 'Advantage'], ['dis', 'Disadvantage']]
-      .map(([k, l]) => '<button class="' + (CS.mode === k ? 'on' : '') + '" data-cs-mode="' + k + '">' + l + '</button>').join('') + '</span>'
+      .map(([k, l]) => '<button class="' + (CS.mode === k ? 'on' : '') + '" data-cs-mode="' + k + '" aria-pressed="' + (CS.mode === k) + '"' + (k === 'normal' ? '' : ' title="' + l + ' on the next roll"') + '>' + l + '</button>').join('') + '</span>'
     + (csVexGet(pc) ? '<span class="cs-vex" title="Vex (weapon mastery): advantage on your next attack roll against the creature you hit, before the end of your next turn">Vex: next attack at advantage, against ' + csE(csVexWho(csVexGet(pc)))
         + (ro ? '' : '<button class="cs-vex-x" data-cs="vexoff" aria-label="Drop Vex (attacking another creature)" title="Drop it: attacking another creature">✕</button>') + '</span>' : '')
     + (ro ? '' : '<button class="btn small cs-owndice' + (csOwnDice() ? ' on' : '') + '" data-cs="owndice" aria-pressed="' + csOwnDice() + '" title="Roll your own dice: a tap asks what the die showed, and the sheet adds the rest">My dice</button>')
@@ -792,6 +792,13 @@ function csRollEffects(pc, kind){
   ((pc.sheet || {}).rollDis || []).forEach(x => { if ((x.on || []).some(t => tags.includes(t))) dis.push(x.label); });
   return { adv: [...new Set(adv)], dis: [...new Set(dis)], bonus, autoFail };
 }
+// Advantage or Disadvantage picked in the roll bar is for the next d20 roll:
+// it went back to Normal by hand only, and Kael rolled Acrobatics, Arcana,
+// Sleight of Hand, Insight, Athletics, a Dexterity check and Persuasion at
+// advantage, one after another. Spent once the roll is in (with My dice, once
+// the d20 is typed), the bar showing Normal again.
+function csModeOnce(ev){ return !(ev && (ev.shiftKey || ev.altKey)) && !!CS && CS.mode !== 'normal'; }
+function csModeSpent(){ if (CS) CS.mode = 'normal'; }
 // A line for the next roll's card (a weapon's mastery), used once.
 function csTakeRollNote(){ const n = CS.rollNote; CS.rollNote = null; return n || ''; }
 // One d20 roll for a character with what's on them counted — conditions,
@@ -856,6 +863,7 @@ function csLuckRoll(last, n2){
 }
 function csRollD20(label, mod, ev, kind, after){
   let pick = ev && ev.shiftKey ? 'adv' : ev && ev.altKey ? 'dis' : CS.mode;
+  const once = csModeOnce(ev);
   // Vex marked by a hit: this attack at advantage (disadvantage asked for
   // cancels it), spent once the roll is in.
   const vx = CS.atkVex ? csVexGet(csPc()) : null; CS.atkVex = false;
@@ -863,12 +871,14 @@ function csRollD20(label, mod, ev, kind, after){
   const vxNote = vx ? 'Vex: advantage' + (vx.w ? ' (your ' + vx.w + ' hit)' : '') + (pick === 'normal' ? ', cancelled by disadvantage' : '') + ', if this is ' + csVexWho(vx) : '';
   const r = sktRollD20For(csPc(), label, mod, kind, pick);
   if (vx) r.vexd = vx;
+  r.pick = pick;
   const econ = CS.atkEcon || 'action'; CS.atkEcon = null;
   const note = [vxNote, csTakeRollNote()].filter(Boolean).join('; '); if (note) r.why = r.why ? r.why + '; ' + note : note;
   // The d20 off the table, through the same rules (advantage, Reliable
   // Talent, Bless's d4, exhaustion).
   r.redo = v => { const x = sktRollD20For(csPc(), label, mod, kind, pick, v); if (note) x.why = x.why ? x.why + '; ' + note : note; return x; };
   return csLog(r, x => {
+    if (once) csModeSpent();
     if (vx) csVexSet(csPc(), null);
     // A weapon attack is the Attack action (the player app's turn card).
     if (CS.embed && /^attack(:str)?$/.test(kind || '') && typeof paMarkEcon === 'function' && paMarkEcon(econ)) save();
@@ -1627,6 +1637,7 @@ function csCreatureChecksHtml(x, i){
 }
 function csCreatureD20(label, mod, ev, after){
   const mode = ev && ev.shiftKey ? 'adv' : ev && ev.altKey ? 'dis' : (CS.mode || 'normal');
+  if (csModeOnce(ev)){ const a0 = after; after = x => { csModeSpent(); if (a0) a0(x); }; }
   const a = csD(20), b = mode === 'normal' ? null : csD(20);
   const nat = b == null ? a : mode === 'adv' ? Math.max(a, b) : Math.min(a, b);
   const r = { kind: 'd20', label, mod, rolls: b == null ? [a] : [a, b], natural: nat, total: nat + mod, mode, crit: nat === 20, fumble: nat === 1, why: '', kindTag: null };
@@ -1715,7 +1726,7 @@ function csOnClick(e){
     csGoTab(d.csTab);
     return;
   }
-  if (d.csMode){ CS.mode = d.csMode; return csRender(); }
+  if (d.csMode){ CS.mode = d.csMode === CS.mode ? 'normal' : d.csMode; return csRender(); }
   if (d.cs === 'owndice'){ try { localStorage.setItem(CS_OWN_DICE, csOwnDice() ? '0' : '1'); } catch(err){} if (!csOwnDice() && CS.pending) CS.pending = null; return csRender(); }
   if (d.cs === 'owndie' || d.cs === 'owndieroll' || d.cs === 'owndiex') return csOwnDieAct(d.cs, document.getElementById('cs-root'));
   if (d.cs === 'log'){ CS.showLog = !CS.showLog; return csRender(); }
@@ -1742,6 +1753,8 @@ function csOnClick(e){
     csEdit('Spent Heroic Inspiration', p => { p.inspiration = false; });
     // Rolled at advantage for Vex: so is the reroll.
     if (last.vexd){ csVexSet(csPc(), last.vexd); CS.atkVex = true; }
+    // Rolled at advantage: so is the roll again (the bar is back on Normal).
+    if (!last.vexd && (last.pick === 'adv' || last.pick === 'dis')) CS.mode = last.pick;
     csRollD20(last.label + ' (reroll)', last.mod - 0, null, last.kindTag || null, r => { r.rerolled = true; });
     return csRender();
   }
