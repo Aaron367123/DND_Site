@@ -1455,9 +1455,19 @@ function csActHtml(pc, a){
   const can = !CS.readOnly && r && (r.current || 0) >= (a.amount || 1);
   return '<div class="cs-act"><div class="cs-act-h"><b>' + csE(a.name) + '</b>'
     + (a.dice ? '<button class="btn small" data-cs-actroll="' + csE(a.name) + '" title="Roll ' + csE(a.dice) + '">' + ICO('i-dice') + ' ' + csE(a.dice) + '</button>' : '')
-    + (r ? '<span class="cb-dim">' + (a.amount || 1) + ' ' + csE(sktResLabel(pc, r.name)) + ' · ' + (r.current || 0) + ' left' + (a.restored ? ' (its own use is spent)' : '') + '</span>'
+    + (r ? '<span class="cb-dim">' + (a.amount || 1) + ' ' + csE(csResUnit(pc, r.name, a.amount || 1)) + ' · ' + (r.current || 0) + ' left' + (a.restored ? ' (its own use is spent)' : '') + '</span>'
          + '<button class="btn small" data-cs-use="' + csE(a.name) + '"' + (can ? '' : ' disabled') + '>Use</button>' : '')
-    + '</div>' + (a.desc ? '<div class="cs-act-d">' + csE(a.desc) + '</div>' : '') + '</div>';
+    + '</div>' + (a.desc ? '<div class="cs-act-d">' + csE(a.desc) + '</div>' : '')
+    // The part that costs nothing (a 2024 monk's Disengage; Dash): its own line and button.
+    + (a.free && r ? '<div class="cs-act-free"><span class="cs-act-d">Without a ' + csE(csResUnit(pc, r.name, 1)) + ': ' + csE(a.free) + ' only.</span>'
+         + '<button class="btn small ghost" data-cs-freeact="' + csE(a.name) + '"' + (CS.readOnly ? ' disabled' : '') + ' title="' + csE(a.free) + ' as a Bonus Action, without a ' + csE(csResUnit(pc, r.name, 1)) + '">' + csE(a.free) + '</button></div>' : '')
+    + '</div>';
+}
+// "1 Focus Point", not "1 Focus Points" (only a pool named "… Points":
+// Lay on Hands is no plural).
+function csResUnit(pc, name, n){
+  const l = sktResLabel(pc, name);
+  return n === 1 ? l.replace(/ Points$/, ' Point') : l;
 }
 
 // Features & Traits: everything the character has, by where it comes from.
@@ -2099,6 +2109,15 @@ function csOnClick(e){
       return true;
     }
     go(null); return true;
+  }
+  // Patient Defense's Disengage, Step of the Wind's Dash (2024): the Bonus
+  // Action and nothing spent. Use was the only button, and it took a Focus
+  // Point for the part that costs none.
+  if (d.csFreeact){
+    const a = (pc.sheet.activations || []).find(x => x.name === d.csFreeact); if (!a || !a.free || CS.readOnly) return;
+    if (CS.embed && typeof paMarkEcon === 'function' && paMarkEcon(paActKind(a.action))) save();
+    if (typeof showToast === 'function') showToast(a.name + ': ' + a.free + ' as a Bonus Action (no ' + csResUnit(pc, a.resource, 1) + ')');
+    csRender(); return;
   }
   if (d.csUse){
     const a0 = (pc.sheet.activations || []).find(x => x.name === d.csUse); if (!a0) return;

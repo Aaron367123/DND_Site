@@ -2285,7 +2285,7 @@ function sktPassiveGrants(text){
 // moves forward: an older build doesn't know it, keeps it as it is, and
 // can't undo the newer work. Raise SKT_RULES_REV when a rules change should
 // reach every saved character.
-const SKT_RULES_REV = '2026-12-18a';
+const SKT_RULES_REV = '2026-12-18b';
 let _sktStatesBusy = false;
 // quiet: work them out in memory and redraw, without saving: when party data
 // is read in (opening the app, another device's change). A phone only showing

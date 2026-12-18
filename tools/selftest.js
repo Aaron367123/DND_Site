@@ -35829,6 +35829,55 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('heal tray: the dice tray says so too', JSON.stringify(fx) === '["Healing","Roll","Damage"]', JSON.stringify(fx));
       } catch(e){ ok('mercy: round 789 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
     }
+    // -- Round 790: a 2024 monk's Patient Defense and Step of the Wind have a part that costs nothing (Disengage; Dash as a Bonus Action): a Free button beside Use. Use was the only button, and it spent Creambak's Focus Point for it --
+    if (!PLAYER){
+      const p0 = localStorage.getItem('skt-party-v1'), rt = window.showToast, toasts = [];
+      const had = { mark: window.paMarkEcon, kind: window.paActKind }, marks = [];
+      try {
+        window.showToast = m => toasts.push(String(m));
+        const R24 = await sktRulesLoad('2024'), R14 = await sktRulesLoad('2014');
+        const mk = (R, ed, id) => { const b = Object.assign(sktBlankBuild(ed), { name: id, cls: 'Monk', species: 'Human', level: 3 });
+          b.abilities = { method: 'manual', base: { str: 8, dex: 16, con: 14, int: 10, wis: 16, cha: 10 }, assign: {} };
+          const r = sktComputeCharacter(b, R); r.id = id; state.party.push(r); save(); return r; };
+        mk(R24, '2024', 'pc_r790'); mk(R14, '2014', 'pc_r790b');
+        const me = () => state.party.find(p => p.id === 'pc_r790'), focus = () => (me().resources.find(r => r.name === 'Focus Points') || {}).current;
+        const pd = me().sheet.activations.find(a => a.name === 'Patient Defense'), sw = me().sheet.activations.find(a => a.name === 'Step of the Wind');
+        ok('focus free: Patient Defense’s free part is Disengage, Step of the Wind’s Dash', pd && pd.free === 'Disengage' && sw && sw.free === 'Dash' && !(me().sheet.activations.find(a => a.name === 'Flurry of Blows') || {}).free, JSON.stringify([pd, sw]));
+        openCharSheet('pc_r790'); await sleep(400);
+        const q = s => document.querySelector('#cs-root ' + s);
+        const row = n => [...document.querySelectorAll('#cs-root .cs-act')].find(e => (e.querySelector('b') || {}).textContent === n);
+        const f0 = focus();
+        const fb = row('Patient Defense') && row('Patient Defense').querySelector('[data-cs-freeact]');
+        const fl = fb && fb.closest('.cs-act-free');
+        ok('focus free: a Disengage button under the text, Use where it was', !!fl && fb.textContent === 'Disengage' && /^Without a Focus Point: Disengage only\.Disengage$/.test(fl.textContent) && !!row('Patient Defense').querySelector('.cs-act-h [data-cs-use]'), row('Patient Defense') && row('Patient Defense').innerHTML);
+        ok('focus free: Dash on Step of the Wind; none on Flurry of Blows', (row('Step of the Wind').querySelector('[data-cs-freeact]') || {}).textContent === 'Dash' && !row('Flurry of Blows').querySelector('[data-cs-freeact]'), '');
+        ok('focus free: "1 Focus Point", not "1 Focus Points"', /1 Focus Point · \d+ left/.test(row('Flurry of Blows').textContent), row('Flurry of Blows').textContent);
+        { const b = fb.getBoundingClientRect(), u = row('Patient Defense').querySelector('[data-cs-use]').getBoundingClientRect(), t = fl.querySelector('.cs-act-d').getBoundingClientRect();
+          ok('focus free: the button sits on its line, beside the words, under Use', b.width > 0 && b.top > u.bottom && Math.abs((b.top + b.bottom) / 2 - (t.top + t.bottom) / 2) < 12 && Math.abs(b.right - u.right) < 2, JSON.stringify([b.top, u.bottom, t.top, t.bottom, b.right, u.right])); }
+        fb.click(); await sleep(100);
+        ok('focus free: Free spends no Focus Point', f0 >= 1 && focus() === f0, JSON.stringify([f0, focus()]));
+        ok('focus free: and says what it was', toasts.some(t => /^Patient Defense: Disengage as a Bonus Action \(no Focus Point\)$/.test(t)), JSON.stringify(toasts));
+        row('Patient Defense').querySelector('[data-cs-use]').click(); await sleep(100);
+        ok('focus free: Use still spends one, for Disengage and Dodge', focus() === f0 - 1, JSON.stringify([f0, focus()]));
+        // In a fight on the phone: Free is the Bonus Action.
+        window.paActKind = had.kind || (t => /bonus/i.test(t) ? 'bonus' : 'action');
+        window.paMarkEcon = k => { marks.push(k); return false; };
+        const emb = CS.embed; CS.embed = true;
+        try { row('Step of the Wind').querySelector('[data-cs-freeact]').click(); await sleep(100); } finally { CS.embed = emb; }
+        ok('focus free: in a fight it’s the Bonus Action', JSON.stringify(marks) === '["bonus"]' && focus() === f0 - 1, JSON.stringify([marks, focus()]));
+        csClose(); await sleep(50);
+        openCharSheet('pc_r790b'); await sleep(400);
+        ok('focus free: a 2014 monk’s Ki has no free part', !!row('Patient Defense') && !q('[data-cs-freeact]'), '');
+        csClose();
+      } catch(e){ ok('focus free: round 790 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        window.showToast = rt; window.paMarkEcon = had.mark; window.paActKind = had.kind;
+        if (typeof csClose === 'function' && CS) csClose();
+        _remoteUpdate = true;
+        try { if (p0 != null) localStorage.setItem('skt-party-v1', p0); } finally { _remoteUpdate = false; }
+        loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

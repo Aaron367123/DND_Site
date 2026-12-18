@@ -332,8 +332,11 @@
     const n = col(ctx, ctx.edition === '2024' ? 'Focus Points' : 'Ki Points') || ctx.level;
     pool(ctx, 'Focus Points', n, 'short');
     act(ctx, { name: 'Flurry of Blows', action: 'Bonus Action', resource: 'Focus Points', amount: 1, feature: 'Focus', desc: 'Make two unarmed strikes.' });
-    act(ctx, { name: 'Patient Defense', action: 'Bonus Action', resource: 'Focus Points', amount: ctx.edition === '2024' ? 1 : 1, feature: 'Focus', desc: ctx.edition === '2024' ? 'Disengage and Dodge.' : 'Take the Dodge action.' });
-    act(ctx, { name: 'Step of the Wind', action: 'Bonus Action', resource: 'Focus Points', amount: 1, feature: 'Focus', desc: ctx.edition === '2024' ? 'Disengage and Dash; your jump distance doubles.' : 'Disengage or Dash; your jump distance doubles.' });
+    // 2024: each has a part that costs nothing (Disengage; Dash) — the Free
+    // button, a Bonus Action without the Focus Point.
+    const e24 = ctx.edition === '2024';
+    act(ctx, Object.assign({ name: 'Patient Defense', action: 'Bonus Action', resource: 'Focus Points', amount: 1, feature: 'Focus', desc: e24 ? 'Disengage and Dodge.' : 'Take the Dodge action.' }, e24 ? { free: 'Disengage' } : {}));
+    act(ctx, Object.assign({ name: 'Step of the Wind', action: 'Bonus Action', resource: 'Focus Points', amount: 1, feature: 'Focus', desc: e24 ? 'Disengage and Dash; your jump distance doubles.' : 'Disengage or Dash; your jump distance doubles.' }, e24 ? { free: 'Dash' } : {}));
   });
 
   // ── Paladin ────────────────────────────────────────────────────────────
