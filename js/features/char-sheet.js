@@ -1244,10 +1244,14 @@ function sktKeepRoll(pc, text, r){
   // to the DM as well, unless it's already applied.
   const prev = r && r._kept ? (pc.rolls || []).find(x => x && x.id === r._kept) : null;
   if (prev && !prev.applied){ prev.dropped = true; prev.replaced = true; }
+  // One the DM already applied: only what the new one adds is offered
+  // (Savage Attacker's 13 over the 6 applied: 7 more). It was offered whole,
+  // and applying it dealt 19. Nothing more (the first roll stood): nothing.
+  const over = prev && prev.applied && prev.kind === 'damage' && r.kind === 'dmg' && !r.plain && r.type !== 'hit points' ? Math.max(0, +prev.total || 0) : 0;
   // (a damage roll keeps its type: the DM's Turn View can apply it)
   pc.rolls = [Object.assign({ label: r.label, total: r.total, text, at: Date.now(), from },
     // (a heal already given — a potion drunk — is not one to give again)
-    r.kind === 'dmg' && !r.plain ? Object.assign({ kind: 'damage', type: r.type || '', crit: !!r.crit, id: typeof uid === 'function' ? uid() : String(Date.now()) }, r.applied ? { applied: true } : {}, r.many > 1 ? { many: r.many } : {})
+    r.kind === 'dmg' && !r.plain ? Object.assign({ kind: 'damage', type: r.type || '', crit: !!r.crit, id: typeof uid === 'function' ? uid() : String(Date.now()) }, r.applied ? { applied: true } : {}, r.many > 1 ? { many: r.many } : {}, over ? { over } : {}, over && !((+r.total || 0) > over) ? { dropped: true } : {})
     // (and an attack roll its die: the Turn View says hit or miss)
     : /^attack/.test(r.kindTag || '') ? { kind: 'attack', natural: r.natural, crit: !!r.crit, fumble: !!r.fumble, id: typeof uid === 'function' ? uid() : String(Date.now()) } : {})].concat(pc.rolls || []).slice(0, 6);
   // (which one this is: a copy made of the roll carries it — Object.assign)

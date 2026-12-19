@@ -5847,7 +5847,7 @@ registerPanel('turnview', {
   _renderDmgRolls(){
     const list = this._dmgRolls(); if (!list.length) return '';
     const t = this._armed && this._order().find(x => x.id === this._armed);
-    return list.map(({ p, r }) => r.kind === 'attack' ? this._renderAtkRoll(p, r, t) : r.type === 'hit points' ? this._renderHealRoll(p, r, t) : `<div class="tv-readied tv-dmgroll">🎲 <span><strong>${esc(p.name)}</strong> rolled <strong>${+r.total}</strong>${r.type ? ' ' + esc(r.type) : ''} damage${r.crit ? ' (crit)' : ''} <span class="dim">— ${esc(r.label)}</span></span>
+    return list.map(({ p, r }) => r.kind === 'attack' ? this._renderAtkRoll(p, r, t) : r.type === 'hit points' ? this._renderHealRoll(p, r, t) : `<div class="tv-readied tv-dmgroll">🎲 <span><strong>${esc(p.name)}</strong> rolled <strong>${+r.total}</strong>${r.type ? ' ' + esc(r.type) : ''} damage${r.crit ? ' (crit)' : ''} <span class="dim">— ${esc(r.label)}</span>${+r.over ? ' · <strong>' + this._dmgMore(r) + '</strong> more <span class="dim">(' + (+r.over) + ' already applied)</span>' : ''}</span>
         <button class="btn small primary" data-tv="dmgapply" data-p="${esc(p.id)}" data-id="${esc(r.id || '')}"${t && t.id !== p.id ? '' : ' disabled title="Pick the creature it hit on the right"'}>${t && t.id !== p.id ? 'Apply to ' + esc(t.name) : 'Apply to…'}</button>
         <button class="btn small" data-tv="dmgdrop" data-p="${esc(p.id)}" data-id="${esc(r.id || '')}" title="Not for this fight">Dismiss</button></div>`).join('');
   },
@@ -5879,6 +5879,8 @@ registerPanel('turnview', {
     return `<div class="tv-readied tv-atkroll">🎯 <span><strong>${esc(p.name)}</strong> rolled <strong>${+r.total}</strong> to hit <span class="dim">— ${esc(r.label)}</span>: ${verdict}</span>
         <button class="btn small" data-tv="dmgdrop" data-p="${esc(p.id)}" data-id="${esc(r.id || '')}" title="Done with it">Dismiss</button></div>`;
   },
+  // What a roll made over from one already applied adds to it (sktKeepRoll's over).
+  _dmgMore(r){ return Math.max(0, (+r.total || 0) - (+r.over || 0)); },
   _dmgRollAct(pid, rid, apply){
     const p = (state.party || []).find(x => x.id === pid); if (!p) return;
     const r = (p.rolls || []).find(x => x && (x.kind === 'damage' || (!apply && x.kind === 'attack')) && (x.id || '') === (rid || '')); if (!r || r.applied) return;
@@ -5909,13 +5911,13 @@ registerPanel('turnview', {
     }
     if (!t || !c || t.id === c.id) return;
     // Magical when the sheet's weapon is, or a spell: past "nonmagical" resistance.
-    const sh = p.sheet || {}, base = String(r.label || '').replace(/\s*\((crit|two hands|level \d+)\)/gi, '').replace(/\s+damage$/i, '').trim();
+    const sh = p.sheet || {}, base = String(r.label || '').replace(/\s*\((crit|two hands|level \d+|Savage Attacker|\+ [^)]*)\)/gi, '').replace(/\s+damage$/i, '').trim();
     const row = (sh.attacks || []).find(a => a && a.name === base);
     const spell = (sh.spells || []).some(n => String(n && (n.name || n)).replace(/\s*[\[(].*$/, '').trim() === base);
     this._snapshot(`${c.name} · ${r.label} → ${t.name}`);
     r.applied = true;
     this._resolve({ attackerId: c.id, attacker: c.name, label: r.label, target: t, total: null, crit: !!r.crit, hit: true,
-                    dmg: +r.total || 0, type: r.type || '', detail: 'their roll', magical: row ? !!(row.magic || row.spell) : spell });
+                    dmg: this._dmgMore(r), type: r.type || '', detail: +r.over ? 'their roll, ' + (+r.over) + ' of it applied before' : 'their roll', magical: row ? !!(row.magic || row.spell) : spell });
     save();
   },
   _renderCastReqs(){

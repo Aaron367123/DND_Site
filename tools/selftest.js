@@ -36467,6 +36467,65 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
       }
     }
+    // -- Round 801: a roll made over from one the DM already applied (Savage Attacker, Fury of the Small, a Bardic die) offers only what it adds. It was offered whole, and applying it dealt the first roll twice --
+    if (!PLAYER){
+      const p0 = localStorage.getItem('skt-party-v1');
+      const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, round: state.combatRound };
+      const T = panelDefs.turnview;
+      try {
+        const R24 = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'pc_r801', cls: 'Barbarian', species: 'Human', level: 3 });
+        b.abilities = { method: 'manual', base: { str: 16, dex: 14, con: 14, int: 10, wis: 12, cha: 8 }, assign: {} };
+        const rec = sktComputeCharacter(b, R24); rec.id = 'pc_r801'; state.party.push(rec);
+        const me = () => state.party.find(p => p.id === 'pc_r801');
+        state.combatants = [{ id: 'pc_r801', isPC: true, name: 'pc_r801', hp: rec.hp, hpMax: rec.hpMax, ac: rec.ac, initiative: 15, conditions: [] },
+          { id: 'r801_ogre', name: 'R801 Ogre', hp: 59, maxHp: 59, hpMax: 59, ac: 11, initiative: 8, conditions: [] }];
+        state.activeCombatantId = 'pc_r801'; state.combatRound = 1;
+        me().rolls = []; save();
+        const ogre = () => state.combatants.find(c => c.id === 'r801_ogre').hp;
+        const mine = () => T._dmgRolls().filter(x => x.p.id === 'pc_r801');
+        openPanel('turnview'); await sleep(200); T._armed = 'r801_ogre'; T._render(); await sleep(20);
+        // The Greataxe's 8, applied; then Savage Attacker's 13 from it.
+        const r1 = { kind: 'dmg', label: 'Greataxe damage', total: 8, type: 'slashing', dice: 5, detail: '1d12 [5] + 3', sav: { n: 1, d: 12, old: 5, gwf: false, w: 'Greataxe' } };
+        sktKeepRoll(me(), '8 slashing', r1); me().rolls[0].from = 'player'; save(); T._render(); await sleep(10);
+        T._body.querySelector('.tv-dmgroll [data-tv="dmgapply"]').click(); await sleep(40);
+        ok('made over after applied: the first 8 on the ogre', ogre() === 51 && me().rolls[0].applied === true, ogre());
+        sktKeepRoll(me(), '13 slashing', csSavageRoll(r1, 10)); me().rolls[0].from = 'player'; save(); T._render(); await sleep(10);
+        ok('made over after applied: the new roll knows the 8 was applied', me().rolls[0].over === 8 && !me().rolls[0].dropped && me().rolls[1].applied === true, JSON.stringify(me().rolls[0]));
+        const bar = () => [...T._body.querySelectorAll('.tv-dmgroll')].map(x => x.textContent.replace(/\s+/g, ' ')).join(' | ');
+        ok('made over after applied: the bar says 5 more', mine().length === 1 && /rolled 13 slashing damage — Greataxe damage \(Savage Attacker\) · 5 more \(8 already applied\)/.test(bar()), bar());
+        T._body.querySelector('.tv-dmgroll [data-tv="dmgapply"]').click(); await sleep(40);
+        ok('made over after applied: applied, the ogre took 13 in all — not 21', ogre() === 46 && mine().length === 0, ogre());
+        // Savage Attacker's dice no better: nothing more to offer.
+        me().rolls = []; save();
+        const r2 = { kind: 'dmg', label: 'Greataxe damage', total: 12, type: 'slashing', dice: 9, detail: '1d12 [9] + 3', sav: { n: 1, d: 12, old: 9, gwf: false, w: 'Greataxe' } };
+        sktKeepRoll(me(), '12 slashing', r2); me().rolls[0].applied = true;
+        sktKeepRoll(me(), '12 slashing', csSavageRoll(r2, 4)); me().rolls.forEach(x => { x.from = 'player'; }); save();
+        ok('made over after applied: the first roll stood — nothing offered', me().rolls[0].dropped === true && mine().length === 0, JSON.stringify(me().rolls[0]));
+        // Not applied yet: offered whole, the first dropped (round 800), no "more".
+        me().rolls = []; save();
+        sktKeepRoll(me(), '8 slashing', r1); sktKeepRoll(me(), '13 slashing', csSavageRoll(r1, 10)); me().rolls.forEach(x => { x.from = 'player'; }); save(); T._render(); await sleep(10);
+        ok('made over before applied: the 13 whole, no "more"', !me().rolls[0].over && mine().length === 1 && !/ more /.test(bar()), bar());
+        // Its weapon still found by name: a magic Greataxe's Savage Attacker roll is magical.
+        me().sheet.attacks = [{ name: 'Greataxe', magic: true }];
+        const res0 = T._resolve; let seen = null; T._resolve = function(o){ seen = o; return res0.apply(this, arguments); };
+        try { T._body.querySelector('.tv-dmgroll [data-tv="dmgapply"]').click(); await sleep(40); } finally { T._resolve = res0; }
+        ok('made over: the weapon found by name — its magic counts', !!seen && seen.magical === true && seen.dmg === 13, JSON.stringify(seen && { m: seen.magical, d: seen.dmg }));
+        // A heal is not one of them.
+        me().rolls = []; save();
+        const h = { kind: 'dmg', label: 'Cure Wounds', total: 7, type: 'hit points' };
+        sktKeepRoll(me(), '7 hit points', h); me().rolls[0].applied = true;
+        sktKeepRoll(me(), '9 hit points', Object.assign({}, h, { total: 9, label: 'Cure Wounds (+ Bardic)' }));
+        ok('made over after applied: a heal is offered whole', !me().rolls[0].over, JSON.stringify(me().rolls[0]));
+      } catch(e){ ok('made over after applied: round 801 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        T._armed = null;
+        state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; save();
+        _remoteUpdate = true;
+        try { if (p0 != null) localStorage.setItem('skt-party-v1', p0); } finally { _remoteUpdate = false; }
+        loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
