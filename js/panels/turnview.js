@@ -833,9 +833,15 @@ registerPanel('turnview', {
     }
     // (the sheet's line: Divine Spark's "4d8 + 4 radiant or necrotic")
     else if ((m = new RegExp('(\\d*d\\d+)(?: ?\\+ ?(\\d+))? ' + T, 'i').exec(block))){ dice = m[1] + (m[2] ? '+' + m[2] : ''); type = m[3]; }
+    // (a damage the text puts its own way — a 2024 Breath Weapon's "takes 1d10
+    // damage of the type determined by your Draconic Ancestry", rising at
+    // levels 5, 11 and 17: the sheet's line, which has the dice and the type
+    // for this character, "taking 2d10 lightning damage". Creambak's ran no saves.)
+    let fromDesc = false;
+    if (!dice && a.desc && String(a.desc) !== block && (m = new RegExp('(?:taking|takes?|take) (\\d*d\\d+) ' + T + ' damage', 'i').exec(String(a.desc)))){ dice = m[1]; type = m[2]; fromDesc = true; }
     if (dice && !type){ const ty = new RegExp(T + '(?: or ' + T + ')? damage', 'i').exec(block); if (ty) type = ty[1]; }
     // "The damage increases when you reach Druid level 10 (3d6) and 14 (4d6)."
-    if (dice){
+    if (dice && !fromDesc){
       const L = lvlOf((sh.classLevels || [])[0] && sh.classLevels[0].cls);
       let die = (/^\d*d\d+/.exec(dice) || [''])[0];
       (block.match(/\b(\d+) \((\d+d\d+)\)/g) || []).forEach(x => { const q = /(\d+) \((\d+d\d+)\)/.exec(x); if (q && L >= +q[1] && /level/i.test(block)) die = q[2]; });
@@ -5908,7 +5914,7 @@ registerPanel('turnview', {
   },
   _renderCastReqs(){
     const list = this._castReqs(); if (!list.length) return '';
-    return list.map(({ p, r }) => `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> cast <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${r.cond && r.cond.cond ? ' — fails: ' + esc(String(r.cond.cond).toLowerCase()) : ''}</span>
+    return list.map(({ p, r }) => `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> ${r.feature ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${r.cond && r.cond.cond ? ' — fails: ' + esc(String(r.cond.cond).toLowerCase()) : ''}</span>
         <button class="btn small primary" data-tv="castrun" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Run the saves</button>
         <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}" title="Not needed">Dismiss</button></div>`).join('');
   },

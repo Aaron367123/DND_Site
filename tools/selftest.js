@@ -36273,6 +36273,79 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
       }
     }
+    // -- Round 798: a feature's saves from the sheet's Use, in a fight: a Breath Weapon's (DEX, its DC, 2d10 lightning, half on a save) and Land's Aid's go to the DM's Turn View as "used … — Run the saves", as a cast spell's do; Land's Aid's heal rolled for the DM to give. From a phone only the use was spent, and the Turn View read no damage from a 2024 Breath Weapon --
+    if (!PLAYER){
+      const p0 = localStorage.getItem('skt-party-v1'), d0 = window.sktD, keepAsk = window.showConfirm;
+      const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, round: state.combatRound };
+      const T = panelDefs.turnview;
+      try {
+        const R24 = await sktRulesLoad('2024');
+        const mk = (id, o, base) => { const b = Object.assign(sktBlankBuild('2024'), { name: id }, o); b.sources = Object.assign({}, SKT_ALL_SOURCES);
+          b.abilities = { method: 'manual', base, assign: {} }; const rec = sktComputeCharacter(b, R24); rec.id = id; state.party.push(rec); return rec; };
+        mk('pc_r798m', { cls: 'Monk', subclass: 'Mercy', species: 'Dragonborn', speciesChoice: { ancestry: 'Bronze' }, level: 5 }, { str: 10, dex: 16, con: 14, int: 10, wis: 14, cha: 8 });
+        mk('pc_r798d', { cls: 'Druid', subclass: 'Land', species: 'Human', level: 3 }, { str: 8, dex: 12, con: 14, int: 10, wis: 16, cha: 10 });
+        save();
+        const me = id => state.party.find(p => p.id === id), left = (id, n) => (me(id).resources.find(r => r.name === n) || {}).current;
+        const bwA = me('pc_r798m').sheet.activations.find(a => a.name === 'Breath Weapon');
+        const sv = T._actSave({ id: 'pc_r798m', isPC: true, name: 'pc_r798m' }, bwA);
+        ok('feature save: the Turn View reads a 2024 Breath Weapon — DEX, 8 + Con + proficiency, 2d10 lightning, half', !!sv && sv.ab === 'DEX' && sv.dc === 13 && JSON.stringify(sv.parts) === '[{"dice":"2d10","type":"lightning"}]' && sv.half === true, JSON.stringify(sv) + ' ' + JSON.stringify(bwA));
+        window.sktD = n => 4;
+        openCharSheet('pc_r798m'); await sleep(400);
+        const q = s => document.querySelector('#cs-root ' + s);
+        q('[data-cs-tab="actions"]').click(); await sleep(60);
+        // Out of a fight: the use, nothing for the DM.
+        const u0 = left('pc_r798m', 'Breath Weapon');
+        q('[data-cs-use="Breath Weapon"]').click(); await sleep(60);
+        ok('feature save: out of a fight, the use and no request', left('pc_r798m', 'Breath Weapon') === u0 - 1 && !(me('pc_r798m').castReq || []).length, JSON.stringify(me('pc_r798m').castReq));
+        state.combatants = [{ id: 'r798_gob', name: 'R798 Goblin', hp: 7, maxHp: 7, ac: 15, initiative: 12, conditions: [] },
+          { id: 'pc_r798m', isPC: true, name: 'pc_r798m', hp: me('pc_r798m').hp, hpMax: me('pc_r798m').hpMax, ac: me('pc_r798m').ac, initiative: 15, conditions: [] },
+          { id: 'pc_r798d', isPC: true, name: 'pc_r798d', hp: me('pc_r798d').hp, hpMax: me('pc_r798d').hpMax, ac: me('pc_r798d').ac, initiative: 10, conditions: [] }];
+        state.activeCombatantId = 'pc_r798m'; state.combatRound = 1; save(); csRender(); await sleep(60);
+        q('[data-cs-use="Breath Weapon"]').click(); await sleep(60);
+        const rq = (me('pc_r798m').castReq || [])[0] || {};
+        ok('feature save: in a fight, the request — DEX 13, 2d10 lightning, half on a save', rq.spell === 'Breath Weapon' && rq.feature === true && rq.ab === 'DEX' && rq.dc === 13 && rq.dice === '2d10' && rq.type === 'lightning' && rq.half === true && !rq.full,
+          JSON.stringify(me('pc_r798m').castReq));
+        ok('feature save: and the use spent', left('pc_r798m', 'Breath Weapon') === u0 - 2, '');
+        // One with no save: nothing for the DM.
+        q('[data-cs-use="Patient Defense"]').click(); await sleep(60);
+        ok('feature save: Patient Defense — no request', (me('pc_r798m').castReq || []).length === 1, JSON.stringify(me('pc_r798m').castReq));
+        csClose(); await sleep(60);
+        // The druid's Land's Aid: its save, and the heal rolled.
+        openCharSheet('pc_r798d'); await sleep(400);
+        q('[data-cs-tab="actions"]').click(); await sleep(60);
+        const w0 = left('pc_r798d', 'Wild Shape');
+        q('[data-cs-use="Land\u2019s Aid"], [data-cs-use="Land\'s Aid"]').click(); await sleep(80);
+        const la = (me('pc_r798d').castReq || [])[0] || {};
+        ok('feature save: Land\u2019s Aid — CON at the spell save DC, 2d6 necrotic, half', /^Land.s Aid$/.test(la.spell) && la.ab === 'CON' && la.dc === +me('pc_r798d').sheet.spellSaveDc && la.dice === '2d6' && la.type === 'necrotic' && la.half === true && left('pc_r798d', 'Wild Shape') === w0 - 1,
+          JSON.stringify(me('pc_r798d').castReq));
+        ok('feature save: Land\u2019s Aid\u2019s 2d6 heal rolled, for the DM to give', /^Land.s Aid heals$/.test(CS.log[0].label) && CS.log[0].type === 'hit points' && CS.log[0].total === 8 && !CS.log[0].applied, JSON.stringify(CS.log[0]));
+        csClose(); await sleep(60);
+        // The DM's Turn View: "used", and Run opens the area save, filled in.
+        openPanel('turnview'); await sleep(200); T._render(); await sleep(20);
+        const bars = () => [...T._body.querySelectorAll('.tv-castreq')];
+        const bw = () => bars().find(x => /Breath Weapon/.test(x.textContent));
+        ok('feature save: the Turn View — "used Breath Weapon", DEX save DC 13, Run the saves', bars().length === 2 && !!bw() && /pc_r798m used Breath Weapon — DEX save DC 13, 2d10 lightning, half on a save/.test(bw().textContent.replace(/\s+/g, ' ')) && !!bw().querySelector('[data-tv="castrun"]'),
+          bars().map(x => x.textContent.replace(/\s+/g, ' ')).join(' | '));
+        T._armed = 'r798_gob'; T._render(); await sleep(10);
+        bw().querySelector('[data-tv="castrun"]').click(); await sleep(40);
+        const dlg = () => document.getElementById('area-save-back');
+        ok('feature save: Run — DEX, 13, 2d10 lightning, the goblin ticked, the monk left out',
+          !!dlg() && dlg().querySelector('#as-ab').value === 'DEX' && dlg().querySelector('#as-dc').value === '13' && dlg().querySelector('#as-dmg').value === '2d10 lightning'
+          && !!dlg().querySelector('#as-targets input[value="r798_gob"]:checked') && !dlg().querySelector('#as-targets input[value="pc_r798m"]'),
+          dlg() && JSON.stringify([dlg().querySelector('#as-ab').value, dlg().querySelector('#as-dc').value, dlg().querySelector('#as-dmg').value]));
+        dlg().querySelector('[data-as="roll"]').click(); await sleep(20);
+        dlg().querySelector('[data-as="apply"]').click(); await sleep(50);
+        ok('feature save: applied — that request gone, Land\u2019s Aid\u2019s stays', !(me('pc_r798m').castReq || []).length && bars().length === 1, JSON.stringify(me('pc_r798m').castReq));
+      } catch(e){ ok('feature save: round 798 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        window.sktD = d0; window.showConfirm = keepAsk; T._armed = null; document.getElementById('area-save-back')?.remove();
+        if (typeof csClose === 'function' && CS) csClose();
+        state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; save();
+        _remoteUpdate = true;
+        try { if (p0 != null) localStorage.setItem('skt-party-v1', p0); } finally { _remoteUpdate = false; }
+        loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

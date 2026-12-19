@@ -2316,12 +2316,20 @@ function csOnClick(e){
     // Rage turns on what raging does (resistances, the damage bonus) via the
     // party card's own switch, told the use is already spent here.
     const rage = /^Rage$/i.test(a.name) && !pc.rage;
+    // One its targets save against (a Breath Weapon, Land's Aid), used in a
+    // fight: the DM's Turn View offers the saves, filled in, as a cast
+    // spell's are. From a phone only the use was spent.
+    const svq = csFeatureSaveReq(pc, a), heal = csFeatureHeal(pc, a);
     csEdit('Used ' + a.name, p => {
       const r = (p.resources || []).find(x => x.name === a.resource);
       if (r) r.current = Math.max(0, (r.current || 0) - (a.amount || 1));
       if (a.castSpell) csCastEffects(p, a.castSpell);
+      if (svq) p.castReq = (p.castReq || []).slice(-2).concat([svq]);
       if (CS.embed && typeof paMarkEcon === 'function' && typeof paActKind === 'function') paMarkEcon(paActKind(a.action));
     });
+    // (Land's Aid's flowers: the 2d6 for one creature in the area, rolled for
+    // the DM to give, as a healing spell's roll is)
+    if (heal){ const r = Object.assign({ kind: 'dmg', label: a.name + ' heals' }, sktDamageRoll(heal, false)); r.type = 'hit points'; csLog(r); csRender(); }
     if (rage && panelDefs.party && panelDefs.party._setRage){ panelDefs.party._setRage(csIdx(), true, { paid: true }); csRender(); }
     return;
   }
@@ -3214,6 +3222,27 @@ function csSaveRequest(p, s, lvl, opts){
     // what a failed save inflicts (Hold Person: paralyzed, a save at the end
     // of each turn, held by concentration)
     cond: typeof sktSpellSaveCond === 'function' ? sktSpellSaveCond(s) : null };
+}
+// The saves a feature's use asks for (a Breath Weapon's Dexterity save and
+// its damage, Land's Aid's Constitution save), read as the DM's Turn View
+// reads them (_actSave), as a cast spell's request (csSaveRequest): only
+// in a fight the character is in. Not Turn Undead, which only undead make.
+function csFeatureSaveReq(p, a){
+  const T = typeof panelDefs !== 'undefined' && panelDefs.turnview;
+  if (!p || !a || !T || typeof T._actSave !== 'function' || !(state.combatants || []).some(c => c && c.id === p.id)) return null;
+  const s = T._actSave({ id: p.id, isPC: true, name: p.name }, a);
+  if (!s || s.turn) return null;
+  const parts = (s.parts || []).filter(x => x && x.dice);
+  return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: a.name, feature: true, lvl: 0, ab: s.ab, dc: s.dc,
+    dice: parts.map(x => x.dice).join(' + '), type: parts.length ? parts[0].type || '' : '', parts, half: !!s.half, full: false, cond: s.cond || null, at: Date.now() };
+}
+// What a feature's use heals one creature by (Land's Aid: "One creature of
+// your choice in that area regains 2d6 Hit Points"), or ''.
+function csFeatureHeal(p, a){
+  const fl = ((p && p.sheet) || {}).featureList || [];
+  const f = fl.find(x => x && x.name === a.name) || fl.find(x => x && x.name === a.feature);
+  const m = /\bOne creature of your choice in (?:that|the) area regains (\d*d\d+) Hit Points\b/i.exec(String((f && f.text) || a.desc || ''));
+  return m ? m[1].replace(/^d/, '1d') : '';
 }
 function csSaveFull(s){
   const t = JSON.stringify((s && s.entries) || []).replace(/\{@\w+ ([^|}]+)[^}]*\}/g, '$1');
