@@ -401,11 +401,12 @@ function csHeadMenuHtml(pc, ready){
 // to roll it and spend it. Without one it's empty — a bard grants it, from
 // their own card or sheet.
 function csInspHtml(pc, ro){
-  const bd = pc.bardicInspiration ? (typeof pc.bardicInspiration === 'string' ? pc.bardicInspiration : 'd6') : '';
+  const bd = pc.bardicInspiration ? (typeof pc.bardicInspiration === 'string' ? pc.bardicInspiration : 'd6') : '', held = !bd && !ro ? csBardicHeld() : null;
   return '<div class="cs-box cs-inspbox">'
     + '<button class="cs-insp-h cs-insp' + (pc.inspiration ? ' on' : '') + '" data-cs="insp"' + (ro ? ' disabled' : '') + ' title="Heroic Inspiration' + (pc.inspiration ? ' — tap to spend it' : '') + '"><span>Inspiration</span><b>' + (pc.inspiration ? '✦' : '—') + '</b></button>'
-    + '<button class="cs-insp-h cs-bardic' + (bd ? ' on' : '') + '" data-cs="bardic"' + (ro ? ' disabled' : '') + ' title="' + (bd ? 'Bardic Inspiration ' + bd + (pc.bardicFrom ? ' from ' + csE(pc.bardicFrom) : '') + ' — tap to roll it and use it' : 'Tap when a bard inspires you') + '">'
-    + '<span>Bardic</span><b>' + (bd ? csE(bd) : '—') + '</b>' + (bd && pc.bardicFrom ? '<i>' + csE(pc.bardicFrom) + '</i>' : '') + '</button></div>';
+    + (held ? '<button class="cs-insp-h cs-bardic on" data-cs="bardic" title="Bardic Inspiration: the ' + held.n + ' you rolled goes on your next roll — tap when a bard inspires you again"><span>Bardic</span><b>+' + held.n + '</b><i>next roll</i></button></div>'
+    : '<button class="cs-insp-h cs-bardic' + (bd ? ' on' : '') + '" data-cs="bardic"' + (ro ? ' disabled' : '') + ' title="' + (bd ? 'Bardic Inspiration ' + bd + (pc.bardicFrom ? ' from ' + csE(pc.bardicFrom) : '') + ' — tap to roll it and use it' : 'Tap when a bard inspires you') + '">'
+    + '<span>Bardic</span><b>' + (bd ? csE(bd) : '—') + '</b>' + (bd && pc.bardicFrom ? '<i>' + csE(pc.bardicFrom) + '</i>' : '') + '</button></div>');
 }
 
 // ── Across the top: hit points, defences, the day's state, rolls ─────────────
@@ -854,6 +855,17 @@ function csBardicDie(pc){ const b = (pc || {}).bardicInspiration; return b ? (ty
 function csBardicValor(pc){ const b = (state.party || []).find(x => x && x.name === (pc || {}).bardicFrom); return !!(b && ((b.sheet || {}).featureList || []).some(f => f.name === 'Combat Inspiration')); }
 function csBardicFits(pc, last){ return !!(last && !last.bardic && (last.kind === 'd20' || (last.kind === 'dmg' && !last.plain && last.dice != null && csBardicValor(pc)))); }
 // The last d20 roll with the bard's die added.
+// The bard's die rolled into the last roll, spent once it's in.
+function csBardicAdd(pc){
+  const last = CS.log[0], die = csBardicDie(pc); if (!die || !csBardicFits(pc, last)) return;
+  const sides = parseInt(die.replace(/\D/g, ''), 10) || 6, from = pc.bardicFrom;
+  const r = csBardicRoll(last, die, csD(sides), from); r.redo = v => csBardicRoll(last, die, v, from);
+  r.askWhat = 'the Bardic ' + die + (from ? ' from ' + from : '') + ' (added to the ' + last.total + ')'; r.askMax = sides;
+  csLog(r, () => csEdit('Used Bardic Inspiration', p => { p.bardicInspiration = false; p.bardicFrom = null; }));
+}
+// A die rolled on its own, waiting for the next roll (csLog): this device's,
+// for ten minutes.
+function csBardicHeld(){ const h = typeof CS !== 'undefined' && CS && CS.bardicHeld; return h && Date.now() - (h.at || 0) <= 10 * 60 * 1000 ? h : null; }
 function csBardicRoll(last, die, n, from){
   return Object.assign({}, last, { label: last.label + ' (+ Bardic)', total: last.total + n, bardic: n, table: false, typed: false,
     ...(last.kind === 'dmg' ? { dice: last.dice + n, detail: (last.detail || '') + ' + Bardic ' + n } : {}),
@@ -1225,7 +1237,18 @@ function csLog(r, fin){
     csAskShow();
     return null;
   }
+  // A Bardic Inspiration die rolled on its own, before the roll it was for
+  // (Namroc's +3, then his Dexterity check six seconds later: the check went
+  // to the DM without it): it goes on the next d20 roll — a Valor bard's on
+  // an attack's damage too — within ten minutes, once.
+  const h = CS.bardicHeld;
+  if (h && !CS.readOnly){
+    // (or the die is back — the spend undone: it isn't had twice)
+    if (Date.now() - (h.at || 0) > 10 * 60 * 1000 || csBardicDie(csPc())) CS.bardicHeld = null;
+    else if (r.label !== 'Bardic Inspiration' && r.type !== 'hit points' && csBardicFits(csPc(), r)){ r = csBardicRoll(r, h.die, h.n, h.from); CS.bardicHeld = null; }
+  }
   delete r.redo;
+  r._at = Date.now();
   CS.log.unshift(r); CS.log = CS.log.slice(0, 8);
   // On the player's screen a result goes on the roll card above the tab bar.
   if (CS.embed && typeof paShowRoll === 'function') paShowRoll(csRollCard(r));
@@ -1871,14 +1894,7 @@ function csOnClick(e){
   if (d.cs === 'owndice'){ try { localStorage.setItem(CS_OWN_DICE, csOwnDice() ? '0' : '1'); } catch(err){} if (!csOwnDice() && CS.pending) CS.pending = null; return csRender(); }
   if (d.cs === 'owndie' || d.cs === 'owndieroll' || d.cs === 'owndiex') return csOwnDieAct(d.cs, document.getElementById('cs-root'));
   if (d.cs === 'log'){ CS.showLog = !CS.showLog; return csRender(); }
-  if (d.cs === 'bardicadd' && !CS.readOnly){
-    const last = CS.log[0], die = csBardicDie(pc); if (!die || !csBardicFits(pc, last)) return;
-    const sides = parseInt(die.replace(/\D/g, ''), 10) || 6, from = pc.bardicFrom;
-    const r = csBardicRoll(last, die, csD(sides), from); r.redo = v => csBardicRoll(last, die, v, from);
-    r.askWhat = 'the Bardic ' + die + (from ? ' from ' + from : '') + ' (added to the ' + last.total + ')'; r.askMax = sides;
-    csLog(r, () => csEdit('Used Bardic Inspiration', p => { p.bardicInspiration = false; p.bardicFrom = null; }));
-    return csRender();
-  }
+  if (d.cs === 'bardicadd' && !CS.readOnly){ csBardicAdd(pc); return csRender(); }
   if (d.csCheckadd && !CS.readOnly){
     const last = CS.log[0], x = csCheckAdds(pc, last).find(y => y.a.name === d.csCheckadd); if (!x) return;
     const r = csCheckAddRoll(last, x, x.dice ? sktRollDice(x.dice).total : x.flat);
@@ -2128,19 +2144,25 @@ function csOnClick(e){
       const b0 = bards[0], d0 = b0 && typeof sktBardicDie === 'function' ? sktBardicDie(b0) : 'd6';
       return csEdit('Bardic Inspiration ' + d0, p => { p.bardicInspiration = d0; p.bardicFrom = b0 ? b0.name : null; });
     }
+    // Tapped just after a roll it fits (the 2024 way: after seeing the d20):
+    // into that roll, as "+ Bardic" under it does.
+    const last = CS.log[0];
+    if (!CS.readOnly && csBardicFits(pc, last) && last.type !== 'hit points' && Date.now() - (last._at || 0) < 2 * 60 * 1000){ csBardicAdd(pc); return csRender(); }
     const sides = parseInt(die.replace(/\D/g, ''), 10) || 6, n = csD(sides), from = pc.bardicFrom;
+    const next = 'it goes on your next d20' + (csBardicValor(pc) ? ' or damage' : '') + ' roll';
+    const hold = v => { CS.bardicHeld = { n: v, die, from, at: Date.now() }; };
     const spend = () => csEdit('Used Bardic Inspiration', p => { p.bardicInspiration = false; p.bardicFrom = null; });
     // Rolling your own dice: asked like any other roll, and spent once the
     // number is in (✕ keeps it). It was always the app's roll.
     if (!CS.readOnly && csOwnDice()){
-      csLog({ kind: 'dmg', plain: true, label: 'Bardic Inspiration', total: n, dice: n, type: '', detail: '1' + die + (from ? ' from ' + from : '') + ' — add it to the roll' }, () => spend());
+      csLog({ kind: 'dmg', plain: true, label: 'Bardic Inspiration', total: n, dice: n, type: '', detail: '1' + die + (from ? ' from ' + from : '') + ' — ' + next }, x => { hold(+x.total || 0); spend(); });
       return csRender();
     }
-    spend();
-    const r = { kind: 'dmg', label: 'Bardic Inspiration', total: n, type: '', detail: die + (from ? ' from ' + from : '') + ' — add it to the roll', rolls: [n] };
+    hold(n); spend();
+    const r = { kind: 'dmg', label: 'Bardic Inspiration', total: n, type: '', detail: die + (from ? ' from ' + from : '') + ' — ' + next, rolls: [n], _at: Date.now() };
     CS.log.unshift(r); CS.log = CS.log.slice(0, 8);
     if (CS.embed && typeof paShowRoll === 'function') paShowRoll('<div class="pa-roll-in crit"><span class="pa-roll-l">Bardic Inspiration</span><span class="pa-roll-hit">+' + n + '</span><span class="pa-roll-d">' + csE(r.detail) + '</span></div>');
-    else if (typeof showToast === 'function') showToast('🎵 Bardic Inspiration ' + die + ': +' + n + ' — add it to the roll');
+    else if (typeof showToast === 'function') showToast('🎵 Bardic Inspiration ' + die + ': +' + n + ' — ' + next);
     const p2 = csPc(); if (p2 && typeof sktKeepRoll === 'function') sktKeepRoll(p2, '+' + n + ' (' + die + ')', { label: 'Bardic Inspiration', total: n });
     return csRender();
   }

@@ -36526,6 +36526,70 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
       }
     }
+    // -- Round 802: a Bardic Inspiration die rolled on its own goes on the next d20 roll (Namroc's +3, then his Dexterity check: the check went without it), and tapped just after a roll it goes on that roll. It said "add it to the roll" and nothing did --
+    if (!PLAYER){
+      const p0 = localStorage.getItem('skt-party-v1'), d0 = window.sktD;
+      let own = false;
+      try {
+        const R24 = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'pc_r802', cls: 'Druid', species: 'Human', level: 3 });
+        b.abilities = { method: 'manual', base: { str: 10, dex: 12, con: 14, int: 10, wis: 16, cha: 8 }, assign: {} };
+        const rec = sktComputeCharacter(b, R24); rec.id = 'pc_r802'; rec.bardicInspiration = 'd8'; rec.bardicFrom = 'Nobody R802'; state.party.push(rec); save();
+        const me = () => state.party.find(p => p.id === 'pc_r802');
+        openCharSheet('pc_r802'); await sleep(400);
+        const q = s => document.querySelector('#cs-root ' + s);
+        window.sktD = n => n === 8 ? 3 : n === 20 ? 19 : 1;
+        // On its own, nothing rolled before: held.
+        CS.log = []; csRender();
+        q('[data-cs="bardic"]').click(); await sleep(100);
+        ok('bardic held: spent, and held for the next roll', !me().bardicInspiration && CS.bardicHeld && CS.bardicHeld.n === 3 && /next d20 roll/.test(CS.log[0].detail), JSON.stringify([me().bardicInspiration, CS.bardicHeld, CS.log[0] && CS.log[0].detail]));
+        ok('bardic held: the box says +3 for the next roll', /\+3/.test(q('[data-cs="bardic"]').textContent) && /next/i.test(q('[data-cs="bardic"]').textContent), q('[data-cs="bardic"]').textContent);
+        q('[data-cs-roll="ab:dex"]').click(); await sleep(100);
+        const dex = 19 + Math.floor((me().abilities.dex - 10) / 2);
+        ok('bardic held: the Dexterity check takes it — 3 on top', CS.log[0].total === dex + 3 && CS.log[0].bardic === 3 && /\(\+ Bardic\)$/.test(CS.log[0].label) && !CS.bardicHeld, JSON.stringify(CS.log[0]));
+        ok('bardic held: what the DM sees has it', me().rolls[0].total === dex + 3 && /Bardic/.test(me().rolls[0].text), JSON.stringify(me().rolls[0]));
+        q('[data-cs-roll="ab:dex"]').click(); await sleep(100);
+        ok('bardic held: once — the next check without it', CS.log[0].total === dex && !CS.log[0].bardic, JSON.stringify(CS.log[0]));
+        // Tapped just after a roll: into that roll.
+        me().bardicInspiration = 'd8'; save(); csRender();
+        q('[data-cs-roll="save:wis"]').click(); await sleep(100);
+        const w = CS.log[0].total;
+        q('[data-cs="bardic"]').click(); await sleep(100);
+        ok('bardic after: tapped just after a save, it goes on the save', CS.log[0].total === w + 3 && CS.log[0].bardic === 3 && !CS.bardicHeld && !me().bardicInspiration, JSON.stringify([CS.log[0], CS.bardicHeld]));
+        // Too long ago: held instead.
+        me().bardicInspiration = 'd8'; save(); csRender();
+        q('[data-cs-roll="save:wis"]').click(); await sleep(100); CS.log[0]._at = Date.now() - 5 * 60 * 1000;
+        q('[data-cs="bardic"]').click(); await sleep(100);
+        ok('bardic after: a roll minutes old is left alone — held', CS.bardicHeld && CS.bardicHeld.n === 3 && CS.log[0].label === 'Bardic Inspiration', JSON.stringify([CS.log[0].label, CS.bardicHeld]));
+        // Held ten minutes: gone.
+        CS.bardicHeld.at = Date.now() - 11 * 60 * 1000;
+        q('[data-cs-roll="ab:dex"]').click(); await sleep(100);
+        ok('bardic held: not after ten minutes', !CS.log[0].bardic && !CS.bardicHeld, JSON.stringify(CS.log[0]));
+        // With My dice: the d8 typed is held, and goes on the typed d20.
+        me().bardicInspiration = 'd8'; save(); CS.log = []; csRender();
+        q('[data-cs="owndice"]').click(); own = true; await sleep(100);
+        q('[data-cs="bardic"]').click(); await sleep(100);
+        q('[data-cs-owndie]').value = '6'; q('[data-cs="owndie"]').click(); await sleep(100);
+        ok('bardic held: with My dice, the 6 typed is held', CS.bardicHeld && CS.bardicHeld.n === 6 && !me().bardicInspiration, JSON.stringify(CS.bardicHeld));
+        q('[data-cs-roll="ab:dex"]').click(); await sleep(100);
+        q('[data-cs-owndie]').value = '10'; q('[data-cs="owndie"]').click(); await sleep(100);
+        ok('bardic held: the typed d20 takes it', CS.log[0].total === 10 + (dex - 19) + 6 && CS.log[0].bardic === 6 && !CS.bardicHeld, JSON.stringify(CS.log[0]));
+        q('[data-cs="owndice"]').click(); own = false; await sleep(100);
+        // The spend undone (the die back): the held one isn't added as well.
+        CS.bardicHeld = { n: 5, die: 'd8', from: null, at: Date.now() }; me().bardicInspiration = 'd8'; save(); csRender();
+        q('[data-cs-roll="ab:dex"]').click(); await sleep(100);
+        ok('bardic held: the die back (undone) — not added, and let go', !CS.log[0].bardic && !CS.bardicHeld && me().bardicInspiration === 'd8', JSON.stringify([CS.log[0], CS.bardicHeld]));
+        me().bardicInspiration = false; save();
+      } catch(e){ ok('bardic held: round 802 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        window.sktD = d0; CS.bardicHeld = null;
+        try { if (own && CS) document.querySelector('#cs-root [data-cs="owndice"]').click(); } catch(e){}
+        try { csClose(); } catch(e){}
+        _remoteUpdate = true;
+        try { if (p0 != null) localStorage.setItem('skt-party-v1', p0); } finally { _remoteUpdate = false; }
+        loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
@@ -38208,7 +38272,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           window.sktD = () => 6;
           q('[data-cs="bardic"]').click(); await sleep(60);
           ok('sheet: tapping it rolls the die and spends it', state.party[mi].bardicInspiration === false && /\+6/.test((document.getElementById('pa-roll') || {}).textContent || ''));
-          ok('sheet: without one, the bardic side is empty — and still tappable, to mark one', !q('[data-cs="bardic"]').disabled && /—/.test(q('[data-cs="bardic"]').textContent));
+          ok('sheet: rolled, the bardic side holds the +6 for the next roll — and still tappable, to mark one', !q('[data-cs="bardic"]').disabled && /\+6/.test(q('[data-cs="bardic"]').textContent) && /next roll/.test(q('[data-cs="bardic"]').textContent), q('[data-cs="bardic"]').textContent);
           sktUndo(); await sleep(60);
           ok('sheet: Undo gives the die back', state.party[mi].bardicInspiration === 'd8');
           q('[data-cs="insp"]').click(); await sleep(40);
@@ -38216,6 +38280,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){ ok('player: the place-and-bardic checks ran to completion', false, e.message + ' ' + (e.stack || '').split('\n')[1]); }
         finally {
           window.sktD = d0; if (typeof paHideRoll === 'function') paHideRoll();
+          if (typeof CS !== 'undefined' && CS) CS.bardicHeld = null;
           if (p0 != null){ _remoteUpdate = true; try { localStorage.setItem('skt-party-v1', p0); } finally { _remoteUpdate = false; } loadDomain('party'); }
           paTab = tab0; paRender();
         }
@@ -40757,7 +40822,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         }
       } catch(e){ ok('round 464 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally {
-        window.showToast = kt; if (typeof CS !== 'undefined' && CS) CS.pending = null;
+        window.showToast = kt; if (typeof CS !== 'undefined' && CS){ CS.pending = null; CS.bardicHeld = null; }
         if (k0 == null) localStorage.removeItem('skt-own-dice-v1'); else localStorage.setItem('skt-own-dice-v1', k0);
         state.party = JSON.parse(P0); save();
       }
@@ -40867,7 +40932,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         }
       } catch(e){ ok('round 469 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally {
-        window.showToast = kt; if (typeof CS !== 'undefined' && CS) CS.pending = null;
+        window.showToast = kt; if (typeof CS !== 'undefined' && CS){ CS.pending = null; CS.bardicHeld = null; }
         if (k0 == null) localStorage.removeItem('skt-own-dice-v1'); else localStorage.setItem('skt-own-dice-v1', k0);
         state.party = JSON.parse(P0); save();
       }
