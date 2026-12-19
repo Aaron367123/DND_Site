@@ -2319,7 +2319,11 @@ function csOnClick(e){
     // One its targets save against (a Breath Weapon, Land's Aid), used in a
     // fight: the DM's Turn View offers the saves, filled in, as a cast
     // spell's are. From a phone only the use was spent.
+    // (Stunning Strike: once a turn, 2024 — as the Turn View counts it)
+    const stun = /^Stunning Strike$/i.test(a.name) && ((pc.build && pc.build.edition) || pc.rules) !== '2014';
+    if (stun && csOnceUsed(pc, 'Stunning Strike')){ if (typeof showToast === 'function') showToast('Stunning Strike: once a turn — used this turn'); return; }
     const svq = csFeatureSaveReq(pc, a), heal = csFeatureHeal(pc, a);
+    if (stun) csOnceMark(pc, 'Stunning Strike');
     csEdit('Used ' + a.name, p => {
       const r = (p.resources || []).find(x => x.name === a.resource);
       if (r) r.current = Math.max(0, (r.current || 0) - (a.amount || 1));
@@ -3230,6 +3234,18 @@ function csSaveRequest(p, s, lvl, opts){
 function csFeatureSaveReq(p, a){
   const T = typeof panelDefs !== 'undefined' && panelDefs.turnview;
   if (!p || !a || !T || typeof T._actSave !== 'function' || !(state.combatants || []).some(c => c && c.id === p.id)) return null;
+  // Stunning Strike, used after a hit: the target's Constitution save, Stunned
+  // until the start of your next turn (2014: the end of it), and on a 2024
+  // success its Speed halved and the next attack against it at Advantage —
+  // as the DM's own hit offers it. From the phone only the point was spent.
+  if (/^Stunning Strike$/i.test(a.name)){
+    const st = T._actSave({ id: p.id, isPC: true, name: p.name }, Object.assign({}, a, { action: 'Action' }));
+    if (!st) return null;
+    const e14 = ((p.build && p.build.edition) || p.rules) === '2014';
+    return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: a.name, feature: true, lvl: 0, ab: st.ab, dc: st.dc, dice: '', type: '', parts: [], half: false, full: false,
+      cond: { cond: 'Stunned', dur: { kind: e14 ? 'end-next' : 'start-next', src: true } },
+      onSave: e14 ? '' : 'its Speed is halved and the next attack roll against it has Advantage, until the start of ' + p.name + '’s next turn', at: Date.now() };
+  }
   const s = T._actSave({ id: p.id, isPC: true, name: p.name }, a);
   if (!s || s.turn) return null;
   const parts = (s.parts || []).filter(x => x && x.dice);

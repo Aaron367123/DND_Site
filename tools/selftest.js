@@ -36346,6 +36346,67 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
       }
     }
+    // -- Round 799: Stunning Strike from the sheet's Use, in a fight: the target's CON save goes to the DM's Turn View (Stunned until the start of the monk's next turn; a 2024 success's Speed and Advantage said), once a turn. From a phone only the Focus Point was spent, and a phone's hit applied in the Turn View offered no Stunning Strike --
+    if (!PLAYER){
+      const p0 = localStorage.getItem('skt-party-v1'), d0 = window.sktD, keepAsk = window.showConfirm, rt = window.showToast, toasts = [];
+      const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, round: state.combatRound };
+      const T = panelDefs.turnview;
+      try {
+        window.showToast = m => toasts.push(String(m));
+        const R24 = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'pc_r799', cls: 'Monk', species: 'Human', level: 5 });
+        b.abilities = { method: 'manual', base: { str: 10, dex: 16, con: 14, int: 10, wis: 14, cha: 8 }, assign: {} };
+        const rec = sktComputeCharacter(b, R24); rec.id = 'pc_r799'; state.party.push(rec);
+        const me = () => state.party.find(p => p.id === 'pc_r799'), fp = () => me().resources.find(r => r.name === 'Focus Points').current;
+        state.combatants = [{ id: 'pc_r799', isPC: true, name: 'pc_r799', hp: rec.hp, hpMax: rec.hpMax, ac: rec.ac, initiative: 15, conditions: [] },
+          { id: 'r799_gob', name: 'R799 Goblin', hp: 7, maxHp: 7, hpMax: 7, ac: 15, initiative: 12, conditions: [] }];
+        state.activeCombatantId = 'pc_r799'; state.combatRound = 1; save();
+        openCharSheet('pc_r799'); await sleep(400);
+        const q = s => document.querySelector('#cs-root ' + s);
+        q('[data-cs-tab="actions"]').click(); await sleep(60);
+        const f1 = fp();
+        q('[data-cs-use="Stunning Strike"]').click(); await sleep(60);
+        const rq = (me().castReq || [])[0] || {};
+        ok('stunning strike: the request — CON at 8 + Wis + proficiency, Stunned until the start of the monk\u2019s next turn',
+          rq.spell === 'Stunning Strike' && rq.feature && rq.ab === 'CON' && rq.dc === 13 && !rq.dice && rq.half === false && JSON.stringify(rq.cond) === '{"cond":"Stunned","dur":{"kind":"start-next","src":true}}'
+          && /^its Speed is halved and the next attack roll against it has Advantage, until the start of pc_r799’s next turn$/.test(rq.onSave || ''), JSON.stringify(me().castReq));
+        ok('stunning strike: a Focus Point spent', fp() === f1 - 1, JSON.stringify([f1, fp()]));
+        q('[data-cs-use="Stunning Strike"]').click(); await sleep(60);
+        ok('stunning strike: once a turn — a second Use spends nothing', fp() === f1 - 1 && (me().castReq || []).length === 1 && toasts.some(t => /once a turn/.test(t)), JSON.stringify([fp(), toasts]));
+        csClose(); await sleep(60);
+        // The Turn View: the bar, and Run puts Stunned on the goblin that fails, until the monk's next turn starts.
+        openPanel('turnview'); await sleep(200); T._render(); await sleep(20);
+        const bar = () => T._body.querySelector('.tv-castreq');
+        ok('stunning strike: the Turn View — CON save DC 13, fails: stunned, a success said',
+          !!bar() && /pc_r799 used Stunning Strike — CON save DC 13 — fails: stunned \(a success: its Speed is halved/.test(bar().textContent.replace(/\s+/g, ' ')), bar() && bar().textContent.replace(/\s+/g, ' '));
+        ok('stunning strike: and the Turn View\u2019s own hit doesn\u2019t offer it again this turn', state.combatants.find(c => c.id === 'pc_r799').onceTurn['Stunning Strike'] === T._turnKey(), JSON.stringify(state.combatants.find(c => c.id === 'pc_r799').onceTurn));
+        T._armed = 'r799_gob'; T._render(); await sleep(10);
+        bar().querySelector('[data-tv="castrun"]').click(); await sleep(40);
+        const dlg = () => document.getElementById('area-save-back');
+        ok('stunning strike: Run — CON 13, no damage, the goblin ticked', !!dlg() && dlg().querySelector('#as-ab').value === 'CON' && dlg().querySelector('#as-dc').value === '13' && dlg().querySelector('#as-dmg').value === ''
+          && !!dlg().querySelector('#as-targets input[value="r799_gob"]:checked'), dlg() && JSON.stringify([dlg().querySelector('#as-ab').value, dlg().querySelector('#as-dc').value, dlg().querySelector('#as-dmg').value]));
+        window.sktD = n => 1;
+        dlg().querySelector('[data-as="roll"]').click(); await sleep(20);
+        dlg().querySelector('[data-as="apply"]').click(); await sleep(50);
+        const gob = state.combatants.find(c => c.id === 'r799_gob'), tm = ((gob || {}).condTimers || {}).Stunned || {};
+        ok('stunning strike: failed — Stunned, until the start of the monk\u2019s next turn', (gob.conditions || []).includes('Stunned') && tm.kind === 'start-next' && tm.by === 'pc_r799' && !(me().castReq || []).length, JSON.stringify(gob));
+        // Next round, the monk's turn again: a new Use is allowed.
+        state.combatRound = 2; save();
+        openCharSheet('pc_r799'); await sleep(300);
+        q('[data-cs-tab="actions"]').click(); await sleep(60);
+        q('[data-cs-use="Stunning Strike"]').click(); await sleep(60);
+        ok('stunning strike: a new turn, a new Use', fp() === f1 - 2 && (me().castReq || []).length === 1, JSON.stringify([fp(), me().castReq]));
+        csClose();
+      } catch(e){ ok('stunning strike: round 799 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        window.sktD = d0; window.showConfirm = keepAsk; window.showToast = rt; T._armed = null; document.getElementById('area-save-back')?.remove();
+        if (typeof csClose === 'function' && CS) csClose();
+        state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; save();
+        _remoteUpdate = true;
+        try { if (p0 != null) localStorage.setItem('skt-party-v1', p0); } finally { _remoteUpdate = false; }
+        loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
