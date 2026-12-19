@@ -4354,6 +4354,41 @@ function sktCheckAdds(p, prof){
   });
   return out;
 }
+// What a character's own features add to a saving throw it failed: "when you
+// fail a Constitution saving throw … roll 1d4 and add" (Aberrant Dragonmark,
+// a Reaction), a die its text names (Lucky Footwork's d4), a Hit Die spent
+// (Symbiotic Being — the character's own, not a d12), the proficiency bonus
+// (Survivor). `cond`: the condition the save is against, for one that names
+// its conditions (Survivor's charmed or frightened); without it those are
+// left out. Only those with a use left. proneBar: "You can't use this
+// reaction if you're prone". The DM's save dialog (combat.js _saveRescues)
+// and the sheet's own save (char-sheet.js) both offer them.
+function sktSaveAdds(p, ab, cond){
+  const AB = { strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha' };
+  const res = n => ((p && p.resources) || []).find(r => r.name === n), out = [];
+  ab = String(ab || '').slice(0, 3).toLowerCase();
+  (((p && p.sheet) || {}).activations || []).forEach(a => {
+    const d = String((a && a.desc) || '');
+    const m = /when you (?:would )?fail an? (?:(strength|dexterity|constitution|intelligence|wisdom|charisma) )?saving throw(?: to avoid or end the ([A-Za-z]+) or ([A-Za-z]+) condition)?/i.exec(d);
+    if (!m || !/\badd\b/i.test(d) || (m[1] && AB[m[1].toLowerCase()] !== ab)) return;
+    // (only a save against the conditions it names: Survivor's charmed or frightened)
+    if (m[2] && !(cond && [m[2], m[3]].some(k => String(cond).toLowerCase().startsWith(k.toLowerCase())))) return;
+    const hdUse = /\bexpend one of your Hit Dice\. Roll the die and add\b/i.test(d);
+    const hdp = hdUse && typeof sktHdPools === 'function' ? sktHdPools(p).filter(x => x.current > 0) : null;
+    if (hdUse && !(hdp && hdp.length)) return;
+    const dm = /\broll (?:a |1)?d(\d+) and add it to the save\b/i.exec(d);
+    const flat = /\bThe bonus is equal to your Proficiency Bonus\b/i.test(d) ? (+((p.sheet || {}).profBonus) || 2) : 0;
+    const dice = hdUse ? '1' + hdp[0].die.replace(/^1?d/, 'd') : a.dice || (dm ? '1d' + dm[1] : '');
+    if (!dice && !flat) return;
+    const pool = a.resource ? res(a.resource) : null;
+    if (a.resource && !(pool && (+pool.current || 0) >= (+a.amount || 1))) return;
+    const top = dice ? (/(\d*)d(\d+)/.exec(dice) || []).slice(1).reduce((n, x, i) => i ? n * (+x || 0) : (+x || 1), 0) : flat;
+    out.push({ a, dice, flat: dice ? 0 : flat, pool, top, react: /reaction/i.test(a.action || ''),
+      hd: hdUse ? hdp[0].die : null, hdLeft: hdUse ? hdp.reduce((n, x) => n + x.current, 0) : 0,
+      proneBar: /\bcan't use this reaction if you're prone\b/i.test(d) });
+  });
+  return out;
+}
 
 if (typeof module !== 'undefined' && module.exports){
   module.exports = { sktSigned, sktDefineEffect, sktDefineChoice, sktBuildChoices, _fxPool, _fxAction, _fxNote, _fxCol, SKT_FEATURE_CHOICES,

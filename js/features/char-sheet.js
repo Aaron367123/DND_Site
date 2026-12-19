@@ -485,8 +485,8 @@ function csTop(pc){
     // (the die on its own said "add it to the roll", and the DM saw the roll
     // without it).
     + (!ro && csBardicDie(pc) && csBardicFits(pc, CS.log[0]) ? '<button class="btn small" data-cs="bardicadd" title="Roll your Bardic Inspiration die' + (pc.bardicFrom ? ' from ' + csE(pc.bardicFrom) : '') + ' and add it to that roll">+ Bardic ' + csE(csBardicDie(pc)) + '</button>' : '')
-    + (ro ? '' : csCheckAdds(pc, CS.log[0]).map(x => '<button class="btn small" data-cs-checkadd="' + csE(x.a.name) + '" title="If the check failed: roll ' + csE(x.dice) + ' and add it'
-        + (x.pool ? ' (' + csE(sktResLabel(pc, x.a.resource)) + ', ' + x.pool.current + ' left' + (x.onlyIfPass ? '; kept if it still fails' : '') + ')' : '') + '">+ ' + csE(x.a.name) + ' ' + csE(x.dice.replace(/^1d/, 'd')) + '</button>').join(''))
+    + (ro ? '' : csCheckAdds(pc, CS.log[0]).map(x => '<button class="btn small" data-cs-checkadd="' + csE(x.a.name) + '" title="If the ' + (x.save ? 'save' : 'check') + ' failed: ' + (x.dice ? 'roll ' + csE(x.dice) + ' and add it' : 'add ' + x.flat)
+        + (x.react ? ', as a Reaction' : '') + (x.pool ? ' (' + csE(sktResLabel(pc, x.a.resource)) + ', ' + x.pool.current + ' left' + (x.onlyIfPass ? '; kept if it still fails' : '') + ')' : '') + '">+ ' + csE(x.a.name) + ' ' + csE(x.dice ? x.dice.replace(/^1d/, 'd') : String(x.flat)) + '</button>').join(''))
     // (Tactical Mind: the use isn't spent if the check still fails)
     + (!ro && CS.log[0] && CS.log[0].giveBack && !CS.log[0].givenBack ? '<button class="btn small ghost" data-cs="checkaddback" title="' + csE(CS.log[0].checkAdd) + ' isn’t spent if the check still fails">Still failed: keep the use</button>' : '')
     + (!ro && csSavageOk(pc, CS.log[0]) ? '<button class="btn small" data-cs="savage" title="Savage Attacker, once a turn: roll the ' + csE(CS.log[0].sav.w) + '’s ' + CS.log[0].sav.n + 'd' + CS.log[0].sav.d + ' again (they came to ' + CS.log[0].sav.old + ') and keep the better">Savage Attacker</button>' : '')
@@ -864,13 +864,25 @@ function csBardicRoll(last, die, n, from){
 // character is proficient in): the DM's check dialog offered them, the
 // sheet's own check didn't. Once a roll.
 function csCheckAdds(pc, last){
-  if (!last || last.kind !== 'd20' || last.checkAdd || !/^(check|abcheck):/.test(last.kindTag || '') || typeof sktCheckAdds !== 'function') return [];
+  if (!last || last.kind !== 'd20' || last.checkAdd) return [];
+  // A save: what the character's own features add when it fails (Aberrant
+  // Dragonmark's 1d4 to a Constitution save, a Reaction). Only the DM's save
+  // dialog offered it; Namroc's own save on his phone had no way to use it.
+  // Not one that spends a Hit Die, or only against a condition (the sheet
+  // doesn't know which); not with the Reaction used, or on an automatic fail.
+  const sv = /^save:(\w+)$/.exec(last.kindTag || '');
+  if (sv){
+    if (last.autoFail || typeof sktSaveAdds !== 'function') return [];
+    const c = csVexCombatant(pc), prone = !!c && (c.conditions || []).some(k => /^prone\b/i.test(String(k)));
+    return sktSaveAdds(pc, sv[1], null).filter(x => !x.hd && !(x.react && c && c.reactionUsed) && !(x.proneBar && prone)).map(x => Object.assign({}, x, { save: true }));
+  }
+  if (!/^(check|abcheck):/.test(last.kindTag || '') || typeof sktCheckAdds !== 'function') return [];
   const sk = /^check:/.test(last.kindTag) ? last.kindTag.slice(6) : '';
   return sktCheckAdds(pc, !!sk && csSkillProf(pc.sheet || {}, sk) >= 1);
 }
 function csCheckAddRoll(last, x, n){
   return Object.assign({}, last, { label: last.label + ' (+ ' + x.a.name + ')', total: last.total + n, checkAdd: x.a.name, giveBack: x.onlyIfPass || undefined, table: false, typed: false,
-    why: (last.why ? last.why + '; ' : '') + x.a.name + ' ' + x.dice + ': +' + n });
+    why: (last.why ? last.why + '; ' : '') + x.a.name + (x.dice ? ' ' + x.dice : '') + ': +' + n });
 }
 // A feature that adds to the damage just rolled: Fury of the Small (a
 // goblin's, on a creature larger than you) — "the extra damage equals your
@@ -1857,10 +1869,16 @@ function csOnClick(e){
   }
   if (d.csCheckadd && !CS.readOnly){
     const last = CS.log[0], x = csCheckAdds(pc, last).find(y => y.a.name === d.csCheckadd); if (!x) return;
-    const r = csCheckAddRoll(last, x, sktRollDice(x.dice).total); r.redo = v => csCheckAddRoll(last, x, v);
-    r.askWhat = 'the ' + x.dice.replace(/^1d/, 'd') + ' for ' + x.a.name + ' (added to the ' + last.total + ')'; r.askMax = x.top;
-    // (spent once the roll is in; Tactical Mind's given back if it still fails)
-    csLog(r, () => { if (x.a.resource) csEdit('Used ' + x.a.name, p => { const q = (p.resources || []).find(y => y.name === x.a.resource); if (q) q.current = Math.max(0, (+q.current || 0) - (+x.a.amount || 1)); }); });
+    const r = csCheckAddRoll(last, x, x.dice ? sktRollDice(x.dice).total : x.flat);
+    // (a number, no die — Survivor's proficiency bonus: nothing to ask with My dice)
+    if (x.dice){ r.redo = v => csCheckAddRoll(last, x, v); r.askWhat = 'the ' + x.dice.replace(/^1d/, 'd') + ' for ' + x.a.name + ' (added to the ' + last.total + ')'; r.askMax = x.top; }
+    else r.noAsk = true;
+    // (spent once the roll is in; Tactical Mind's given back if it still fails;
+    // a Reaction's marked used in a fight)
+    csLog(r, () => {
+      if (x.a.resource) csEdit('Used ' + x.a.name, p => { const q = (p.resources || []).find(y => y.name === x.a.resource); if (q) q.current = Math.max(0, (+q.current || 0) - (+x.a.amount || 1)); });
+      const c = x.react ? csVexCombatant(csPc()) : null; if (c && !c.reactionUsed){ c.reactionUsed = true; save(); }
+    });
     return csRender();
   }
   if (d.cs === 'checkaddback' && !CS.readOnly){

@@ -3121,32 +3121,14 @@ registerPanel('combat',{
         why: 'reroll the save' + (ed !== '2014' ? ' with +' + lv : '') + ' — the new roll stands (' + ind.current + ' left)' });
     }
     const AB = { strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha' };
-    ((p.sheet || {}).activations || []).forEach(a => {
-      const d = String(a.desc || '');
-      const m = /when you (?:would )?fail an? (?:(strength|dexterity|constitution|intelligence|wisdom|charisma) )?saving throw(?: to avoid or end the ([A-Za-z]+) or ([A-Za-z]+) condition)?/i.exec(d);
-      if (!m || !/\badd\b/i.test(d) || (m[1] && AB[m[1].toLowerCase()] !== ab)) return;
-      // (only a save against the conditions it names: Survivor's charmed or frightened)
-      if (m[2] && !(row.cond && [m[2], m[3]].some(k => String(row.cond).toLowerCase().startsWith(k.toLowerCase())))) return;
-      // What it adds: its dice; a die its text names (Lucky Footwork's d4); a
-      // Hit Die spent (Symbiotic Being — the character's own, not a d12); the
-      // proficiency bonus (Survivor).
-      const hdUse = /\bexpend one of your Hit Dice\. Roll the die and add\b/i.test(d);
-      const hdp = hdUse && typeof sktHdPools === 'function' ? sktHdPools(p).filter(x => x.current > 0) : null;
-      if (hdUse && !(hdp && hdp.length)) return;
-      const dm = /\broll (?:a |1)?d(\d+) and add it to the save\b/i.exec(d);
-      const flat = /\bThe bonus is equal to your Proficiency Bonus\b/i.test(d) ? (+((p.sheet || {}).profBonus) || 2) : 0;
-      const dice = hdUse ? '1' + hdp[0].die.replace(/^1?d/, 'd') : a.dice || (dm ? '1d' + dm[1] : '');
-      if (!dice && !flat) return;
-      const pool = a.resource ? res(a.resource) : null;
-      if (a.resource && !(pool && (+pool.current || 0) >= (+a.amount || 1))) return;
-      const react = /reaction/i.test(a.action || '');
-      const top = dice ? (/(\d*)d(\d+)/.exec(dice) || []).slice(1).reduce((n, x, i) => i ? n * (+x || 0) : (+x || 1), 0) : flat;
+    // (what its own features add: sktSaveAdds, shared with the sheet's own save)
+    (typeof sktSaveAdds === 'function' ? sktSaveAdds(p, ab, row.cond) : []).forEach(({ a, dice, flat, pool, top, react, hd, hdLeft, proneBar }) => {
       // ("You can't use this reaction if you're prone or your speed is 0")
-      const prone = /\bcan't use this reaction if you're prone\b/i.test(d) && (c.conditions || []).some(x => /^prone\b/i.test(String(x)));
+      const prone = proneBar && (c.conditions || []).some(x => /^prone\b/i.test(String(x)));
       const ok = need <= top && !(react && c.reactionUsed) && !prone;
       const shown = dice || '+' + flat;
-      out.push({ key: 'act:' + a.name, label: a.name, dice: shown, ok, act: a, react, flat: dice ? 0 : flat, hd: hdUse ? hdp[0].die : null,
-        why: react && c.reactionUsed ? 'its Reaction is used' : prone ? 'it is prone' : need > top ? 'it needs ' + need + ' — more than ' + (dice ? dice + ' can roll' : '+' + flat + ' gives') : 'add ' + shown + (hdUse ? ' (a Hit Die, ' + hdp.reduce((n, x) => n + x.current, 0) + ' left)' : '') + (react ? ', as a Reaction' : '') + (pool ? ' (' + pool.current + ' left)' : '') });
+      out.push({ key: 'act:' + a.name, label: a.name, dice: shown, ok, act: a, react, flat, hd,
+        why: react && c.reactionUsed ? 'its Reaction is used' : prone ? 'it is prone' : need > top ? 'it needs ' + need + ' — more than ' + (dice ? dice + ' can roll' : '+' + flat + ' gives') : 'add ' + shown + (hd ? ' (a Hit Die, ' + hdLeft + ' left)' : '') + (react ? ', as a Reaction' : '') + (pool ? ' (' + pool.current + ' left)' : '') });
     });
     // Mage Slayer's Guarded Mind (2024): "If you fail an Intelligence, a
     // Wisdom, or a Charisma saving throw, you can cause yourself to succeed

@@ -36196,6 +36196,83 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
       }
     }
+    // -- Round 797: a failed save's own add-on on the sheet: Aberrant Dragonmark's "+ d4" after a Constitution save rolls the d4 into it, spends the use and the Reaction in a fight. Only the DM's save dialog offered it; the dialog's is the same helper (sktSaveAdds) --
+    if (!PLAYER){
+      const p0 = localStorage.getItem('skt-party-v1'), d0 = window.sktD;
+      const f0 = { combatants: state.combatants, active: state.activeCombatantId, round: state.combatRound };
+      let own = false;
+      try {
+        const R24 = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'pc_r797', cls: 'Fighter', species: 'Human', level: 2, extraFeats: ['Aberrant Dragonmark'] });
+        b.sources = Object.assign({}, SKT_ALL_SOURCES);
+        b.abilities = { method: 'manual', base: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 8 }, assign: {} };
+        const rec = sktComputeCharacter(b, R24); rec.id = 'pc_r797'; state.party.push(rec); save();
+        const me = () => state.party.find(p => p.id === 'pc_r797'), uses = () => (me().resources.find(r => r.name === 'Aberrant Dragonmark') || {}).current;
+        const x0 = sktSaveAdds(me(), 'con', null)[0];
+        ok('save add: the helper finds it, a d4 as a Reaction on a Constitution save', !!x0 && x0.a.name === 'Aberrant Dragonmark' && x0.dice === '1d4' && x0.top === 4 && x0.react === true && !x0.hd,
+          JSON.stringify(sktSaveAdds(me(), 'con', null).map(x => [x.a.name, x.dice, x.top, x.react])) + ' ' + JSON.stringify((me().sheet.activations || []).map(a => a.name)));
+        ok('save add: not on a Dexterity save', sktSaveAdds(me(), 'dex', null).length === 0, '');
+        openCharSheet('pc_r797'); await sleep(400);
+        const q = s => document.querySelector('#cs-root ' + s), add = () => q('[data-cs-checkadd="Aberrant Dragonmark"]');
+        const u0 = uses();
+        window.sktD = n => n === 20 ? 5 : 3;
+        q('[data-cs-roll="save:con"]').click(); await sleep(100);
+        ok('save add: offered after a Constitution save', !!add() && add().textContent === '+ Aberrant Dragonmark d4' && /^If the save failed: roll 1d4 and add it, as a Reaction/.test(add().title), q('.cs-rollbar') && q('.cs-rollbar').innerHTML.slice(0, 600));
+        const t0 = CS.log[0].total;
+        add().click(); await sleep(100);
+        ok('save add: the d4 goes on the save', CS.log[0].total === t0 + 3 && /Aberrant Dragonmark 1d4: \+3/.test(CS.log[0].why || '') && CS.log[0].label === 'Constitution save (+ Aberrant Dragonmark)', JSON.stringify(CS.log[0]));
+        ok('save add: the use spent, once a roll', uses() === u0 - 1 && !add(), JSON.stringify([u0, uses()]));
+        me().resources.find(r => r.name === 'Aberrant Dragonmark').current = 1; save(); csRender();
+        q('[data-cs-roll="save:dex"]').click(); await sleep(100);
+        ok('save add: not after a Dexterity save', !add(), '');
+        q('[data-cs-roll="ab:con"]').click(); await sleep(100);
+        ok('save add: not after a Constitution check', !add(), '');
+        q('[data-cs-roll="save:con"]').click(); await sleep(100);
+        ok('save add: not on an automatic fail', csCheckAdds(me(), Object.assign({}, CS.log[0], { autoFail: true })).length === 0 && csCheckAdds(me(), CS.log[0]).length === 1, '');
+        // Rolled at the table: the d4 typed.
+        const t1 = CS.log[0].total;
+        q('[data-cs="owndice"]').click(); own = true; await sleep(100);
+        add().click(); await sleep(100);
+        ok('save add: with My dice it asks for the d4, nothing spent yet', !!q('[data-cs-owndie]') && uses() === 1 && q('[data-cs-owndie]').max === '4', JSON.stringify([uses(), q('[data-cs-owndie]') && q('[data-cs-owndie]').max]));
+        q('[data-cs-owndie]').value = '4'; q('[data-cs="owndie"]').click(); await sleep(100);
+        ok('save add: the d4 typed goes on, the use spent', CS.log[0].total === t1 + 4 && uses() === 0, JSON.stringify([CS.log[0].total, t1, uses()]));
+        q('[data-cs="owndice"]').click(); own = false; await sleep(100);
+        // None left: not offered.
+        q('[data-cs-roll="save:con"]').click(); await sleep(100);
+        ok('save add: none left, not offered', !add(), '');
+        // In a fight: its Reaction marked used; with the Reaction gone, not offered.
+        me().resources.find(r => r.name === 'Aberrant Dragonmark').current = 1;
+        state.combatants = [{ id: 'pc_r797', isPC: true, name: 'pc_r797', hp: rec.hp, maxHp: rec.hpMax, initiative: 15 }, { id: 'r797_ogre', name: 'R797 Ogre', hp: 59, maxHp: 59, initiative: 10 }];
+        state.activeCombatantId = 'r797_ogre'; state.combatRound = 1; save(); csRender();
+        const cmb = () => state.combatants.find(c => c.id === 'pc_r797');
+        q('[data-cs-roll="save:con"]').click(); await sleep(100);
+        add().click(); await sleep(100);
+        ok('save add: in a fight, its Reaction is used', cmb().reactionUsed === true && uses() === 0, JSON.stringify(cmb()));
+        me().resources.find(r => r.name === 'Aberrant Dragonmark').current = 1; save(); csRender();
+        q('[data-cs-roll="save:con"]').click(); await sleep(100);
+        ok('save add: Reaction used, not offered', !add(), '');
+        // The DM's save dialog: the same, from the same helper.
+        const C = panelDefs.combat;
+        cmb().reactionUsed = false;
+        const dmx = C._saveRescues(cmb(), { total: 10, passed: false }, 'con', 12).find(y => y.key === 'act:Aberrant Dragonmark');
+        ok('save add: the DM\u2019s dialog offers it too', !!dmx && dmx.ok && dmx.dice === '1d4' && dmx.react && /^add 1d4, as a Reaction \(1 left\)$/.test(dmx.why), JSON.stringify(dmx));
+        const far = C._saveRescues(cmb(), { total: 6, passed: false }, 'con', 12).find(y => y.key === 'act:Aberrant Dragonmark');
+        cmb().reactionUsed = true;
+        const ru = C._saveRescues(cmb(), { total: 10, passed: false }, 'con', 12).find(y => y.key === 'act:Aberrant Dragonmark');
+        ok('save add: the dialog, too far or its Reaction used', !!far && !far.ok && /needs 6/.test(far.why) && !!ru && !ru.ok && ru.why === 'its Reaction is used'
+          && !C._saveRescues(cmb(), { total: 10, passed: false }, 'dex', 12).some(y => y.key === 'act:Aberrant Dragonmark'), JSON.stringify([far, ru]));
+        csClose();
+      } catch(e){ ok('save add: round 797 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        try { if (own && CS) document.querySelector('#cs-root [data-cs="owndice"]').click(); } catch(e){}
+        window.sktD = d0;
+        if (typeof csClose === 'function' && CS) csClose();
+        state.combatants = f0.combatants; state.activeCombatantId = f0.active; state.combatRound = f0.round; save();
+        _remoteUpdate = true;
+        try { if (p0 != null) localStorage.setItem('skt-party-v1', p0); } finally { _remoteUpdate = false; }
+        loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
