@@ -38270,6 +38270,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           ok('sheet: one box, Inspiration on one side and Bardic on the other', !!box && !!box.querySelector('[data-cs="insp"]') && !!box.querySelector('[data-cs="bardic"]'));
           ok('sheet: the bardic side shows the die and who gave it', /d8/.test(box.querySelector('[data-cs="bardic"]').textContent) && /Zindle/.test(box.querySelector('[data-cs="bardic"]').textContent));
           window.sktD = () => 6;
+          // (on its own: no roll just made for it to go on)
+          CS.log = []; csRender();
           q('[data-cs="bardic"]').click(); await sleep(60);
           ok('sheet: tapping it rolls the die and spends it', state.party[mi].bardicInspiration === false && /\+6/.test((document.getElementById('pa-roll') || {}).textContent || ''));
           ok('sheet: rolled, the bardic side holds the +6 for the next roll — and still tappable, to mark one', !q('[data-cs="bardic"]').disabled && /\+6/.test(q('[data-cs="bardic"]').textContent) && /next roll/.test(q('[data-cs="bardic"]').textContent), q('[data-cs="bardic"]').textContent);
