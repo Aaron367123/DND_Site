@@ -1238,12 +1238,20 @@ function csLog(r, fin){
 }
 function sktKeepRoll(pc, text, r){
   const from = document.body.classList.contains('player-mode') ? 'player' : 'dm';
+  // A roll made over from the one before it (Savage Attacker's better dice,
+  // Fury of the Small's or a Valor bard's die added, a Luck Point's d20 —
+  // each a copy of the roll it changes): the one it replaces isn't offered
+  // to the DM as well, unless it's already applied.
+  const prev = r && r._kept ? (pc.rolls || []).find(x => x && x.id === r._kept) : null;
+  if (prev && !prev.applied){ prev.dropped = true; prev.replaced = true; }
   // (a damage roll keeps its type: the DM's Turn View can apply it)
   pc.rolls = [Object.assign({ label: r.label, total: r.total, text, at: Date.now(), from },
     // (a heal already given — a potion drunk — is not one to give again)
     r.kind === 'dmg' && !r.plain ? Object.assign({ kind: 'damage', type: r.type || '', crit: !!r.crit, id: typeof uid === 'function' ? uid() : String(Date.now()) }, r.applied ? { applied: true } : {}, r.many > 1 ? { many: r.many } : {})
     // (and an attack roll its die: the Turn View says hit or miss)
     : /^attack/.test(r.kindTag || '') ? { kind: 'attack', natural: r.natural, crit: !!r.crit, fumble: !!r.fumble, id: typeof uid === 'function' ? uid() : String(Date.now()) } : {})].concat(pc.rolls || []).slice(0, 6);
+  // (which one this is: a copy made of the roll carries it — Object.assign)
+  if (r && pc.rolls[0].id) r._kept = pc.rolls[0].id;
   save();
   // And the table's log (js/panels/game-log.js), where everyone sees it.
   if (typeof sktLogAdd === 'function'){

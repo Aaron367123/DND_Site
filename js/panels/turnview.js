@@ -146,7 +146,7 @@ registerPanel('turnview', {
         ).join('|')
       // What a character's phone sent the DM: a spell's saves to run, a damage
       // roll to apply. They arrive on the party record, not the combat one.
-      + '#' + (state.party || []).map(p => p ? (p.castReq || []).map(r => r.id).join(',') + ':' + (((p.rolls || [])[0] || {}).at || 0) + ((p.rolls || [])[0] && (p.rolls[0].applied || p.rolls[0].dropped) ? 'x' : '') : '').join('|');
+      + '#' + (state.party || []).map(p => p ? (p.castReq || []).map(r => r.id).join(',') + ':' + (p.rolls || []).map(r => (r && r.at || 0) + (r && (r.applied || r.dropped) ? 'x' : '')).join(',') : '').join('|');
   },
   // The battle map moved. Cheap by design: _placeTokens is ~1.3ms and the
   // full _render would throw away the reaction bar, an open picker and any
@@ -5828,15 +5828,21 @@ registerPanel('turnview', {
   // A damage roll a player made on their own phone, in the last ten
   // minutes and not yet applied: one click puts it on the creature picked on
   // the right, through the same path as a typed total (resistances,
-  // concentration, reactions). The latest per character.
+  // concentration, reactions). Per character: an attack waiting on its
+  // damage; or each damage roll since its latest attack, oldest first — a
+  // weapon's and its Sneak Attack, rolled one after the other. Only the
+  // last was offered: Zoey's blade damage went nowhere once her Sneak Attack
+  // was rolled. (A roll made over — Savage Attacker's better dice — drops
+  // the one it replaces: sktKeepRoll.)
   _dmgRolls(){
     const now = Date.now();
-    return (state.party || []).filter(p => p && this._order().some(c => c.id === p.id)).map(p => {
-      // Its latest: an attack waiting on its damage, or the damage itself.
+    return (state.party || []).filter(p => p && this._order().some(c => c.id === p.id)).flatMap(p => {
       // (and a heal for several rolled here, by a feature: 'tv')
-      const r = (p.rolls || []).find(x => x && (x.kind === 'damage' || x.kind === 'attack') && (x.from === 'player' || x.from === 'tv') && now - (x.at || 0) < 10 * 60 * 1000);
-      return r && !r.applied && !r.dropped ? { p, r } : null;
-    }).filter(Boolean);
+      const live = (p.rolls || []).filter(x => x && (x.kind === 'damage' || x.kind === 'attack') && (x.from === 'player' || x.from === 'tv') && now - (x.at || 0) < 10 * 60 * 1000);
+      const k = live.findIndex(x => x.kind === 'attack');
+      const group = k < 0 ? live : k === 0 ? live.slice(0, 1) : live.slice(0, k);
+      return group.filter(r => !r.applied && !r.dropped).reverse().map(r => ({ p, r }));
+    });
   },
   _renderDmgRolls(){
     const list = this._dmgRolls(); if (!list.length) return '';

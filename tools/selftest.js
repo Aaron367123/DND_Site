@@ -36407,6 +36407,66 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
       }
     }
+    // -- Round 800: each damage roll a phone made since its latest attack is offered in the Turn View, oldest first — a weapon's and its Sneak Attack. Only the last was offered, and the weapon's was lost once the Sneak Attack was rolled. A roll made over (Savage Attacker's) drops the one it replaces --
+    if (!PLAYER){
+      const p0 = localStorage.getItem('skt-party-v1');
+      const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, round: state.combatRound };
+      const T = panelDefs.turnview;
+      try {
+        const R24 = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'pc_r800', cls: 'Rogue', species: 'Human', level: 3 });
+        b.abilities = { method: 'manual', base: { str: 10, dex: 16, con: 14, int: 10, wis: 12, cha: 8 }, assign: {} };
+        const rec = sktComputeCharacter(b, R24); rec.id = 'pc_r800'; state.party.push(rec);
+        const me = () => state.party.find(p => p.id === 'pc_r800');
+        state.combatants = [{ id: 'pc_r800', isPC: true, name: 'pc_r800', hp: rec.hp, hpMax: rec.hpMax, ac: rec.ac, initiative: 15, conditions: [] },
+          { id: 'r800_ogre', name: 'R800 Ogre', hp: 59, maxHp: 59, hpMax: 59, ac: 11, initiative: 8, conditions: [] }];
+        state.activeCombatantId = 'pc_r800'; state.combatRound = 1;
+        const now = Date.now(), R = (id, kind, label, total, ago, x) => Object.assign({ id, kind, from: 'player', label, total, type: kind === 'damage' ? 'piercing' : undefined, at: now - ago * 1000, text: '' }, x || {});
+        me().rolls = [R('sa1', 'damage', 'Sneak Attack', 7, 2), R('w1', 'damage', 'Shortsword damage', 6, 5), R('a1', 'attack', 'Shortsword attack', 17, 8), R('w0', 'damage', 'Shortsword damage', 4, 60), R('a0', 'attack', 'Shortsword attack', 15, 65)];
+        save();
+        const ids = () => T._dmgRolls().filter(x => x.p.id === 'pc_r800').map(x => x.r.id).join(',');
+        ok('two rolls: the weapon\u2019s and its Sneak Attack, oldest first — not the attack before them, nor the last turn\u2019s', ids() === 'w1,sa1', ids());
+        openPanel('turnview'); await sleep(200); T._render(); await sleep(20);
+        const bars = () => [...T._body.querySelectorAll('.tv-dmgroll')].map(x => x.textContent.replace(/\s+/g, ' '));
+        ok('two rolls: both in the Turn View', bars().length === 2 && /rolled 6 piercing damage — Shortsword damage/.test(bars()[0]) && /rolled 7 piercing damage — Sneak Attack/.test(bars()[1]), bars().join(' | '));
+        T._armed = 'r800_ogre'; T._render(); await sleep(10);
+        T._body.querySelector('.tv-dmgroll [data-id="sa1"][data-tv="dmgapply"]').click(); await sleep(40);
+        ok('two rolls: the Sneak Attack applied, the weapon\u2019s still there', ids() === 'w1' && state.combatants.find(c => c.id === 'r800_ogre').hp === 52 && bars().length === 1, ids() + ' ' + bars().join(' | '));
+        T._body.querySelector('.tv-dmgroll [data-id="w1"][data-tv="dmgapply"]').click(); await sleep(40);
+        ok('two rolls: then the weapon\u2019s — both on the ogre', ids() === '' && state.combatants.find(c => c.id === 'r800_ogre').hp === 46, ids());
+        // A new attack: only it, waiting on its damage.
+        me().rolls = [R('a2', 'attack', 'Shortsword attack', 19, 1), R('w2', 'damage', 'Shortsword damage', 5, 30)]; save();
+        ok('two rolls: a new attack — only it', ids() === 'a2', ids());
+        // No attack (a spell's damage, twice): each.
+        me().rolls = [R('s2', 'damage', 'Vicious Mockery damage', 3, 1), R('s1', 'damage', 'Vicious Mockery damage', 5, 20)]; save();
+        ok('two rolls: no attack before them — each', ids() === 's1,s2', ids());
+        // Made over: Savage Attacker's better dice replace the first roll.
+        me().rolls = []; save();
+        const r1 = { kind: 'dmg', label: 'Greataxe damage', total: 8, type: 'slashing', dice: 5, detail: '1d12 [5] + 3', sav: { n: 1, d: 12, old: 5, gwf: false, w: 'Greataxe' } };
+        sktKeepRoll(me(), '8 slashing', r1);
+        const r2 = csSavageRoll(r1, 10);
+        sktKeepRoll(me(), '13 slashing', r2);
+        me().rolls.forEach(x => { x.from = 'player'; }); save();
+        ok('made over: the first roll dropped as replaced, the better one offered', me().rolls.length === 2 && me().rolls[1].dropped === true && me().rolls[1].replaced === true && !me().rolls[0].dropped
+          && T._dmgRolls().filter(x => x.p.id === 'pc_r800').map(x => x.r.total).join(',') === '13', JSON.stringify(me().rolls));
+        // Already applied: kept as it was, the new one offered too.
+        me().rolls = []; save();
+        const r3 = { kind: 'dmg', label: 'Greataxe damage', total: 9, type: 'slashing', dice: 6, detail: '1d12 [6] + 3' };
+        sktKeepRoll(me(), '9 slashing', r3); me().rolls[0].applied = true;
+        sktKeepRoll(me(), '12 slashing', Object.assign({}, r3, { total: 12, label: 'Greataxe damage (+ Fury)' }));
+        ok('made over: one already applied stays applied, not dropped', me().rolls[1].applied === true && !me().rolls[1].dropped && !me().rolls[0].dropped, JSON.stringify(me().rolls));
+        // A new roll (not a copy) drops nothing.
+        sktKeepRoll(me(), '4 piercing', { kind: 'dmg', label: 'Dagger damage', total: 4, type: 'piercing' });
+        ok('made over: a new roll drops nothing', me().rolls.filter(x => x.dropped).length === 0, JSON.stringify(me().rolls));
+      } catch(e){ ok('two rolls: round 800 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        T._armed = null;
+        state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; save();
+        _remoteUpdate = true;
+        try { if (p0 != null) localStorage.setItem('skt-party-v1', p0); } finally { _remoteUpdate = false; }
+        loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
