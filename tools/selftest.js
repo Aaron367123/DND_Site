@@ -36745,9 +36745,10 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         // 2024: its own Nimble Escape is the two buttons, not one that does nothing.
         setup(g24); T._render(); await sleep(30);
         ok('nimble: 2024 goblin — Disengage and Hide in place of a bare Nimble Escape', btns().join(',') === 'Disengage,Hide', btns().join(','));
-        // Hide before the attack: the bonus action (the Stealth total typed).
-        const sm0 = window.showModal; window.showModal = async () => ({ value: 17, v: 17 });
-        try { row().querySelector('[data-a="Hide"]').click(); await sleep(150); } finally { window.showModal = sm0; }
+        // Hide before the attack: the bonus action (a monster's Stealth is
+        // rolled — a 20 here, whatever earlier rounds left the dice at).
+        const d0 = T._d; T._d = n => n;
+        try { row().querySelector('[data-a="Hide"]').click(); await sleep(150); } finally { T._d = d0; }
         ok('nimble: Hide first — hidden, its bonus action, the Action still free for the attack', !!g().hidden && g().bonusUsed === true && !g().actionUsed, JSON.stringify([g().hidden, g().bonusUsed, g().actionUsed]));
         // An orc: Aggressive stays, no Disengage.
         setup(_5eData.find(d => d.cat === 'monster' && d.name === 'Orc' && d._source === 'MM')); T._render(); await sleep(30);
