@@ -37654,7 +37654,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
                 ok('sheet: mid-swipe the content follows the finger', /translate3d\(-130px/.test(el.style.transform), el.style.transform);
                 el.dispatchEvent(new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: [tch(100)], changedTouches: [tch(100)] }));
                 el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], changedTouches: [tch(100)] }));
-                await sleep(600);
+                // (the slide in finishes on its transitionend: up to 2 s on a busy machine)
+                for (let w = 0; w < 20 && !(CS.tab === ids[1] && !pane().style.transform && !pane().style.opacity); w++) await sleep(w ? 100 : 600);
                 ok('sheet: a full swipe slides through to the next tab, and tidies up', CS.tab === ids[1] && !pane().style.transform && !pane().style.opacity, CS.tab + ' ' + pane().style.transform);
                 const el2 = pane(), tch2 = x => new Touch({ identifier: 10, target: el2, clientX: x, clientY: y });
                 el2.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [tch2(320)], changedTouches: [tch2(320)] }));
