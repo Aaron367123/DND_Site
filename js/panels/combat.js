@@ -4284,7 +4284,7 @@ registerPanel('combat',{
         let partyTouched = false;
         rolled.rows.forEach(r => {
           const i = state.combatants.findIndex(x => x.id === r.id); if (i < 0) return;
-          const c = state.combatants[i];
+          const c = state.combatants[i], hp0 = +c.hp || 0;
           if (r.spend && r.spend.length){ this._spendRescues(c, r); this._log(c.name + ' — ' + r.detail); }
           if (r.lr){
             state.combatants[i] = { ...c, lrUsed: Math.min(c.lrMax || 0, (c.lrUsed || 0) + 1) };
@@ -4297,10 +4297,15 @@ registerPanel('combat',{
             const all = (c.hp || 0) + ((slot ? slot.tempHp : c.tempHp) || 0);
             if (all > 0) this._applyHpDelta(i, -all, null);
           } else if (pre.drop0) rolled.dmg.forEach(d => { if (pre.onSuccess && d.amt > 0) this._applyHpDelta(i, -d.amt, d.type || null); });
-          else rolled.dmg.forEach(d => {
-            const amt = halfMode === 'full' ? d.amt : this._saveDamage(c, d.amt, r.passed, ab, halfMode === 'half');
-            if (amt > 0) this._applyHpDelta(i, -amt, d.type || null);
-          });
+          else {
+            rolled.dmg.forEach(d => {
+              const amt = halfMode === 'full' ? d.amt : this._saveDamage(c, d.amt, r.passed, ab, halfMode === 'half');
+              if (amt > 0) this._applyHpDelta(i, -amt, d.type || null);
+            });
+            // A pudding the Lightning Bolt reached: its Split, offered in the Turn View.
+            const T = panelDefs.turnview, now = state.combatants.find(x => x.id === r.id);
+            if (T && typeof T._splitHint === 'function' && now && !now.isPC) T._splitHint({ parts: rolled.dmg.map(d => ({ type: d.type })) }, now, hp0, +now.hp || 0);
+          }
           // What the failed save inflicts besides damage (Frightful Presence).
           let condNote = '';
           if (!r.passed && pre.cond && pre.cond.cond){

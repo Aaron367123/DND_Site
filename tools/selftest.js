@@ -36642,6 +36642,81 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
       }
     }
+    // -- Round 804: a black pudding splits — hit with slashing or lightning damage (even immune), Medium or larger with 10+ HP: the Turn View offers its Split, and Split makes two, one size smaller, the HP halved, a token each. 2024's also on becoming Bloodied. Nothing said so: the pudding stayed one --
+    if (!PLAYER){
+      const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, round: state.combatRound };
+      const T = panelDefs.turnview, C = panelDefs.combat, BM = panelDefs.battlemap, tk0 = BM && BM._tokens ? JSON.stringify(BM._tokens) : null;
+      try {
+        const mon = src => src === 'MM' ? _5eData.find(d => d.cat === 'monster' && d.name === 'Black Pudding' && d._source === 'MM') : sktMonsterByName('Black Pudding', 'XMM', '2024');
+        ok('split: both puddings in the bestiary', !!mon('MM') && !!mon('XMM'), '');
+        const sp14 = (() => { state.combatants = []; C.addMonster(mon('MM'), { quiet: true }); return T._splitOf(state.combatants[0]); })();
+        ok('split: read from the 2014 stat block — lightning or slashing, 10 HP, Medium or larger', !!sp14 && sp14.name === 'Split' && sp14.types.join(',') === 'lightning,slashing' && sp14.min === 10 && sp14.sizes.join(',') === 'medium,large,huge,gargantuan' && !sp14.bloodied, JSON.stringify(sp14));
+        state.combatants = []; C.addMonster(mon('XMM'), { quiet: true });
+        const sp24 = T._splitOf(state.combatants[0]);
+        ok('split: read from the 2024 stat block — Bloodied too, Large or Medium', !!sp24 && sp24.name === 'Split' && sp24.types.join(',') === 'lightning,slashing' && sp24.min === 10 && sp24.bloodied && sp24.sizes.sort().join(',') === 'large,medium', JSON.stringify(sp24));
+        // The 2014 one in a fight.
+        state.combatants = [{ id: 'pc_r804', isPC: true, name: 'pc_r804', hp: 50, hpMax: 50, ac: 15, initiative: 18, conditions: [] }];
+        C.addMonster(mon('MM'), { quiet: true });
+        const pud = () => state.combatants.filter(c => !c.isPC);
+        Object.assign(pud()[0], { id: 'r804_p', hp: 85, hpMax: 85, initiative: 9 });
+        state.activeCombatantId = 'pc_r804'; state.combatRound = 1; save();
+        openPanel('turnview'); await sleep(200);
+        const hit = (tid, dmg, type) => { const t = T._order().find(c => c.id === tid); T._resolve({ attackerId: 'pc_r804', attacker: 'pc_r804', label: 'Greataxe', target: t, total: 18, hit: true, dmg, type, detail: '' }); };
+        const bars = () => [...T._body.querySelectorAll('.tv-split')].map(x => x.textContent.replace(/\s+/g, ' '));
+        hit('r804_p', 9, 'piercing'); T._render(); await sleep(20);
+        ok('split: not after piercing damage', bars().length === 0, bars().join('|'));
+        hit('r804_p', 9, 'slashing'); T._render(); await sleep(20);
+        ok('split: after slashing (it\u2019s immune — still split), the offer: two Medium of 38 HP', bars().length === 1 && /took slashing damage: Split — it can split into two Medium creatures of 38 HP each/.test(bars()[0]) && pud()[0].hp === 76, bars().join('|') + ' hp ' + pud()[0].hp);
+        // A token on the map for it.
+        if (BM){ BM._tokens = (BM._tokens || []).concat([{ id: 'tk_r804', cid: 'r804_p', label: pud()[0].name, x: 3, y: 3, isPC: false, size: 2, dead: false }]); }
+        T._body.querySelector('.tv-split [data-tv="split"]').click(); await sleep(60);
+        const ps = pud();
+        ok('split: two puddings, 38 HP each, Medium, the same initiative', ps.length === 2 && ps.every(c => c.hp === 38 && c.hpMax === 38 && c.size === 'Medium' && c.initiative === 9) && ps[0].name !== ps[1].name, JSON.stringify(ps.map(c => [c.name, c.hp, c.hpMax, c.size, c.initiative])));
+        ok('split: the offer gone, the log says so', bars().length === 0 && /splits \(Split\)/.test(T._log[0]), T._log[0]);
+        if (BM){ const ks = BM._tokens.filter(k => k && ps.some(c => c.id === k.cid));
+          ok('split: a token each, one square', ks.length === 2 && ks.every(k => k.size === 1) && (ks[0].x !== ks[1].x || ks[0].y !== ks[1].y), JSON.stringify(ks.map(k => [k.cid, k.x, k.y, k.size]))); }
+        // A Medium one splits again; a Small one doesn't.
+        hit(ps[1].id, 4, 'lightning'); T._render(); await sleep(20);
+        ok('split: a Medium one, lightning — offered again, two Small of 19', bars().length === 1 && /two Small creatures of 19 HP/.test(bars()[0]), bars().join('|'));
+        T._body.querySelector('.tv-split [data-tv="split"]').click(); await sleep(60);
+        const small = pud().find(c => c.size === 'Small');
+        hit(small.id, 4, 'slashing'); T._render(); await sleep(20);
+        ok('split: a Small one isn\u2019t offered', pud().filter(c => c.size === 'Small').length === 2 && bars().length === 0, JSON.stringify(pud().map(c => [c.name, c.hp, c.size])));
+        // Under 10 HP, or its reaction used: not.
+        const m1 = pud().find(c => c.size === 'Medium');
+        m1.hp = 9; hit(m1.id, 4, 'slashing'); T._render(); await sleep(20);
+        ok('split: under 10 HP (9; slashing does nothing to it) — not offered', bars().length === 0, bars().join('|'));
+        T._splits = []; m1.hp = 30; m1.reactionUsed = true; hit(m1.id, 4, 'slashing'); T._render(); await sleep(20);
+        ok('split: its reaction used — not offered', bars().length === 0, bars().join('|'));
+        m1.reactionUsed = false; hit(m1.id, 4, 'slashing'); T._render(); await sleep(20);
+        T._body.querySelector('.tv-split [data-tv="splitx"]').click(); await sleep(20);
+        ok('split: ✕ — it stays one', bars().length === 0 && pud().length === 3, pud().length);
+        // A Lightning Bolt through the save dialog.
+        T._splits = [];
+        const big = pud().find(c => c.size === 'Medium'); big.hp = 30;
+        C.openAreaSave({ name: 'Lightning Bolt', ab: 'DEX', dc: 30, parts: [{ dice: '8d6', type: 'lightning' }], half: true, targets: [big.id] });
+        const g = document.getElementById('area-save-back');
+        g.querySelector('[data-as="roll"]').click(); await sleep(30);
+        g.querySelector('[data-as="apply"]').click(); await sleep(120);
+        T._render(); await sleep(20);
+        ok('split: a Lightning Bolt from the save dialog — offered too', bars().length === 1 && new RegExp(big.name + ' took lightning damage: Split').test(bars()[0]), bars().join('|'));
+        // 2024: Bloodied by piercing.
+        state.combatants = [state.combatants.find(c => c.id === 'pc_r804')];
+        C.addMonster(mon('XMM'), { quiet: true });
+        const x = pud()[0]; Object.assign(x, { id: 'r804_x', hp: 50, hpMax: 85 });
+        hit('r804_x', 9, 'piercing'); T._render(); await sleep(20);
+        ok('split: 2024 — Bloodied by piercing, offered', bars().length === 1 && /is Bloodied: Split — it can split into two Medium creatures of 20 HP/.test(bars()[0]), bars().join('|'));
+        T._splitAct('r804_x', false);
+        hit('r804_x', 3, 'piercing'); T._render(); await sleep(20);
+        ok('split: 2024 — already Bloodied, more piercing: not again', bars().length === 0, bars().join('|'));
+      } catch(e){ ok('split: round 804 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        T._splits = [];
+        state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; save();
+        if (BM && tk0 != null){ BM._tokens = JSON.parse(tk0); try { BM._saveMap(); } catch(e){} }
+        panelDefs.combat?._render?.();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

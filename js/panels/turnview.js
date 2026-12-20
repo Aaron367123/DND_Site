@@ -3485,7 +3485,7 @@ registerPanel('turnview', {
       ['.tv-init-tools', () => this._renderInitTools()],
       ['.tv-headwrap',   () => this._renderActorHead(c)],
       ['.tv-actbody',    () => this._renderActions(c)],
-      ['.tv-legendary',  () => this._renderLegendary() + this._renderLair() + this._renderOnHits() + this._renderAuras(c) + this._renderPcExtras() + this._renderPcMiss() + this._renderSentinel()],
+      ['.tv-legendary',  () => this._renderLegendary() + this._renderLair() + this._renderOnHits() + this._renderSplits() + this._renderAuras(c) + this._renderPcExtras() + this._renderPcMiss() + this._renderSentinel()],
       // Beside a result, the way to take it back: the app's one history, so
       // it is the same step Ctrl+Z would undo.
       ['.tv-result',     () => !this._result ? '' : this._result
@@ -4786,6 +4786,7 @@ registerPanel('turnview', {
     if (before > 0 && after <= 0) this._hexCurseEnds(t);
     this._hitBack(o, t);
     this._rampageHint(o, t, before, after);
+    this._splitHint(o, t, before, after);
     // A character's hit: the damage their features add, one click away.
     if (o.pcAtk || o.wsAtk) this._lastPcHit = { turn: this._turnKey(), atkId: o.attackerId, tgtId: t.id, crit: !!o.crit, mode: o.mode || 0,
       ranged: !!o.ranged, thrown: !!o.thrown, spell: !!o.spellAtk, props: o.props || null, type: o.type || '', magical: !!o.magical, label: o.label, used: [], mastery: o.mastery || '',
@@ -6791,9 +6792,8 @@ registerPanel('turnview', {
     // the proficiency bonus (2024) or your level (2014), from its uses.
     const fury = (p.resources || []).find(r => r.name === 'Fury of the Small');
     if (fury && (+fury.current || 0) >= 1 && !once('Fury of the Small')){
-      const SZ = ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'];
-      const tSize = String(t.isPC ? (((this._partyOf(t) || {}).sheet || {}).size || 'Medium') : ((((this._entryOf(t) || {})._raw) || {}).size || t.size || 'Medium')).toLowerCase();
-      const mine = SZ.indexOf(String(sh.size || 'Small').toLowerCase()), theirs = SZ.indexOf(tSize.split(/\s/)[0]);
+      const SZ = this._SIZES, tSize = this._sizeWord(t);
+      const mine = SZ.indexOf(String(sh.size || 'Small').toLowerCase()), theirs = SZ.indexOf(tSize);
       if (mine >= 0 && theirs > mine){
         const n = ed === '2014' ? (+p.level || 1) : (+sh.profBonus || 2);
         out.push({ key: 'fury', label: 'Fury of the Small', dice: String(n), type: h.type, once: true, ok: true, res: fury.name,
@@ -7452,6 +7452,80 @@ registerPanel('turnview', {
   },
   // A hit that sets its Rampage off: said on the hit, with the button to
   // press. It was only read.
+  // ─── A creature that splits ──────────────────────────────────────────────
+  // A black pudding's or an ochre jelly's Split (2024: Separate), a large
+  // fractine's: subjected to the damage it names (lightning or slashing —
+  // even immune to it), or (2024) Bloodied, while big enough and with the hit
+  // points left, it becomes two creatures one size smaller, the hit points
+  // halved (rounded down). Nothing said so: Ulrick's greataxe hit the pudding
+  // and it stayed one.  → { name, types, bloodied, min, sizes } or null
+  _splitOf(t){
+    const C = panelDefs.combat; if (!t || t.isPC || !C || typeof C.statBlockFor !== 'function') return null;
+    const e = C.statBlockFor(t), raw = e && (e._raw || e); if (!raw) return null;
+    const txt = x => String((x && (x.desc || x.text || [].concat(x.entries || []).filter(y => typeof y === 'string').join(' '))) || '')
+      .replace(/\{@\w+ ([^}|]*)[^}]*\}/g, '$1').replace(/\{@\w+\}/g, ' ').replace(/\s+/g, ' ');
+    for (const x of [].concat(raw.reaction || [], raw.reactions || [], raw.trait || [], raw.special_abilities || [])){
+      const d = txt(x), k = d.search(/\bsplits? into two\b/i); if (k < 0) continue;
+      const trig = d.slice(0, k), SZ = this._SIZES;
+      const m = /\bat least (\d+) hit points\b|\b(\d+)\+ hit points\b/i.exec(trig);
+      const up = /\b(tiny|small|medium|large|huge) or larger\b/i.exec(trig);
+      return { name: String(x.name || 'Split').replace(/\s*\(.*$/, ''),
+        types: (trig.match(new RegExp('\\b(?:' + SKT_DMG_TYPE_RE.source + ')\\b', 'gi')) || []).map(s => s.toLowerCase()),
+        bloodied: /\bbecomes bloodied\b/i.test(trig), min: m ? +(m[1] || m[2]) : 10,
+        sizes: up ? SZ.slice(SZ.indexOf(up[1].toLowerCase())) : [...new Set((trig.match(/\b(?:tiny|small|medium|large|huge|gargantuan)\b/gi) || []).map(s => s.toLowerCase()))] };
+    }
+    return null;
+  },
+  _SIZES: ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'],
+  // A creature's size as a word: its own (a split pudding is smaller than its
+  // stat block), else the stat block's — "L" or "Large".
+  _sizeWord(t){
+    const w = s => { const v = String(s || '').trim().toLowerCase().split(/[\s,/]+/)[0]; return this._SIZES.find(z => z === v || z[0] === v) || ''; };
+    if (!t) return '';
+    if (t.isPC) return w(((this._partyOf(t) || {}).sheet || {}).size) || 'medium';
+    return w(t.size) || w(((this._entryOf(t) || {})._raw || {}).size) || 'medium';
+  },
+  // After a hit: offered (its reaction), not done — the DM's call.
+  _splitHint(o, t, before, after){
+    const sp = this._splitOf(t); if (!sp || !(after > 0) || after < sp.min || t.reactionUsed) return;
+    const sz = this._sizeWord(t); if (sz === 'tiny' || (sp.sizes.length && !sp.sizes.includes(sz))) return;
+    const dealt = (o.parts && o.parts.length ? o.parts.map(p => p.type) : [o.type]).map(s => String(s || '').toLowerCase());
+    const ty = dealt.find(x => sp.types.includes(x));
+    const blood = sp.bloodied && before * 2 > (+t.hpMax || 0) && after * 2 <= (+t.hpMax || 0);
+    if (!ty && !blood) return;
+    (this._splits = (this._splits || []).filter(x => x.tid !== t.id)).push({ tid: t.id, name: sp.name, why: ty ? ty + ' damage' : 'Bloodied', turn: this._turnKey() });
+  },
+  _renderSplits(){
+    const list = (this._splits || []).filter(x => x.turn === this._turnKey() && this._order().some(c => c.id === x.tid));
+    return list.map(x => {
+      const t = this._order().find(c => c.id === x.tid), n = Math.floor((+t.hp || 0) / 2);
+      const to0 = this._SIZES[Math.max(0, this._SIZES.indexOf(this._sizeWord(t)) - 1)], to = to0[0].toUpperCase() + to0.slice(1);
+      return `<div class="tv-onhit tv-split"><span class="tv-onhit-l"><b>${esc(t.name)}</b> ${x.why === 'Bloodied' ? 'is Bloodied' : 'took ' + esc(x.why)}: ${esc(x.name)} — it can split into two ${esc(to)} creatures of ${n} HP each <span class="dim">(its reaction)</span></span>
+        <button class="btn" data-tv="split" data-id="${esc(t.id)}" title="Two of it, ${esc(to)}, ${n} hit points each, on the same initiative">Split</button>
+        <button class="tv-manual-x" data-tv="splitx" data-id="${esc(t.id)}" title="It doesn&rsquo;t split" aria-label="Dismiss">✕</button></div>`;
+    }).join('');
+  },
+  _splitAct(id, go){
+    this._splits = (this._splits || []).filter(x => x.tid !== id);
+    const C = panelDefs.combat, t0 = (state.combatants || []).find(c => c.id === id), sp = t0 && this._splitOf(t0);
+    if (!go || !t0 || !sp || !C || typeof C._duplicate !== 'function'){ this._render(); return; }
+    const n = Math.floor((+t0.hp || 0) / 2); if (n < 1){ this._render(); return; }
+    const to = this._SIZES[Math.max(0, this._SIZES.indexOf(this._sizeWord(t0)) - 1)], L = to[0].toUpperCase() + to.slice(1);
+    this._snapshot(`${t0.name} · ${sp.name}`);
+    const was = t0.name, ids = new Set(state.combatants.map(c => c.id));
+    // On the map: its token copied beside it, as the map's own copy does.
+    const BM = panelDefs.battlemap, tok = BM && (BM._tokens || []).find(k => k && k.cid === id);
+    if (tok && typeof BM._copyToken === 'function') BM._copyToken(tok); else C._duplicate(state.combatants.findIndex(c => c.id === id));
+    const nc = state.combatants.find(c => !ids.has(c.id)); if (!nc){ this._render(); return; }
+    [id, nc.id].forEach(cid => { const k = state.combatants.findIndex(c => c.id === cid); if (k >= 0) state.combatants[k] = Object.assign({}, state.combatants[k], { hp: n, hpMax: n, size: L }); });
+    const cells = { tiny: 0.5, small: 1, medium: 1, large: 2, huge: 3, gargantuan: 4 }[to];
+    if (BM && Array.isArray(BM._tokens)){ BM._tokens.forEach(k => { if (k && (k.cid === id || k.cid === nc.id)) k.size = cells; }); try { BM._saveMap && BM._saveMap(); BM._renderTokens && BM._renderTokens(); } catch(e){} }
+    const a = state.combatants.find(c => c.id === id), b = state.combatants.find(c => c.id === nc.id);
+    const line = `<strong>${esc(was)}</strong> splits (${esc(sp.name)}): <strong>${esc(a.name)}</strong> and <strong>${esc(b.name)}</strong>, ${esc(L)}, ${n} HP each`;
+    this._log.unshift(line); this._setResult(line + '.', true);
+    if (typeof C._log === 'function') C._log(was + ' splits into ' + a.name + ' and ' + b.name + ' (' + n + ' HP each)');
+    save(); C._render && C._render(); this._render();
+  },
   _rampageHint(o, t, before, after){
     if (!o.hit || o.total == null) return;
     const c = this._order().find(x => x.id === o.attackerId);
@@ -8165,6 +8239,7 @@ registerPanel('turnview', {
       else if (act === 'readytake' || act === 'readydrop'){ this._readiedAct(el.dataset.id, act === 'readytake'); }
       else if (act === 'aurapick' || act === 'aurago' || act === 'aurax'){ this._auraAct(act.slice(4), +el.dataset.i, el.dataset.id); }
       else if (act === 'ohroll' || act === 'ohfail' || act === 'ohx' || act === 'ohres'){ this._onHitAct(act.slice(2), +el.dataset.i, el.dataset.r); }
+      else if (act === 'split' || act === 'splitx'){ this._splitAct(el.dataset.id, act === 'split'); }
       else if (act === 'pcx'){ this._usePcExtra(el.dataset.k); }
       else if (act === 'pcxcun'){ this._toggleCunning(el.dataset.k); }
       else if (act === 'pcmiss'){ this._rescueMiss(el.dataset.k); }
