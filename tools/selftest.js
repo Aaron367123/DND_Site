@@ -36759,6 +36759,66 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         panelDefs.combat?._render?.();
       }
     }
+    // -- Round 808: a black pudding corrodes the weapon that hits it — "a permanent and cumulative −1 penalty to damage rolls", destroyed at −5. The Turn View offers it after a character's melee hit with a nonmagical weapon from their inventory; Corrode takes it off the sheet's damage. Nothing did: Ulrick's greataxe hit the pudding in session 19 and came away as it was --
+    if (!PLAYER){
+      const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, round: state.combatRound, party: JSON.stringify(state.party) };
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        const R = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'R808', cls: 'Fighter', level: 5, species: 'Human', background: 'Soldier',
+          items: [{ name: 'Greataxe', base: 'greataxe', qty: 1, weight: 7, equipped: true }, { name: 'Quarterstaff', base: 'quarterstaff', qty: 1, weight: 4, equipped: true },
+                  { name: 'Shortbow', base: 'shortbow', qty: 1, weight: 2, equipped: true }, { name: 'Flame Blade', base: 'longsword', qty: 1, weight: 3, equipped: true, rarity: 'rare' },
+                  { name: 'Handaxe', base: 'handaxe', qty: 2, weight: 2, equipped: true }],
+          equipment: { cls: 'A', bg: 'A', picks: {}, materialized: true } });
+        state.party.push(Object.assign({ id: 'pc_r808', name: 'R808' }, sktComputeCharacter(b, R), { id: 'pc_r808' }));
+        const pc = () => state.party.find(p => p.id === 'pc_r808');
+        const dmgOf = n => ((pc().sheet.attacks || []).find(a => a.name === n) || {}).damage || '';
+        const ga0 = dmgOf('Greataxe'), bonus0 = +(/\+(\d+)/.exec(ga0) || [0, 0])[1];
+        ok('corrode: the greataxe on the sheet', /^1d12\+\d+ slashing$/.test(ga0), ga0);
+        const mon = (n, src) => _5eData.find(d => d.cat === 'monster' && d.name === n && d._source === src);
+        state.combatants = [{ id: 'pc_r808', isPC: true, name: 'R808', hp: 40, hpMax: 40, ac: 16, initiative: 15, conditions: [] }];
+        C.addMonster(mon('Black Pudding', 'MM'), { quiet: true }); C.addMonster(mon('Gray Ooze', 'MM'), { quiet: true });
+        const pud = state.combatants[1], ooze = state.combatants[2];
+        state.activeCombatantId = 'pc_r808'; state.combatRound = 1; save();
+        openPanel('turnview'); await sleep(200); T._armed = pud.id; T._corrodes = []; T._render(); await sleep(30);
+        const hit = (t, label, extra) => { T._resolve(Object.assign({ attackerId: 'pc_r808', attacker: 'R808', label, target: T._order().find(c => c.id === t.id), total: 18, hit: true, dmg: 5, type: 'slashing', detail: '', pcAtk: true }, extra || {})); };
+        const bars = () => [...T._body.querySelectorAll('.tv-corrode')].map(x => x.textContent.replace(/\s+/g, ' ').trim());
+        hit(pud, 'Shortbow', { ranged: true, type: 'piercing' }); T._render(); await sleep(20);
+        ok('corrode: a shortbow\u2019s hit — its arrow, not it: no offer', bars().length === 0, bars().join('|'));
+        hit(pud, 'Flame Blade'); T._render(); await sleep(20);
+        ok('corrode: a magic weapon — no offer', bars().length === 0, bars().join('|'));
+        hit(pud, 'Handaxe', { ranged: true, thrown: true }); T._render(); await sleep(20);
+        ok('corrode: a thrown handaxe — the weapon itself hits: offered', bars().length === 1 && /Handaxe corrodes/.test(bars()[0]), bars().join('|'));
+        T._corrodes = []; T._render();
+        hit(ooze, 'Quarterstaff', { type: 'bludgeoning' }); T._render(); await sleep(20);
+        ok('corrode: a quarterstaff on a gray ooze (metal only) — no offer', bars().length === 0, bars().join('|'));
+        hit(pud, 'Quarterstaff', { type: 'bludgeoning' }); T._render(); await sleep(20);
+        ok('corrode: a quarterstaff on the pudding (metal or wood) — offered', bars().length === 1 && /Quarterstaff corrodes \(Black Pudding.s Corrosive Form\)/.test(bars()[0]), bars().join('|'));
+        T._body.querySelector('.tv-corrode [data-tv="corrodex"]').click(); await sleep(20);
+        ok('corrode: ✕ — the quarterstaff as it was', bars().length === 0 && !pc().build.items[1].corroded, JSON.stringify(pc().build.items[1]));
+        hit(pud, 'Greataxe (two hands)'); hit(pud, 'Greataxe'); T._render(); await sleep(20);
+        ok('corrode: two greataxe hits — one offer, ×2, −2 in all', bars().length === 1 && /Greataxe corrodes ×2 .*−2 to its damage rolls, −2 in all/.test(bars()[0]), bars().join('|'));
+        T._body.querySelector('.tv-corrode [data-tv="corrode"]').click(); await sleep(40);
+        ok('corrode: Corrode — the sheet\u2019s greataxe does 2 less damage', pc().build.items[0].corroded === 2 && dmgOf('Greataxe') === '1d12' + (bonus0 - 2 ? sktSigned(bonus0 - 2) : '') + ' slashing', dmgOf('Greataxe') + ' ' + JSON.stringify(pc().build.items[0]));
+        ok('corrode: the offer gone, the log says so', bars().length === 0 && /Greataxe corrodes .*−2 to its damage rolls/.test(T._log[0]), T._log[0]);
+        sktUndo(); await sleep(40);
+        ok('corrode: Undo — the greataxe as it was', !pc().build.items[0].corroded && dmgOf('Greataxe') === ga0, dmgOf('Greataxe'));
+        sktRedo(); await sleep(40);
+        // Three more: −5, destroyed — off the sheet's attacks, kept in the inventory.
+        hit(pud, 'Greataxe'); hit(pud, 'Greataxe'); hit(pud, 'Greataxe'); T._render(); await sleep(20);
+        ok('corrode: at −5 — destroyed, it says', bars().length === 1 && /reaches −5 — destroyed/.test(bars()[0]), bars().join('|'));
+        T._body.querySelector('.tv-corrode [data-tv="corrode"]').click(); await sleep(40);
+        const ga = pc().build.items[0];
+        ok('corrode: destroyed — no greataxe attack, the axe kept, marked', ga.destroyed === true && ga.equipped === false && ga.corroded === 5 && !dmgOf('Greataxe'), JSON.stringify(ga) + ' ' + dmgOf('Greataxe'));
+        hit(pud, 'Greataxe'); T._render(); await sleep(20);
+        ok('corrode: a destroyed weapon isn\u2019t offered again', bars().length === 0, bars().join('|'));
+      } catch(e){ ok('corrode: round 808 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        T._corrodes = [];
+        state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; state.party = JSON.parse(f0.party); save();
+        panelDefs.combat?._render?.(); panelDefs.party?._render?.();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

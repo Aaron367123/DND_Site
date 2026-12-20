@@ -3485,7 +3485,7 @@ registerPanel('turnview', {
       ['.tv-init-tools', () => this._renderInitTools()],
       ['.tv-headwrap',   () => this._renderActorHead(c)],
       ['.tv-actbody',    () => this._renderActions(c)],
-      ['.tv-legendary',  () => this._renderLegendary() + this._renderLair() + this._renderOnHits() + this._renderSplits() + this._renderAuras(c) + this._renderPcExtras() + this._renderPcMiss() + this._renderSentinel()],
+      ['.tv-legendary',  () => this._renderLegendary() + this._renderLair() + this._renderOnHits() + this._renderSplits() + this._renderCorrodes() + this._renderAuras(c) + this._renderPcExtras() + this._renderPcMiss() + this._renderSentinel()],
       // Beside a result, the way to take it back: the app's one history, so
       // it is the same step Ctrl+Z would undo.
       ['.tv-result',     () => !this._result ? '' : this._result
@@ -4787,6 +4787,7 @@ registerPanel('turnview', {
     this._hitBack(o, t);
     this._rampageHint(o, t, before, after);
     this._splitHint(o, t, before, after);
+    this._corrodeHint(o, t);
     // A character's hit: the damage their features add, one click away.
     if (o.pcAtk || o.wsAtk) this._lastPcHit = { turn: this._turnKey(), atkId: o.attackerId, tgtId: t.id, crit: !!o.crit, mode: o.mode || 0,
       ranged: !!o.ranged, thrown: !!o.thrown, spell: !!o.spellAtk, props: o.props || null, type: o.type || '', magical: !!o.magical, label: o.label, used: [], mastery: o.mastery || '',
@@ -7515,6 +7516,75 @@ registerPanel('turnview', {
         <button class="tv-manual-x" data-tv="splitx" data-id="${esc(t.id)}" title="It doesn&rsquo;t split" aria-label="Dismiss">✕</button></div>`;
     }).join('');
   },
+  // A black pudding's Corrosive Form, a gray ooze's or a rust monster's:
+  // "Any nonmagical weapon made of metal [or wood] that hits the pudding
+  // corrodes. After dealing damage, the weapon takes a permanent and
+  // cumulative −1 penalty to damage rolls. If its penalty drops to −5, the
+  // weapon is destroyed." → { name, wood: true when wood corrodes too }
+  _corrodeOf(t){
+    const raw = (this._entryOf(t) || {})._raw;
+    const tr = this._rawList(raw, ['special_abilities', 'trait']).find(x => /\bnonmagical weapon\b[^.]*\bthat hits\b[^.]*\bcorrodes\b/i.test(String(x.text || '')) && /penalty to damage rolls/i.test(String(x.text || '')));
+    if (!tr) return null;
+    const m = /\bnonmagical weapon(?: made of ([\w ]+?))? that hits\b/i.exec(tr.text);
+    return { name: tr.name, metal: !!(m && m[1]), wood: !m || !m[1] || /\bwood\b/i.test(m[1]) };
+  },
+  // Weapons not of metal (a club's wood, a whip's leather), and not of wood.
+  _CORR_NOMETAL: ['club', 'greatclub', 'quarterstaff', 'whip', 'sling', 'net', 'blowgun'],
+  _CORR_NOWOOD: ['whip', 'sling', 'net'],
+  // A character's weapon (from their inventory) hit it: the offer to corrode
+  // it. A magic one doesn't; a bow's arrows are ammunition, not it (a thrown
+  // handaxe is the weapon itself).
+  _corrodeHint(o, t){
+    if (!o || !o.hit || o.spellAtk || (o.ranged && !o.thrown) || !t) return;
+    const co = this._corrodeOf(t); if (!co) return;
+    const c = this._order().find(x => x.id === o.attackerId); if (!c || !c.isPC) return;
+    const p = this._partyOf(c), items = (p && p.build && p.build.items) || [];
+    const base = String(o.label || '').replace(/\s*\([^)]*\)/g, '').replace(/\s+damage$/i, '').trim().toLowerCase();
+    const k = items.findIndex(m => m && m.equipped !== false && !m.destroyed && String(m.name || '').toLowerCase() === base);
+    const m = items[k]; if (!m) return;
+    const kind = String(m.base || m.name || '').toLowerCase();
+    const st = m.stats || {}, R = typeof _sktRulesReady !== 'undefined' && _sktRulesReady[(p.build.edition || p.rules || '2024')];
+    const bi = R && R.items && R.items[kind];
+    if (/^R(\||$)/.test(String(st.type || (bi && bi.type) || ''))) return;
+    if (o.magical || (m.rarity && !/^(none|mundane)$/i.test(String(m.rarity))) || m.bonusWeapon || m.bonusWeaponAttack || m.bonusWeaponDamage) return;
+    if (this._CORR_NOMETAL.includes(kind) && (!co.wood || this._CORR_NOWOOD.includes(kind))) return;
+    const key = p.id + '|' + k, list = (this._corrodes = (this._corrodes || []).filter(x => x.turn === this._turnKey()));
+    const had = list.find(x => x.key === key);
+    if (had) had.n++; else list.push({ key, pid: p.id, k, item: m.name, who: c.name, tname: t.name, trait: co.name, n: 1, turn: this._turnKey() });
+  },
+  _renderCorrodes(){
+    const list = (this._corrodes || []).filter(x => x.turn === this._turnKey());
+    return list.map(x => {
+      const p = (state.party || []).find(q => q.id === x.pid), m = p && p.build && (p.build.items || [])[x.k];
+      if (!m) return '';
+      const now = (+m.corroded || 0) + x.n, gone = now >= 5;
+      return `<div class="tv-onhit tv-corrode"><span class="tv-onhit-l"><b>${esc(x.who)}</b>’s ${esc(x.item)} corrodes${x.n > 1 ? ' ×' + x.n : ''} <span class="dim">(${esc(x.tname)}’s ${esc(x.trait)})</span>: ${gone ? 'its penalty reaches −5 — <b>destroyed</b>' : 'a permanent −' + x.n + ' to its damage rolls, −' + now + ' in all'}</span>
+        <button class="btn" data-tv="corrode" data-k="${esc(x.key)}" title="${gone ? 'The weapon is destroyed (taken off, kept in the inventory as destroyed)' : 'On the character’s sheet: its damage ' + '−' + now}">Corrode</button>
+        <button class="tv-manual-x" data-tv="corrodex" data-k="${esc(x.key)}" title="It doesn&rsquo;t corrode (magic, or not metal)" aria-label="Dismiss">✕</button></div>`;
+    }).join('');
+  },
+  _corrodeAct(key, go){
+    const x = (this._corrodes || []).find(y => y.key === key);
+    this._corrodes = (this._corrodes || []).filter(y => y.key !== key);
+    const i = (state.party || []).findIndex(q => q && x && q.id === x.pid);
+    if (!go || !x || i < 0){ this._render(); return; }
+    const run = () => {
+      const p = state.party[i], b = JSON.parse(JSON.stringify(p.build || {})), m = (b.items || [])[x.k];
+      if (!m) return;
+      m.corroded = Math.min(5, (+m.corroded || 0) + x.n);
+      if (m.corroded >= 5){ m.destroyed = true; m.equipped = false; }
+      const ed = b.edition || p.rules || '2024', R = typeof _sktRulesReady !== 'undefined' ? _sktRulesReady[ed] : null;
+      if (R && typeof sktComputeCharacter === 'function') state.party[i] = Object.assign({}, p, sktComputeCharacter(b, R, p), { id: p.id, portrait: p.portrait });
+      else state.party[i] = Object.assign({}, p, { build: b });
+      const line = `<strong>${esc(x.who)}</strong>’s ${esc(x.item)} corrodes (${esc(x.tname)}’s ${esc(x.trait)}): ${m.destroyed ? 'destroyed' : '−' + m.corroded + ' to its damage rolls'}`;
+      this._log.unshift(line); this._setResult(line + '.', true);
+      save();
+      if (typeof syncPartyToCombat === 'function') syncPartyToCombat(i);
+      try { panelDefs.party?._render?.(); } catch(e){}
+    };
+    if (typeof sktUndoable === 'function') sktUndoable(`${x.item} corrodes`, run, { keys: ['skt-combat-v1', 'skt-party-v1'] }); else run();
+    this._render();
+  },
   _splitAct(id, go){
     this._splits = (this._splits || []).filter(x => x.tid !== id);
     const C = panelDefs.combat, t0 = (state.combatants || []).find(c => c.id === id), sp = t0 && this._splitOf(t0);
@@ -8257,6 +8327,7 @@ registerPanel('turnview', {
       else if (act === 'aurapick' || act === 'aurago' || act === 'aurax'){ this._auraAct(act.slice(4), +el.dataset.i, el.dataset.id); }
       else if (act === 'ohroll' || act === 'ohfail' || act === 'ohx' || act === 'ohres'){ this._onHitAct(act.slice(2), +el.dataset.i, el.dataset.r); }
       else if (act === 'split' || act === 'splitx'){ this._splitAct(el.dataset.id, act === 'split'); }
+      else if (act === 'corrode' || act === 'corrodex'){ this._corrodeAct(el.dataset.k, act === 'corrode'); }
       else if (act === 'pcx'){ this._usePcExtra(el.dataset.k); }
       else if (act === 'pcxcun'){ this._toggleCunning(el.dataset.k); }
       else if (act === 'pcmiss'){ this._rescueMiss(el.dataset.k); }

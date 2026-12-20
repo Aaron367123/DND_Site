@@ -3656,12 +3656,13 @@ function sktBuildEquipment(build, R){
   // bonus (only once attuned, where that is needed).
   (build.items || []).forEach(m => {
     const st = m.stats || (m.base && R.items[m.base]);
-    if (!st || m.equipped === false) return;
+    if (!st || m.equipped === false || m.destroyed) return;
     const on = !m.reqAttune || _sktActiveItems(build).includes(m);
     // _qty: four handaxes are one inventory line, but four weapons.
     items.push(Object.assign({}, st, { _name: m.name, _qty: Math.max(1, +m.qty || 1),
       _hit: on ? (m.bonusWeapon || 0) + (m.bonusWeaponAttack || 0) : 0,
-      _dmg: on ? (m.bonusWeapon || 0) + (m.bonusWeaponDamage || 0) : 0,
+      // (a weapon a black pudding corroded: its penalty, permanent, magic or not)
+      _dmg: (on ? (m.bonusWeapon || 0) + (m.bonusWeaponDamage || 0) : 0) - (+m.corroded || 0),
       _ac: on ? (m.bonusAc || 0) : 0,
       // A magic weapon (gets past "nonmagical" resistance), once attuned if it needs it.
       _magic: on && !!((m.rarity && !/^(none|mundane)$/i.test(String(m.rarity))) || m.bonusWeapon || m.bonusWeaponAttack || m.bonusWeaponDamage) }));

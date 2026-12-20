@@ -3533,6 +3533,8 @@ function csItemText(m){
   if (st && st.dmg1) facts.push(st.dmg1 + (st.dmgType ? ' ' + ({ A: 'acid', B: 'bludgeoning', C: 'cold', F: 'fire', O: 'force', L: 'lightning', N: 'necrotic', P: 'piercing', I: 'poison', Y: 'psychic', R: 'radiant', S: 'slashing', T: 'thunder' }[st.dmgType] || '') : ''));
   if (st && st.ac) facts.push('AC ' + st.ac);
   ['bonusWeapon', 'bonusAc', 'bonusSavingThrow', 'bonusSpellAttack', 'bonusSpellSaveDc'].forEach(k => { if (m[k]) facts.push({ bonusWeapon: 'weapon', bonusAc: 'AC', bonusSavingThrow: 'saving throws', bonusSpellAttack: 'spell attack', bonusSpellSaveDc: 'spell save DC' }[k] + ' +' + m[k]); });
+  if (m.destroyed) facts.push('destroyed (corroded)');
+  else if (+m.corroded) facts.push('corroded: −' + m.corroded + ' to damage rolls');
   if (m.weight) facts.push(m.weight + ' lb each');
   const text = named ? named.text : bi && bi.entries ? (typeof sktRulesText === 'function' ? sktRulesText(bi.entries) : '') : '';
   return '<div class="cb-dim">' + csE(facts.join(' · ')) + '</div>' + (text ? csE(text).replace(/\n/g, '<br>') : (m.custom ? '<i>Your own item.</i>' : ''));
@@ -4525,7 +4527,7 @@ function csImpRecalc(p, R){
     const props = (s.property || []).map(x => String(x).split('|')[0]);
     const ab = t === 'R' ? md.dex : props.includes('F') ? Math.max(md.str, md.dex) : md.str;
     const hit = prof + ab + (+m.bonusWeapon || 0) + (+m.bonusWeaponAttack || 0);
-    const dm = ab + (+m.bonusWeapon || 0) + (+m.bonusWeaponDamage || 0) + sktItemWeaponDamage(F.fxs, m.name);
+    const dm = ab + (+m.bonusWeapon || 0) + (+m.bonusWeaponDamage || 0) - (+m.corroded || 0) + sktItemWeaponDamage(F.fxs, m.name);
     const fmt = die => die ? die + (dm ? (dm > 0 ? '+' : '') + dm : '') + (s.dmgType ? ' ' + (DT[s.dmgType] || '') : '') : '';
     rows.push({ name: m.name, atkBonus: (hit >= 0 ? '+' : '') + hit, damage: fmt(s.dmg1) || String(1 + dm), versatile: props.includes('V') && s.dmg2 ? fmt(s.dmg2) : null,
       props, range: s.range ? String(s.range).split('/')[0] : '', fromInv: true });
