@@ -36590,6 +36590,58 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
       }
     }
+    // -- Round 803: a spell cast without a slot, a set number of times — Zoey's wish from the Deck of Many Things (session 26). Added from the Actions tab: a rogue with no slots casts Wish once, from its row on Spells or the action, and a long rest doesn't bring it back --
+    if (!PLAYER){
+      const p0 = localStorage.getItem('skt-party-v1');
+      try {
+        const R24 = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'pc_r803', cls: 'Rogue', species: 'Human', level: 6 });
+        b.abilities = { method: 'manual', base: { str: 10, dex: 16, con: 14, int: 12, wis: 10, cha: 8 }, assign: {} };
+        const rec = sktComputeCharacter(b, R24); rec.id = 'pc_r803'; rec.build = b; state.party.push(rec); save();
+        const me = () => state.party.find(p => p.id === 'pc_r803'), res = () => (me().resources || []).find(r => r.name === 'Wish (no slot)');
+        openCharSheet('pc_r803', { tab: 'actions' }); await sleep(400);
+        const q = s => document.querySelector('#cs-root ' + s);
+        ok('no slot: the form is on the Actions tab', !!q('[data-cs-gsp]') && !!q('[data-cs="addgsp"]') && /Wish/.test([...q('#cs-gsp-list').options].map(o => o.value).join(',')), !!q('[data-cs-gsp]'));
+        q('[data-cs-gsp]').value = 'wish'; q('[data-cs-gspn]').value = '1'; q('[data-cs="addgsp"]').click(); await sleep(300);
+        ok('no slot: Wish added — one use, never back', JSON.stringify(me().build.grantedSpells) === '[{"name":"Wish","uses":1,"per":"never"}]' && !!res() && res().current === 1 && res().max === 1 && res().recharge === 'never', JSON.stringify([me().build.grantedSpells, res()]));
+        const act = (me().sheet.activations || []).find(a => a.name === 'Wish (no slot)');
+        ok('no slot: an action that casts it, a Magic action', !!act && act.castSpell === 'Wish' && act.action === 'Magic' && act.resource === 'Wish (no slot)' && /without a spell slot, once — the use doesn’t come back/.test(act.desc), JSON.stringify(act));
+        ok('no slot: on the sheet\u2019s spells', (me().sheet.spells || []).some(n => String(n.name || n) === 'Wish'), JSON.stringify(me().sheet.spells));
+        ok('no slot: the tracker says it doesn\u2019t come back', /Wish \(no slot\)[\s\S]*1\/1 · doesn’t come back/.test(q('.cs-asec[data-k="limited"]').textContent), q('.cs-asec[data-k="limited"]') && q('.cs-asec[data-k="limited"]').textContent.slice(0, 300));
+        // On Spells: its row, no slots, the use's button.
+        q('[data-cs-tab="spells"]').click(); await sleep(300);
+        const btn = q('[data-cs-cast="Wish:use"]');
+        ok('no slot: Wish\u2019s row on Spells has its button', !!btn && !btn.disabled, q('.cs-pane') && q('.cs-pane').textContent.slice(0, 300));
+        const row = btn.closest('.cs-sp, .cs-spell, li, div');
+        ok('no slot: no "no slots" beside it, and no damage roll for Wish’s own stress (1d10 necrotic per level)', !/no slots/.test(row.textContent) && !row.querySelector('[data-cs-spdmg]') && csSpellDamage(csSpell('Wish'), 9) === '' && csSpellDamageParts(csSpell('Wish'), 9).length === 0
+          && csSpellDamage(csSpell('Life Transference'), 3) === '4d8', row.textContent.replace(/\s+/g, ' ').slice(0, 200));
+        btn.click(); await sleep(200);
+        ok('no slot: cast — the use spent', res().current === 0 && !!q('[data-cs-cast="Wish:use"]') && q('[data-cs-cast="Wish:use"]').disabled, JSON.stringify(res()));
+        // A long rest: still spent.
+        panelDefs.party._longRestOne(me(), state.party.indexOf(me())); await sleep(50);
+        ok('no slot: a long rest doesn\u2019t bring it back', res().current === 0, JSON.stringify(res()));
+        // Per long rest: it does.
+        csRebuild('x', bb => { bb.grantedSpells = [{ name: 'Wish', uses: 2, per: 'long' }]; }); await sleep(200);
+        ok('no slot: changed to twice a long rest — the use spent stays spent', res().max === 2 && res().current === 1 && res().recharge === 'long', JSON.stringify(res()));
+        panelDefs.party._longRestOne(me(), state.party.indexOf(me())); await sleep(50);
+        ok('no slot: per long rest, a long rest brings it back', res().current === 2, JSON.stringify(res()));
+        // Not a spell: refused.
+        q('[data-cs-tab="actions"]').click(); await sleep(200);
+        const g0 = JSON.stringify(me().build.grantedSpells);
+        q('[data-cs-gsp]').value = 'Wishful Thinking'; q('[data-cs="addgsp"]').click(); await sleep(150);
+        ok('no slot: a name that is no spell isn\u2019t added', JSON.stringify(me().build.grantedSpells) === g0, JSON.stringify(me().build.grantedSpells));
+        // Removed: gone.
+        q('[data-cs-delgsp="0"]').click(); await sleep(300);
+        ok('no slot: removed — the use and the action gone', !(me().build.grantedSpells || []).length && !res() && !(me().sheet.activations || []).some(a => a.name === 'Wish (no slot)'), JSON.stringify(me().build.grantedSpells));
+        csClose();
+      } catch(e){ ok('no slot: round 803 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        try { csClose(); } catch(e){}
+        _remoteUpdate = true;
+        try { if (p0 != null) localStorage.setItem('skt-party-v1', p0); } finally { _remoteUpdate = false; }
+        loadDomain('party'); panelDefs.party && panelDefs.party._render && panelDefs.party._render();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

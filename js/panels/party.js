@@ -1984,6 +1984,8 @@ registerPanel('party',{
             if (!c.dawnRegain.length) delete c.dawnRegain;
             return r;
           }
+          // (a use that never comes back: a Deck of Many Things' wish)
+          if (r.recharge === 'never') return r;
           return { ...r, current: r.max ?? r.current };
         });
       }

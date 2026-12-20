@@ -3065,6 +3065,7 @@ function sktComputeCharacter(build, R, prior){
   // The spells on the sheet.
   const spellNames = [...(build.cantrips || []), ...(build.spells || [])];
   (build.customSpells || []).forEach(s => { if (s && s.name && !spellNames.includes(s.name)) spellNames.push(s.name); });
+  (build.grantedSpells || []).forEach(g => { if (g && g.name && !spellNames.includes(g.name)) spellNames.push(g.name); });
   { const ms = sktMagicalSecrets(build, R); if (ms) ms.picked.forEach(n => { if (!spellNames.includes(n)) spellNames.push(n); }); }
   const arcanum = {};
   sktArcanumLevels(build, R).forEach(lv => { const n = (build.arcanum || {})[lv]; if (n){ arcanum[lv] = n; if (!spellNames.includes(n)) spellNames.push(n); } });
@@ -3274,6 +3275,19 @@ function sktComputeCharacter(build, R, prior){
   (build.customResources || []).forEach(r => { if (r && r.name && !ctx.resources.some(x => x.name === r.name))
     ctx.resources.push({ name: r.name, type: 'pool', current: +r.max || 1, max: +r.max || 1, recharge: r.recharge || 'long', custom: true }); });
   (build.customActions || []).forEach(a => { if (a && a.name) _fxAction(ctx, { name: a.name, action: a.action || 'Action', desc: a.desc || '', resource: a.resource || undefined, amount: a.resource ? 1 : undefined, custom: true }); });
+  // A spell cast without a slot, a set number of times — a Deck of Many
+  // Things' wish (Zoey's, in session 26), a blessing, a boon: a use for each,
+  // spent by its button on the spell's row or here. They don't come back,
+  // unless it says a long rest.
+  (build.grantedSpells || []).forEach(g => {
+    if (!g || !g.name) return;
+    const rn = g.name + ' (no slot)', n = Math.max(1, +g.uses || 1), s = sktRulesSpell(R, g.name);
+    const u = String((([].concat((s && s.time) || []))[0] || {}).unit || 'action');
+    if (!ctx.resources.some(x => x.name === rn)) ctx.resources.push({ name: rn, type: 'pool', current: n, max: n, recharge: g.per === 'long' ? 'long' : 'never', custom: true });
+    _fxAction(ctx, { name: rn, action: u === 'bonus' ? 'Bonus Action' : u === 'reaction' ? 'Reaction' : u === 'action' ? (build.edition === '2014' ? 'Action' : 'Magic') : 'Special',
+      resource: rn, amount: 1, castSpell: g.name, custom: true,
+      desc: 'Cast ' + g.name + (s ? ' (' + (+s.level ? 'level ' + s.level : 'a cantrip') + ')' : '') + ' without a spell slot, ' + (n > 1 ? n + ' times' : 'once') + (g.per === 'long' ? ' per Long Rest.' : ' — the use doesn’t come back.') });
+  });
   const resources = ctx.resources.map(r => {
     const was = (prior.resources || []).find(x => x.name === r.name);
     if (!was || r.type !== 'pool') return r;

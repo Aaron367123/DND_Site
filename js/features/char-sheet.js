@@ -1450,17 +1450,22 @@ CS_TAB_RENDER.actions = pc => {
   if (res.length){
     h += '<div class="cs-asec" data-k="limited"><h4>Limited use</h4>' + res.map((r, i) => '<div class="cs-res"><b>' + csE(sktResLabel(pc, r.name)) + '</b>'
       + '<span class="cs-pips">' + Array.from({ length: Math.min(r.max || 0, 20) }, (_, n) => '<button class="cs-pip' + (n < (r.current || 0) ? ' on' : '') + '" data-cs-res="' + i + ':' + n + '"' + (ro ? ' disabled' : '') + ' aria-label="' + csE(r.name) + ' ' + (n + 1) + '"></button>').join('') + '</span>'
-      + csDawnHtml(pc, r) + '<span class="cb-dim">' + (r.current || 0) + '/' + (r.max || 0) + (r.recharge ? ' · ' + (r.recharge === 'short-one' ? 'one back on a short rest' : r.recharge === 'turn' ? 'once a turn' : /short/.test(r.recharge) ? 'short rest' : r.recharge === 'dawn' ? (r.note || 'at dawn') : 'long rest') : '') + (CS_RES_HINT[r.name] ? ' · ' + CS_RES_HINT[r.name] : '') + '</span></div>').join('') + '</div>';
+      + csDawnHtml(pc, r) + '<span class="cb-dim">' + (r.current || 0) + '/' + (r.max || 0) + (r.recharge ? ' · ' + (r.recharge === 'short-one' ? 'one back on a short rest' : r.recharge === 'turn' ? 'once a turn' : /short/.test(r.recharge) ? 'short rest' : r.recharge === 'dawn' ? (r.note || 'at dawn') : r.recharge === 'never' ? 'doesn’t come back' : 'long rest') : '') + (CS_RES_HINT[r.name] ? ' · ' + CS_RES_HINT[r.name] : '') + '</span></div>').join('') + '</div>';
   }
   if (!ro && pc.build){
-    h += '<details class="cs-addcustom"><summary>+ Add a tracker or an action</summary>'
+    h += '<details class="cs-addcustom"><summary>+ Add a tracker, an action or a spell</summary>'
       + '<div class="cs-add"><input data-cs-trk placeholder="Tracker — e.g. Wand charges" maxlength="40"><input type="number" min="1" max="99" data-cs-trkmax placeholder="Uses" aria-label="Uses">'
       + '<select class="cb-sel" data-cs-trkrec aria-label="Recharge"><option value="long">Long rest</option><option value="short">Short rest</option><option value="dawn">Dawn</option></select><button class="btn" data-cs="addtrk">Add tracker</button></div>'
       + '<div class="cs-add"><input data-cs-act placeholder="Action — e.g. Breath of the Wyrm" maxlength="40"><select class="cb-sel" data-cs-acttype aria-label="Kind"><option>Action</option><option>Bonus Action</option><option>Reaction</option><option>Free</option></select>'
       + '<input data-cs-actdesc placeholder="What it does" maxlength="200"><button class="btn" data-cs="addact">Add action</button></div>'
-      + ((pc.build.customResources || []).length || (pc.build.customActions || []).length ? '<div class="cb-dim">Yours: '
+      // A spell cast without a slot, so many times (a Deck of Many Things' wish).
+      + '<div class="cs-add"><input data-cs-gsp list="cs-gsp-list" placeholder="Spell without a slot — e.g. Wish" maxlength="60"><datalist id="cs-gsp-list">' + (((CS.R || {}).spells) || []).map(s => '<option value="' + csE(s.name) + '">').join('') + '</datalist>'
+      + '<input type="number" min="1" max="9" data-cs-gspn placeholder="Times" aria-label="Times">'
+      + '<select class="cb-sel" data-cs-gspper aria-label="Comes back"><option value="never">Never comes back</option><option value="long">Long rest</option></select><button class="btn" data-cs="addgsp">Add spell</button></div>'
+      + ((pc.build.customResources || []).length || (pc.build.customActions || []).length || (pc.build.grantedSpells || []).length ? '<div class="cb-dim">Yours: '
         + (pc.build.customResources || []).map((r, i) => csE(r.name) + ' <button class="cs-linkbtn" data-cs-deltrk="' + i + '">remove</button>').concat(
-          (pc.build.customActions || []).map((a, i) => csE(a.name) + ' <button class="cs-linkbtn" data-cs-delact="' + i + '">remove</button>')).join(' · ') + '</div>' : '')
+          (pc.build.customActions || []).map((a, i) => csE(a.name) + ' <button class="cs-linkbtn" data-cs-delact="' + i + '">remove</button>'),
+          (pc.build.grantedSpells || []).map((g, i) => csE(g.name) + ' (no slot) <button class="cs-linkbtn" data-cs-delgsp="' + i + '">remove</button>')).join(' · ') + '</div>' : '')
       + '</details>';
   }
   h += '<details class="cs-std"><summary>Standard actions</summary><div class="cb-dim">'
@@ -2452,6 +2457,15 @@ function csOnClick(e){
   }
   if (d.csDeltrk != null) return csRebuild('Removed a tracker', b => { b.customResources = (b.customResources || []).filter((x, i) => i !== +d.csDeltrk); });
   if (d.csDelact != null) return csRebuild('Removed an action', b => { b.customActions = (b.customActions || []).filter((x, i) => i !== +d.csDelact); });
+  if (d.cs === 'addgsp'){
+    const v = ((document.querySelector('#cs-root [data-cs-gsp]') || {}).value || '').trim(); if (!v) return;
+    const s = CS.R && typeof sktRulesSpell === 'function' ? sktRulesSpell(CS.R, v) : null;
+    if (!s){ if (typeof showToast === 'function') showToast('No spell called ' + v); return; }
+    const uses = Math.max(1, Math.min(9, parseInt((document.querySelector('#cs-root [data-cs-gspn]') || {}).value, 10) || 1));
+    const per = (document.querySelector('#cs-root [data-cs-gspper]') || {}).value === 'long' ? 'long' : 'never';
+    return csRebuild('Added ' + s.name + ' (no slot)', b => { b.grantedSpells = (b.grantedSpells || []).filter(x => x.name !== s.name).concat([{ name: s.name, uses, per }]); });
+  }
+  if (d.csDelgsp != null) return csRebuild('Removed a spell', b => { b.grantedSpells = (b.grantedSpells || []).filter((x, i) => i !== +d.csDelgsp); });
   if (d.cs === 'notheme') return csEdit('Sheet colour', p => { delete p.theme; }, CS_QUIET);
   if (d.cs === 'cskilladd') return csEdit('Added a custom skill', p => { p.customSkills = (p.customSkills || []).concat([{ name: 'New skill', ab: 'int', prof: 1, bonus: 0 }]); });
   if ('csCskilldel' in d) return csEdit('Removed a custom skill', p => { p.customSkills = (p.customSkills || []).filter((x, i) => i !== +d.csCskilldel); });
@@ -2704,10 +2718,18 @@ function csSpellMeta(s){
 // Damage text with each damage type in its colour, as the books show them.
 const CS_DTYPES = /\b(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)\b/gi;
 function csDmgHtml(t){ return csE(t).replace(CS_DTYPES, m => '<span class="dt dt-' + m.toLowerCase() + '">' + m + '</span>'); }
+// The first damage roll in a spell's text that is the spell's: not Wish's
+// stress, "you take 1d10 necrotic damage per level of that spell" — a button
+// that rolled it at a target.
+function csSpellDmgMatch(txt){
+  const re = /\{@damage ([^}|]+)/g; let m;
+  while ((m = re.exec(txt))) if (!/^[^.]{0,30}?damage per level\b/i.test(txt.slice(m.index + m[0].length, m.index + m[0].length + 50))) return m;
+  return null;
+}
 function csSpellDamage(s, slot){
   if (!s) return '';
   if (s.custom) return s.entriesDamage || '';
-  const m = /\{@damage ([^}|]+)/.exec(JSON.stringify(s.entries || []));
+  const m = csSpellDmgMatch(JSON.stringify(s.entries || []));
   if (!m) return '';
   let expr = m[1].trim();
   const up = typeof sktSpellUp === 'function' ? sktSpellUp(s, 0, slot || s.level) : Math.max(0, (slot || s.level) - s.level);
@@ -2741,7 +2763,7 @@ function csSpellDamage(s, slot){
 // "2d6 psychic" — so the DM's screen had no type to resist.
 function csSpellDamageType(s){
   if (!s || s.custom) return '';
-  const txt = JSON.stringify(s.entries || []), m = /\{@damage ([^}|]+)/.exec(txt);
+  const txt = JSON.stringify(s.entries || []), m = csSpellDmgMatch(txt);
   if (!m) return '';
   const after = txt.slice(m.index + m[0].length).slice(0, 40);
   const ty = (new RegExp('^[^a-z]*(' + SKT_DMG_TYPE_RE.source + ')\\b', 'i').exec(after) || [])[1];
@@ -2765,6 +2787,7 @@ function csSpellDamageParts(s, slot, forSave){
   const re = /\{@damage ([^}|]+)[^}]*\}/g; re.lastIndex = from;
   const raw = []; let m, end = -1;
   while ((m = re.exec(txt))){
+    if (/^[^.]{0,30}?damage per level\b/i.test(txt.slice(m.index + m[0].length, m.index + m[0].length + 50))) continue;
     // (not one that comes later: Vitriolic Sphere's "another 5d4 … at the
     // end of its next turn", Melf's Acid Arrow's, Delayed Blast Fireball's
     // "the damage increases by 1d6 whenever")
@@ -2924,7 +2947,7 @@ function csSpellsHtml(pc, opt){
       const cast = ro ? '' : ritualOnly.has(n) ? '<button class="btn small" data-cs-cast="' + csE(n) + ':ritual" title="As a ritual: 10 minutes longer, no slot">Ritual</button>'
         : l === 0 ? '<button class="btn small" data-cs-cast="' + csE(n) + ':0">Cast</button>'
         : (avail.length ? (avail.length > 1 ? '<select class="cb-sel cs-castlvl" data-cs-castlvl="' + csE(n) + '">' + avail.map(x => '<option value="' + x + '"' + (x === at ? ' selected' : '') + '>' + CS_ORD[x] + '</option>').join('') + '</select>' : '')
-          + '<button class="btn small" data-cs-cast="' + csE(n) + ':' + at + '">Cast</button>' : '<span class="cb-dim">no slots</span>')
+          + '<button class="btn small" data-cs-cast="' + csE(n) + ':' + at + '">Cast</button>' : csCastUses(pc, n).length ? '' : '<span class="cb-dim">no slots</span>')
           + (!daily.has(n) ? '' : (pc.freeUsed || {})[n]
             ? '<button class="btn small ghost" data-cs-freeback="' + csE(n) + '" title="The free cast is used until a ' + (shortFree.has(n) ? 'short or long' : 'long') + ' rest. Click to give it back.">Free: used</button>'
             : '<button class="btn small" data-cs-cast="' + csE(n) + ':free" title="Once per ' + (shortFree.has(n) ? 'short or long' : 'long') + ' rest without a slot">Free</button>')
