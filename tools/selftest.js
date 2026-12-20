@@ -36675,6 +36675,14 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('split: the offer gone, the log says so', bars().length === 0 && /splits \(Split\)/.test(T._log[0]), T._log[0]);
         if (BM){ const ks = BM._tokens.filter(k => k && ps.some(c => c.id === k.cid));
           ok('split: a token each, one square', ks.length === 2 && ks.every(k => k.size === 1) && (ks[0].x !== ks[1].x || ks[0].y !== ks[1].y), JSON.stringify(ks.map(k => [k.cid, k.x, k.y, k.size]))); }
+        // One Undo takes it all back: one Large pudding of 76, one token (the
+        // second pudding stayed in the fight, its token on the map).
+        // (the map isn't open here: what it holds is the saved map)
+        const lsT = () => (JSON.parse(localStorage.getItem('skt-battlemap-v1') || '{}').tokens || []).filter(k => k && /Pudding/.test(k.label || '')).length;
+        const lt0 = lsT(); sktUndo(); await sleep(60);
+        ok('split: Undo — one Large pudding of 76 again, one token fewer', pud().length === 1 && pud()[0].hp === 76 && pud()[0].size !== 'Medium' && lsT() === lt0 - 1, JSON.stringify(pud().map(c => [c.name, c.hp, c.size])) + ' tokens ' + lt0 + '→' + lsT());
+        sktRedo(); await sleep(60);
+        ok('split: Redo — two again', pud().length === 2 && pud().every(c => c.hp === 38), JSON.stringify(pud().map(c => [c.name, c.hp, c.size])));
         // A Medium one splits again; a Small one doesn't.
         hit(ps[1].id, 4, 'lightning'); T._render(); await sleep(20);
         ok('split: a Medium one, lightning — offered again, two Small of 19', bars().length === 1 && /two Small creatures of 19 HP/.test(bars()[0]), bars().join('|'));

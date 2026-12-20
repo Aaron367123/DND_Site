@@ -7521,7 +7521,14 @@ registerPanel('turnview', {
     if (!go || !t0 || !sp || !C || typeof C._duplicate !== 'function'){ this._render(); return; }
     const n = Math.floor((+t0.hp || 0) / 2); if (n < 1){ this._render(); return; }
     const to = this._SIZES[Math.max(0, this._SIZES.indexOf(this._sizeWord(t0)) - 1)], L = to[0].toUpperCase() + to.slice(1);
-    this._snapshot(`${t0.name} · ${sp.name}`);
+    // One Undo for all of it, the new creature and its token with it (the
+    // turn's own snapshot put back the first one's hit points and left the
+    // second in the fight), as the map's Copy is.
+    const go2 = () => this._splitDo(id, t0, sp, n, to, L);
+    if (typeof sktUndoable === 'function') sktUndoable(`${t0.name} · ${sp.name}`, go2, { keys: ['skt-combat-v1', 'skt-party-v1', 'skt-battlemap-v1'] }); else go2();
+  },
+  _splitDo(id, t0, sp, n, to, L){
+    const C = panelDefs.combat;
     const was = t0.name, ids = new Set(state.combatants.map(c => c.id));
     // On the map: its token copied beside it, as the map's own copy does.
     const BM = panelDefs.battlemap, tok = BM && (BM._tokens || []).find(k => k && k.cid === id);
