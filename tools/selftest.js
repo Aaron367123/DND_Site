@@ -36717,6 +36717,39 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         panelDefs.combat?._render?.();
       }
     }
+    // -- Round 805: a goblin's Nimble Escape on its Bonus row — Disengage and Hide, each its bonus action, before or after its attack. Only "Other actions" had them, where a Hide before the attack spent the Action; the 2024 goblin's "Nimble Escape" button spent the Bonus Action and hid no one --
+    if (!PLAYER){
+      const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, round: state.combatRound };
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        const g14 = _5eData.find(d => d.cat === 'monster' && d.name === 'Goblin' && d._source === 'MM');
+        const g24 = sktMonsterByName('Goblin Warrior', 'XMM', '2024');
+        ok('nimble: both goblins in the bestiary', !!g14 && !!g24, '');
+        const setup = m => { state.combatants = [{ id: 'pc_r805', isPC: true, name: 'pc_r805', hp: 30, hpMax: 30, ac: 15, initiative: 5, conditions: [] }];
+          C.addMonster(m, { quiet: true }); const g = state.combatants[1]; g.id = 'r805_g'; g.initiative = 15; state.activeCombatantId = 'r805_g'; state.combatRound = 1; save(); return g; };
+        setup(g14); openPanel('turnview'); await sleep(200); T._armed = 'pc_r805'; T._render(); await sleep(30);
+        const row = () => T._body.querySelector('.tv-multi.bonus'), btns = () => row() ? [...row().querySelectorAll('button')].map(b => b.textContent.trim()) : [];
+        ok('nimble: 2014 goblin — Disengage and Hide on its Bonus row', btns().join(',') === 'Disengage,Hide' && /Nimble Escape: the Hide action as its bonus action/.test(row().querySelector('[data-a="Hide"]').title), btns().join(','));
+        row().querySelector('[data-a="Disengage"]').click(); await sleep(60);
+        const g = () => state.combatants.find(c => c.id === 'r805_g');
+        ok('nimble: Disengage first — its bonus action, the Action still free', g().disengaged === true && g().bonusUsed === true && !g().actionUsed, JSON.stringify([g().disengaged, g().bonusUsed, g().actionUsed]));
+        ok('nimble: then the buttons are spent', row().querySelector('[data-a="Hide"]').disabled === true, '');
+        // 2024: its own Nimble Escape is the two buttons, not one that does nothing.
+        setup(g24); T._render(); await sleep(30);
+        ok('nimble: 2024 goblin — Disengage and Hide in place of a bare Nimble Escape', btns().join(',') === 'Disengage,Hide', btns().join(','));
+        // Hide before the attack: the bonus action (the Stealth total typed).
+        const sm0 = window.showModal; window.showModal = async () => ({ value: 17, v: 17 });
+        try { row().querySelector('[data-a="Hide"]').click(); await sleep(150); } finally { window.showModal = sm0; }
+        ok('nimble: Hide first — hidden, its bonus action, the Action still free for the attack', !!g().hidden && g().bonusUsed === true && !g().actionUsed, JSON.stringify([g().hidden, g().bonusUsed, g().actionUsed]));
+        // An orc: Aggressive stays, no Disengage.
+        setup(_5eData.find(d => d.cat === 'monster' && d.name === 'Orc' && d._source === 'MM')); T._render(); await sleep(30);
+        ok('nimble: an orc — only its Aggressive', btns().join(',') === 'Aggressive', btns().join(','));
+      } catch(e){ ok('nimble: round 805 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; save();
+        panelDefs.combat?._render?.();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

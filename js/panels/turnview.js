@@ -7419,11 +7419,21 @@ registerPanel('turnview', {
   },
   _renderBonusActions(c){
     const list = this._bonusActionsFor(c);
-    if (!list.length) return '';
+    // A goblin's Nimble Escape, a monster's Cunning Action: the Disengage,
+    // Hide or Dash it takes as its bonus action, a button each. Only "Other
+    // actions" had them, and there a Hide before its attack spent the
+    // Action; 2024's "Nimble Escape" button spent the Bonus Action and hid
+    // no one. (a bonus action that is only that: its buttons, in its place)
+    const std = c.isPC ? [] : this._bonusStd(c);
+    const only = a => std.length && /^[^.]*\btakes the (?:(?:Dash|Disengage|Dodge|Hide)(?: action)?(?:,? (?:or|and) (?:the )?)?)+ action\.?$/i.test(String(a.text || '').trim());
+    const rows = list.map((a, i) => ({ a, i })).filter(x => !only(x.a));
+    if (!rows.length && !std.length) return '';
+    const src = (list.find(a => only(a)) || this._rawList((this._entryOf(c) || {})._raw, ['special_abilities', 'trait']).find(t => /\btake the ([^.]*?) action as a bonus action/i.test(t.text)) || {}).name || 'Bonus Action';
     return `<div class="tv-multi bonus">
       <span class="tv-multi-tag">Bonus</span>
-      ${list.map((a, i) => { const rc = this._bonusRecharging(c, a), out = this._bonusUsesLeft(c, a) === 0, off = rc || out; return `<button class="btn" data-tv="bonusact" data-ai="${i}" ${off ? 'disabled' : ''}
+      ${rows.map(({ a, i }) => { const rc = this._bonusRecharging(c, a), out = this._bonusUsesLeft(c, a) === 0, off = rc || out; return `<button class="btn" data-tv="bonusact" data-ai="${i}" ${off ? 'disabled' : ''}
           title="${esc((rc ? 'Not recharged yet. ' : out ? 'None left today. ' : '') + a.text)}">${esc(a.name)}</button>`; }).join('')}
+      ${std.map(n => `<button class="btn" data-tv="bonusstd" data-a="${n}" ${c.bonusUsed ? 'disabled' : ''} title="${esc(src)}: the ${n} action as its bonus action">${n}</button>`).join('')}
     </div>`;
   },
   // A bonus action with a recharge (a frost giant's War Cry, 5–6) that has
@@ -8271,6 +8281,7 @@ registerPanel('turnview', {
       }
       else if (act === 'unhide'){ const c = this._active(); if (c && c.hidden){ c.hidden = null; this._log.unshift(`<strong>${esc(c.name)}</strong> is no longer hidden`); save(); this._render(); } }
       else if (act === 'bonusact'){ this._useBonusAction(+el.dataset.ai); }
+      else if (act === 'bonusstd'){ const c = this._active(); if (c && !c.bonusUsed){ this._forceBonus = true; Promise.resolve().then(() => this._takeStandardAction(el.dataset.a, c)).finally(() => { this._forceBonus = false; }); } }
       else if (act === 'undo'){ if (typeof sktUndo === 'function') sktUndo(); else this._undoLast(); }
       else if (act === 'dsroll'){ this._rollDeathSave(); }
       else if (act === 'ds'){
