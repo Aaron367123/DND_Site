@@ -892,9 +892,14 @@ registerPanel('combat',{
       <input type="number" class="hp-dmg-amt" data-idx="${i}" value="${this._lastDmgAmount || 5}" min="0" max="999" title="Amount">
       <button class="hp-dmg-btn heal" data-act="hp-heal" data-idx="${i}" title="Heal">+</button>
       <button class="icon-btn danger" data-act="remove" data-idx="${i}" title="Remove">×</button>`;
-    const nameAttrs = isPlayerView ? '' : ` data-act="open-bestiary" data-idx="${i}" title="Open stat block"`;
+    // The group's name is its header ("Ogre ×6"): a row is its number, "3"
+    // (a renamed one, its name). The whole name in a narrow tracker was cut
+    // to its first letter — six rows of "O", no telling Ogre 3 from Ogre 5.
+    const base = String(c.baseName || '');
+    const short = base && String(c.name || '').startsWith(base + ' ') ? String(c.name).slice(base.length + 1) : String(c.name || '');
+    const nameAttrs = isPlayerView ? ` title="${esc(c.name)}"` : ` data-act="open-bestiary" data-idx="${i}" title="${esc(c.name)} — open stat block"`;
     return `<div class="group-row ${active?'active':''} ${dead?'dead':''}" data-idx="${i}">
-      <span class="group-row-name"${nameAttrs}>${esc(c.name)}</span>
+      <span class="group-row-name"${nameAttrs}>${esc(short)}</span>
       ${hpReadout}
       ${controls}
     </div>`;

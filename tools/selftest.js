@@ -36960,6 +36960,23 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         panelDefs.combat?._render?.();
       }
     }
+    // -- Round 814: a grouped monster's row is its number — "Ogre ×6" over rows 1 to 6, the whole name on hover. In a tracker of the usual width the name was cut to its first letter: six rows of "O" (it looked like "C"), no telling Ogre 3 from Ogre 5 --
+    if (!PLAYER){
+      const C = panelDefs.combat, f0 = { combatants: JSON.stringify(state.combatants), group: state.settings.combatGroupSimilar };
+      try {
+        state.combatants = []; state.settings.combatGroupSimilar = true;
+        const ogre = _5eData.find(d => d.cat === 'monster' && d.name === 'Ogre' && d._source === 'MM');
+        for (let k = 0; k < 6; k++) C.addMonster(ogre, { quiet: true });
+        state.combatants[4] = Object.assign({}, state.combatants[4], { name: 'Lob' });
+        save(); openPanel('combat'); C._render(); await sleep(60);
+        const rows = [...C._body.querySelectorAll('.combatant-card.group .group-row-name')];
+        ok('group rows: the numbers, a renamed one its name', rows.map(r => r.textContent).join(',') === '1,2,3,4,Lob,6', rows.map(r => r.textContent).join(','));
+        ok('group rows: the whole name on hover', rows[2] && /^Ogre 3\b/.test(rows[2].title) && /^Lob\b/.test(rows[4].title), rows[2] ? rows[2].title : '');
+        ok('group rows: the number is readable, not cut — its own width', rows.every(r => r.scrollWidth <= r.clientWidth + 1 && r.getBoundingClientRect().width >= 8), rows.map(r => Math.round(r.getBoundingClientRect().width) + '/' + r.scrollWidth).join(','));
+        ok('group rows: the header names the group', /Ogre\s*×6/.test(C._body.querySelector('.combatant-card.group .card-name').textContent), C._body.querySelector('.combatant-card.group .card-name').textContent);
+      } catch(e){ ok('group rows: round 814 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.combatants = JSON.parse(f0.combatants); state.settings.combatGroupSimilar = f0.group; save(); C._render(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
