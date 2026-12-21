@@ -1872,7 +1872,8 @@ function sktOnHitCondition(desc){
   const sentences = s.slice(at + 4).split(/(?<=\.)\s+/);
   const cap = w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
   const AB = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
-  const saveRe = new RegExp('\\bDC (\\d+) (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw or (?:be |become |fall |is |have the |have )?(?:knocked )?(' + SKT_HIT_CONDS + ')\\b', 'i');
+  // (an otyugh's, a death dog's bite: "saving throw against disease or become poisoned")
+  const saveRe = new RegExp('\\bDC (\\d+) (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw(?: against [^,.]{1,30}?)? or (?:be |become |fall |is |have the |have )?(?:knocked )?(' + SKT_HIT_CONDS + ')\\b', 'i');
   // A wight's Life Drain: "DC 13 Constitution saving throw or its hit point
   // maximum is reduced by an amount equal to the damage taken"; a vampire's
   // bite, with no save: "the target's hit point maximum is reduced by an
@@ -1881,6 +1882,9 @@ function sktOnHitCondition(desc){
   const flatRe = new RegExp('\\b(?:the target|it|the creature) (?:is|has the) (?:also )?(?:knocked )?(' + SKT_HIT_CONDS + ')\\b(?: condition)?(?:[^.(]*?\\(escape DC (\\d+)\\))?', 'i');
   const alsoRe = new RegExp('\\buntil (?:this|the) grapple ends, the (?:target|creature) (?:is|has the) (' + SKT_HIT_CONDS + ')\\b', 'i');
   const alsoAfterRe = new RegExp('\\bthe (?:target|creature) (?:is|has the) (' + SKT_HIT_CONDS + ')\\b(?: condition)? until (?:this|the) grapple ends', 'i');
+  // (an otyugh's tentacle: "it is grappled (escape DC 13) and restrained until
+  // the grapple ends" — a greatwyrm's claw, a canoloth's tongue: 23 of them)
+  const alsoAndRe = new RegExp('\\band (?:is |has the )?(' + SKT_HIT_CONDS + ')\\b(?: condition)? until (?:this|the) grapple ends', 'i');
   for (let k = 0; k < sentences.length; k++){
     const sen = sentences[k];
     const ifM = /^(?:If|While|Unless)\s+([^,]*),\s*/i.exec(sen);
@@ -1896,7 +1900,7 @@ function sktOnHitCondition(desc){
     if (when && !/^the target is a creature$/i.test(when)) out.when = when;
     // (2024: "…has the Grappled condition (escape DC 14), and the target has
     // the Stunned condition until the grapple ends" — a mind flayer's)
-    const also = alsoRe.exec(sentences.slice(k).join(' ')) || alsoAfterRe.exec(sentences.slice(k).join(' '));
+    const also = alsoRe.exec(sentences.slice(k).join(' ')) || alsoAfterRe.exec(sentences.slice(k).join(' ')) || (out.cond === 'Grappled' ? alsoAndRe.exec(sen) : null);
     if (also && cap(also[1]) !== out.cond) out.also = cap(also[1]);
     if (!out.also && out.cond){ const w = _sktWhileCond(sentences.slice(k, k + 3).join(' '), out.cond); if (w) out.also = w; }
     // …and what the grapple does each turn: "Until the grapple ends, the

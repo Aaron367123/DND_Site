@@ -37078,6 +37078,40 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('group init: round 817 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { sktD = realD; state.combatants = JSON.parse(f0.combatants); state.settings.combatGroupSimilar = f0.group; save(); C._render(); }
     }
+    // -- Round 818: an otyugh's hits — its tentacle "grappled (escape DC 13) and restrained until the grapple ends" (a greatwyrm's claw, a canoloth's tongue: 23 of them) was grappled only, and its bite's "saving throw against disease or become poisoned" (a death dog's, a rutterkin's: 7) offered no save at all. The Grand Dame folder in the DM's bestiary has an otyugh --
+    if (!PLAYER){
+      const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, round: state.combatRound };
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        const act = (n, src, an) => { const r = find(n, src), raw = r && (r._raw || r); return [].concat((raw && raw.actions) || []).find(a => a.name.startsWith(an)); };
+        const ten = sktOnHitCondition(act('Otyugh', 'MM', 'Tentacle').desc);
+        ok('otyugh: Tentacle — grappled (escape 13) and restrained while it lasts', ten && ten.cond === 'Grappled' && ten.escape === 13 && ten.also === 'Restrained', JSON.stringify(ten));
+        const bite = sktOnHitCondition(act('Otyugh', 'MM', 'Bite').desc);
+        ok('otyugh: Bite — a CON 15 save against disease, or poisoned', bite && bite.cond === 'Poisoned' && bite.dc === 15 && bite.ability === 'CON' && !bite.dur, JSON.stringify(bite));
+        const dd = sktOnHitCondition(act('Death Dog', 'MM', 'Bite').desc);
+        ok('death dog: its bite the same (CON 12)', dd && dd.cond === 'Poisoned' && dd.dc === 12, JSON.stringify(dd));
+        const gw = find('Red Greatwyrm', 'FTD') && sktOnHitCondition(act('Red Greatwyrm', 'FTD', 'Claw').desc);
+        ok('greatwyrm: Claw — grappled and restrained', !find('Red Greatwyrm', 'FTD') || (gw && gw.cond === 'Grappled' && gw.also === 'Restrained'), JSON.stringify(gw));
+        const whip = sktOnHitCondition(act('Kuo-toa Whip', 'MM', 'Pincer').desc);
+        ok('kuo-toa whip: Pincer Staff — grappled only', whip && whip.cond === 'Grappled' && whip.escape === 14 && !whip.also, JSON.stringify(whip));
+        ok('a plain save: an ogre’s club — nothing', !sktOnHitCondition(act('Ogre', 'MM', 'Greatclub').desc), '');
+        // The tentacle, end to end: grappled and restrained; out of the grapple, neither.
+        state.combatants = [{ id: 'pc_r818', isPC: true, name: 'pc_r818', hp: 60, hpMax: 60, ac: 12, initiative: 5, conditions: [], size: 'M' }];
+        C.addMonster(find('Otyugh', 'MM'), { quiet: true }); const o = state.combatants[1]; o.id = 'r818_o'; o.initiative = 15;
+        state.activeCombatantId = 'r818_o'; state.combatRound = 1; save();
+        openPanel('turnview'); await sleep(200); T._armed = 'pc_r818'; T._onHits = []; T._render(); await sleep(40);
+        const btn = [...T._body.querySelectorAll('button[data-tv="roll"]')].find(b => /Tentacle/.test((b.closest('.tv-act, .tv-option, li, .tv-row') || b.parentElement).textContent));
+        const d0 = T._d; T._d = n => n;
+        try { btn.click(); await sleep(150); } finally { T._d = d0; }
+        const ap = [...T._body.querySelectorAll('button[data-tv="ohfail"]')].find(b => /grappled/i.test(b.title + b.textContent));
+        ok('otyugh: the hit offers grappled and restrained', !!ap && /grappled \(escape DC 13\),? and restrained/i.test(ap.closest('.tv-onhit').textContent), ap ? ap.closest('.tv-onhit').textContent : [...T._body.querySelectorAll('.tv-onhit, [data-tv="ohfail"]')].map(b => b.textContent).join('|'));
+        if (ap){ ap.click(); await sleep(80); }
+        const pc = () => state.combatants.find(c => c.id === 'pc_r818');
+        ok('otyugh: applied — grappled and restrained, held by the otyugh', ['Grappled', 'Restrained'].every(k => (pc().conditions || []).includes(k)) && pc().grappledBy && pc().grappledBy.id === 'r818_o' && pc().grappledBy.also === 'Restrained', JSON.stringify([pc().conditions, pc().grappledBy]));
+      } catch(e){ ok('otyugh: round 818 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; T._onHits = []; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
