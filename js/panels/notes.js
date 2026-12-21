@@ -163,6 +163,30 @@ function _notesMdLine(line, num){
   return h;
 }
 
+// The monsters a note links to 5e.tools, once each, with the number written
+// before the first link to it ("6 [ogres](…)") and the heading it is under.
+function _notesMonstersIn(content){
+  const out = [], seen = new Set();
+  let sect = '';
+  String(content || '').split('\n').forEach(line => {
+    const hd = /^#{1,6}\s+(.+)$/.exec(line);
+    if (hd){ sect = hd[1].replace(/[*_`#]/g, '').trim().slice(0, 40); return; }
+    const re = /\[([^\]\n]+)\]\((https?:\/\/(?:www\.)?5e\.tools\/bestiary\.html#([^_&)\s]+)_([a-z0-9]+)[^)\s]*)\)/gi;
+    let m;
+    while ((m = re.exec(line))){
+      let nm = m[3]; try { nm = decodeURIComponent(nm); } catch(e){}
+      const ent = _notesMonsterEntry(nm, m[4]); if (!ent || seen.has(ent)) continue;
+      seen.add(ent);
+      const cnt = /(?:^|[^\w.])(\d{1,2})\s+$/.exec(line.slice(0, m.index));
+      // (no number: "a" or "one" is one; a name alone — Shalvus Martholio,
+      // under "Characters" — is listed at 0, a reference, not a foe)
+      const one = /\b(?:a|an|one)\s+$/i.test(line.slice(0, m.index));
+      out.push({ ent, name: nm, src: m[4].toUpperCase(), n: cnt ? +cnt[1] : one ? 1 : 0, sect });
+    }
+  });
+  return out;
+}
+
 // A 5e.tools bestiary link's monster in the books: by name and source
 // ("ogre", "MM"), else the name in any book.
 function _notesMonsterEntry(name, src){
@@ -906,6 +930,33 @@ registerPanel('notes', {
     }).join('');
   },
 
+  // The monsters a note links, as many as it says: one dialog, a number for
+  // each (0 leaves it out), into the fight — one Undo for all of them — or
+  // the Encounter Builder. Session 21's Goldenfields was four stat blocks
+  // opened one by one.
+  async _fightFromNote(file){
+    const L = _notesMonstersIn(file && file.content);
+    if (!L.length || typeof showModal !== 'function') return;
+    const fields = L.map((x, i) => ({ id: 'm' + i, type: 'number', min: 0, max: 50, value: x.n,
+      label: esc(x.ent.name) + ' <span class="dim">(' + esc(x.ent._source || x.src) + (x.sect ? ' · ' + esc(x.sect) : '') + ')</span>' }));
+    const enc = panelDefs.encounter && typeof panelDefs.encounter.addEntry === 'function';
+    if (enc) fields.push({ id: 'into', type: 'select', label: 'Into', value: 'combat', options: [{ value: 'combat', label: 'The fight (Combat Tracker)' }, { value: 'encounter', label: 'The Encounter Builder' }] });
+    const r = await showModal('Monsters in ' + (file.name || 'this note'), fields, 'Add them');
+    if (!r) return;
+    const pick = L.map((x, i) => ({ ent: x.ent, n: Math.max(0, Math.min(50, Math.floor(+r['m' + i] || 0))) })).filter(x => x.n > 0);
+    if (!pick.length) return;
+    const total = pick.reduce((a, x) => a + x.n, 0), what = pick.map(x => x.n + ' ' + x.ent.name).join(', ');
+    if (enc && r.into === 'encounter'){
+      pick.forEach(x => panelDefs.encounter.addEntry(x.ent, x.n));
+      if (typeof showToast === 'function') showToast('Encounter Builder: + ' + what);
+      return;
+    }
+    const C = panelDefs.combat; if (!C || typeof C.addMonster !== 'function') return;
+    const go = () => pick.forEach(x => { for (let k = 0; k < x.n; k++) C.addMonster(x.ent, { quiet: true }); });
+    if (typeof sktUndoable === 'function') sktUndoable('Added ' + total + ': ' + what, go, { keys: ['skt-combat-v1', 'skt-party-v1', 'skt-battlemap-v1'] });
+    else { go(); if (typeof showToast === 'function') showToast('Added ' + total + ': ' + what); }
+  },
+
   _renderEditor(file){
     const tbHidden = !!this._toolbarHidden;
     const trHidden = !!this._treeHidden;
@@ -915,6 +966,7 @@ registerPanel('notes', {
           >${trHidden ? '☰' : '⇤'}</button>
         <input class="notes-file-title" type="text" value="${esc(file.name)}" data-act="rename-inline">
         <span class="notes-file-tag">MARKDOWN</span>
+        ${(() => { const L = _notesMonstersIn(file.content); return L.length ? `<button class="btn small" data-act="notes-fight" title="Monsters in this note — ${esc(L.map(x => (x.n ? x.n + ' ' : '') + x.ent.name).join(', '))} — into the fight or the Encounter Builder, as many as it says" aria-label="${L.length} monster${L.length > 1 ? 's' : ''} in this note">${ICO('i-combat')} ${L.length}</button>` : ''; })()}
         <button class="btn small notes-send-btn${file.shared ? ' active' : ''}" data-act="notes-send"
           title="${file.shared ? 'In players\u2019 Notes — click to change who, or stop sharing' : 'Send this note to the players\u2019 phones — a copy now, or kept in their Notes'}"
           >${file.shared ? ICO('i-eye') + ' Shared…' : ICO('i-scroll') + ' Send…'}</button>
@@ -1363,6 +1415,7 @@ registerPanel('notes', {
     b.querySelector('[data-act="add-file"]')  ?.addEventListener('click', e => { e.stopPropagation(); this._addFile(null); });
     b.querySelector('[data-act="notes-sent"]')?.addEventListener('click', e => { e.stopPropagation(); this.showSent(true); });
     b.querySelector('[data-act="notes-send"]')?.addEventListener('click', e => { e.stopPropagation(); this._sendNote(this._selected()); });
+    b.querySelector('[data-act="notes-fight"]')?.addEventListener('click', e => { e.stopPropagation(); this._fightFromNote(this._selected()); });
 
     // Conflict banner — opens the per-file resolve modal for the first
     // pending conflict. After resolution, fresh conflicts (if any remain)

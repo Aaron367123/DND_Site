@@ -36906,6 +36906,60 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         panelDefs.combat?._render?.();
       }
     }
+    // -- Round 813: a note's monsters into the fight at once — "⚔ 5" on a note that links them opens one dialog, a number for each as the note says (2 hill giants, 6 ogres…; a name alone, 0), into the fight with one Undo, or the Encounter Builder. Session 21's Goldenfields was four stat blocks opened one by one --
+    if (!PLAYER){
+      const N = panelDefs.notes, E = panelDefs.encounter;
+      const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, enc: localStorage.getItem('skt-enc-v1'), d: N && N._data ? JSON.stringify(N._data) : null, v: N && N._view, s: N && N._sent };
+      const txt = '# Session X\n### GOLDENFIELDS\n- the attack:\n\t- 2 [hill giants](https://5e.tools/bestiary.html#hill%20giant_mm), Lob and Ogg\n\t- 3 [ogres](https://5e.tools/bestiary.html#ogre_mm)\n\t- an [ogre](https://5e.tools/bestiary.html#ogre_mm) more\n- [Shalvus Martholio](https://5e.tools/bestiary.html#shalvus%20martholio_skt), a spy\n### LATER\n- a [black pudding](https://5e.tools/bestiary.html#black%20pudding_mm)\n- [nothing](https://5e.tools/bestiary.html#no%20such%20thing_mm)';
+      try {
+        const L = _notesMonstersIn(txt);
+        ok('note fight: its monsters, once each, as many as it says', L.map(x => x.n + ' ' + x.ent.name).join(', ') === '2 Hill Giant, 3 Ogre, ' + (L[2] && L[2].ent.name === 'Shalvus Martholio' ? '0 Shalvus Martholio, ' : '') + '1 Black Pudding', L.map(x => x.n + ' ' + x.ent.name).join(', '));
+        ok('note fight: the heading each is under', L[0].sect === 'GOLDENFIELDS' && L[L.length - 1].sect === 'LATER', L.map(x => x.sect).join(','));
+        ok('note fight: no monster links — none', _notesMonstersIn('# x\n- [a page](https://example.com)\n- 6 ogres').length === 0, '');
+        if (N && !(window.dropboxSync && window.dropboxSync.isConfigured && window.dropboxSync.isConfigured())){
+          state.combatants = []; save();
+          openPanel('notes'); await sleep(200);
+          N._data = N._data || { items: [] };
+          N._data.items = (N._data.items || []).concat([{ id: 'r813_note', type: 'file', name: 'R813', parentId: null, content: txt, lineAuthors: [] }, { id: 'r813_b', type: 'file', name: 'R813b', parentId: null, content: '- 6 ogres, no link', lineAuthors: [] }]);
+          N._data.selectedId = 'r813_b'; N._view = 'local'; N._sent = false; N._editing = false; N._render(); await sleep(100);
+          ok('note fight: a note with no monster links has no button', !N._body.querySelector('[data-act="notes-fight"]'), '');
+          N._data.selectedId = 'r813_note'; N._render(); await sleep(100);
+          const btn = N._body.querySelector('[data-act="notes-fight"]');
+          ok('note fight: the button, with how many', !!btn && btn.textContent.trim() === String(L.length) && /2 Hill Giant, 3 Ogre/.test(btn.title), btn ? btn.textContent + ' ' + btn.title : 'none');
+          btn.click(); await sleep(150);
+          let modal = document.querySelector('.modal');
+          const vals = [...modal.querySelectorAll('input[type="number"]')].map(i => i.value);
+          ok('note fight: the dialog — a number for each, as the note says', vals.join(',') === L.map(x => x.n).join(','), vals.join(','));
+          modal.querySelector('#mf-m1').value = '2';
+          modal.querySelector('#modal-confirm').click(); await sleep(200);
+          const names = state.combatants.map(c => c.name.replace(/ \d+$/, ''));
+          ok('note fight: Add them — 2 hill giants, the 2 ogres asked for, a black pudding; not the spy at 0', names.length === 5 && names.filter(n => n === 'Hill Giant').length === 2 && names.filter(n => n === 'Ogre').length === 2 && names.includes('Black Pudding') && !names.includes('Shalvus Martholio'), names.join(','));
+          sktUndo(); await sleep(60);
+          ok('note fight: one Undo takes them all back', state.combatants.length === 0, state.combatants.length);
+          if (E && typeof E.addEntry === 'function'){
+            if (!E._loaded) E._load();
+            const cnt = () => (E._monsters || []).filter(m => m.name === 'Ogre').reduce((a, m) => a + (m.count || 1), 0), had = cnt();
+            N._body.querySelector('[data-act="notes-fight"]').click(); await sleep(150);
+            modal = document.querySelector('.modal');
+            modal.querySelector('#mf-into').value = 'encounter';
+            modal.querySelector('#modal-confirm').click(); await sleep(150);
+            ok('note fight: into the Encounter Builder — 3 more ogres there, none in the fight', cnt() === had + 3 && state.combatants.length === 0, had + '→' + cnt() + ' fight ' + state.combatants.length);
+          }
+          N._body.querySelector('[data-act="notes-fight"]').click(); await sleep(150);
+          document.querySelector('.modal #modal-cancel').click(); await sleep(60);
+          ok('note fight: Cancel — nothing added', state.combatants.length === 0 && !document.querySelector('.modal'), state.combatants.length);
+        }
+      } catch(e){ ok('note fight: round 813 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        document.querySelectorAll('.modal-backdrop').forEach(m => m.remove());
+        state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; save();
+        if (f0.enc == null) localStorage.removeItem('skt-enc-v1'); else localStorage.setItem('skt-enc-v1', f0.enc);
+        if (E){ if (f0.enc == null) E._monsters = []; E._loaded = false; try { E._load(); } catch(e){} }
+        if (N){ N._data = f0.d != null ? JSON.parse(f0.d) : null; N._view = f0.v; N._sent = f0.s; N._editing = false; if (f0.d != null){ try { N._save && N._save(); } catch(e){} } }
+        try { closePanel('notes'); } catch(e){}
+        panelDefs.combat?._render?.();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
