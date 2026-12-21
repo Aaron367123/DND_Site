@@ -1850,6 +1850,12 @@ function _sktGrappleDot(text){
 // sentence names the condition, or is the one right after it and speaks of
 // its target. Not a swallow's or an engulf's (that's being inside it).
 // `sentences` start at the condition's. → { parts, whose, cond } or null.
+// A save-disadvantage tag a hit left ("Disadvantage on INT saves", "…on all
+// saves"): whether it applies to a save of `ab` ('int'), and its name.
+function sktSaveDisOf(conds, ab){
+  const a = String(ab || '').slice(0, 3).toLowerCase();
+  return (conds || []).map(String).find(x => { const m = /^Disadvantage on (STR|DEX|CON|INT|WIS|CHA|all) saves$/i.exec(x); return !!m && (/^all$/i.test(m[1]) || m[1].toLowerCase() === a); }) || '';
+}
 function _sktCondDot(sentences, cond){
   if (!cond || /^grappled$/i.test(cond)) return null;
   const T = '(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)';
@@ -1895,6 +1901,13 @@ function sktOnHitCondition(desc){
     else if ((m = flatRe.exec(body))){ out = { cond: cap(m[1]) }; if (m[2]) out.escape = +m[2]; }
     // (no verb: "and the target Grappled (escape DC 13)" — Miros Xelbrin's Bear Hug)
     else if ((m = /\bthe target (grappled) \(escape DC (\d+)\)/i.exec(body))) out = { cond: 'Grappled', escape: +m[2] };
+    // (a psychic gray ooze's Pseudopod: "the target has Disadvantage on
+    // Intelligence saving throws until the end of the ooze's next turn" — its
+    // Psychic Crush is an Intelligence save; a skum's, a soul monger's: "on
+    // saving throws"): a timed tag the save rolls read, sktSaveDisOf. (Not
+    // Szass Tam's "on attack rolls and saving throws": the attacks aren't kept.)
+    else if ((m = /\b(?:the target|it) (?:has|makes|is at) disadvantage on (?:(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma|all) )?saving throws\b/i.exec(body)))
+      out = { cond: 'Disadvantage on ' + (m[1] && !/^all$/i.test(m[1]) ? AB[m[1].toLowerCase()] : 'all') + ' saves' };
     if (!out) continue;
     const when = ifM ? ifM[1].trim() : '';
     if (when && !/^the target is a creature$/i.test(when)) out.when = when;
@@ -1973,7 +1986,8 @@ function _sktCondDuration(sen, near, hasDc){
   // ("After 1 minute, it succeeds automatically": a 2024 chuul's poison)
   const mins = /\bfor (\d+) minutes?\b/i.exec(near) || /\bAfter (\d+) minutes?, (?:it|the target|the creature) succeeds automatically\b/i.exec(near), rds = /\bfor (\d+) rounds?\b/i.exec(near);
   const own = /\buntil the (end|start) of (?:its|the target['’]s|the creature['’]s|that creature['’]s) next turn\b/i.exec(sen);
-  const src = own ? null : /\buntil the (end|start) of the [a-z][a-z ,'’-]*?['’]s next turn\b/i.exec(sen);
+  // (and a plural's: "until the end of the master of souls' next turn")
+  const src = own ? null : /\buntil the (end|start) of the [a-z][a-z ,'’-]*?(?:['’]s|s['’]) next turn\b/i.exec(sen);
   if (own) out.dur = { kind: own[1].toLowerCase() + '-next' };
   else if (src) out.dur = { kind: src[1].toLowerCase() + '-next', src: true };
   else if (rds) out.dur = { kind: 'rounds', left: +rds[1] };

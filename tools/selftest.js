@@ -37112,6 +37112,54 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('otyugh: round 818 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; T._onHits = []; save(); }
     }
+    // -- Round 819: a psychic gray ooze's Pseudopod — "the target has Disadvantage on Intelligence saving throws until the end of the ooze's next turn" (and its Psychic Crush is an Intelligence save) was said and not kept. Now a timed tag on the target that the saves rolled here read (a skum's on Wisdom, a soul monger's on all of them) --
+    if (!PLAYER){
+      const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, round: state.combatRound, party: JSON.stringify(state.party) };
+      const T = panelDefs.turnview, C = panelDefs.combat, realD = sktD;
+      try {
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        const act = (n, src, an) => { const r = find(n, src), raw = r && (r._raw || r); return [].concat((raw && raw.actions) || []).find(a => a.name.startsWith(an)); };
+        const oz = sktOnHitCondition(act('Psychic Gray Ooze', 'XMM', 'Pseudopod').desc);
+        ok('save dis: the ooze’s Pseudopod — INT saves, until the end of its next turn', oz && oz.cond === 'Disadvantage on INT saves' && oz.dur && oz.dur.kind === 'end-next' && oz.dur.src, JSON.stringify(oz));
+        ok('save dis: "on saving throws" — all of them', sktOnHitCondition('Hit: 13 (4d4 + 3) piercing damage, and the target has disadvantage on saving throws until the end of the shadar-kai\'s next turn.').cond === 'Disadvantage on all saves', '');
+        ok('save dis: a plural’s turn ("the master of souls\' next turn") is its timer', (sktOnHitCondition('Hit: 4 (1d8) bludgeoning damage, and the target has disadvantage on all saving throws until the end of the master of souls\' next turn.').dur || {}).src === true, '');
+        ok('save dis: not "attack rolls and saving throws" (read as neither)', !sktOnHitCondition('Hit: 25 (3d12 + 6) Necrotic damage, and the target has Disadvantage on attack rolls and saving throws until the end of its next turn.'), '');
+        ok('save dis: which saves it reaches', sktSaveDisOf(['Prone', 'Disadvantage on INT saves'], 'int') === 'Disadvantage on INT saves' && !sktSaveDisOf(['Disadvantage on INT saves'], 'wis') && sktSaveDisOf(['Disadvantage on all saves'], 'dex') === 'Disadvantage on all saves', '');
+        // The hit, applied, on a character and on a monster; their saves; the end of the ooze's next turn.
+        const p = { id: 'pc_r819', name: 'pc_r819', cls: 'wizard', level: 5, hp: 30, hpMax: 30, ac: 12, abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, conditions: [] };
+        state.party.push(p);
+        state.combatants = [{ id: 'pc_r819', isPC: true, name: 'pc_r819', hp: 30, hpMax: 30, ac: 12, initiative: 5, conditions: [] }];
+        C.addMonster(find('Psychic Gray Ooze', 'XMM'), { quiet: true }); const o = state.combatants[1]; o.id = 'r819_o'; o.initiative = 15;
+        C.addMonster(find('Goblin', 'MM'), { quiet: true }); const g = state.combatants[2]; g.id = 'r819_g'; g.initiative = 1;
+        state.activeCombatantId = 'r819_o'; state.combatRound = 1; save();
+        openPanel('turnview'); await sleep(200);
+        const hit = async id => { T._armed = id; T._onHits = []; T._render(); await sleep(40);
+          const d0 = T._d; T._d = n => n; try { T._body.querySelector('button[data-tv="roll"]').click(); await sleep(150); } finally { T._d = d0; }
+          const ap = T._body.querySelector('button[data-tv="ohfail"]'); const txt = ap ? ap.closest('.tv-onhit').textContent : ''; if (ap){ ap.click(); await sleep(80); } return txt; };
+        const txt = await hit('pc_r819');
+        ok('save dis: the hit offers it, as written', /disadvantage on INT saves until the end of Psychic Gray Ooze’s next turn/.test(txt), txt);
+        const who = id => state.combatants.find(c => c.id === id);
+        ok('save dis: and says so — "has disadvantage on INT saves"', /pc_r819<\/strong> has disadvantage on INT saves/.test(T._result || ''), T._result);
+        ok('save dis: applied, timed on the ooze’s turn', (who('pc_r819').conditions || []).includes('Disadvantage on INT saves') && ((who('pc_r819').condTimers || {})['Disadvantage on INT saves'] || {}).by === 'r819_o', JSON.stringify([who('pc_r819').conditions, who('pc_r819').condTimers]));
+        // (the same on a monster: its one attack is spent, so the tag as the hit leaves it)
+        Object.assign(who('r819_g'), { conditions: ['Disadvantage on INT saves'], condTimers: JSON.parse(JSON.stringify(who('pc_r819').condTimers)) }); save();
+        let seq = [17, 4], n = 0; sktD = () => seq[n++ % 2];
+        const fx = csRollEffects(state.party.find(x => x.id === 'pc_r819'), 'save:int');
+        ok('save dis: the character’s INT save (the sheet’s, the phone’s) — at disadvantage, the ooze named', fx.dis.includes('Psychic Gray Ooze’s hit') && !csRollEffects(state.party.find(x => x.id === 'pc_r819'), 'save:wis').dis.length, JSON.stringify(fx.dis));
+        n = 0; const rp = C.rollSave(who('pc_r819'), 'int', 12);
+        ok('save dis: rolled here — the lower die', rp.nat === 4 && /disadvantage/.test(rp.detail), JSON.stringify(rp));
+        n = 0; const rg = C.rollSave(who('r819_g'), 'int', 12);
+        ok('save dis: a monster’s too', rg.nat === 4 && /Psychic Gray Ooze’s hit/.test(rg.detail), JSON.stringify(rg));
+        n = 0; const rw = C.rollSave(who('r819_g'), 'wis', 12);
+        ok('save dis: not its WIS save', rw.nat === 17, JSON.stringify(rw));
+        sktD = realD;
+        for (let k = 0; k < 3; k++){ C._nextTurn(); await sleep(30); }
+        ok('save dis: still on until the ooze’s next turn ends', (who('pc_r819').conditions || []).includes('Disadvantage on INT saves') && state.activeCombatantId === 'r819_o', state.activeCombatantId + ' ' + JSON.stringify(who('pc_r819').conditions));
+        C._nextTurn(); await sleep(30);
+        ok('save dis: gone when it ends', !(who('pc_r819').conditions || []).length && !(who('r819_g').conditions || []).length, JSON.stringify([who('pc_r819').conditions, who('r819_g').conditions]));
+      } catch(e){ ok('save dis: round 819 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { sktD = realD; state.combatants = JSON.parse(f0.combatants); state.party = JSON.parse(f0.party); state.activeCombatantId = f0.active; state.combatRound = f0.round; T._onHits = []; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

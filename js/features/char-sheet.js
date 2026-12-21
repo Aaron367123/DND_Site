@@ -784,6 +784,8 @@ function csRollEffects(pc, kind){
   if (cr && has('frightened') && (isAtk || isCheck)) dis.push('frightened');
   if (cr) ['blinded', 'prone', 'restrained'].forEach(c => { if (has(c) && isAtk) dis.push(c); });
   if (cr && has('restrained') && save === 'dex') dis.push('restrained');
+  // (a hit's "Disadvantage on Intelligence saving throws until…": a psychic gray ooze's)
+  if (save && typeof sktSaveDisOf === 'function'){ const sd = sktSaveDisOf(_csConditions(pc), save); if (sd){ const co = (state.combatants || []).find(x => x.id === pc.id), tm = co && (co.condTimers || {})[sd]; dis.push(tm && tm.byName ? tm.byName + '’s hit' : sd); } }
   if (cr && has('invisible') && isAtk) adv.push('invisible');
   // 2024: Invisible rolls initiative with advantage, Incapacitated with disadvantage.
   if (cr && kind === 'init' && ed !== '2014'){

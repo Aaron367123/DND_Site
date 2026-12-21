@@ -3002,6 +3002,7 @@ registerPanel('combat',{
         if (ab === 'str' || ab === 'dex') auto = ['paralyzed', 'stunned', 'unconscious', 'petrified'].find(has) || '';
         if (ab === 'dex' && has('restrained')) dis.push('restrained');
       }
+      { const sd = typeof sktSaveDisOf === 'function' ? sktSaveDisOf(c && c.conditions, ab) : ''; if (sd){ const tm = (c.condTimers || {})[sd]; dis.push(tm && tm.byName ? tm.byName + '’s hit' : sd); } }
       if (opts && opts.spell && this._hasTrait(c, /^Magic Resistance\b/i)) adv.push('Magic Resistance');
       // Against Turn Undead (opts.turn): Turn Resistance's advantage, Turn
       // Immunity's nothing — its own, or a death knight's or a ghast's nearby.

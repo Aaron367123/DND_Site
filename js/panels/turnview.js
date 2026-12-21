@@ -6229,7 +6229,8 @@ registerPanel('turnview', {
     // Forced movement (Thunderous Smite, Pushing Attack, an Open Hand push):
     // the token moved on the map. It was only said.
     if (oh.swallow) return oh.swallow.verb || 'swallowed';
-    const cd = String(oh.cond || '').toLowerCase(), pu = oh.push ? 'pushed ' + oh.push + ' ft away' : '';
+    // ("disadvantage on INT saves": the ability as it's written)
+    const cd = String(oh.cond || '').replace(/^[A-Z][a-z]/, w => w.toLowerCase()).replace(/^(?!disadvantage on )(.*)$/, w => w.toLowerCase()), pu = oh.push ? 'pushed ' + oh.push + ' ft away' : '';
     const og = oh.ongoing ? oh.ongoing.label : '', at = oh.attach ? 'latched on' : '';
     return [pu, cd, og, at].filter(Boolean).join(' and ');
   },
@@ -6545,6 +6546,8 @@ registerPanel('turnview', {
     const got = [x.cond].concat(x.also ? [x.also] : []).filter(n => n && !immune.includes(n));
     const condTxt = !x.cond ? '' : fail && immune.length ? (got.length ? 'is ' + esc(got.join(' and ').toLowerCase()) + ' but ' : '') + 'can’t be ' + esc(immune.join(' or ').toLowerCase()) + (C0._condImmune(t, immune[0]) !== 'immune' ? ' (' + esc(C0._condImmune(t, immune[0])) + ')' : '')
       : x.swallow && t.swallowedBy ? 'is ' + (t.swallowedBy.verb || 'swallowed') + (t.swallowedBy.blinded ? ' — blinded and restrained' : ' — restrained')
+      // ("has disadvantage on INT saves": a psychic gray ooze's Pseudopod)
+      : /^Disadvantage on /.test(x.cond) ? 'has ' + esc(x.cond.replace(/^D/, 'd'))
       : 'is ' + esc(x.cond.toLowerCase()) + (x.also ? ' and ' + esc(x.also.toLowerCase()) : '');
     const ogTxt = [fail && x.ongoing && t.ongoing && t.ongoing[x.ongoing.key] ? 'is ' + esc(x.ongoing.label) + ' — ' + esc(x.ongoing.parts.map(p => (String(p.dice) === String(p.avg) ? p.avg : p.dice) + ' ' + p.type).join(' + ')) + ' at the start of each of its turns' : '',
       fail && x.attach && t.ongoing && t.ongoing['att:' + x.srcId] ? 'has ' + esc(x.srcName) + ' attached' + (x.attach.parts.length ? ' — ' + esc(x.attach.parts.map(p => (String(p.dice) === String(p.avg) ? p.avg : p.dice) + ' ' + (p.type || 'hit points')).join(' + ')) + ' at the start of each of its turns' : '') : ''].filter(Boolean).join(' and ');
