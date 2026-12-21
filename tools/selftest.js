@@ -37057,6 +37057,27 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('group conditions: round 816 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { document.querySelectorAll('.ctx-menu').forEach(m => m.remove()); state.combatants = JSON.parse(f0.combatants); state.settings.combatGroupSimilar = f0.group; save(); C._render(); }
     }
+    // -- Round 817: with "Group identical monsters" on, Roll initiative rolls once for each group — the rules' one roll for a group of identical creatures, and what the group card says ("act together"). Twenty goblins were twenty rolls, strewn through the order under one card --
+    if (!PLAYER){
+      const C = panelDefs.combat, f0 = { combatants: JSON.stringify(state.combatants), group: state.settings.combatGroupSimilar }, realD = sktD;
+      try {
+        state.combatants = [];
+        const f = n => _5eData.find(d => d.cat === 'monster' && d.name === n && d._source === 'MM');
+        for (let k = 0; k < 4; k++) C.addMonster(f('Goblin'), { quiet: true });
+        for (let k = 0; k < 2; k++) C.addMonster(f('Ogre'), { quiet: true });
+        state.combatants[3] = Object.assign({}, state.combatants[3], { surprised: true });
+        let seq = [3, 17, 9, 12, 5, 14, 8, 11, 2, 19], n = 0; sktD = () => seq[n++ % seq.length];
+        state.settings.combatGroupSimilar = true; C._rollInitiative();
+        const g = state.combatants.slice(0, 3).map(c => c.initiative), o = state.combatants.slice(4).map(c => c.initiative), gb = state.combatants[0].initBonus || 0;
+        ok('group init: the goblins roll once — all three the same', g[0] === g[1] && g[1] === g[2] && g[0] === 3 + gb, g.join(',') + ' bonus ' + gb);
+        ok('group init: the ogres roll their own once', o[0] === o[1] && o[0] !== g[0], o.join(','));
+        ok('group init: a surprised goblin rolls on its own (at disadvantage)', state.combatants[3].initiative !== g[0] && state.combatants[3].initiative === Math.min(17, 9) + gb, state.combatants[3].initiative);
+        ok('group init: one die each — 1 goblins, 2 the surprised one, 1 ogres', n === 4, n);
+        n = 0; state.settings.combatGroupSimilar = false; C._rollInitiative();
+        ok('group init: grouping off — each rolls its own', n === 7 && new Set(state.combatants.slice(0, 3).map(c => c.initiative)).size === 3, n + ' ' + state.combatants.map(c => c.initiative).join(','));
+      } catch(e){ ok('group init: round 817 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { sktD = realD; state.combatants = JSON.parse(f0.combatants); state.settings.combatGroupSimilar = f0.group; save(); C._render(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

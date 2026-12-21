@@ -2231,6 +2231,12 @@ registerPanel('combat',{
   _rollInitiative(){
     if (!state.combatants.length){ showToast('No combatants yet'); return; }
     let rolled = 0;
+    // With "Group identical monsters" on, one roll for each group, as the
+    // rules have it ("the DM makes one roll for an entire group of identical
+    // creatures") and as its card says: they act together. Twenty goblins
+    // were twenty rolls, strewn through the order under one card. (A member
+    // rolling differently — surprised, invisible — rolls on its own.)
+    const together = !!(state.settings && state.settings.combatGroupSimilar), shared = {};
     state.combatants.forEach((c, i) => {
       if (c.isPC) return;
       const bonus = c.initBonus || 0;
@@ -2238,8 +2244,13 @@ registerPanel('combat',{
       // in the 2024 rules an Invisible creature (advantage) or an
       // Incapacitated one (disadvantage).
       const mode = sktInitCondMode(c.initMode, (c.conditions || []).concat(c.surprised ? ['surprised'] : []), (state.settings && state.settings.builderEdition) || '2024');
-      const a = sktD(20), b2 = mode ? sktD(20) : a;
-      const d20 = mode === 'adv' ? Math.max(a, b2) : mode === 'dis' ? Math.min(a, b2) : a;
+      const key = together && c.baseName ? c.baseName + '|' + (c._source || '') + '|' + bonus + '|' + (mode || '') : null;
+      let d20 = key && shared[key];
+      if (!d20){
+        const a = sktD(20), b2 = mode ? sktD(20) : a;
+        d20 = mode === 'adv' ? Math.max(a, b2) : mode === 'dis' ? Math.min(a, b2) : a;
+        if (key) shared[key] = d20;
+      }
       state.combatants[i] = {...c, initiative: d20 + bonus};
       rolled++;
     });
