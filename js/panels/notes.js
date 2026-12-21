@@ -128,11 +128,13 @@ function _notesMdLine(line, num){
   // ("[ogres](https://5e.tools/bestiary.html#ogre_mm)", as the DM's session
   // notes have them) opens its stat block here, with + Add to combat; any
   // other opens in a new tab. All of them showed as typed.
-  h = h.replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s"]+)\)/g, (_m, text, url) => {
+  h = h.replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s"]+)\)/g, (_m, text, url, at, all) => {
     const mon = /^https?:\/\/(?:www\.)?5e\.tools\/bestiary\.html#([^_&]+)_([a-z0-9]+)/i.exec(url.replace(/&amp;/g, '&'));
     if (mon){
       let nm = mon[1]; try { nm = decodeURIComponent(nm); } catch(e){}
-      return hold('<a class="note-mon-link" data-mon="' + nm.replace(/"/g, '&quot;') + '" data-src="' + mon[2].toUpperCase() + '" href="' + url + '" title="' + nm.replace(/"/g, '&quot;') + ': its stat block">' + text + '</a>');
+      // ("6 [ogres](…)": its stat block adds six)
+      const cnt = /(?:^|[^\w.])(\d{1,2})\s+$/.exec(all.slice(0, at));
+      return hold('<a class="note-mon-link" data-mon="' + nm.replace(/"/g, '&quot;') + '" data-src="' + mon[2].toUpperCase() + '"' + (cnt && +cnt[1] > 1 ? ' data-n="' + (+cnt[1]) + '"' : '') + ' href="' + url + '" title="' + nm.replace(/"/g, '&quot;') + ': its stat block">' + text + '</a>');
     }
     return hold('<a class="note-ext-link" href="' + url + '" target="_blank" rel="noopener noreferrer">' + text + '</a>');
   });
@@ -1499,7 +1501,7 @@ registerPanel('notes', {
       const ent = document.body.classList.contains('player-mode') ? null : _notesMonsterEntry(a.dataset.mon, a.dataset.src);
       if (!ent || typeof popOutDetail !== 'function'){ a.target = '_blank'; a.rel = 'noopener noreferrer'; return; }
       e.preventDefault(); e.stopPropagation();
-      popOutDetail(ent);
+      popOutDetail(ent, { count: +a.dataset.n || 1 });
     }));
     b.querySelectorAll('.note-ext-link').forEach(a => a.addEventListener('click', e => e.stopPropagation()));
 

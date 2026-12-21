@@ -1324,14 +1324,18 @@ function buildDetailBody(d) {
 
 // Build the full detail card HTML (header + meta + image + body + action buttons).
 // idSuffix lets multiple instances coexist (search popup vs popped-out windows).
-function buildDetailCard(d, idSuffix) {
+// n: how many the buttons add ("6 ogres" in the DM's notes: + Add 6 to
+// combat, and + Add 1 beside it).
+function buildDetailCard(d, idSuffix, n) {
   const isMonster=d.cat==='monster', isCond=d.cat==='condition', isParty=d.cat==='party';
+  n = isMonster && +n > 1 ? Math.min(50, Math.floor(+n)) : 1;
   const srcBadge = d._source ? `<span style="font-size:var(--fs-2xs);color:var(--text-dim);padding:1px 5px;background:var(--panel-3);border-radius:3px">${esc(_formatSource(d._source))}</span>` : '';
   let actionsHtml = '';
   if (!isParty) {
     actionsHtml = '<div class="detail-actions">';
-    if(isMonster) actionsHtml+=`<button class="btn small primary" id="det-add-monster${idSuffix}">+ Add to combat</button>`;
-    if(isMonster && !document.body.classList.contains('player-mode')) actionsHtml+=`<button class="btn small" id="det-add-enc${idSuffix}" title="Into the encounter being built in the Encounter Builder">+ Add to encounter</button>`;
+    if(isMonster) actionsHtml+=`<button class="btn small primary" id="det-add-monster${idSuffix}" data-n="${n}">+ Add ${n > 1 ? n + ' ' : ''}to combat</button>`;
+    if(isMonster && n > 1) actionsHtml+=`<button class="btn small" id="det-add-one${idSuffix}" title="Just one">+ Add 1</button>`;
+    if(isMonster && !document.body.classList.contains('player-mode')) actionsHtml+=`<button class="btn small" id="det-add-enc${idSuffix}" data-n="${n}" title="Into the encounter being built in the Encounter Builder">+ Add ${n > 1 ? n + ' ' : ''}to encounter</button>`;
     if(isCond)    actionsHtml+=`<button class="btn small primary" id="det-apply-cond${idSuffix}">+ Apply to active combatant</button>`;
     actionsHtml += '</div>';
   }
@@ -1359,14 +1363,26 @@ function _sourceFootHtml(d) {
 // Wire the action buttons inside a detail card. onAfterAction is called once
 // the action succeeds (closes the search popup, but leaves popouts open).
 function wireDetailActions(d, root, idSuffix, onAfterAction) {
-  root.querySelector('#det-add-monster'+idSuffix)?.addEventListener('click',()=>{
+  root.querySelector('#det-add-monster'+idSuffix)?.addEventListener('click',e=>{
+    const n = Math.max(1, +e.currentTarget.dataset.n || 1);
+    if (n === 1) panelDefs.combat.addMonster(d);
+    else {
+      // Several as one: one toast, one Undo for all of them and their tokens.
+      const go = () => { for (let i = 0; i < n; i++) panelDefs.combat.addMonster(d, { quiet: true }); };
+      if (typeof sktUndoable === 'function') sktUndoable(`Added ${n} × ${d.name}`, go, { keys: ['skt-combat-v1', 'skt-party-v1', 'skt-battlemap-v1'] });
+      else { go(); if (typeof showToast === 'function') showToast(`Added ${n} × ${d.name}`); }
+    }
+    onAfterAction?.();
+  });
+  root.querySelector('#det-add-one'+idSuffix)?.addEventListener('click',()=>{
     panelDefs.combat.addMonster(d);
     onAfterAction?.();
   });
   // (the search closes as after Add to combat; a popped-out stat block stays,
   // to add another)
   root.querySelector('#det-add-enc'+idSuffix)?.addEventListener('click',()=>{
-    if (panelDefs.encounter && typeof panelDefs.encounter.addEntry === 'function') panelDefs.encounter.addEntry(d, 1);
+    const n = Math.max(1, +(root.querySelector('#det-add-enc'+idSuffix) || {dataset:{}}).dataset.n || 1);
+    if (panelDefs.encounter && typeof panelDefs.encounter.addEntry === 'function') panelDefs.encounter.addEntry(d, n);
     onAfterAction?.();
   });
   root.querySelector('#det-apply-cond'+idSuffix)?.addEventListener('click',()=>{
@@ -1376,14 +1392,14 @@ function wireDetailActions(d, root, idSuffix, onAfterAction) {
 
 const _detailIcon = {monster:'⚔', spell:'✦', item:'📿', condition:'⚡', feat:'⭐', party:'☻'};
 
-function popOutDetail(d) {
+function popOutDetail(d, opts) {
   const win = createFloatingWindow({
     title: d.name,
     icon: _detailIcon[d.cat] || '◇',
     w: 380, h: 500,
   });
   const suffix = '-pop-' + uid();
-  win.body.innerHTML = buildDetailCard(d, suffix);
+  win.body.innerHTML = buildDetailCard(d, suffix, opts && opts.count);
   win.body.style.padding = '12px';
   win.body.style.overflowY = 'auto';
   wireDetailActions(d, win.body, suffix, null /* keep popout open after action */);

@@ -36862,6 +36862,50 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         try { closePanel('notes'); } catch(e){}
       }
     }
+    // -- Round 812: "6 [ogres](5e.tools…)" in the DM's notes opens the ogre's stat block with "+ Add 6 to combat" (one Undo for all six), "+ Add 1" and "+ Add 6 to encounter" — the stat block added one at a time, and Session 21 has 2 hill giants, 6 ogres, 6 bugbears and 20 goblins --
+    if (!PLAYER){
+      const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, enc: localStorage.getItem('skt-enc-v1') };
+      const E = panelDefs.encounter;
+      try {
+        const H = l => { const d = document.createElement('div'); d.innerHTML = _notesMdLine(l); return d.querySelector('a.note-mon-link'); };
+        ok('notes count: "6 [ogres]" — six', (H('\t- 6 [ogres](https://5e.tools/bestiary.html#ogre_mm), 3 of them fitted with goblin huckers') || {}).dataset?.n === '6', '');
+        ok('notes count: "20 [goblins]" — twenty; "2 [hill giants]" — two', H('- 20 [goblins](https://5e.tools/bestiary.html#goblin_mm)').dataset.n === '20' && H('2 [hill giants](https://5e.tools/bestiary.html#hill%20giant_mm)').dataset.n === '2', '');
+        ok('notes count: no number, or one — no count', !H('- [Shalvus Martholio](https://5e.tools/bestiary.html#shalvus%20martholio_skt)').dataset.n && !H('1 [ogre](https://5e.tools/bestiary.html#ogre_mm)').dataset.n && !H('v1.6 [ogre](https://5e.tools/bestiary.html#ogre_mm)').dataset.n, '');
+        const ogre = _notesMonsterEntry('ogre', 'MM');
+        state.combatants = []; save();
+        const win0 = document.querySelectorAll('[id^="det-add-monster-pop"]').length;
+        popOutDetail(ogre, { count: 3 }); await sleep(100);
+        const pops = [...document.querySelectorAll('[id^="det-add-monster-pop"]')], add = pops[pops.length - 1], win = add.closest('.window');
+        const labels = [...win.querySelectorAll('.detail-actions button')].map(b => b.textContent.trim());
+        ok('notes count: the stat block — + Add 3 to combat, + Add 1, + Add 3 to encounter', labels.join('|') === '+ Add 3 to combat|+ Add 1|+ Add 3 to encounter', labels.join('|'));
+        add.click(); await sleep(100);
+        ok('notes count: + Add 3 to combat — three ogres', state.combatants.length === 3 && state.combatants.every(c => /^Ogre \d$/.test(c.name)), JSON.stringify(state.combatants.map(c => c.name)));
+        sktUndo(); await sleep(60);
+        ok('notes count: one Undo takes all three back', state.combatants.length === 0, state.combatants.length);
+        win.querySelector('[id^="det-add-one"]').click(); await sleep(60);
+        ok('notes count: + Add 1 — one', state.combatants.length === 1, state.combatants.length);
+        if (E && typeof E.addEntry === 'function'){
+          if (!E._loaded) E._load();
+          const had = ((E._monsters || []).find(m => m.name === 'Ogre' && (m._source || null) === (ogre._source || null)) || {}).count || 0;
+          win.querySelector('[id^="det-add-enc"]').click(); await sleep(60);
+          const now = ((E._monsters || []).find(m => m.name === 'Ogre' && (m._source || null) === (ogre._source || null)) || {}).count || 0;
+          ok('notes count: + Add 3 to encounter — three more in the builder', now === had + 3, had + '→' + now);
+        }
+        const x = win.querySelector('[data-wact="close"]'); if (x) x.click();
+        // A stat block opened anywhere else: one, as before.
+        popOutDetail(ogre); await sleep(60);
+        const p2 = [...document.querySelectorAll('[id^="det-add-monster-pop"]')].pop(), w2 = p2.closest('.window');
+        ok('notes count: elsewhere — + Add to combat, no + Add 1', p2.textContent.trim() === '+ Add to combat' && !w2.querySelector('[id^="det-add-one"]'), p2.textContent);
+        const x2 = w2.querySelector('[data-wact="close"]'); if (x2) x2.click();
+        ok('notes count: the windows closed', document.querySelectorAll('[id^="det-add-monster-pop"]').length === win0, '');
+      } catch(e){ ok('notes count: round 812 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; save();
+        if (f0.enc == null) localStorage.removeItem('skt-enc-v1'); else localStorage.setItem('skt-enc-v1', f0.enc);
+        if (E){ if (f0.enc == null) E._monsters = []; E._loaded = false; try { E._load(); } catch(e){} }
+        panelDefs.combat?._render?.();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
