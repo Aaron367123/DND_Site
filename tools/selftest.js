@@ -36977,6 +36977,54 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('group rows: round 814 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.combatants = JSON.parse(f0.combatants); state.settings.combatGroupSimilar = f0.group; save(); C._render(); }
     }
+    // -- Round 815: a crowd from a note offers grouping — "Group identical monsters" in the dialog, ticked from 8, set only when they go into the fight (34 at Goldenfields were 34 full cards) --
+    if (!PLAYER){
+      const N = panelDefs.notes;
+      const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, group: state.settings.combatGroupSimilar, d: N && N._data ? JSON.stringify(N._data) : null, v: N && N._view, s: N && N._sent };
+      const big = '- 2 [hill giants](https://5e.tools/bestiary.html#hill%20giant_mm)\n- 6 [ogres](https://5e.tools/bestiary.html#ogre_mm)', small = '- 2 [ogres](https://5e.tools/bestiary.html#ogre_mm)', lone = '- an [ogre](https://5e.tools/bestiary.html#ogre_mm)';
+      try {
+        if (N && !(window.dropboxSync && window.dropboxSync.isConfigured && window.dropboxSync.isConfigured())){
+          state.combatants = []; state.settings.combatGroupSimilar = false; save();
+          openPanel('notes'); await sleep(200);
+          N._data = N._data || { items: [] };
+          N._data.items = (N._data.items || []).concat([['r815_big', big], ['r815_small', small], ['r815_lone', lone]].map(([id, c]) => ({ id, type: 'file', name: id, parentId: null, content: c, lineAuthors: [] })));
+          N._view = 'local'; N._sent = false; N._editing = false;
+          const open = async id => { N._data.selectedId = id; N._render(); await sleep(100); N._body.querySelector('[data-act="notes-fight"]').click(); await sleep(150); return document.querySelector('.modal'); };
+          let m = await open('r815_big'), cb = m.querySelector('#mf-group');
+          ok('note crowd: 8 monsters — Group identical monsters, ticked', !!cb && cb.checked, cb ? 'unticked' : 'none');
+          m.querySelector('#modal-confirm').click(); await sleep(200);
+          ok('note crowd: into the fight — grouping on, one card each kind', state.settings.combatGroupSimilar === true && state.combatants.length === 8 && panelDefs.combat._body.querySelectorAll('.combatant-card.group').length === 2, state.settings.combatGroupSimilar + ' ' + state.combatants.length);
+          state.combatants = []; save();
+          m = await open('r815_big');
+          ok('note crowd: grouping already on — not offered', !m.querySelector('#mf-group'), '');
+          m.querySelector('#modal-cancel').click(); await sleep(60);
+          state.settings.combatGroupSimilar = false; save();
+          m = await open('r815_small'); cb = m.querySelector('#mf-group');
+          ok('note crowd: 2 ogres — offered, not ticked', !!cb && !cb.checked, cb ? 'ticked' : 'none');
+          m.querySelector('#modal-confirm').click(); await sleep(200);
+          ok('note crowd: left unticked — grouping stays off', state.settings.combatGroupSimilar === false && state.combatants.length === 2, state.settings.combatGroupSimilar + ' ' + state.combatants.length);
+          state.combatants = []; save();
+          m = await open('r815_lone');
+          ok('note crowd: one ogre — not offered', !m.querySelector('#mf-group'), '');
+          m.querySelector('#modal-cancel').click(); await sleep(60);
+          if (panelDefs.encounter && typeof panelDefs.encounter.addEntry === 'function'){
+            const e0 = localStorage.getItem('skt-enc-v1');
+            m = await open('r815_big'); m.querySelector('#mf-into').value = 'encounter';
+            m.querySelector('#modal-confirm').click(); await sleep(150);
+            ok('note crowd: into the Encounter Builder — the setting untouched', state.settings.combatGroupSimilar === false, state.settings.combatGroupSimilar);
+            if (e0 == null) localStorage.removeItem('skt-enc-v1'); else localStorage.setItem('skt-enc-v1', e0);
+            panelDefs.encounter._loaded = false; try { panelDefs.encounter._load(); } catch(e){}
+          }
+        }
+      } catch(e){ ok('note crowd: round 815 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        document.querySelectorAll('.modal-backdrop').forEach(m => m.remove());
+        state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.settings.combatGroupSimilar = f0.group; save();
+        if (N){ N._data = f0.d != null ? JSON.parse(f0.d) : null; N._view = f0.v; N._sent = f0.s; N._editing = false; if (f0.d != null){ try { N._save && N._save(); } catch(e){} } }
+        try { closePanel('notes'); } catch(e){}
+        panelDefs.combat?._render?.();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

@@ -941,6 +941,13 @@ registerPanel('notes', {
       label: esc(x.ent.name) + ' <span class="dim">(' + esc(x.ent._source || x.src) + (x.sect ? ' · ' + esc(x.sect) : '') + ')</span>' }));
     const enc = panelDefs.encounter && typeof panelDefs.encounter.addEntry === 'function';
     if (enc) fields.push({ id: 'into', type: 'select', label: 'Into', value: 'combat', options: [{ value: 'combat', label: 'The fight (Combat Tracker)' }, { value: 'encounter', label: 'The Encounter Builder' }] });
+    // 34 monsters were 34 full cards in the tracker: grouping makes one card
+    // a kind, a row each. Offered when it's off and the note has a crowd
+    // (ticked from 8), and set only when they go into the fight.
+    const grouped = !!(state.settings && state.settings.combatGroupSimilar);
+    const crowd = L.reduce((a, x) => a + (x.n || 0), 0);
+    if (!grouped && L.some(x => x.n > 1)) fields.push({ id: 'group', type: 'checkbox', value: crowd >= 8,
+      label: 'Group identical monsters — one card each kind' });
     const r = await showModal('Monsters in ' + (file.name || 'this note'), fields, 'Add them');
     if (!r) return;
     const pick = L.map((x, i) => ({ ent: x.ent, n: Math.max(0, Math.min(50, Math.floor(+r['m' + i] || 0))) })).filter(x => x.n > 0);
@@ -952,6 +959,7 @@ registerPanel('notes', {
       return;
     }
     const C = panelDefs.combat; if (!C || typeof C.addMonster !== 'function') return;
+    if (r.group && !grouped){ state.settings.combatGroupSimilar = true; save(); }
     const go = () => pick.forEach(x => { for (let k = 0; k < x.n; k++) C.addMonster(x.ent, { quiet: true }); });
     if (typeof sktUndoable === 'function') sktUndoable('Added ' + total + ': ' + what, go, { keys: ['skt-combat-v1', 'skt-party-v1', 'skt-battlemap-v1'] });
     else { go(); if (typeof showToast === 'function') showToast('Added ' + total + ': ' + what); }
