@@ -36819,6 +36819,49 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         panelDefs.combat?._render?.(); panelDefs.party?._render?.();
       }
     }
+    // -- Round 810: notes written in Obsidian render — a bullet indented by a tab ("	- The lowly goblin warrior…", every sub-bullet of the DM's session 19 and 21 notes, showed as typed), #### to ###### headings, [links](https://…), and a 5e.tools monster link opens its stat block here --
+    if (!PLAYER){
+      const N = panelDefs.notes, d0 = N && N._data ? JSON.stringify(N._data) : null, v0 = N && N._view;
+      try {
+        const H = l => { const d = document.createElement('div'); d.innerHTML = _notesMdLine(l); return d; };
+        const tab = H('\t- The lowly goblin warrior');
+        ok('notes md: a tab-indented bullet is a sub-bullet', !!tab.querySelector('ul.md-li-indent-1 li') && tab.textContent === 'The lowly goblin warrior', tab.innerHTML);
+        ok('notes md: two tabs, a level deeper; one space, a sub-bullet', !!H('\t\t- x').querySelector('ul.md-li-indent-2') && !!H(' - x').querySelector('ul.md-li-indent-1'), H('\t\t- x').innerHTML + ' | ' + H(' - x').innerHTML);
+        ok('notes md: spaces as before — two a level, four two', !!H('  - x').querySelector('ul.md-li-indent-1') && !!H('    - x').querySelector('ul.md-li-indent-2') && !!H('- x').querySelector('ul:not([class]) li'), H('  - x').innerHTML);
+        ok('notes md: #### to ###### are headings', H('#### BARGEWRIGHT').querySelector('h4')?.textContent === 'BARGEWRIGHT' && H('##### PLOT OVERVIEW').querySelector('h5')?.textContent === 'PLOT OVERVIEW' && !!H('###### x').querySelector('h6') && !!H('### x').querySelector('h3'), H('##### PLOT OVERVIEW').innerHTML);
+        const ln = H('\t- 6 [ogres](https://5e.tools/bestiary.html#ogre_mm), 3 of them fitted with goblin huckers');
+        const a = ln.querySelector('a.note-mon-link');
+        ok('notes md: a 5e.tools monster link — the name and book, the words kept', !!a && a.dataset.mon === 'ogre' && a.dataset.src === 'MM' && a.textContent === 'ogres' && ln.textContent === '6 ogres, 3 of them fitted with goblin huckers', ln.innerHTML);
+        const a2 = H('2 [hill giants](https://5e.tools/bestiary.html#hill%20giant_mm)').querySelector('a.note-mon-link');
+        ok('notes md: an encoded name — "hill giant"', !!a2 && a2.dataset.mon === 'hill giant', a2 ? a2.outerHTML : '');
+        const x = H('see [the wiki](https://example.com/a_b_c?x=1&y=2) and **bold**');
+        const xa = x.querySelector('a.note-ext-link');
+        ok('notes md: any other link opens in a new tab, its underscores kept', !!xa && xa.getAttribute('href') === 'https://example.com/a_b_c?x=1&y=2' && xa.target === '_blank' && /noopener/.test(xa.rel) && xa.textContent === 'the wiki' && !!x.querySelector('strong'), x.innerHTML);
+        ok('notes md: a [[wiki link]] as before', !!H('[[Session 21]]').querySelector('.note-wiki-link'), '');
+        ok('notes md: the monster found in the books — by book, else by name', (_notesMonsterEntry('ogre', 'MM') || {}).name === 'Ogre' && (_notesMonsterEntry('hill giant', 'XYZ') || {}).name === 'Hill Giant' && !_notesMonsterEntry('no such thing', 'MM')
+          && (_notesMonsterEntry('black pudding', 'XMM') || {})._source === 'XMM' && (_notesMonsterEntry('black pudding', 'MM') || {})._source === 'MM', (_notesMonsterEntry('black pudding', 'XMM') || {})._source + '/' + (_notesMonsterEntry('black pudding', 'MM') || {})._source);
+        // In the window: a click opens the stat block, not the editor.
+        if (N && !(window.dropboxSync && window.dropboxSync.isConfigured && window.dropboxSync.isConfigured())){
+          openPanel('notes'); await sleep(200);
+          N._data = N._data || { items: [] };
+          N._data.items = (N._data.items || []).concat([{ id: 'r810_note', type: 'file', name: 'R810', parentId: null, content: '- monsters:\n\t- 6 [ogres](https://5e.tools/bestiary.html#ogre_mm)', lineAuthors: [] }]);
+          N._data.selectedId = 'r810_note'; N._view = 'local'; N._editing = false; N._render(); await sleep(150);
+          const before = document.querySelectorAll('[id^="det-add-monster-pop"]').length;
+          const link = N._body.querySelector('#note-edit-area .note-mon-link');
+          ok('notes: the link in the note', !!link && !!link.closest('ul.md-li-indent-1'), N._body.querySelector('#note-edit-area') ? N._body.querySelector('#note-edit-area').innerHTML.slice(0, 300) : 'no area');
+          if (link){ link.click(); await sleep(250); }
+          const pops = [...document.querySelectorAll('[id^="det-add-monster-pop"]')];
+          ok('notes: a click — the ogre\u2019s stat block, + Add to combat; not the editor', pops.length === before + 1 && !N._editing, pops.length + ' editing ' + N._editing);
+          pops.slice(before).forEach(b => { const w = b.closest('.window'); const x2 = w && w.querySelector('[data-wact="close"]'); if (x2) x2.click(); });
+          await sleep(100);
+          ok('notes: the stat block closes again', document.querySelectorAll('[id^="det-add-monster-pop"]').length === before, '');
+        }
+      } catch(e){ ok('notes md: round 810 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        if (N){ N._data = d0 != null ? JSON.parse(d0) : null; N._view = v0; N._editing = false; if (d0 != null){ try { N._save && N._save(); } catch(e){} } }
+        try { closePanel('notes'); } catch(e){}
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

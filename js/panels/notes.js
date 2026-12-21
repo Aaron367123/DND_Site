@@ -94,7 +94,10 @@ function _notesUpdateLineAuthors(oldContent, oldAuthors, newContent, myId){
 function _notesMdLine(line, num){
   let h = line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   let block=null;
-  if(/^### (.+)$/.test(h))      { block='h3'; h=h.replace(/^### /,''); }
+  // (#### to ######, as Obsidian writes them: the DM's "##### PLOT
+  // OVERVIEW" showed its hashes)
+  if(/^#{4,6} (.+)$/.test(h))   { block='h' + /^#+/.exec(h)[0].length; h=h.replace(/^#+ /,''); }
+  else if(/^### (.+)$/.test(h)) { block='h3'; h=h.replace(/^### /,''); }
   else if(/^## (.+)$/.test(h))  { block='h2'; h=h.replace(/^## /,''); }
   else if(/^# (.+)$/.test(h))   { block='h1'; h=h.replace(/^# /,''); }
   // (escaped above, so its ">" reads "&gt;" here: the toolbar's Quote
@@ -103,9 +106,13 @@ function _notesMdLine(line, num){
   else if(/^---+$/.test(h))     return '<hr>';
   else if(/^[-*] (.+)$/.test(h))     { block='li';  h=h.replace(/^[-*] /,''); }
   else if(/^\d+\.\s(.+)$/.test(h))   { block='oli'; h=h.replace(/^\d+\.\s/,''); }
-  else if(/^(\s{2,})[-*] (.+)$/.test(h)){
-    const m = h.match(/^(\s+)[-*] (.+)$/);
-    const depth = Math.min(4, Math.floor(m[1].length/2));
+  // A bullet under a bullet: indented by a tab (Obsidian's, every one in
+  // the DM's session 19 and 21 notes, which showed "	- The lowly goblin…"
+  // as typed) or by spaces, one or more. A tab is a level, two spaces are.
+  else if(/^([ \t]+)[-*] (.+)$/.test(h)){
+    const m = h.match(/^([ \t]+)[-*] (.+)$/);
+    const w = [...m[1]].reduce((n, ch) => n + (ch === '\t' ? 2 : 1), 0);
+    const depth = Math.max(1, Math.min(4, Math.floor(w / 2)));
     block = 'li-indent-'+depth; h = m[2];
   }
   // Code and [[links]] first, set aside: what's inside them is not
@@ -116,6 +123,18 @@ function _notesMdLine(line, num){
   h = h.replace(/\[\[([^\]\n]+?)\]\]/g, (_m, target) => {
     const safe = target.replace(/"/g, '&quot;');
     return hold('<a class="note-wiki-link" data-wiki-target="'+safe+'" href="#" title="Jump to note &quot;'+safe+'&quot;">'+target+'</a>');
+  });
+  // A link: [text](https://…). One to a monster on 5e.tools
+  // ("[ogres](https://5e.tools/bestiary.html#ogre_mm)", as the DM's session
+  // notes have them) opens its stat block here, with + Add to combat; any
+  // other opens in a new tab. All of them showed as typed.
+  h = h.replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s"]+)\)/g, (_m, text, url) => {
+    const mon = /^https?:\/\/(?:www\.)?5e\.tools\/bestiary\.html#([^_&]+)_([a-z0-9]+)/i.exec(url.replace(/&amp;/g, '&'));
+    if (mon){
+      let nm = mon[1]; try { nm = decodeURIComponent(nm); } catch(e){}
+      return hold('<a class="note-mon-link" data-mon="' + nm.replace(/"/g, '&quot;') + '" data-src="' + mon[2].toUpperCase() + '" href="' + url + '" title="' + nm.replace(/"/g, '&quot;') + ': its stat block">' + text + '</a>');
+    }
+    return hold('<a class="note-ext-link" href="' + url + '" target="_blank" rel="noopener noreferrer">' + text + '</a>');
   });
   h = h.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
   h = h.replace(/~~(.+?)~~/g,'<del>$1</del>');
@@ -140,6 +159,15 @@ function _notesMdLine(line, num){
   }
   if (block) return '<'+block+'>'+h+'</'+block+'>';
   return h;
+}
+
+// A 5e.tools bestiary link's monster in the books: by name and source
+// ("ogre", "MM"), else the name in any book.
+function _notesMonsterEntry(name, src){
+  if (typeof _5eData === 'undefined' || !name) return null;
+  const n = String(name).toLowerCase().trim(), s = String(src || '').toUpperCase();
+  const mons = _5eData.filter(d => d && d.cat === 'monster' && String(d.name || '').toLowerCase() === n);
+  return mons.find(d => String(d._source || '').toUpperCase() === s) || mons[0] || null;
 }
 
 registerPanel('notes', {
@@ -1464,13 +1492,24 @@ registerPanel('notes', {
       }
     }));
 
+    // A monster on 5e.tools: its stat block here, as search pops one out
+    // (+ Add to combat, + Add to encounter); not in the books, its page.
+    b.querySelectorAll('.note-mon-link').forEach(a => a.addEventListener('click', e => {
+      // (a player — a handout with one in it — gets the page, not the DM's stat block)
+      const ent = document.body.classList.contains('player-mode') ? null : _notesMonsterEntry(a.dataset.mon, a.dataset.src);
+      if (!ent || typeof popOutDetail !== 'function'){ a.target = '_blank'; a.rel = 'noopener noreferrer'; return; }
+      e.preventDefault(); e.stopPropagation();
+      popOutDetail(ent);
+    }));
+    b.querySelectorAll('.note-ext-link').forEach(a => a.addEventListener('click', e => e.stopPropagation()));
+
     // Editor area
     const area = b.querySelector('#note-edit-area');
     if (area) area.addEventListener('click', e => {
       if (this._editing) return;
       // Ignore clicks on wiki-links — their own handler dispatched first;
       // letting this fire would also flip the line into edit mode.
-      if (e.target.closest('.note-wiki-link')) return;
+      if (e.target.closest('.note-wiki-link, a[href]')) return;
       const lineDiv = e.target.closest('.nl');
       const file = this._selected();
       const total = ((file && file.content) || '').split('\n').length;
