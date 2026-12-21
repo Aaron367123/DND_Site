@@ -36821,7 +36821,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
     }
     // -- Round 810: notes written in Obsidian render — a bullet indented by a tab ("	- The lowly goblin warrior…", every sub-bullet of the DM's session 19 and 21 notes, showed as typed), #### to ###### headings, [links](https://…), and a 5e.tools monster link opens its stat block here --
     if (!PLAYER){
-      const N = panelDefs.notes, d0 = N && N._data ? JSON.stringify(N._data) : null, v0 = N && N._view;
+      const N = panelDefs.notes, d0 = N && N._data ? JSON.stringify(N._data) : null, v0 = N && N._view, s0 = N && N._sent;
       try {
         const H = l => { const d = document.createElement('div'); d.innerHTML = _notesMdLine(l); return d; };
         const tab = H('\t- The lowly goblin warrior');
@@ -36845,7 +36845,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           openPanel('notes'); await sleep(200);
           N._data = N._data || { items: [] };
           N._data.items = (N._data.items || []).concat([{ id: 'r810_note', type: 'file', name: 'R810', parentId: null, content: '- monsters:\n\t- 6 [ogres](https://5e.tools/bestiary.html#ogre_mm)', lineAuthors: [] }]);
-          N._data.selectedId = 'r810_note'; N._view = 'local'; N._editing = false; N._render(); await sleep(150);
+          N._data.selectedId = 'r810_note'; N._view = 'local'; N._sent = false; N._editing = false; N._render(); await sleep(150);
           const before = document.querySelectorAll('[id^="det-add-monster-pop"]').length;
           const link = N._body.querySelector('#note-edit-area .note-mon-link');
           ok('notes: the link in the note', !!link && !!link.closest('ul.md-li-indent-1'), N._body.querySelector('#note-edit-area') ? N._body.querySelector('#note-edit-area').innerHTML.slice(0, 300) : 'no area');
@@ -36858,7 +36858,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         }
       } catch(e){ ok('notes md: round 810 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally {
-        if (N){ N._data = d0 != null ? JSON.parse(d0) : null; N._view = v0; N._editing = false; if (d0 != null){ try { N._save && N._save(); } catch(e){} } }
+        if (N){ N._data = d0 != null ? JSON.parse(d0) : null; N._view = v0; N._sent = s0; N._editing = false; if (d0 != null){ try { N._save && N._save(); } catch(e){} } }
         try { closePanel('notes'); } catch(e){}
       }
     }
