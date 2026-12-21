@@ -37025,6 +37025,38 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         panelDefs.combat?._render?.();
       }
     }
+    // -- Round 816: a grouped monster's conditions — its row shows them (Prone ×, click to take it off) and a right-click on the row is its menu. A prone ogre or a frightened goblin in a group showed nothing, and the group had no menu to put one on --
+    if (!PLAYER){
+      const C = panelDefs.combat, f0 = { combatants: JSON.stringify(state.combatants), group: state.settings.combatGroupSimilar };
+      try {
+        state.combatants = []; state.settings.combatGroupSimilar = true;
+        const gob = _5eData.find(d => d.cat === 'monster' && d.name === 'Goblin' && d._source === 'MM');
+        for (let k = 0; k < 3; k++) C.addMonster(gob, { quiet: true });
+        state.combatants[1] = Object.assign({}, state.combatants[1], { conditions: ['Prone'] });
+        save(); openPanel('combat'); C._render(); await sleep(60);
+        const row = k => C._body.querySelectorAll('.combatant-card.group .group-row')[k];
+        const tagsOf = k => [...row(k).querySelectorAll('.condition-tag')].map(t => t.textContent.replace(/\s*×\s*$/, '').trim()).join(',');
+        ok('group conditions: goblin 2 shows Prone, the others nothing', tagsOf(1) === 'Prone' && tagsOf(0) === '' && tagsOf(2) === '', tagsOf(0) + '|' + tagsOf(1) + '|' + tagsOf(2));
+        const r3 = row(2), rc = r3.getBoundingClientRect();
+        r3.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: Math.round(rc.left + 20), clientY: Math.round(rc.top + 5) }));
+        await sleep(80);
+        const item = [...document.querySelectorAll('.ctx-menu .ctx-menu-item')].find(b => b.textContent.trim() === 'Frightened');
+        ok('group conditions: right-click on a row — its conditions menu', !!item, document.querySelectorAll('.ctx-menu').length + ' menus');
+        if (item){ item.click(); await sleep(80); }
+        ok('group conditions: Frightened goes on goblin 3, not the others', (state.combatants[2].conditions || []).includes('Frightened') && !(state.combatants[0].conditions || []).length && (state.combatants[1].conditions || []).join() === 'Prone', JSON.stringify(state.combatants.map(c => c.conditions)));
+        C._render(); await sleep(40);
+        ok('group conditions: and shows on its row', tagsOf(2) === 'Frightened', tagsOf(2));
+        row(1).querySelector('.condition-tag[data-act="rmcond"]').click(); await sleep(80);
+        ok('group conditions: a click on Prone takes it off goblin 2', !(state.combatants[1].conditions || []).length && tagsOf(1) === '', JSON.stringify(state.combatants[1].conditions));
+        document.querySelectorAll('.ctx-menu').forEach(m => m.remove());
+        state.settings.combatGroupSimilar = false; C._render(); await sleep(40);
+        const card = C._body.querySelectorAll('.combatant-card')[2], cc = card.getBoundingClientRect();
+        card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: Math.round(cc.left + 20), clientY: Math.round(cc.top + 5) }));
+        await sleep(80);
+        ok('group conditions: ungrouped cards keep their menu', !!document.querySelector('.ctx-menu .ctx-menu-item'), '');
+      } catch(e){ ok('group conditions: round 816 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { document.querySelectorAll('.ctx-menu').forEach(m => m.remove()); state.combatants = JSON.parse(f0.combatants); state.settings.combatGroupSimilar = f0.group; save(); C._render(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

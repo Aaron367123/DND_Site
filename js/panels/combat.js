@@ -898,10 +898,20 @@ registerPanel('combat',{
     const base = String(c.baseName || '');
     const short = base && String(c.name || '').startsWith(base + ' ') ? String(c.name).slice(base.length + 1) : String(c.name || '');
     const nameAttrs = isPlayerView ? ` title="${esc(c.name)}"` : ` data-act="open-bestiary" data-idx="${i}" title="${esc(c.name)} — open stat block"`;
-    return `<div class="group-row ${active?'active':''} ${dead?'dead':''}" data-idx="${i}">
+    // Its conditions, under it — a prone ogre or a frightened goblin showed
+    // nothing in a group (and the row had no menu to put one on).
+    const lv = this._exhLevel(c);
+    const tags = [];
+    if (c.surprised) tags.push(`<span class="condition-tag timed" title="Surprised; ends after its first turn">Surprised</span>`);
+    (c.conditions || []).forEach(cd => { const tl = this._condTimerText(c, cd);
+      tags.push(isPlayerView ? `<span class="condition-tag${tl ? ' timed' : ''}">${esc(cd)}</span>`
+        : `<span class="condition-tag${tl ? ' timed' : ''}" data-act="rmcond" data-idx="${i}" data-cond="${esc(cd)}" title="${tl ? esc(tl) + ' — ' : ''}click to remove">${esc(cd)}${tl ? ' <i class="cond-timer">⏱' + esc(this._condTimerShort(c, cd)) + '</i>' : ''} ×</span>`); });
+    if (lv) tags.push(`<span class="condition-tag" title="Exhaustion level ${lv}">Exhaustion ${lv}</span>`);
+    return `<div class="group-row ${active?'active':''} ${dead?'dead':''}" data-idx="${i}"${isPlayerView ? '' : ' title="Right-click for conditions"'}>
       <span class="group-row-name"${nameAttrs}>${esc(short)}</span>
       ${hpReadout}
       ${controls}
+      ${tags.length ? `<div class="conditions group-row-conds">${tags.join('')}</div>` : ''}
     </div>`;
   },
 
@@ -1368,7 +1378,9 @@ registerPanel('combat',{
     // handled by the delegated change listener from _wireDelegated().
 
     // Right-click (or long-press on mobile): conditions menu / PC quick-ref
-    b.querySelectorAll('.combatant-card').forEach(card=>{
+    // (a grouped monster's row has its own menu: the group card has no one
+    // combatant of its own)
+    b.querySelectorAll('.combatant-card:not(.group), .combatant-card.group .group-row').forEach(card=>{
       const openMenu = (x, y) => {
         const i0=+card.dataset.idx;
         const c=state.combatants[i0]; if(!c) return;

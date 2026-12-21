@@ -2268,6 +2268,7 @@ body.player-mode .combat-hide-banner{padding:8px 10px;font-size:var(--fs-sm);col
 }
 .combatant-card.group .group-row.active{border-left:2px solid var(--accent);padding-left:3px}
 .combatant-card.group .group-row.dead{opacity:.62}
+.combatant-card.group .group-row-conds{grid-column:1/-1;margin:1px 0 0;justify-content:flex-start}
 .combatant-card.group .group-row-name{
   cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:9em;text-align:center;font-variant-numeric:tabular-nums
 }

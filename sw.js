@@ -34,10 +34,10 @@
  */
 'use strict';
 
-const BUILD = '9ecc17770f';
+const BUILD = '0bbe75c1bf';
 const PRECACHE = [
   'skt-workspace.html',
-  'styles/main.css?v=7b18b582d4',
+  'styles/main.css?v=ac3e9eac53',
   'styles/theme.css?v=2e28b70ee0',
   'js/core/errors.js?v=67c70f2e1d',
   'js/core/data.js?v=183a16905e',
@@ -53,7 +53,7 @@ const PRECACHE = [
   'js/features/roll-requests.js?v=d5aae96aee',
   'js/features/monster-picker.js?v=c742f66779',
   'js/core/window-manager.js?v=6f4262424e',
-  'js/panels/combat.js?v=b53494e2c6',
+  'js/panels/combat.js?v=c1daea56e6',
   'js/panels/attacks.js?v=99097afcf2',
   'js/generated/reactions.js?v=0e74ab8786',
   'js/generated/rules.js?v=8efb8beae9',
