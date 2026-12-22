@@ -45,7 +45,32 @@ function _sktQuestSort(a, b){ return (_sktQuestOrder[a.status] || 0) - (_sktQues
 // What the players may see: shown quests, the DM's notes left out.
 function sktQuestsForPlayers(){
   return sktQuests().filter(q => q.shown).sort(_sktQuestSort)
-    .map(q => ({ id: q.id, title: q.title, giver: q.giver, reward: q.reward, summary: q.summary, steps: q.steps || [], status: q.status }));
+    .map(q => ({ id: q.id, title: q.title, giver: q.giver, reward: q.reward, summary: q.summary, steps: q.steps || [], status: q.status, progress: sktQuestProgress(q) }));
+}
+
+// A quest that takes time — "2 weeks of long resting to get the griffons to
+// fight with me", kept by hand as 64/336 in one note and 80/336 in another:
+// how far along, of how much, in what, and how much a long rest adds. One
+// number, on the DM's screen and every phone.
+function sktQuestProgress(q){
+  const p = q && q.progress; if (!p) return null;
+  const need = Math.max(1, Math.round(+p.need || 0)), have = Math.max(0, Math.min(need, Math.round(+p.have || 0)));
+  return { have, need, unit: String(p.unit || '').trim(), rest: Math.max(0, Math.round(+p.rest || 0)) };
+}
+function sktQuestProgressText(p){ return p ? p.have + ' / ' + p.need + (p.unit ? ' ' + p.unit : '') : ''; }
+// The party's long rest: each quest still on that a rest moves on, moved on.
+// What moved, as "Train the griffons 88 / 336 hours", for the rest's toast
+// (dry: what would, and nothing saved).
+function sktQuestsLongRest(dry){
+  const list = sktQuests(), moved = [];
+  list.forEach(q => {
+    const p = sktQuestProgress(q);
+    if (!p || !p.rest || (q.status || 'active') !== 'active' || p.have >= p.need) return;
+    q.progress = Object.assign({}, q.progress, { have: Math.min(p.need, p.have + p.rest) });
+    moved.push((q.title || 'Untitled quest') + ' ' + sktQuestProgressText(sktQuestProgress(q)));
+  });
+  if (moved.length && !dry){ _sktQuestsSave(list); sktQuestsChanged(); }
+  return moved;
 }
 
 // A change, here or from another device: redraw, and on a phone, say what's
@@ -53,7 +78,7 @@ function sktQuestsForPlayers(){
 function _sktQuestSeen(){ try { return JSON.parse(localStorage.getItem(SKT_QUEST_SEEN_KEY) || 'null'); } catch(e){ return null; } }
 function sktQuestNews(){
   const qs = sktQuestsForPlayers(), seen = _sktQuestSeen(), now = {};
-  qs.forEach(q => { now[q.id] = { s: q.status, d: (q.steps || []).filter(x => x.done).length }; });
+  qs.forEach(q => { now[q.id] = { s: q.status, d: (q.steps || []).filter(x => x.done).length, p: q.progress ? q.progress.have : null }; });
   try { localStorage.setItem(SKT_QUEST_SEEN_KEY, JSON.stringify(now)); } catch(e){}
   if (!seen) return [];   // first time on this device: what's there is old news
   const news = [];
@@ -62,6 +87,7 @@ function sktQuestNews(){
     if (!was) news.push('New quest: ' + name);
     else if (was.s !== q.status) news.push((q.status === 'done' ? 'Quest complete: ' : q.status === 'failed' ? 'Quest failed: ' : 'Quest back on: ') + name);
     else if (now[q.id].d > was.d) news.push('Quest updated: ' + name);
+    else if (q.progress && was.p != null && q.progress.have !== was.p) news.push(name + ': ' + sktQuestProgressText(q.progress));
   });
   return news;
 }
@@ -91,8 +117,16 @@ function sktQuestCardHtml(q){
     + (q.giver ? '<div class="qst-pc-g">From ' + esc(q.giver) + '</div>' : '')
     + (q.summary ? '<div class="qst-pc-s">' + sktLinesHtml(q.summary) + '</div>' : '')
     + (steps.length ? '<ul class="qst-pc-steps" aria-label="' + done + ' of ' + steps.length + ' done">' + steps.map(s => '<li class="' + (s.done ? 'done' : '') + '">' + esc(s.text || '') + '</li>').join('') + '</ul>' : '')
+    + sktQuestBarHtml(sktQuestProgress(q))
     + (q.reward ? '<div class="qst-pc-r"><span>Reward</span> ' + esc(q.reward) + '</div>' : '')
     + '</div>';
+}
+function sktQuestBarHtml(p){
+  if (!p) return '';
+  const pct = Math.round(p.have / p.need * 100);
+  return '<div class="qst-prog' + (p.have >= p.need ? ' full' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="' + p.need + '" aria-valuenow="' + p.have + '">'
+    + '<div class="qst-prog-bar"><span style="width:' + pct + '%"></span></div>'
+    + '<span class="qst-prog-t">' + esc(sktQuestProgressText(p)) + '</span></div>';
 }
 function sktQuestListHtml(qs){
   if (!qs.length) return '<div class="msg-empty">No quests yet. The DM adds them as the story unfolds.</div>';
@@ -145,7 +179,8 @@ registerPanel('quests', {
   },
   _cardHtml(q){
     const steps = q.steps || [], done = steps.filter(s => s.done).length;
-    const meta = [q.giver ? 'From ' + esc(q.giver) : '', steps.length ? done + '/' + steps.length + ' steps' : ''].filter(Boolean).join(' · ');
+    const prog = sktQuestProgress(q);
+    const meta = [q.giver ? 'From ' + esc(q.giver) : '', steps.length ? done + '/' + steps.length + ' steps' : '', prog ? esc(sktQuestProgressText(prog)) : ''].filter(Boolean).join(' · ');
     const vis = q.shown ? '<span class="qst-vis on" title="The players see this">' + (typeof ICO === 'function' ? ICO('i-eye') : '') + 'Shown</span>'
                         : '<span class="qst-vis" title="Only you see this">' + (typeof ICO === 'function' ? ICO('i-eye-off') : '') + 'Hidden</span>';
     const head = '<button class="qst-head" data-q-toggle="' + esc(q.id) + '" aria-expanded="' + (this._open === q.id) + '"><span class="qst-title">' + esc(q.title || 'Untitled quest') + '</span>'
@@ -162,6 +197,16 @@ registerPanel('quests', {
           + '<input class="input" data-qs-text="' + esc(s.id) + '" value="' + esc(s.text || '') + '" placeholder="Find the hidden door">'
           + '<button class="btn small" data-qs-del="' + esc(s.id) + '" title="Remove this step" aria-label="Remove this step">✕</button></div>').join('')
       + '<button class="btn small" data-qs-add>+ Add a step</button></div></div>'
+      + (prog ? '<div class="qst-f"><span>Progress</span><div class="qst-progress-ed">'
+          + '<button class="btn small" data-qp-step="-1" title="One less" aria-label="One less">−</button>'
+          + '<input class="input" type="number" min="0" data-qp="have" value="' + prog.have + '" aria-label="Done so far">'
+          + '<button class="btn small" data-qp-step="1" title="One more" aria-label="One more">+</button>'
+          + '<span>of</span><input class="input" type="number" min="1" data-qp="need" value="' + prog.need + '" aria-label="Needed">'
+          + '<input class="input qst-unit" data-qp="unit" value="' + esc(prog.unit) + '" placeholder="hours" aria-label="Counted in">'
+          + '<label class="qst-rest">A long rest adds <input class="input" type="number" min="0" data-qp="rest" value="' + prog.rest + '" aria-label="A long rest adds"></label>'
+          + '<button class="btn small" data-qp-off title="Stop counting progress on this quest" aria-label="Stop counting progress">✕</button></div>'
+          + sktQuestBarHtml(prog) + '</div>'
+        : '<div class="qst-f"><button class="btn small qst-prog-add" data-qp-on title="Count toward a total — training, research, building, long rests of waiting">+ Track progress</button></div>')
       + '<label class="qst-f"><span>Only you see this</span><textarea class="input" data-qf="notes" rows="3" placeholder="Who’s really behind it, what happens if they wait">' + esc(q.notes || '') + '</textarea></label>'
       + '<div class="qst-foot"><div class="qst-seg">' + ['active', 'done', 'failed'].map(s => '<button class="' + (q.status === s ? 'on' : '') + '" data-q-status="' + s + '">' + { active: 'Active', done: 'Done', failed: 'Failed' }[s] + '</button>').join('') + '</div>'
       + '<button class="btn small' + (q.shown ? '' : ' primary') + '" data-q-shown>' + (q.shown ? 'Hide from players' : 'Show to players') + '</button>'
@@ -197,6 +242,23 @@ registerPanel('quests', {
       this._render();
       const n = b.querySelector('[data-qs-text="' + sid + '"]'); if (n) n.focus();
     });
+    // Progress: typed numbers save as they go; − / + and the switch redraw.
+    const prog = fn => sktQuestUpdate(id, q => ({ progress: fn(Object.assign({ have: 0, need: 1, unit: '', rest: 0 }, q.progress || {})) }));
+    card.querySelectorAll('[data-qp]').forEach(x => x.addEventListener('input', () => {
+      prog(p => Object.assign(p, { [x.dataset.qp]: x.dataset.qp === 'unit' ? x.value : Math.max(0, +x.value || 0) }));
+      const bar = card.querySelector('.qst-progress-ed + .qst-prog'), now = sktQuestProgress(sktQuests().find(q => q.id === id));
+      if (bar && now) bar.outerHTML = sktQuestBarHtml(now);
+    }));
+    card.querySelectorAll('[data-qp-step]').forEach(x => x.addEventListener('click', () => {
+      prog(p => { const n = sktQuestProgress({ progress: p }); return Object.assign(p, { have: Math.max(0, Math.min(n.need, n.have + +x.dataset.qpStep)) }); });
+      this._render();
+    }));
+    card.querySelector('[data-qp-on]')?.addEventListener('click', () => {
+      sktQuestUpdate(id, { progress: { have: 0, need: 24, unit: 'hours', rest: 8 } });
+      this._render();
+      const n = b.querySelector('.qst-card.open [data-qp="need"]'); if (n){ n.focus(); n.select(); }
+    });
+    card.querySelector('[data-qp-off]')?.addEventListener('click', () => { sktQuestUpdate(id, { progress: null }); this._render(); });
     card.querySelectorAll('[data-q-status]').forEach(x => x.addEventListener('click', () => {
       sktQuestUpdate(id, { status: x.dataset.qStatus });
       // A finished quest moves to Finished; follow it there.

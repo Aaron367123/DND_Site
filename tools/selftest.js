@@ -37234,6 +37234,59 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('drain heal: round 821 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { T._d = d0; T._queue = null; state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; save(); }
     }
+    // -- Round 822: a quest that takes time — Zoey's "2 Weeks of long resting to get griffons to fight with me", kept by hand as 64/336 in the DM's note and 80/336 in hers. A quest can count toward a total now: "Train the griffons 80 / 336 hours", a long rest adding 8, the bar on the phones, the rest's undo taking it back --
+    if (!PLAYER){
+      const k0 = localStorage.getItem('skt-quests-v1'), s0 = localStorage.getItem('skt-quests-seen-v1');
+      const Q = panelDefs.quests, P = panelDefs.party;
+      try {
+        localStorage.setItem('skt-quests-v1', '[]');
+        const q = sktQuestAdd({ title: 'Train the griffons', shown: true });
+        const idle = sktQuestAdd({ title: 'Brew the potion', shown: true, progress: { have: 3, need: 10, unit: 'days', rest: 0 } });
+        const over = sktQuestAdd({ title: 'Old training', status: 'done', progress: { have: 2, need: 10, unit: '', rest: 8 } });
+        const full = sktQuestAdd({ title: 'Nearly there', progress: { have: 330, need: 336, unit: 'hours', rest: 8 } });
+        openPanel('quests'); await sleep(200); Q._view = 'active'; Q._open = q.id; Q._render(); await sleep(40);
+        const on = Q._body.querySelector('.qst-card.open [data-qp-on]');
+        ok('quest progress: "+ Track progress" on a quest', !!on, '');
+        if (on){ on.click(); await sleep(40); }
+        const set = (k, v) => { const i = Q._body.querySelector('.qst-card.open [data-qp="' + k + '"]'); if (i){ i.value = v; i.dispatchEvent(new Event('input')); } return !!i; };
+        ok('quest progress: done so far, needed, counted in, what a long rest adds', set('have', '80') && set('need', '336') && set('unit', 'hours') && set('rest', '8'), '');
+        const pr = () => sktQuestProgress(sktQuests().find(x => x.id === q.id));
+        ok('quest progress: saved — 80 of 336 hours, 8 a rest', JSON.stringify(pr()) === JSON.stringify({ have: 80, need: 336, unit: 'hours', rest: 8 }), JSON.stringify(pr()));
+        ok('quest progress: the bar reads 80 / 336 hours as it’s typed', ((Q._body.querySelector('.qst-progress-ed + .qst-prog .qst-prog-t') || {}).textContent || '') === '80 / 336 hours', '');
+        Q._body.querySelector('.qst-card.open [data-qp-step="1"]').click(); await sleep(30);
+        ok('quest progress: + is one more', pr().have === 81, String(pr().have));
+        Q._body.querySelector('.qst-card.open [data-qp-step="-1"]').click(); await sleep(30);
+        set('have', '500'); await sleep(20);
+        ok('quest progress: 500 typed of 336 is 336 — done', pr().have === 336 && /336 \/ 336/.test((Q._body.querySelector('.qst-progress-ed + .qst-prog') || {}).textContent || ''), String(pr().have));
+        set('have', '80'); await sleep(20);
+        ok('quest progress: the closed card says it', /80 \/ 336 hours/.test(Q._cardHtml(sktQuests().find(x => x.id === q.id)).replace(/<div class="qst-ed">[\s\S]*$/, '')), '');
+        // The phones: the bar, and news when it moves.
+        sktQuestNews();
+        const ph = sktQuestListHtml(sktQuestsForPlayers());
+        ok('quest progress: the players see the bar — 80 / 336 hours', /qst-prog[\s\S]*80 \/ 336 hours/.test(ph) && /aria-valuenow="80"/.test(ph), ph.slice(0, 300));
+        // The long rest moves it on, and only what a rest moves.
+        P._applyLongRest(); await sleep(120);
+        ok('quest progress: a long rest — 88 / 336 hours', pr().have === 88, String(pr().have));
+        const g = id => sktQuestProgress(sktQuests().find(x => x.id === id)).have;
+        ok('quest progress: not one a rest doesn’t move (days of brewing)', g(idle.id) === 3, String(g(idle.id)));
+        ok('quest progress: not a finished quest', g(over.id) === 2, String(g(over.id)));
+        ok('quest progress: never past what’s needed — 336, not 338', g(full.id) === 336 && sktQuests().find(x => x.id === full.id).progress.have === 336, String(sktQuests().find(x => x.id === full.id).progress.have));
+        ok('quest progress: the rest says so — and only what it moved', /Train the griffons 88 \/ 336 hours/.test(sktUndoLabel() || '') && !/Brew|Old training/.test(sktUndoLabel() || ''), sktUndoLabel());
+        const news = sktQuestNews();
+        ok('quest progress: the phones hear of it', news.some(n => n === 'Train the griffons: 88 / 336 hours'), JSON.stringify(news));
+        // Undone: the rest takes back what it added.
+        sktUndo(); await sleep(120);
+        ok('quest progress: the rest undone — 80 again', pr().have === 80 && g(full.id) === 330, pr().have + ' ' + g(full.id));
+        ok('quest progress: and the window shows it', /80 \/ 336 hours/.test((Q._body.querySelector('.qst-card.open .qst-meta') || {}).textContent || ''), (Q._body.querySelector('.qst-card.open .qst-meta') || {}).textContent);
+        const off = Q._body.querySelector('.qst-card.open [data-qp-off]'); if (off){ off.click(); await sleep(30); }
+        ok('quest progress: ✕ stops counting', !pr() && !!Q._body.querySelector('.qst-card.open [data-qp-on]'), JSON.stringify(pr()));
+      } catch(e){ ok('quest progress: round 822 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        if (k0 == null) localStorage.removeItem('skt-quests-v1'); else localStorage.setItem('skt-quests-v1', k0);
+        if (s0 == null) localStorage.removeItem('skt-quests-seen-v1'); else localStorage.setItem('skt-quests-seen-v1', s0);
+        Q._open = null; try { closePanel('quests'); } catch(e){}
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

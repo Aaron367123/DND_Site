@@ -1885,7 +1885,10 @@ registerPanel('party',{
     // hit die and point of exhaustion in the party, gone in one click.
     // Eight hours pass on the world clock too, in the same undo step.
     const clock = typeof sktAdvanceClock === 'function' && !document.body.classList.contains('player-mode');
-    sktUndoable('🛌 Long rest — party fully recovered' + (clock ? ' · 8 hours pass' : ''), () => {
+    // (and a quest a rest moves on — the griffons' training — moves on)
+    const quests = clock && typeof sktQuestsLongRest === 'function';
+    const moving = quests ? sktQuestsLongRest(true) : [];
+    sktUndoable('🛌 Long rest — party fully recovered' + (clock ? ' · 8 hours pass' : '') + (moving.length ? ' · ' + moving.join(' · ') : ''), () => {
       // The party's rest, not a rival's: one fighting against the party
       // (Manage Party's rivals) rests on their own card's Long rest. The short
       // rest already left them out; the long rest gave them everything back.
@@ -1894,8 +1897,9 @@ registerPanel('party',{
       this._render();
       panelDefs.combat?._render?.();
       if (clock) sktAdvanceClock(8);
-      this._logRest('Long rest', '🛌', clock ? '8 hours pass' : '');
-    }, { keys: (typeof SKT_REST_KEYS !== 'undefined' ? SKT_REST_KEYS : SKT_UNDO_DEFAULT_KEYS).concat(['skt-gamelog-v1']) });
+      const moved = quests ? sktQuestsLongRest() : [];
+      this._logRest('Long rest', '🛌', [clock ? '8 hours pass' : ''].concat(moved).filter(Boolean).join(' · '));
+    }, { keys: (typeof SKT_REST_KEYS !== 'undefined' ? SKT_REST_KEYS : SKT_UNDO_DEFAULT_KEYS).concat(['skt-gamelog-v1', 'skt-quests-v1']) });
   },
 
   // One character's long rest. Split out because there were TWO of these: the

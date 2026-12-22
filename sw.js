@@ -34,11 +34,11 @@
  */
 'use strict';
 
-const BUILD = '68d68c5fdb';
+const BUILD = '7edbd91a1d';
 const PRECACHE = [
   'skt-workspace.html',
   'styles/main.css?v=ac3e9eac53',
-  'styles/theme.css?v=2e28b70ee0',
+  'styles/theme.css?v=e76d3cc7a2',
   'js/core/errors.js?v=67c70f2e1d',
   'js/core/data.js?v=183a16905e',
   'js/core/theme.js?v=9db78fe46f',
@@ -49,7 +49,7 @@ const PRECACHE = [
   'js/core/utils.js?v=488e108fc4',
   'js/ui/dice-fx.js?v=2302444723',
   'js/core/state.js?v=26c63377b4',
-  'js/core/undo.js?v=855defb63e',
+  'js/core/undo.js?v=4f85ceee9b',
   'js/features/roll-requests.js?v=d5aae96aee',
   'js/features/monster-picker.js?v=c742f66779',
   'js/core/window-manager.js?v=6f4262424e',
@@ -58,7 +58,7 @@ const PRECACHE = [
   'js/generated/reactions.js?v=0e74ab8786',
   'js/generated/rules.js?v=8efb8beae9',
   'js/panels/turnview.js?v=ddbde502c2',
-  'js/panels/party.js?v=3beff395c0',
+  'js/panels/party.js?v=e9cb961118',
   'js/panels/shop.js?v=9da0330813',
   'js/sync/notes-sync.js?v=7ee89969f6',
   'js/sync/dropbox-config.js?v=ccf8533d50',
@@ -67,7 +67,7 @@ const PRECACHE = [
   'js/panels/handouts.js?v=92072fbc59',
   'js/panels/game-log.js?v=cd1ef34bdf',
   'js/panels/messages.js?v=e3402e8a52',
-  'js/panels/quests.js?v=8ccae5c781',
+  'js/panels/quests.js?v=0f127f55c8',
   'js/panels/factions.js?v=2e8f37a553',
   'js/panels/homebrew.js?v=20e00336d0',
   'js/panels/battlemap.js?v=1d6b7b5e0e',

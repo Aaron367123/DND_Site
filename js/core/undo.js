@@ -133,6 +133,8 @@ function _sktUndoRedraw(){
   if (typeof paRender === 'function' && document.body.classList.contains('player-app')){
     try { paRender(); } catch(e){}
   }
+  // (a long rest undone takes back what it moved a quest on)
+  if (typeof sktQuestsChanged === 'function'){ try { sktQuestsChanged(); } catch(e){} }
   if (typeof CS !== 'undefined' && CS && typeof csRender === 'function'){ try { csRender(); } catch(e){} }
 }
 
