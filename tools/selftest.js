@@ -37126,9 +37126,10 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('save dis: not "attack rolls and saving throws" (read as neither)', !sktOnHitCondition('Hit: 25 (3d12 + 6) Necrotic damage, and the target has Disadvantage on attack rolls and saving throws until the end of its next turn.'), '');
         ok('save dis: which saves it reaches', sktSaveDisOf(['Prone', 'Disadvantage on INT saves'], 'int') === 'Disadvantage on INT saves' && !sktSaveDisOf(['Disadvantage on INT saves'], 'wis') && sktSaveDisOf(['Disadvantage on all saves'], 'dex') === 'Disadvantage on all saves', '');
         // The hit, applied, on a character and on a monster; their saves; the end of the ooze's next turn.
-        const p = { id: 'pc_r819', name: 'pc_r819', cls: 'wizard', level: 5, hp: 30, hpMax: 30, ac: 12, abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, conditions: [] };
+        // (enough HP that a critical Pseudopod — 6d6 + 1, up to 37 — can't drop it: a dropped target is offered no on-hit)
+        const p = { id: 'pc_r819', name: 'pc_r819', cls: 'wizard', level: 5, hp: 80, hpMax: 80, ac: 12, abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, conditions: [] };
         state.party.push(p);
-        state.combatants = [{ id: 'pc_r819', isPC: true, name: 'pc_r819', hp: 30, hpMax: 30, ac: 12, initiative: 5, conditions: [] }];
+        state.combatants = [{ id: 'pc_r819', isPC: true, name: 'pc_r819', hp: 80, hpMax: 80, ac: 12, initiative: 5, conditions: [] }];
         C.addMonster(find('Psychic Gray Ooze', 'XMM'), { quiet: true }); const o = state.combatants[1]; o.id = 'r819_o'; o.initiative = 15;
         C.addMonster(find('Goblin', 'MM'), { quiet: true }); const g = state.combatants[2]; g.id = 'r819_g'; g.initiative = 1;
         state.activeCombatantId = 'r819_o'; state.combatRound = 1; save();
