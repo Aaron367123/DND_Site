@@ -7198,8 +7198,11 @@ registerPanel('turnview', {
   _passivePerception(o){
     if (o.isPC){
       const p = this._partyOf(o) || {}, sh = p.sheet || {};
-      const v = p.pp ?? sh.passivePerception ?? (typeof csSkillVal === 'function' && csSkillVal(sh, 'perception') != null ? 10 + (+csSkillVal(sh, 'perception') || 0) : null);
+      let v = p.pp ?? sh.passivePerception ?? (typeof csSkillVal === 'function' && csSkillVal(sh, 'perception') != null ? 10 + (+csSkillVal(sh, 'perception') || 0) : null);
       if (v == null || isNaN(+v)) return null;
+      // In Wild Shape the beast's Perception, if it is the better.
+      const W = typeof sktWildStats === 'function' ? sktWildStats(p) : null;
+      if (W) v = 10 + W.skill('perception', +v - 10);
       // −5 with disadvantage on the check (Poisoned, Frightened), +5 with
       // advantage — the rule for a passive score, as the party card shows it.
       // A poisoned character's full score set the 2014 Hide DC.
@@ -7219,7 +7222,10 @@ registerPanel('turnview', {
     if (c.isPC){
       const p = this._partyOf(c) || {}, sh = p.sheet || {};
       const v = typeof csSkillVal === 'function' ? csSkillVal(sh, skill) : null;
-      return v != null && !isNaN(+v) ? +v : md((p.abilities || {})[ab]);
+      // In Wild Shape, on the beast's STR, DEX and CON (or its own bonus, if higher).
+      const W = typeof sktWildStats === 'function' ? sktWildStats(p) : null;
+      if (v != null && !isNaN(+v)) return W ? W.skill(skill, +v) : +v;
+      return md((W ? W.ab : p.abilities || {})[ab]);
     }
     const raw = (this._entryOf(c) || {})._raw || {};
     const want = 'skill: ' + skill;

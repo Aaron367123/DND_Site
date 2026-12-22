@@ -205,12 +205,14 @@ function paSaveBonus(pcId, ab){
   return typeof sc === 'number' ? Math.floor((sc - 10) / 2) : 0;
 }
 // A check: the skill's modifier off the sheet, or the bare ability modifier.
+// In Wild Shape, on the beast's STR, DEX and CON (utils.js sktWildStats).
 function paCheckBonus(pcId, ab, skill){
   const pc = (state.party || []).find(p => p.id === pcId) || {};
+  const W = typeof sktWildStats === 'function' ? sktWildStats(pc) : null;
   const sk = pc.sheet && pc.sheet.skills;
-  if (skill && sk && typeof sk[skill] === 'number') return sk[skill];
+  if (skill && sk && typeof sk[skill] === 'number') return W ? W.skill(skill, sk[skill]) : sk[skill];
   const k = String(ab || '').slice(0, 3).toLowerCase();
-  const sc = pc.abilities && pc.abilities[k];
+  const sc = (W ? W.ab : pc.abilities || {})[k];
   return typeof sc === 'number' ? Math.floor((sc - 10) / 2) : 0;
 }
 function paRollBonus(r, me){

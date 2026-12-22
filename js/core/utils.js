@@ -1368,6 +1368,33 @@ function sktFindMonster(slug, source){
   return first;
 }
 
+// Wild Shape (both editions): the beast's Strength, Dexterity and
+// Constitution in place of the character's — their own Intelligence, Wisdom
+// and Charisma, and their own save and skill proficiencies, kept; where the
+// stat block's bonus is higher (a wolf's Stealth +4), that one is used.
+// → null out of Wild Shape, else { name, ab, save(k, own), skill(k, own),
+// init(own) }: own is the value the sheet would use, on the character's scores.
+function sktWildStats(pc){
+  const ws = pc && pc.wildshape; if (!ws || !ws.name) return null;
+  const m = sktFindMonster(ws.slug, ws.source) || (typeof csMonster === 'function' ? csMonster(ws.name, ws.source) : null);
+  const raw = m && (m._raw || m); if (!raw) return null;
+  const F = { str: 'strength', dex: 'dexterity', con: 'constitution' }, own = pc.abilities || {};
+  const md = v => Math.floor(((+v || 10) - 10) / 2), ab = Object.assign({}, own), shift = {};
+  for (const k in F){ const v = +raw[F[k]]; if (v){ ab[k] = v; shift[k] = md(v) - md(own[k]); } }
+  const SK = { acrobatics: 'Acrobatics', animal_handling: 'Animal Handling', arcana: 'Arcana', athletics: 'Athletics', deception: 'Deception',
+    history: 'History', insight: 'Insight', intimidation: 'Intimidation', investigation: 'Investigation', medicine: 'Medicine', nature: 'Nature',
+    perception: 'Perception', performance: 'Performance', persuasion: 'Persuasion', religion: 'Religion', sleight_of_hand: 'Sleight of Hand',
+    stealth: 'Stealth', survival: 'Survival' };
+  const SKAB = { acrobatics: 'dex', athletics: 'str', sleight_of_hand: 'dex', stealth: 'dex' };
+  const block = n => { const x = (raw.proficiencies || []).find(q => q && q.proficiency && q.proficiency.name === n); return x ? +x.value || 0 : null; };
+  const best = (v, n) => { const b = block(n); return b != null && b > v ? b : v; };
+  const key = k => String(k).replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase();
+  return { name: ws.name, ab,
+    save: (k, v) => best((+v || 0) + (shift[k] || 0), 'Saving Throw: ' + String(k).toUpperCase()),
+    skill: (k, v) => { k = key(k); return SK[k] ? best((+v || 0) + (shift[SKAB[k]] || 0), 'Skill: ' + SK[k]) : (+v || 0); },
+    init: v => (+v || 0) + (shift.dex || 0) };
+}
+
 // ─── Monster attack parsing ─────────────────────────────────────────────────
 // 5etools monster actions are free text, not structured damage. Everything the
 // DM needs is in there — to-hit, average, dice, damage type — it just has to be

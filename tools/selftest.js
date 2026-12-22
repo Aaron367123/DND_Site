@@ -37378,6 +37378,62 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('join init: round 824 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { sktD = realD; state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; state.settings.combatGroupSimilar = f0.grp; save(); try { C._render(); } catch(e){} }
     }
+    // -- Round 825: Wild Shape takes the beast's Strength, Dexterity and Constitution (both editions) — Namroc as a Dire Wolf rolled his STR save, Athletics and Stealth on his own STR 10 / DEX 12. Now: the wolf's scores; his proficiencies kept, on them; the stat block's bonus where higher (Stealth +4); his own INT, WIS and CHA. The sheet, its rolls, the phone's saves and checks, the tracker's saves and the turn view's skills all agree.
+    if (!PLAYER){
+      const f0 = { party: JSON.stringify(state.party) };
+      const rollD = window.csRollD20, P = panelDefs.party, C = panelDefs.combat, T = panelDefs.turnview;
+      try {
+        const sheet = { profBonus: 3, saveProf: ['int', 'wis'], saves: { str: 0, dex: 1, con: 3, int: 4, wis: 7, cha: -1 },
+          skills: { athletics: 0, stealth: 1, perception: 2, acrobatics: 1, animalHandling: 7, sleightOfHand: 1 }, skillProf: { perception: 1, animalHandling: 1 }, passivePerception: 12 };
+        state.party.push({ id: 'r825', name: 'Druid r825', cls: 'Druid', level: 5, hp: 40, hpMax: 40, ac: 13, init: 1, abilities: { str: 10, dex: 12, con: 16, int: 13, wis: 18, cha: 8 }, sheet, resources: [], rules: '2014' });
+        save();
+        const i = state.party.findIndex(p => p.id === 'r825'), me = () => state.party[i];
+        ok('wild stats: none out of Wild Shape', sktWildStats(me()) === null);
+        const wolf = _5eData.find(r => r.cat === 'monster' && r.name === 'Dire Wolf' && r._source === 'MM');
+        P._applyWildShape(i, wolf, { paid: true });
+        const W = sktWildStats(me());
+        ok('wild stats: the wolf’s STR, DEX and CON; his INT, WIS and CHA', !!W && W.ab.str === 17 && W.ab.dex === 15 && W.ab.con === 15 && W.ab.wis === 18 && W.ab.int === 13, JSON.stringify(W && W.ab));
+        // The sheet's rolls.
+        const got = []; window.csRollD20 = (label, mod) => got.push([label, mod]);
+        const roll = w => { got.length = 0; csRollFor(me(), w, null); return (got[0] || [])[1]; };
+        ok('wild stats: STR save +3 on the wolf’s 17 (his was +0)', roll('save:str') === 3, JSON.stringify(got));
+        ok('wild stats: CON save goes down with it: +2 on 15 (his +3 on 16)', roll('save:con') === 2, JSON.stringify(got));
+        ok('wild stats: WIS save his own, proficient (+7)', roll('save:wis') === 7, JSON.stringify(got));
+        ok('wild stats: Athletics on the wolf’s Strength (+3)', roll('skill:athletics') === 3, JSON.stringify(got));
+        ok('wild stats: Stealth the stat block’s +4, higher than his', roll('skill:stealth') === 4, JSON.stringify(got));
+        ok('wild stats: Perception the wolf’s +3 (his +2); Animal Handling his own +7', roll('skill:perception') === 3 && roll('skill:animal_handling') === 7, JSON.stringify(got));
+        ok('wild stats: a Strength check +3', roll('ab:str') === 3, JSON.stringify(got));
+        ok('wild stats: initiative on the wolf’s Dexterity (+2)', roll('init') === 2 && csInitOf(me()) === 2, JSON.stringify(got));
+        window.csRollD20 = rollD;
+        // The sheet shows them.
+        openCharSheet('r825'); await sleep(250);
+        const tab = document.querySelector('#cs-root [data-cs-tab="abilities"]'); if (tab){ tab.click(); await sleep(100); }
+        const abBox = k => { const b = document.querySelector('#cs-root .cs-ab[data-cs-roll="ab:' + k + '"]'); return b ? b.textContent.replace(/\s+/g, '') : ''; };
+        const rowOf = w => { const b = document.querySelector('#cs-root .cs-row[data-cs-roll="' + w + '"] b'); return b ? b.textContent : ''; };
+        ok('wild stats: the sheet says so, and shows STR 17', /Wild Shape: the Dire Wolf’s Strength/.test((document.querySelector('#cs-root .cs-wild-stats') || {}).textContent || '')
+          && /17/.test(abBox('str')) && /\+3/.test(abBox('str')) && document.querySelector('#cs-root .cs-ab[data-cs-roll="ab:str"]').classList.contains('wild')
+          && !document.querySelector('#cs-root .cs-ab[data-cs-roll="ab:wis"]').classList.contains('wild'), abBox('str'));
+        ok('wild stats: …and the saves and skills it rolls', rowOf('save:str') === '+3' && rowOf('save:con') === '+2' && rowOf('skill:stealth') === '+4' && rowOf('skill:sleight_of_hand') === '+2',
+          JSON.stringify([rowOf('save:str'), rowOf('save:con'), rowOf('skill:stealth'), rowOf('skill:sleight_of_hand')]));
+        // The DM's side and the phone's.
+        const pp = [...document.querySelectorAll('#cs-root .cs-kv')].find(e => /Passive Perception/.test(e.textContent));
+        ok('wild stats: passive Perception 13 on the sheet and for a Hide (his own 12)', !!pp && /13/.test(pp.textContent) && T._passivePerception({ isPC: true, id: 'r825', name: 'Druid r825' }) === 13,
+          (pp || {}).textContent + ' / ' + T._passivePerception({ isPC: true, id: 'r825', name: 'Druid r825' }));
+        { const d = document.createElement('div'); d.innerHTML = csPlayHtml(me(), 'react'); const b = d.querySelector('[data-cs-roll="save:str"] b');
+          ok('wild stats: the phone’s React saves (+3 STR)', !!b && b.textContent === '+3', b && b.textContent); }
+        ok('wild stats: the tracker’s save for him (+3 STR)', C.saveBonus({ isPC: true, id: 'r825' }, 'str') === 3 && C.saveBonus({ isPC: true, id: 'r825' }, 'wis') === 7);
+        ok('wild stats: the turn view’s Stealth (+4) and Athletics (+3) — a Hide, a grapple', T._skillBonus({ isPC: true, id: 'r825', name: 'Druid r825' }, 'stealth', 'dex') === 4
+          && T._skillBonus({ isPC: true, id: 'r825', name: 'Druid r825' }, 'athletics', 'str') === 3);
+        ok('wild stats: a check asked of his phone (+3 Athletics, +3 STR)', typeof paCheckBonus !== 'function' || (paCheckBonus('r825', 'str', 'athletics') === 3 && paCheckBonus('r825', 'str') === 3));
+        // Back in his own form.
+        me().wildshape = null; save(); csRender(); await sleep(50);
+        ok('wild stats: back to his own (+0 STR save, no note)', C.saveBonus({ isPC: true, id: 'r825' }, 'str') === 0 && !document.querySelector('#cs-root .cs-wild-stats') && rowOf('save:str') === '+0', rowOf('save:str'));
+      } catch(e){ ok('wild stats: round 825 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        window.csRollD20 = rollD; try { csClose(); } catch(e){}
+        state.party = JSON.parse(f0.party); save();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

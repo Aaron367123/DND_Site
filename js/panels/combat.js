@@ -2937,9 +2937,10 @@ registerPanel('combat',{
       if (!p) return 0;
       let v = p.sheet && p.sheet.saves ? p.sheet.saves[ab] : null;
       if (typeof v === 'string') v = parseInt(v, 10);
-      if (typeof v === 'number' && !isNaN(v)) return v;
-      const m = mod(p.abilities && p.abilities[ab]);
-      return m == null ? 0 : m;
+      if (!(typeof v === 'number' && !isNaN(v))){ const m = mod(p.abilities && p.abilities[ab]); v = m == null ? 0 : m; }
+      // In Wild Shape, on the beast's STR, DEX and CON (or its own save bonus, if higher).
+      const W = typeof sktWildStats === 'function' ? sktWildStats(p) : null;
+      return W ? W.save(ab, v) : v;
     }
     const e = this.statBlockFor(c);
     const raw = e && (e._raw || e);

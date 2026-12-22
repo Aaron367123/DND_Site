@@ -438,7 +438,7 @@ function csTop(pc){
   if (CS.conc && pc.concentration && !ro) h += '<div class="cs-conc">Concentration check: <b>CON save DC ' + CS.conc.dc + '</b> to keep ' + csE(CS.conc.spell)
     + ' <button class="btn primary" data-cs="concsave">Roll it</button><button class="btn" data-cs="concok" title="Made the save at the table">Kept it</button><button class="btn" data-cs="dropconc">Drop it</button></div>';
   h += '<div class="cs-boxes">' + box('AC', pc.ac ?? '—', null, sh.acDetail || sh.acSource || '')
-    + (CS.play ? '' : box('Initiative' + csAdvMark(pc, 'init'), csSigned(pc.init ?? csMod((pc.abilities || {}).dex)), 'init'))
+    + (CS.play ? '' : box('Initiative' + csAdvMark(pc, 'init'), csSigned(csInitOf(pc)), 'init'))
     + (() => { const mode = pc.speeds && pc.speeds[pc.speedShow] != null ? pc.speedShow : 'walk';
         const all = pc.speeds ? Object.keys(CS_MOVES).filter(k => pc.speeds[k] != null).map(k => CS_MOVES[k] + ' ' + csSpeed(pc, k) + ' ft').join(', ') : '';
         return box(mode === 'walk' ? 'Speed' : CS_MOVES[mode], csSpeed(pc, mode) + ' ft', null,
@@ -641,16 +641,22 @@ function csImpProfs(pc){
 
 // ── Down the side: abilities, saves, skills, senses, proficiencies ───────────
 function csSide(pc){
-  const sh0 = pc.sheet || {}, ab = pc.abilities || {};
+  // In Wild Shape the beast's STR, DEX and CON (utils.js sktWildStats).
+  const W = typeof sktWildStats === 'function' ? sktWildStats(pc) : null;
+  const sh0 = pc.sheet || {}, ab = W ? W.ab : (pc.abilities || {});
   const ip = !pc.build && (!sh0.skillProf || !sh0.saveProf) ? csImpProfs(pc) : null;
   const sh = ip ? Object.assign({}, sh0, { skillProf: sh0.skillProf || ip.skillProf, saveProf: sh0.saveProf || ip.saveProf }) : sh0;
   const pb = sh.profBonus || 2;
-  const saveOf = k => sh.saves && sh.saves[k] != null ? sh.saves[k] : csMod(ab[k]) + ((sh.saveProf || []).includes(k) ? pb : 0);
-  const skillOf = k => { const v = csSkillVal(sh, k); return v != null ? v : csMod(ab[CS_SKILLS[k][1]]); };
+  const own = pc.abilities || {};
+  const saveOf0 = k => sh.saves && sh.saves[k] != null ? sh.saves[k] : csMod(own[k]) + ((sh.saveProf || []).includes(k) ? pb : 0);
+  const skillOf0 = k => { const v = csSkillVal(sh, k); return v != null ? v : csMod(own[CS_SKILLS[k][1]]); };
+  const saveOf = k => W ? W.save(k, saveOf0(k)) : saveOf0(k), skillOf = k => W ? W.skill(k, skillOf0(k)) : skillOf0(k);
   const why = pc.build && CS.R && typeof sktAbilityBreakdown === 'function' ? sktAbilityBreakdown(pc.build, CS.R) : {};
   // Modifier on top, or the score (Settings → Character sheet), as D&D Beyond offers.
   let scoreTop = false; try { scoreTop = localStorage.getItem('skt-ab-display-v1') === 'score'; } catch(e){}
-  let h = '<div class="cs-abs' + (scoreTop ? ' cs-abs-score' : '') + '">' + Object.keys(CS_AB).map(k => '<button class="cs-ab" data-cs-roll="ab:' + k + '" title="' + CS_AB[k] + ' check' + (why[k] ? ' — ' + csE(why[k]) : '') + '">'
+  const wildAb = k => W && W.ab[k] !== own[k];
+  let h = (W ? '<div class="cs-wild-stats cb-dim">Wild Shape: the ' + csE(W.name) + '’s Strength, Dexterity and Constitution; your proficiencies, or its bonus where higher.</div>' : '')
+    + '<div class="cs-abs' + (scoreTop ? ' cs-abs-score' : '') + '">' + Object.keys(CS_AB).map(k => '<button class="cs-ab' + (wildAb(k) ? ' wild' : '') + '" data-cs-roll="ab:' + k + '" title="' + CS_AB[k] + ' check' + (wildAb(k) ? ' — the ' + csE(W.name) + '’s (yours ' + own[k] + ')' : why[k] ? ' — ' + csE(why[k]) : '') + '">'
     + '<span>' + k.toUpperCase() + '</span>' + (scoreTop ? '<b>' + (ab[k] ?? '—') + '</b><i>' + csSigned(csMod(ab[k])) + '</i>' : '<b>' + csSigned(csMod(ab[k])) + '</b><i>' + (ab[k] ?? '—') + '</i>') + '</button>').join('') + '</div>';
   h += '<h5>Saving throws</h5><div class="cs-list">' + Object.keys(CS_AB).map(k => '<button class="cs-row" data-cs-roll="save:' + k + '">'
     + '<span class="cs-dot' + ((sh.saveProf || []).includes(k) ? ' on' : '') + '"></span><span>' + CS_AB[k] + csAdvMark(pc, 'save:' + k) + '</span><b>' + csSigned(saveOf(k)) + '</b></button>').join('') + '</div>'
@@ -663,7 +669,7 @@ function csSide(pc){
   }).join('') + (pc.customSkills || []).map((s, i) => '<button class="cs-row" data-cs-roll="cskill:' + i + '"><span class="cs-dot' + (s.prof >= 2 ? ' exp' : s.prof >= 1 ? ' on' : s.prof ? ' half' : '') + '"></span>'
       + '<span>' + csE(s.name || 'Custom skill') + ' <i>' + String(s.ab || 'str').toUpperCase() + '</i> <i class="cb-dim" title="A custom skill">custom</i></span><b>' + csSigned(csCustomSkillVal(pc, s)) + '</b></button>').join('') + '</div>';
   const pas = k => 10 + skillOf(k);
-  h += '<h5>Senses</h5><div class="cs-kv"><span>Passive Perception</span><b>' + (sh.passivePerception || pas('perception')) + '</b></div>'
+  h += '<h5>Senses</h5><div class="cs-kv"><span>Passive Perception</span><b>' + (W ? pas('perception') : sh.passivePerception || pas('perception')) + '</b></div>'
     + '<div class="cs-kv"><span>Passive Investigation</span><b>' + pas('investigation') + '</b></div>'
     + '<div class="cs-kv"><span>Passive Insight</span><b>' + pas('insight') + '</b></div>'
     + (sh.senses ? '<div class="cs-note">' + csE(sh.senses) + '</div>' : '')
@@ -1402,7 +1408,8 @@ function csPlayHtml(pc, mode){
   // In Wild Shape the beast's attacks, not the weapons; no spells before Beast Spells.
   const ws = csWildForm(pc), wsp = ws && !csBeastSpells(pc) ? (spells ? '<div class="cs-wild-x cb-dim">No spells in Wild Shape.</div>' : '') : sp, wc = ws ? ' wild' : '';
   if (mode === 'act') return '<div class="cs-play act' + wc + '">' + (ws ? csWildHtml(pc, ws, 'act') : csHandsHtml(pc, 'act')) + rows('act') + wsp + '</div>';
-  const saveOf = k => sh.saves && sh.saves[k] != null ? sh.saves[k] : csMod(ab[k]) + ((sh.saveProf || []).includes(k) ? pb : 0);
+  const W = typeof sktWildStats === 'function' ? sktWildStats(pc) : null;
+  const saveOf = k => { const v = sh.saves && sh.saves[k] != null ? sh.saves[k] : csMod(ab[k]) + ((sh.saveProf || []).includes(k) ? pb : 0); return W ? W.save(k, v) : v; };
   const saves = '<h4 class="cs-play-h">Saving throws</h4><div class="cs-play-saves">' + Object.keys(CS_AB).map(k => '<button class="cs-box" data-cs-roll="save:' + k + '">'
     + '<span>' + k.toUpperCase() + csAdvMark(pc, 'save:' + k) + '</span><b>' + csSigned(saveOf(k)) + '</b></button>').join('') + '</div>';
   return '<div class="cs-play react' + wc + '">' + rows('reaction') + (ws ? csWildHtml(pc, ws, 'react') : csHandsHtml(pc, 'react')) + wsp + saves + rows('attack') + '</div>';
@@ -2552,11 +2559,17 @@ function csCustomSkillsHtml(pc){
       + ab(s.ab) + pr(s.prof) + '<input type="number" step="1" data-cs-cskill="bonus" value="' + (parseInt(s.bonus, 10) || 0) + '" aria-label="Bonus"><button class="btn small" data-cs-cskilldel="' + i + '" aria-label="Remove">✕</button></div>').join('')
     + '<button class="btn small" data-cs="cskilladd">+ Custom skill</button>';
 }
+// Initiative as the sheet has it — in Wild Shape, on the beast's Dexterity.
+function csInitOf(pc){
+  const v = pc.init ?? csMod((pc.abilities || {}).dex), W = typeof sktWildStats === 'function' ? sktWildStats(pc) : null;
+  return W ? W.init(v) : v;
+}
 function csRollFor(pc, what, e){
+  const W = typeof sktWildStats === 'function' ? sktWildStats(pc) : null;
   const sh = pc.sheet || {}, ab = pc.abilities || {}, pb = sh.profBonus || 2;
   const [kind, k] = what.split(':');
   if (kind === 'init'){
-    csRollD20('Initiative', pc.init ?? csMod(ab.dex), e, 'init', r => {
+    csRollD20('Initiative', csInitOf(pc), e, 'init', r => {
       // In a fight: the combat card takes the roll.
       const ci = (typeof _findCombatantForPartyMember === 'function') ? _findCombatantForPartyMember(pc) : -1;
       if (ci >= 0 && !CS.readOnly){
@@ -2566,9 +2579,9 @@ function csRollFor(pc, what, e){
       }
     });
   }
-  else if (kind === 'ab') csRollD20(CS_AB[k] + ' check', csMod(ab[k]) + (+sh.checkBonus || 0), e, 'abcheck:' + k);
-  else if (kind === 'save') csRollD20(CS_AB[k] + ' save', sh.saves && sh.saves[k] != null ? sh.saves[k] : csMod(ab[k]) + ((sh.saveProf || []).includes(k) ? pb : 0), e, 'save:' + k);
-  else if (kind === 'skill') csRollD20(CS_SKILLS[k][0], csSkillVal(sh, k) != null ? csSkillVal(sh, k) : csMod(ab[CS_SKILLS[k][1]]), e, 'check:' + k);
+  else if (kind === 'ab') csRollD20(CS_AB[k] + ' check', csMod((W ? W.ab : ab)[k]) + (+sh.checkBonus || 0), e, 'abcheck:' + k);
+  else if (kind === 'save'){ const v = sh.saves && sh.saves[k] != null ? sh.saves[k] : csMod(ab[k]) + ((sh.saveProf || []).includes(k) ? pb : 0); csRollD20(CS_AB[k] + ' save', W ? W.save(k, v) : v, e, 'save:' + k); }
+  else if (kind === 'skill'){ const v = csSkillVal(sh, k) != null ? csSkillVal(sh, k) : csMod(ab[CS_SKILLS[k][1]]); csRollD20(CS_SKILLS[k][0], W ? W.skill(k, v) : v, e, 'check:' + k); }
   else if (kind === 'cskill'){ const s = (pc.customSkills || [])[+k]; if (s) csRollD20(s.name || 'Custom skill', csCustomSkillVal(pc, s), e, 'abcheck:' + (s.ab || 'str')); }
   csRender();
 }
