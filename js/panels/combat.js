@@ -1204,7 +1204,9 @@ registerPanel('combat',{
       else if(act==='prev')           this._prevTurn();
       else if(act==='toggle-compact'){ state.settings.combatCompact = !state.settings.combatCompact; save(); this._render(); }
       else if(act==='toggle-group')  { state.settings.combatGroupSimilar = !state.settings.combatGroupSimilar; save(); this._render(); }
-      else if(act==='roll-init')      this._rollInitiative();
+      // (and put in order, as the Turn View's Initiative button does — the
+      // monsters' new numbers sat where they were until ⇅)
+      else if(act==='roll-init'){ const said = this._rollInitiative({ quiet: true }); if (said.length){ this._sortByInitiative(true); showToast('🎲 Initiative — ' + said.join(', ')); } else showToast('No NPCs to roll for'); }
       else if(act==='sort-init')      this._sortByInitiative();
       else if(act==='toggle-reaction'){
         const i = parseInt(el.dataset.idx);
@@ -2228,9 +2230,14 @@ registerPanel('combat',{
   // Roll 1d20 + initBonus for every NPC. Skips PCs entirely (their initiative
   // comes from the player's own roll at the table) and skips NPCs whose
   // initBonus is missing (caller should fix the data first). Toasts a summary.
-  _rollInitiative(){
-    if (!state.combatants.length){ showToast('No combatants yet'); return; }
-    let rolled = 0;
+  // opts.unrolled: only the monsters still on the bonus they came in with —
+  // not one rolled already, nor one the DM typed a number for (asking the
+  // players to roll rolls these: the monsters sat at +1 and sorted last).
+  // opts.quiet: no toast. Returns who was rolled, as "Ogre 14".
+  _rollInitiative(opts){
+    opts = opts || {};
+    if (!state.combatants.length){ if (!opts.quiet) showToast('No combatants yet'); return []; }
+    let rolled = 0; const said = [], saidKey = {};
     // With "Group identical monsters" on, one roll for each group, as the
     // rules have it ("the DM makes one roll for an entire group of identical
     // creatures") and as its card says: they act together. Twenty goblins
@@ -2240,6 +2247,8 @@ registerPanel('combat',{
     state.combatants.forEach((c, i) => {
       if (c.isPC) return;
       const bonus = c.initBonus || 0;
+      // (a roll is never its bare bonus: d20 + bonus is at least 1 more)
+      if (opts.unrolled && (+c.initiative || 0) !== bonus) return;
       // A block that rolls initiative with advantage (or disadvantage), and
       // in the 2024 rules an Invisible creature (advantage) or an
       // Incapacitated one (disadvantage).
@@ -2253,9 +2262,14 @@ registerPanel('combat',{
       }
       state.combatants[i] = {...c, initiative: d20 + bonus};
       rolled++;
+      // (a group once, by its name: "Goblins 12")
+      if (key && saidKey[key]) return;
+      if (key) saidKey[key] = 1;
+      said.push((key && state.combatants.filter(x => !x.isPC && x.baseName === c.baseName).length > 1 ? c.baseName + 's' : c.name) + ' ' + (d20 + bonus));
     });
-    if (!rolled){ showToast('No NPCs to roll for'); return; }
+    if (!rolled){ if (!opts.quiet) showToast('No NPCs to roll for'); return []; }
     save(); this._render();
+    return said;
   },
 
   // Sort combatants by initiative DESC, with Dex modifier as tiebreaker

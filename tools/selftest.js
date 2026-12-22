@@ -37288,6 +37288,56 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         Q._open = null; try { closePanel('quests'); } catch(e){}
       }
     }
+    // -- Round 823: "initative of monsters" (the DM's Fix note) — a monster came into the fight on its bonus (+1), and asking the players to roll never rolled for it: everyone answered, Sort, and the monsters sat at the bottom. Asking now rolls the monsters still on their bonus (not one the DM typed a number for, a group once); the tracker's 🎲 puts the fight in order as the Turn View's does --
+    if (!PLAYER){
+      const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, round: state.combatRound, grp: state.settings.combatGroupSimilar, rr: localStorage.getItem('skt-rollreq-v1') };
+      const C = panelDefs.combat, realD = sktD;
+      try {
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        state.combatants = []; state.settings.combatGroupSimilar = true;
+        C._addPartyToCombat(0); C._addPartyToCombat(1);
+        const pcs = state.combatants.map(c => c.id);
+        C.addMonster(find('Ogre', 'MM'), { quiet: true });
+        C.addMonster(find('Goblin', 'MM'), { quiet: true }); C.addMonster(find('Goblin', 'MM'), { quiet: true });
+        C.addMonster(find('Bandit Captain', 'MM'), { quiet: true });
+        const by = n => state.combatants.find(c => c.name === n);
+        by('Bandit Captain').initiative = 18;   // the DM typed it
+        state.activeCombatantId = null; state.combatRound = 1; save();
+        ok('monster init: they come in on their bonus (Ogre −1)', by('Ogre').initiative === by('Ogre').initBonus && by('Ogre').initBonus === -1, JSON.stringify([by('Ogre').initiative, by('Ogre').initBonus]));
+        let seq = [14, 9, 3], n = 0; sktD = () => seq[n++ % seq.length];
+        const r = sktAskRoll({ kind: 'init', pcs });
+        sktD = realD;
+        ok('monster init: asking the players rolls the monsters — Ogre 14 − 1', !!r && by('Ogre').initiative === 13, JSON.stringify(state.combatants.map(c => [c.name, c.initiative])));
+        ok('monster init: the goblins once, together', by('Goblin 1').initiative === by('Goblin 2').initiative && by('Goblin 1').initiative === 9 + by('Goblin 1').initBonus, JSON.stringify([by('Goblin 1').initiative, by('Goblin 2').initiative]));
+        ok('monster init: not the one the DM typed (18)', by('Bandit Captain').initiative === 18, String(by('Bandit Captain').initiative));
+        ok('monster init: the characters wait for their phones', pcs.every(id => { const c = state.combatants.find(x => x.id === id), p = state.party.find(x => x.id === id); return c.initiative === (p.init || 0); }), JSON.stringify(state.combatants.filter(c => c.isPC).map(c => c.initiative)));
+        // Asked again (a second request): what's rolled stays.
+        n = 0; seq = [1, 1, 1]; sktD = () => seq[n++ % seq.length];
+        sktAskRoll({ kind: 'init', pcs }); sktD = realD;
+        ok('monster init: asked again — not rolled again', by('Ogre').initiative === 13, String(by('Ogre').initiative));
+        // A save asked: no initiative rolled.
+        C.addMonster(find('Orc', 'MM'), { quiet: true });
+        sktAskRoll({ kind: 'save', ab: 'dex', dc: 12, pcs });
+        ok('monster init: a save asked rolls none', by('Orc').initiative === by('Orc').initBonus, JSON.stringify([by('Orc').initiative, by('Orc').initBonus]));
+        sktCloseRoll();
+        // The tracker's 🎲: rolled and put in order, and said.
+        openPanel('combat'); await sleep(150);
+        state.combatants.forEach(c => { if (c.isPC) c.initiative = 10; }); save(); C._render(); await sleep(30);
+        n = 0; seq = [20, 2, 11, 5]; sktD = () => seq[n++ % seq.length];
+        const btn = C._body && C._body.querySelector('[data-act="roll-init"]');
+        ok('monster init: the tracker’s 🎲', !!btn, '');
+        if (btn){ btn.click(); await sleep(60); }
+        sktD = realD;
+        const ini = state.combatants.map(c => c.initiative);
+        ok('monster init: 🎲 puts the fight in order', ini.every((v, k) => k === 0 || ini[k - 1] >= v), JSON.stringify(state.combatants.map(c => [c.name, c.initiative])));
+        ok('monster init: and the Ogre went first (20 − 1)', state.combatants[0].name === 'Ogre' && state.combatants[0].initiative === 19, JSON.stringify(state.combatants.map(c => [c.name, c.initiative])));
+      } catch(e){ ok('monster init: round 823 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        sktD = realD; state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; state.settings.combatGroupSimilar = f0.grp;
+        if (f0.rr == null) localStorage.removeItem('skt-rollreq-v1'); else localStorage.setItem('skt-rollreq-v1', f0.rr);
+        save(); try { C._render(); } catch(e){}
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

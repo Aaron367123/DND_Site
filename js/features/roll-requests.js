@@ -59,8 +59,13 @@ function sktAskRoll(opts){
   };
   saveJson(SKT_RR_KEY, r, 'roll request');
   _sktRrApplied = {}; _sktRrAllToasted = null;
+  // Initiative: the players roll theirs, and the monsters theirs now — they
+  // came in on their bonus, and sorted last when everyone had answered.
+  const C = (typeof panelDefs !== 'undefined') && panelDefs.combat;
+  const mon = r.kind === 'init' && C && typeof C._rollInitiative === 'function' && !document.body.classList.contains('player-mode')
+    ? C._rollInitiative({ unrolled: true, quiet: true }) : [];
   say('📱 Asked ' + pcs.length + ' player' + (pcs.length === 1 ? '' : 's') + ' — ' + sktRollTitle(r)
-      + (r.showDc ? ' (DC ' + r.dc + ' shown)' : ''));
+      + (r.showDc ? ' (DC ' + r.dc + ' shown)' : '') + (mon.length ? ' · 🎲 ' + mon.join(', ') : ''));
   sktRollCardPaint();
   return r;
 }
