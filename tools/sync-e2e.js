@@ -203,7 +203,13 @@ const window = {};
       if (ready == null) return { ok: false, why: 'the phone never had Zoey’s turn on its map' };
       await pl.ev("const B = panelDefs.battlemap, z = state.combatants.find(c => c.id === state.activeCombatantId), t = sktTokenForCombatant(B._tokens, z); B._keyMove(t, -1, 0); B._keyMove(t, -1, 0); return 1");
       const asked = await W(dm, "const T = panelDefs.turnview, o = T._pending; return o && o.kind === 'move' && /zoey/i.test(o.mover.name) && !!T._body.querySelector('.tv-react [data-tv=\"oa\"][data-id]') ? 1 : 0", 10000);
-      if (asked == null) return { ok: false, why: 'the DM was never asked: ' + await dm.ev("const B = panelDefs.battlemap, T = panelDefs.turnview, z = state.combatants.find(c => c.id === state.activeCombatantId), t = sktTokenForCombatant(B._tokens, z); return JSON.stringify({ x0: " + x0 + ", x: t && t.x, mv: t && t.mv, pending: T._pending && T._pending.kind })") };
+      if (asked == null){
+        // Where the phone has her, and the server: which side lost the move.
+        const ph = "const B = panelDefs.battlemap, z = state.combatants.find(c => c.id === state.activeCombatantId), t = z && sktTokenForCombatant(B._tokens, z), ls = t && (JSON.parse(localStorage.getItem('skt-battlemap-v1')||'{}').tokens||[]).find(x => x.id === t.id);"
+          + " const srv = t ? await _fbDb.ref(_baseOf(_ENTITY_KEYS['skt-battlemap-v1']) + '/tokens/' + t.id).once('value').then(s => s.val()) : null;"
+          + " return JSON.stringify({ active: z && z.name, x: t && t.x, mv: t && t.mv, stored: ls && ls.x, server: srv && JSON.parse(srv).x, dirty: _dirtyKeys.has('skt-battlemap-v1'), tab: paTab })";
+        return { ok: false, why: 'the DM was never asked: ' + await dm.ev("const B = panelDefs.battlemap, T = panelDefs.turnview, z = state.combatants.find(c => c.id === state.activeCombatantId), t = sktTokenForCombatant(B._tokens, z); return JSON.stringify({ x0: " + x0 + ", x: t && t.x, mv: t && t.mv, pending: T._pending && T._pending.kind })") + ' — the phone: ' + await pl.ev(ph) };
+      }
       const btn = await pl.ev("for (let i = 0; i < 2; i++){ const b = document.querySelector('#pa-screen .map-foot-back'); if (!b) return i; b.click(); } return 2");
       if (btn !== 2) return { ok: false, why: 'Take back on the phone: tapped ' + btn + ' of 2 times' };
       const back = await W(dm, "const B = panelDefs.battlemap, T = panelDefs.turnview, z = state.combatants.find(c => c.id === state.activeCombatantId), t = sktTokenForCombatant(B._tokens, z); return !T._pending && t && Math.abs(t.x - " + x0 + ") < 1 && sktTurnMoved(t) === 0 && !t.mvBack ? 1 : 0", 10000);
@@ -332,6 +338,45 @@ const window = {};
       if (ogreP === ogre0) return { ok: false, why: 'the phone couldn’t drag the ogre (' + ogre0 + ')' };
       if (om == null) return { ok: false, why: 'the phone’s ogre move never reached the DM: DM ' + ogre1 + ', phone ' + ogreP };
       return lat(t);
+    });
+
+    // "battle map not syncing" (the DM's Fix note). On a fast connection every
+    // map step passes; a slow one is where a device's own quick changes race
+    // the answers to the ones before (see the loot step below).
+    await step('slow connection: the DM moves one monster three times and two more, one after another, while the phone drags Zoey → every screen ends with all four moves, and none snaps back', async () => {
+      const ZOEY = "t.isPC && t.label === 'Zoey'";
+      const ids = ['e2e-s1', 'e2e-s2', 'e2e-s3'];
+      const pos = id => "const t = (panelDefs.battlemap._tokens||[]).find(t => " + id + "); return t ? Math.round(t.x) + ',' + Math.round(t.y) : null";
+      const stored = id => "const t = (JSON.parse(localStorage.getItem('skt-battlemap-v1')||'{}').tokens||[]).find(t => " + id + "); return t ? Math.round(t.x) + ',' + Math.round(t.y) : null";
+      await pl.ev("paTab = 'map'; paRender(); await new Promise(r=>setTimeout(r,900)); return 1");
+      await dm.ev("const B = panelDefs.battlemap; B._fog = null; B._tokens = B._tokens.filter(t => !/^e2e-s/.test(t.id)); const z = B._tokens.find(t => " + ZOEY + "); const cs = B._csScreen();"
+        + JSON.stringify(ids) + ".forEach((id, k) => B._tokens.push({ id, label: 'E2E Slow ' + (k + 1), isPC: false, x: (z ? z.x : 200) + cs * (3 + 2 * k), y: (z ? z.y : 200) + cs * 2, size: 1 })); B._saveMap(); B._renderTokens(); return 1");
+      for (const id of ids) if (await W(pl, stored("t.id === '" + id + "'") + ' ? 1 : 0', 15000) == null) return { ok: false, why: id + ' never reached the phone' };
+      await sleep(1500);
+      // Each device's answers from the server come 0.7 s late.
+      const slow = "window.__slowF = _flushEntityKey; _flushEntityKey = function(){ return __slowF.apply(this, arguments).then(r => new Promise(res => setTimeout(() => res(r), 700))); }; return 1";
+      await dm.ev(slow); await pl.ev(slow);
+      await pl.ev("paRender(); await new Promise(r=>setTimeout(r,500)); return 1");
+      const drag = "const B = panelDefs.battlemap; const t = B._tokens.find(t => " + ZOEY + "); const el = t && document.querySelector('#pa-screen .map-token[data-tid=\"' + t.id + '\"]'); if (!el) return 'no element'; const r = el.getBoundingClientRect(), cx = Math.round(r.left + r.width/2), cy = Math.round(r.top + r.height/2); el.dispatchEvent(new MouseEvent('mousedown', {bubbles:true, cancelable:true, clientX:cx, clientY:cy, button:0})); for (let i = 1; i <= 6; i++){ document.dispatchEvent(new MouseEvent('mousemove', {bubbles:true, clientX:cx, clientY:cy + i*12})); await new Promise(r=>setTimeout(r,20)); } document.dispatchEvent(new MouseEvent('mouseup', {bubbles:true, clientX:cx, clientY:cy + 72})); return 'done'";
+      const moves = dm.ev("const B = panelDefs.battlemap, cs = B._csScreen(); for (const id of " + JSON.stringify(['e2e-s1', 'e2e-s1', 'e2e-s1'].concat(ids.slice(1))) + "){ const t = B._tokens.find(t => t.id === id); t.x += cs * 2; t.y -= cs; B._saveMap(); B._renderTokens(); await new Promise(r => setTimeout(r, 150)); } return 1");
+      const pd = await pl.ev(drag);
+      await moves;
+      if (pd !== 'done') return { ok: false, why: 'phone drag: ' + pd };
+      const want = {};
+      for (const id of ids) want[id] = await dm.ev(pos("t.id === '" + id + "'"));
+      want.zoey = await pl.ev(pos(ZOEY));
+      await sleep(4000);
+      await dm.ev("_flushEntityKey = window.__slowF; return 1"); await pl.ev("_flushEntityKey = window.__slowF; return 1");
+      const all = async d => { const o = {}; for (const id of ids) o[id] = await d.ev(stored("t.id === '" + id + "'")); o.zoey = await d.ev(stored(ZOEY)); return o; };
+      const same = o => Object.keys(want).every(k => o[k] === want[k]);
+      let t0 = Date.now(), dmS, plS;
+      for (;;){ dmS = await all(dm); plS = await all(pl); if (same(dmS) && same(plS)) break; if (Date.now() - t0 > 15000) break; await sleep(500); }
+      // and still so a while later: nothing late puts a token back
+      await sleep(4000);
+      const dmL = await all(dm), plL = await all(pl), p2L = await all(p2);
+      await dm.ev("const B = panelDefs.battlemap; B._tokens = B._tokens.filter(t => !/^e2e-s/.test(t.id)); B._saveMap(); B._renderTokens(); return 1");
+      if (!same(dmL) || !same(plL) || !same(p2L)) return { ok: false, why: 'want ' + JSON.stringify(want) + ' — DM ' + JSON.stringify(dmL) + ', phone ' + JSON.stringify(plL) + ', phone 2 ' + JSON.stringify(p2L) };
+      return { ok: true, lat: Date.now() - t0 };
     });
 
     await step('phone flies Zoey 20 ft up (Height) → DM; DM’s hidden area stays off the phone, its difficult terrain and an emanation on Zoey reach it', async () => {
