@@ -2045,6 +2045,13 @@ function sktSaveCondition(desc, saveAt){
       else { const d = _sktCondDot(all.slice(k, k + 4), out.cond); if (d) out.dot = d; }
       // (a mummy's Dreadful Glare: "fails the saving throw by 5 or more, it is also paralyzed for the same duration")
       const b5 = _sktFailBy5(sentences.slice(k, k + 4).join(' ')); if (b5 && b5.cond !== out.cond && b5.cond !== out.also) out.by5 = b5;
+      // (a save again when it's hurt: an aboleth's Dominate Mind, "The target
+      // repeats the save whenever it takes damage"; a 2014 aboleth's, a
+      // neogi's Enslave, a morkoth's Hypnosis — 14 of them; Tasha's Hideous
+      // Laughter's own flag, asked on the tracker when the damage lands)
+      // (an ogre chain brute's Chain Smash: "repeats the saving throw if it
+      // takes damage" — not a drow's bolt, "wakes up if it takes damage")
+      if (/\bwhenever (?:it|the (?:charmed |affected )?(?:target|creature)) takes damage\b|\brepeats? the sav(?:ing throw|e) (?:if|when|whenever|each time) (?:it|the target|the creature) takes damage\b/i.test(all.slice(k).join(' '))) out.saveOnDamage = true;
       // (the repeat save can come a sentence later: a ghost's ageing sits between)
       return Object.assign(out, _sktCondDuration(sen, sentences.slice(k, k + 3).join(' '), true));
     }

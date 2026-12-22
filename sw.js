@@ -34,7 +34,7 @@
  */
 'use strict';
 
-const BUILD = '502206a4cc';
+const BUILD = '63c21ae801';
 const PRECACHE = [
   'skt-workspace.html',
   'styles/main.css?v=ac3e9eac53',
@@ -46,7 +46,7 @@ const PRECACHE = [
   'js/generated/token-index.js?v=2840810fc7',
   'js/generated/species-portraits.js?v=56581792b0',
   'js/core/campaign.js?v=171a617f55',
-  'js/core/utils.js?v=397390a4db',
+  'js/core/utils.js?v=af7d450747',
   'js/ui/dice-fx.js?v=2302444723',
   'js/core/state.js?v=26c63377b4',
   'js/core/undo.js?v=855defb63e',

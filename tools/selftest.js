@@ -37160,6 +37160,37 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('save dis: round 819 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { sktD = realD; state.combatants = JSON.parse(f0.combatants); state.party = JSON.parse(f0.party); state.activeCombatantId = f0.active; state.combatRound = f0.round; T._onHits = []; save(); }
     }
+    // -- Round 820: a save again when it's hurt — an aboleth's Dominate Mind ("The target repeats the save whenever it takes damage"), a 2014 aboleth's and a neogi's Enslave, a morkoth's Hypnosis, a harpy's Luring Song: 19 of them charmed for good, the save it gets on being hurt never asked. The DM's Grand Dame folder has the aboleth --
+    if (!PLAYER){
+      const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, round: state.combatRound };
+      const T = panelDefs.turnview, C = panelDefs.combat, keepSaves = (C._condSaves || []).slice();
+      try {
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        const act = (n, src, an) => { const r = find(n, src), raw = r && (r._raw || r); return [].concat((raw && raw.actions) || []).find(a => a.name.startsWith(an)); };
+        const dm = sktSaveCondition(act('Aboleth', 'XMM', 'Dominate').desc);
+        ok('hurt save: Dominate Mind — charmed, saved again when it takes damage', dm && dm.cond === 'Charmed' && dm.saveOnDamage === true, JSON.stringify(dm));
+        ok('hurt save: a 2014 aboleth’s Enslave ("Whenever the charmed target takes damage")', sktSaveCondition(act('Aboleth', 'MM', 'Enslave').desc).saveOnDamage === true, '');
+        ok('hurt save: not a plain charm — a succubus’s', !(sktSaveCondition((act('Succubus', 'MM', 'Charm') || act('Incubus', 'MM', 'Charm') || {}).desc) || {}).saveOnDamage, '');
+        ok('hurt save: an ogre chain brute’s Chain Smash ("repeats the saving throw if it takes damage")', (sktSaveCondition((act('Ogre Chain Brute', 'MPMM', 'Chain Smash') || {}).desc) || {}).saveOnDamage === true || !find('Ogre Chain Brute', 'MPMM'), '');
+        ok('hurt save: not a drow’s bolt ("wakes up if it takes damage")', !(sktSaveCondition(act('Drow', 'MM', 'Hand Crossbow').desc) || {}).saveOnDamage, JSON.stringify(sktSaveCondition(act('Drow', 'MM', 'Hand Crossbow').desc)));
+        ok('hurt save: not a mummy’s glare', !(sktSaveCondition(act('Mummy', 'MM', 'Dreadful').desc) || {}).saveOnDamage, '');
+        // End to end: dominated, then hurt — the save comes up.
+        state.combatants = [{ id: 'pc_r820', isPC: true, name: 'pc_r820', hp: 60, hpMax: 60, ac: 12, initiative: 5, conditions: [] }];
+        C.addMonster(find('Aboleth', 'XMM'), { quiet: true }); const o = state.combatants[1]; o.id = 'r820_a'; o.initiative = 15;
+        state.activeCombatantId = 'r820_a'; state.combatRound = 1; C._condSaves = []; save();
+        openPanel('turnview'); await sleep(200); T._armed = 'pc_r820'; T._onHits = []; T._render(); await sleep(40);
+        const fb = [...T._body.querySelectorAll('button[data-tv="save"]')].find(b => /Failed/.test(b.textContent) && /Dominate/.test((b.closest('.tv-act, .tv-option, li, .tv-row') || b.parentElement).textContent));
+        ok('hurt save: Dominate Mind’s Failed button', !!fb, '');
+        if (fb){ fb.click(); await sleep(150); }
+        const pc = () => state.combatants.find(c => c.id === 'pc_r820');
+        ok('hurt save: charmed by the aboleth, a WIS 16 save waiting on damage', (pc().conditions || []).includes('Charmed') && JSON.stringify(((pc().condTimers || {}).Charmed || {}).dmgSave) === JSON.stringify({ ab: 'wis', dc: 16 }), JSON.stringify(pc().condTimers));
+        ok('hurt save: none asked yet', !(C._condSaves || []).some(p => p.cid === 'pc_r820'), JSON.stringify(C._condSaves));
+        C._applyHpDelta(state.combatants.indexOf(pc()), -7); await sleep(60);
+        const q = (C._condSaves || []).find(p => p.cid === 'pc_r820');
+        ok('hurt save: hurt — the WIS 16 save to end it comes up', !!q && q.cond === 'Charmed' && q.ab === 'wis' && q.dc === 16, JSON.stringify(C._condSaves));
+      } catch(e){ ok('hurt save: round 820 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { C._condSaves = keepSaves; try { C._renderCondSaves(); } catch(e){} state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; T._onHits = []; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
