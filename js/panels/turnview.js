@@ -3571,11 +3571,20 @@ registerPanel('turnview', {
     const step = ai => [Object.assign({ ai, name: list[ai].name }, list[ai].save && !list[ai].toHit ? { save: true } : {})];
     const usable = x => (x.parts || []).length || x.save || x.effect || x.rays;
     const own = x => x.group !== 'legendary' && x.group !== 'reaction' && x.group !== 'lair' && !x.monsterSpell;
+    const base = s => String(s).replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
     let ai = list.findIndex(x => x.group === 'legendary' && this._legendaryBare(x.name).toLowerCase() === bare && usable(x));
+    // A heal on itself that comes with an action it names — an aboleth's
+    // Psychic Drain ("it uses Consume Memories and regains 5 (1d10) Hit
+    // Points"): that action first, at a target, then the heal.
+    if (ai >= 0 && list[ai].heal){
+      const used = list.map((x, i) => i).filter(i => i !== ai && own(list[i]) && usable(list[i]) && !list[i].heal
+        && new RegExp('\\buses\\s+(?:its\\s+)?' + reEsc(base(list[i].name)).replace(/\s+/g, '\\s+') + '\\b', 'i').test(act.text));
+      if (used.length) return [Object.assign({ ai: used[0], name: list[used[0]].name }, used.length > 1 ? { choice: used } : {},
+        list[used[0]].save && !list[used[0]].toHit ? { save: true } : {})].concat(step(ai));
+    }
     if (ai >= 0) return step(ai);
     // "Tail Attack", "Bite": the attack by that name, and only that ("Sever
     // Psychic Link" is not the Psychic Link).
-    const base = s => String(s).replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
     ai = list.findIndex(x => own(x) && x.name && (base(x.name) === bare || base(x.name) + ' attack' === bare));
     if (ai >= 0) return step(ai);
     const choose = ais => ais.length ? [Object.assign({ ai: ais[0], name: list[ais[0]].name }, ais.length > 1 ? { choice: ais } : {},
@@ -5621,6 +5630,9 @@ registerPanel('turnview', {
     const q = this._queue; if (!q) return;
     q.i++;
     if (q.i >= q.items.length){ this._finishMulti(false); return; }
+    // (a heal on itself — no target to pick: rolled now)
+    const src = this._order().find(c => c.id === q.srcId), nx = src && (this._attacksFor(src) || [])[q.items[q.i].ai];
+    if (nx && nx.heal && nx.heal.self){ this._rollQueueStep(src.id); return; }
     this._setResultAppend(`<span class="dim"> · next <b>${esc(q.items[q.i].name)}</b></span>`);
     this._render();
   },
@@ -5655,7 +5667,8 @@ registerPanel('turnview', {
     // (a legendary heal — a unicorn's Heal Self: no roll to hit, the heal)
     if (a && a.heal){
       this._snapshot(`${src.name} · ${a.name}`);
-      this._healApply(src, a.heal.self ? src : t, a);
+      // (after a step's own result — Consume Memories' — the heal is added)
+      this._healApply(src, a.heal.self ? src : t, a, this._queue.i > 0);
       this._queue.hits++; save(); panelDefs.combat?._render?.(); panelDefs.party?._render?.(); this._advanceQueue();
       return;
     }
@@ -5735,21 +5748,20 @@ registerPanel('turnview', {
     this._healApply(c, t, a);
     save(); panelDefs.combat?._render?.(); panelDefs.party?._render?.(); this._render();
   },
-  _healApply(c, t, a){
+  _healApply(c, t, a, after){
+    const put = txt => { if (after && this._result) this._setResultAppend('<br>' + txt); else this._setResult(txt, true); this._log.unshift(txt); };
     // Temporary hit points (a frost giant's War Cry): the larger of the roll
     // and what it has, not added.
     if (a.heal.temp){
       const r = this._roll(a.heal.dice), q = t.isPC ? this._partyOf(t) : null, i = state.combatants.findIndex(y => y.id === t.id), had = this._tempOf(t);
       if (r.total > had){ if (q) q.tempHp = r.total; else if (i >= 0) state.combatants[i] = Object.assign({}, state.combatants[i], { tempHp: r.total }); }
-      const txt = `<strong>${esc(c.name)}</strong> — ${esc(a.name)}: <strong>${esc(t.name)}</strong> gains <strong>${r.total}</strong> temporary hit points${r.total > had ? '' : ' (kept its ' + had + ')'} <span class="dim">[${esc(r.detail)}]</span>${a.effect && /;/.test(a.effect) ? ' — ' + esc(a.effect.split('; ').slice(1).join('; ')) : ''}`;
-      this._setResult(txt, true); this._log.unshift(txt);
+      put(`<strong>${esc(c.name)}</strong> — ${esc(a.name)}: <strong>${esc(t.name)}</strong> gains <strong>${r.total}</strong> temporary hit points${r.total > had ? '' : ' (kept its ' + had + ')'} <span class="dim">[${esc(r.detail)}]</span>${a.effect && /;/.test(a.effect) ? ' — ' + esc(a.effect.split('; ').slice(1).join('; ')) : ''}`);
       return;
     }
     const r = this._roll(a.heal.dice), C = panelDefs.combat, i = state.combatants.indexOf(t), was = t.hp || 0;
     if (C && i >= 0 && typeof C._applyHpDelta === 'function') C._applyHpDelta(i, r.total, null);
     const now = ((state.combatants[i] || t).hp) || 0;
-    const txt = `<strong>${esc(c.name)}</strong> — ${esc(a.name)}: <strong>${esc(t.name)}</strong> regains <strong>${Math.max(0, now - was)}</strong> hit points <span class="dim">[${esc(r.detail)}] · ${was} → ${now}</span>`;
-    this._setResult(txt, true); this._log.unshift(txt);
+    put(`<strong>${esc(c.name)}</strong> — ${esc(a.name)}: <strong>${esc(t.name)}</strong> regains <strong>${Math.max(0, now - was)}</strong> hit points <span class="dim">[${esc(r.detail)}] · ${was} → ${now}</span>`);
   },
   _renderEconomy(c){
     const pip = (key, label, title) =>

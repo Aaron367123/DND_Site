@@ -1515,6 +1515,18 @@ function _sktFirstDamageSentence(text, fromIdx){
   return '';
 }
 
+// Who a monster's heal is for is whoever its clause's first words name:
+// "The target magically regains", "The war priest or one creature of its
+// choice…" — but "If the aboleth has at least one creature Charmed or
+// Grappled, it uses Consume Memories and regains" is the aboleth (the clause
+// after the last comma starts "it"), and "In response to another creature
+// dealing damage to the nilbog, the nilbog … regains" the nilbog.
+function _sktHealsOther(desc, at){
+  const lead = desc.slice(desc.lastIndexOf('.', at) + 1, at);
+  const clause = lead.split(/[,;]/).map(x => x.trim()).filter(Boolean).pop() || '';
+  return /\b(?:target|another|creature|ally|allies|one|each|any|that)\b/i.test(clause.split(/\s+/).slice(0, 4).join(' '))
+    || /^[^,]{0,40}?\bor (?:one|another|an?) (?:other )?(?:creature|ally|target)\b/i.test(clause);
+}
 function sktParseMonsterAttack(action){
   // Recharge lives in the action NAME. The data loader renders it to
   // "(Recharge 5–6)" now; older cached indexes may still hold the raw
@@ -1699,8 +1711,7 @@ function sktParseMonsterAttack(action){
   if (saveDc == null && desc.search(/\bHit:/i) === -1){
     const hm = /\b(?:regains?|restores?)\s+(\d+)\s*\((\d*d\d+(?:\s*[+-]\s*\d+)?)\)\s+hit points/i.exec(desc);
     if (hm){
-      const lead = desc.slice(desc.lastIndexOf('.', hm.index) + 1, hm.index);
-      const other = /\b(?:target|another|creature|ally|allies|one)\b/i.test(lead);
+      const other = _sktHealsOther(desc, hm.index);
       return { name, recharge, uses, toHit: null, save: null, parts: [], alt: null, altLabel: '',
                heal: { dice: hm[2].replace(/\s+/g, ''), avg: +hm[1], self: !other },
                effect: 'regains ' + hm[1] + ' (' + hm[2].replace(/\s+/g, ' ') + ') hit points' + (other ? '' : ' — itself') };
@@ -1711,8 +1722,7 @@ function sktParseMonsterAttack(action){
     // (the advantage) said in its effect, for the DM.
     const tm = /\bgains?\s+(\d+)\s*\((\d*d\d+(?:\s*[+-]\s*\d+)?)\)\s+temporary hit points/i.exec(desc);
     if (tm){
-      const lead = desc.slice(desc.lastIndexOf('.', tm.index) + 1, tm.index);
-      const other = /\b(?:target|another|creature|ally|allies|one)\b/i.test(lead);
+      const other = _sktHealsOther(desc, tm.index);
       const rest = (/^\s*(?:and|,)\s+([^.]+)/i.exec(desc.slice(tm.index + tm[0].length)) || [])[1];
       return { name, recharge, uses, toHit: null, save: null, parts: [], alt: null, altLabel: '',
                heal: { dice: tm[2].replace(/\s+/g, ''), avg: +tm[1], self: !other, temp: true },

@@ -37191,6 +37191,49 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('hurt save: round 820 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { C._condSaves = keepSaves; try { C._renderCondSaves(); } catch(e){} state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; T._onHits = []; save(); }
     }
+    // -- Round 821: an aboleth's Psychic Drain ("it uses Consume Memories and regains 5 (1d10) Hit Points") healed the charmed creature it was draining and never asked the Intelligence save; now Consume Memories at a target, then the aboleth heals. Who a heal is for read from the words that start its clause — a nilbog's Reversal of Fortune and a necromancer's Grim Harvest heal themselves --
+    if (!PLAYER){
+      const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, round: state.combatRound };
+      const T = panelDefs.turnview, C = panelDefs.combat, d0 = T._d;
+      try {
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        const rows = (n, src) => sktParseMonsterAttacks((find(n, src) || {})._raw || find(n, src)) || [];
+        const healOf = (n, src, an) => { const raw = (find(n, src) || {})._raw || find(n, src) || {}; const a = ['actions', 'bonus_actions', 'reactions', 'legendary_actions'].map(k => [].concat(raw[k] || [])).flat().find(x => String(x.name).startsWith(an)); const p = a && sktParseMonsterAttack({ name: a.name, desc: a.desc }); return p && p.heal; };
+        ok('drain heal: Psychic Drain heals the aboleth', (healOf('Aboleth', 'XMM', 'Psychic Drain') || {}).self === true, JSON.stringify(healOf('Aboleth', 'XMM', 'Psychic Drain')));
+        ok('drain heal: a nilbog’s Reversal of Fortune heals the nilbog', (healOf('Nilbog', 'MPMM', 'Reversal') || {}).self === true, JSON.stringify(healOf('Nilbog', 'MPMM', 'Reversal')));
+        ok('drain heal: a necromancer’s Grim Harvest heals the necromancer', (healOf('Necromancer Wizard', 'MPMM', 'Grim Harvest') || {}).self === true, '');
+        ok('drain heal: a war priest’s Healing Light is for one creature of its choice', (healOf('War Priest', 'MPMM', 'Healing Light') || {}).self === false, '');
+        ok('drain heal: The Abbot’s Healing Touch is the target’s', (healOf('The Abbot', 'CoS', 'Healing Touch') || {}).self === false, '');
+        ok('drain heal: a unicorn’s Heal Self is its own', (healOf('Unicorn', 'MM', 'Heal Self') || {}).self === true, '');
+        // The steps: Consume Memories (the save), then the heal.
+        state.combatants = [{ id: 'pc_r821', isPC: true, name: 'pc_r821', hp: 60, hpMax: 60, ac: 12, initiative: 5, conditions: ['Charmed'] }];
+        C.addMonster(find('Aboleth', 'XMM'), { quiet: true }); const o = state.combatants[1]; o.id = 'r821_a'; o.initiative = 15; o.hp = 100; o.legendaryUsed = 0;
+        C.addMonster(find('Unicorn', 'MM'), { quiet: true }); const u = state.combatants[2]; u.id = 'r821_u'; u.initiative = 12; u.hp = 30;
+        state.activeCombatantId = 'pc_r821'; state.combatRound = 1; save();
+        openPanel('turnview'); await sleep(200); T._d = n => n === 20 ? 2 : d0.call(T, n); T._armed = null; T._render(); await sleep(40);
+        const L = T._attacksFor(o), legActs = T._rawList(T._entryOf(o)._raw, ['legendary_actions', 'legendary']);
+        const st = T._legendarySteps(o, legActs.find(a => /Psychic Drain/.test(a.name)));
+        ok('drain heal: Psychic Drain is Consume Memories, then the heal', st.length === 2 && L[st[0].ai].name === 'Consume Memories' && st[0].save === true && L[st[1].ai].name === 'Psychic Drain', JSON.stringify(st));
+        ok('drain heal: Lash is still one Tentacle', (s => s.length === 1 && L[s[0].ai].name === 'Tentacle')(T._legendarySteps(o, legActs.find(a => /Lash/.test(a.name)))), '');
+        const uL = T._attacksFor(u), uS = T._legendarySteps(u, T._rawList(T._entryOf(u)._raw, ['legendary_actions', 'legendary']).find(a => /Heal Self/.test(a.name)));
+        ok('drain heal: a unicorn’s Heal Self is the heal alone', uS.length === 1 && uL[uS[0].ai].heal, JSON.stringify(uS));
+        // End to end: the button, a target — the save fails, the creature hurt, the aboleth healed.
+        const pd = [...T._body.querySelectorAll('button[data-tv="legend"]')].find(b => /Psychic Drain/.test(b.textContent));
+        ok('drain heal: the Psychic Drain button', !!pd, '');
+        if (pd){
+          pd.click(); await sleep(150);
+          ok('drain heal: it waits for a target — Consume Memories first', !!T._queue && T._queue.i === 0 && /Consume Memories/.test((T._body.querySelector('.tv-multi.run') || {}).textContent || ''), JSON.stringify(T._queue));
+          T._rollQueueStep('pc_r821'); await sleep(150);
+          const pc = state.combatants.find(c => c.id === 'pc_r821'), ab = state.combatants.find(c => c.id === 'r821_a');
+          ok('drain heal: the charmed creature takes the psychic damage', pc.hp < 60, String(pc.hp));
+          ok('drain heal: and the aboleth heals itself', ab.hp > 100 && ab.hp <= 110, String(ab.hp));
+          ok('drain heal: done — no second target asked', !T._queue, JSON.stringify(T._queue));
+          const res = String(T._result || '');
+          ok('drain heal: the result says both', /Consume Memories/.test(res) && /Aboleth<\/strong> regains/.test(res), res);
+        }
+      } catch(e){ ok('drain heal: round 821 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { T._d = d0; T._queue = null; state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
