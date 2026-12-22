@@ -37338,6 +37338,51 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         save(); try { C._render(); } catch(e){}
       }
     }
+    // -- Round 824: a monster joining a fight under way (reinforcements, a second wave) came in on its bare initiative bonus, at the bottom of the order, and went last. It rolls now and takes its place; with grouping on, one of its group already fighting gives it their number; a summoned spirit (its caster's turn) doesn't; nor anything added before the fight starts --
+    if (!PLAYER){
+      const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, round: state.combatRound, grp: state.settings.combatGroupSimilar };
+      const C = panelDefs.combat, realD = sktD;
+      try {
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        state.combatants = []; state.activeCombatantId = null; state.settings.combatGroupSimilar = true;
+        C._addPartyToCombat(0); C._addPartyToCombat(1);
+        const og = C.addMonster(find('Ogre', 'MM'), { quiet: true });
+        ok('join init: before the fight, on its bonus, at the end', og && og.initiative === og.initBonus && state.combatants[state.combatants.length - 1] === og, JSON.stringify(state.combatants.map(c => [c.name, c.initiative])));
+        state.combatants[0].initiative = 20; state.combatants[1].initiative = 12; og.initiative = 6;
+        state.activeCombatantId = state.combatants[1].id; state.combatRound = 2; save();
+        sktD = () => 14;
+        const g1 = C.addMonster(find('Goblin', 'MM'), { quiet: true });
+        sktD = realD;
+        const names = () => state.combatants.map(c => c.name);
+        ok('join init: mid-fight, it rolls — 14 + 2', g1 && g1.initiative === 16, JSON.stringify(g1 && [g1.name, g1.initiative]));
+        ok('join init: and takes its place — after the 20, before the 12', names().indexOf(g1.name) === 1, JSON.stringify(state.combatants.map(c => [c.name, c.initiative])));
+        ok('join init: whose turn it is stays', state.activeCombatantId === state.combatants[2].id, '');
+        sktD = () => 3;
+        const g2 = C.addMonster(find('Goblin', 'MM'), { quiet: true });
+        sktD = realD;
+        ok('join init: a second goblin, grouped — the first one’s 16', g2.initiative === 16 && Math.abs(names().indexOf(g2.name) - names().indexOf(state.combatants.find(c => c.baseName === 'Goblin' && c !== g2).name)) === 1, JSON.stringify(state.combatants.map(c => [c.name, c.initiative])));
+        state.settings.combatGroupSimilar = false;
+        sktD = () => 1;
+        const g3 = C.addMonster(find('Goblin', 'MM'), { quiet: true });
+        sktD = realD;
+        ok('join init: grouping off — its own roll, 1 + 2, last', g3.initiative === 3 && state.combatants[state.combatants.length - 1] === g3, JSON.stringify(state.combatants.map(c => [c.name, c.initiative])));
+        const sp = find('Bestial Spirit', 'TCE');
+        if (sp){
+          const s1 = C.addMonster(sp, { quiet: true, summon: { level: 2, atk: 5, dc: 13 } });
+          ok('join init: not a summoned spirit (its caster’s turn)', s1.initiative === s1.initBonus, JSON.stringify([s1.initiative, s1.initBonus]));
+        }
+        const tc = find('Storm Giant Tempest Caller', 'BGG');
+        if (tc){
+          let q = [3, 18], qi = 0; sktD = () => q[qi++ % 2];
+          const t1 = C.addMonster(tc, { quiet: true }); sktD = realD;
+          ok('join init: one that rolls with advantage (a tempest caller) — the higher, 18', t1.initiative === 18 + t1.initBonus, JSON.stringify([t1.initiative, t1.initBonus, t1.initMode]));
+        }
+        let t0 = ''; const st = window.showToast; window.showToast = m => { t0 = String(m); };
+        try { sktD = () => 10; C.addMonster(find('Orc', 'MM')); } finally { sktD = realD; window.showToast = st; }
+        ok('join init: the toast says its number', /^Added Orc — initiative 11$/.test(t0), t0);
+      } catch(e){ ok('join init: round 824 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { sktD = realD; state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; state.settings.combatGroupSimilar = f0.grp; save(); try { C._render(); } catch(e){} }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

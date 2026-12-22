@@ -3167,7 +3167,7 @@ registerPanel('battlemap',{
     };
     const one = (t, d) => {
       if (d.pi != null){ C._addPartyToCombat(d.pi); link(t, (state.combatants || []).find(c => c.id === state.party[d.pi].id)); }
-      else { C.addMonster(d, { quiet: true }); link(t, state.combatants[state.combatants.length - 1]); }
+      else link(t, C.addMonster(d, { quiet: true }));
     };
     const done = () => {
       this._saveMap(); this._renderTokens();

@@ -4725,10 +4725,33 @@ registerPanel('combat',{
       const c = state.combatants[state.combatants.length - 1];
       Object.assign(c, { summon: sm.summon, hp: sm.hp, hpMax: sm.hp, ac: sm.ac });
     }
+    // Joining a fight already under way (reinforcements, a second wave): it
+    // rolls its initiative and takes its place in the order — it came in on
+    // its bare bonus, at the bottom, and went last. One of its group already
+    // in the fight, with grouping on: their number, as they act together.
+    // (Not a summoned spirit: it acts on its caster's.)
+    const me = state.combatants[state.combatants.length - 1];
+    let joined = null;
+    if (me && !sm && !(opts && opts.summon) && state.activeCombatantId && state.combatants.some(c => c !== me && c.id === state.activeCombatantId)){
+      const bonus = me.initBonus || 0;
+      const mate = state.settings && state.settings.combatGroupSimilar
+        && state.combatants.find(c => c !== me && !c.isPC && c.baseName === me.baseName && (c._source || '') === (me._source || '') && (+c.initiative || 0) !== (c.initBonus || 0));
+      if (mate) joined = +mate.initiative;
+      else {
+        const mode = typeof sktInitCondMode === 'function' ? sktInitCondMode(me.initMode, [], (state.settings && state.settings.builderEdition) || '2024') : null;
+        const x = sktD(20), y = mode ? sktD(20) : x;
+        joined = (mode === 'adv' ? Math.max(x, y) : mode === 'dis' ? Math.min(x, y) : x) + bonus;
+      }
+      me.initiative = joined;
+      state.combatants.pop();
+      const k = state.combatants.findIndex(c => (+c.initiative || 0) < joined);
+      state.combatants.splice(k < 0 ? state.combatants.length : k, 0, me);
+    }
     if (!state.combatRound) state.combatRound = 1;
     save(); this._render();
-    if (!(opts && opts.quiet)) showToast(`Added ${displayName}`);
-    if (sm && !(opts && opts.summon)) this._askSummon(state.combatants[state.combatants.length - 1].id);
+    if (!(opts && opts.quiet)) showToast(`Added ${displayName}` + (joined != null ? ` — initiative ${joined}` : ''));
+    if (sm && !(opts && opts.summon)) this._askSummon(me.id);
+    return me;
   },
 
   // Whether a stat block is a summoning spell's (Summon Beast's Bestial
