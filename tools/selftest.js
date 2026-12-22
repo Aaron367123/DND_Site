@@ -4364,7 +4364,7 @@
         // Combat.
         openPanel('combat'); await sleep(200);
         const C = panelDefs.combat;
-        const n0 = state.combatants.length;
+        const ids0 = new Set(state.combatants.map(c => c.id));   // (joining a fight, they take their places in it)
         C._openMonsterPicker(); await sleep(80);
         const mp = document.getElementById('mp-back');
         ok('picker: the Combat Tracker opens the shared picker', !!mp && /Add to combat/.test(mp.textContent) && !!mp.querySelector('#mp-n'));
@@ -4378,7 +4378,7 @@
            && /AC/.test(mp.querySelector('#mp-preview').textContent));
         mp.querySelector('#mp-n').value = '3';
         mp.querySelector('[data-mp="add"]').click(); await sleep(150);
-        const added = state.combatants.slice(n0);
+        const added = state.combatants.filter(c => !ids0.has(c.id));
         ok('picker: "how many" adds that many to the fight, and it stays open for the next',
            added.length === 3 && added.every(c => /^Goblin/.test(c.name)) && !!document.getElementById('mp-back')
            && /Added 3 × Goblin/.test(document.getElementById('mp-status').textContent), added.map(c => c.name).join(','));
@@ -14838,7 +14838,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('hide: attacking gives it away', !gob.hidden && /no longer hidden/.test(notes[0]) && /adv/.test(notes[0]), JSON.stringify([gob.hidden, notes]));
         // Nimble Escape: with the action gone, hiding is the bonus action.
         ok('hide: Nimble Escape is Disengage or Hide as a bonus action (2014 trait, 2024 bonus action)', JSON.stringify(T._bonusStd(gob)) === '["Disengage","Hide"]'
-          && (() => { const w = find('Goblin Warrior', 'XMM'); if (!w) return true; C.addMonster(w); const gw = state.combatants[state.combatants.length - 1]; const r = JSON.stringify(T._bonusStd(gw)); C._removeCombatantAt(state.combatants.indexOf(gw)); return r === '["Disengage","Hide"]'; })()
+          && (() => { const w = find('Goblin Warrior', 'XMM'); if (!w) return true; const gw = C.addMonster(w); const r = JSON.stringify(T._bonusStd(gw)); C._removeCombatantAt(state.combatants.indexOf(gw)); return r === '["Disengage","Hide"]'; })()
           && JSON.stringify(T._bonusStd(ogre)) === '[]', JSON.stringify([T._bonusStd(gob), T._bonusStd(ogre)]));
         ok('hide: a Battle Command that lets an ALLY hide is not the captain hiding', (() => { const keepE = T._entryOf; try { return _5eData.filter(r => r.cat === 'monster' && r.name === 'Drow House Captain').every(m => { T._entryOf = () => m; return !T._bonusStd({ id: 'x' }).length; }); } finally { T._entryOf = keepE; } })());
         gob.bonusUsed = false; window.sktD = () => 12;
@@ -14932,7 +14932,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         snake.conditions = []; state.party.forEach(x => { if (x.id === 'r210p') x.rules = '2014'; });
         ok('grappled (2014): no such rule', !T._condMods(pc, wolf).dis.some(x => /grappled by/.test(x)));
         // A ghoul's paralysis goes onto the tracker's timer, with its repeat save.
-        { const g = find('Ghoul', 'MM'); C.addMonster(g); const ghoul = state.combatants[state.combatants.length - 1];
+        { const g = find('Ghoul', 'MM'); const ghoul = C.addMonster(g);
           state.combatants.forEach(x => { if (x.id === 'r210p') { x.hp = 40; x.conditions = (x.conditions || []).filter(n => n === 'Grappled' || n === 'Restrained'); } });
           state.activeCombatantId = ghoul.id; window.sktD = () => 15;
           const cl = T._attacksFor(ghoul).findIndex(a => a.name === 'Claws');
@@ -15296,8 +15296,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         try { csClose(); } catch(e){}
         // 3. On their turn, one click into the fight.
         state.combatants = []; save();
-        C.addMonster(find('Wolf', 'MM')); await sleep(30);
-        const wolf = state.combatants[0];
+        const wolf = C.addMonster(find('Wolf', 'MM')); await sleep(30);
         state.combatants.unshift({ id: 'r215z', name: 'Zoey', isPC: true, hp: 30, hpMax: 30, ac: 15, initiative: 17, conditions: [] });
         state.activeCombatantId = 'r215z'; save();
         if (!T._body){ openPanel('turnview'); await sleep(200); }
@@ -17314,8 +17313,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         rolls = []; C._rollInitiative();
         ok('surprise (2014): initiative rolled normally', get(o1).initiative === 15 + b1, JSON.stringify([get(o1).initiative, rolls]));
         // A bandit captain's Parry: there before the surprise, gone while surprised.
-        C.addMonster(find('Bandit Captain', 'MM')); await sleep(20);
-        const bc = state.combatants[state.combatants.length - 1];
+        const bc = C.addMonster(find('Bandit Captain', 'MM')); await sleep(20);
         const hit = { kind: 'hit', hit: true, target: bc, attackerId: 'r256z', dmg: 5, type: 'slashing', total: 14 };
         const parry = () => T._gatherReactions(hit).some(x => x.who.id === bc.id && x.r.name === 'Parry');
         const before = parry(); bc.surprised = true;
@@ -17578,8 +17576,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
         openPanel('battlemap'); await sleep(400);
         const B = panelDefs.battlemap;
-        C.addMonster(find('Ogre', 'MM')); await sleep(20);
-        const og = state.combatants[state.combatants.length - 1];
+        const og = C.addMonster(find('Ogre', 'MM')); await sleep(20);
         og.hp = og.hpMax = 60; save(); sktEnsureCombatTokens(true); await sleep(100);
         const el = () => { const t = sktTokenForCombatant(B._tokens, og); return t ? document.querySelector('.map-token[data-tid="' + CSS.escape(String(t.id)) + '"]') : null; };
         ok('fast hits: the ogre has a token on the map', !!el());
@@ -18245,8 +18242,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('grapple reach: …and the log says why', /Zo is no longer grappled — out of Ogre’s reach \(\d+ ft\)/.test(last.text || ''), last.text);
         // A hill giant's 10 ft reach: one square off, still held; two, free.
         {
-          C.addMonster(find('Hill Giant', 'MM')); await sleep(20);
-          const hg = state.combatants[state.combatants.length - 1];
+          const hg = C.addMonster(find('Hill Giant', 'MM')); await sleep(20);
           sktEnsureCombatTokens(true); await sleep(50);
           const ht = sktTokenForCombatant(B._tokens, hg), z3 = sktTokenForCombatant(B._tokens, zo());
           Object.assign(mt, { x: null, y: null }); Object.assign(ht, cell(10, 10, 3)); Object.assign(z3, cell(13, 10));
@@ -24046,7 +24042,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('…a name that isn’t a monster: the plain grey marker', !!x && !x.portrait && x.color === '#696969' && +x.size === 1);
         { const d = sktMonsterPool('encounter').find(d => d._img && bestiaryOwnToken(d.name, d._source) && ('img/' + bestiaryOwnToken(d.name, d._source)) !== ('img/' + bestiaryPortraitPath(d._img)));
           ok('a monster with a token of its own (not its group art): that token, on the marker and in the tracker', !d || sktMonsterPortrait(d) === 'img/' + bestiaryOwnToken(d.name, d._source), d && d.name); }
-        ok('the tracker’s picture for a monster is the same one (one rule)', (() => { const keep = state.combatants.slice(); panelDefs.combat.addMonster(ogM, { quiet: true }); const c = state.combatants[state.combatants.length - 1]; const same = c.portrait === sktMonsterPortrait(ogM) && !!c.portrait; state.combatants = keep; save(); return same; })());
+        ok('the tracker’s picture for a monster is the same one (one rule)', (() => { const keep = state.combatants.slice(); const c = panelDefs.combat.addMonster(ogM, { quiet: true }); const same = c.portrait === sktMonsterPortrait(ogM) && !!c.portrait; state.combatants = keep; save(); return same; })());
       } catch(e){ ok('round 432 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally {
         window.showModal = keepModal;
@@ -29594,7 +29590,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.party = JSON.parse(keepP).concat([gol('r612f', 'Fire'), gol('r612i', 'Frost'), gol('r612h', 'Hill')]);
         const start = (id, mon) => {
           state.combatants = [{ id, name: id, isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 20, conditions: [] }];
-          C.addMonster(find(mon, 'MM')); const m = state.combatants[1]; m.hp = 300; m.hpMax = 300; m.ac = 5;
+          const m = C.addMonster(find(mon, 'MM')); m.hp = 300; m.hpMax = 300; m.ac = 5;
           state.combatRound = 1; state.activeCombatantId = id; T._actAs = null; save(); return m; };
         const pool = id => state.party.find(p => p.id === id).resources[0].current;
         const hit = async (id, m) => { const c = state.combatants.find(x => x.id === id); const ai = T._attacksFor(c).findIndex(a => a.name === 'Greatsword'); T._rollAttack(ai, { attacker: c, target: m, mode: 0 }); await sleep(30); };
@@ -29658,7 +29654,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
            JSON.stringify((pc.sheet.states || []).map(s => s.key)));
         state.party = JSON.parse(keepP).concat([pc]);
         state.combatants = [{ id: 'r614', name: 'r614', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 20, conditions: [] }];
-        C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Ogre')); const m = state.combatants[1]; m.hp = 300; m.hpMax = 300; m.ac = 5;
+        const m = C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Ogre')); m.hp = 300; m.hpMax = 300; m.ac = 5;
         state.combatRound = 1; state.activeCombatantId = 'r614'; T._actAs = null; save();
         openPanel('turnview'); await sleep(200);
         const a = T._activationsFor(T._order().find(c => c.id === 'r614')).find(x => x.name === 'Celestial Revelation');
@@ -29993,7 +29989,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           const pc = sktComputeCharacter(b, ed === '2014' ? R14 : R); pc.id = 'r626'; pc.name = 'r626'; pc.build = b;
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r626', name: 'r626', isPC: true, hp: 100, hpMax: 100, ac: 15, initiative: 20, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 999; m.hpMax = 999; m.ac = 1;
+          const m = C.addMonster(ogre); m.hp = 999; m.hpMax = 999; m.ac = 1;
           state.combatRound = round; state.activeCombatantId = 'r626'; save();
           const c = state.combatants[0], ai = T._attacksFor(c).findIndex(a => a && a.pc && !a.spell && !a.save && a.dmgText);
           T._rollAttack(ai, { attacker: c, target: m, mode: 1 }); await sleep(20);
@@ -30060,7 +30056,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           const pc = sktComputeCharacter(b, ed === '2014' ? R14 : R); pc.id = 'r628'; pc.name = 'r628'; pc.build = b;
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r628', name: 'r628', isPC: true, hp: 100, hpMax: 100, ac: 15, initiative: 20, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 999; m.hpMax = 999; m.ac = 1; m.name = 'Ogre r628';
+          const m = C.addMonster(ogre); m.hp = 999; m.hpMax = 999; m.ac = 1; m.name = 'Ogre r628';
           if (ogreFirst) state.combatants.reverse();
           state.combatRound = round; state.activeCombatantId = 'r628'; save();
           return { c: state.combatants.find(x => x.id === 'r628'), m };
@@ -30113,7 +30109,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const pc = sktComputeCharacter(b, R); pc.id = 'r629'; pc.name = 'r629'; pc.build = b;
         state.party = JSON.parse(keepP).concat([pc]);
         state.combatants = [{ id: 'r629', name: 'r629', isPC: true, hp: 80, hpMax: 80, ac: 16, initiative: 20, conditions: [] }];
-        C.addMonster(ogre); const m = state.combatants[1]; m.hp = 999; m.hpMax = 999; m.ac = 1; m.name = 'Ogre r629';
+        const m = C.addMonster(ogre); m.hp = 999; m.hpMax = 999; m.ac = 1; m.name = 'Ogre r629';
         state.combatRound = 2; state.activeCombatantId = 'r629'; save();
         const st = ((pc.sheet || {}).states || []).find(s => s.key === 'Giant\'s Might');
         ok('a Rune Knight’s sheet has Giant’s Might as a switch, its 1d8 said', !!st && /1d8/.test(st.desc || ''), JSON.stringify(st));
@@ -30336,7 +30332,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.party = JSON.parse(keepP).concat([mk('paladin', 'r634p', 16), mk('fighter', 'r634f', 10)]);
         state.combatants = [{ id: 'r634p', name: 'Pally', isPC: true, hp: 50, hpMax: 50, ac: 18, initiative: 20, conditions: [] },
                             { id: 'r634f', name: 'Fighter', isPC: true, hp: 50, hpMax: 50, ac: 16, initiative: 15, conditions: [] }];
-        C.addMonster(ogre); const og = state.combatants[2]; og.name = 'Ogre r634';
+        const og = C.addMonster(ogre); og.name = 'Ogre r634';
         state.activeCombatantId = 'r634p'; save();
         BM._gridType = 'square'; BM._ftPerCell = 5; BM._diagRule = 'five';
         const place = (fx, ox) => { BM._tokens = [{ id: 'tk_p634', cid: 'r634p', x: 0, y: 0, size: 1 }]; T._mapCache = null; const cs = T._cs(), at = (x, y) => ({ x: (x + 0.5) * cs, y: (y + 0.5) * cs });
@@ -30407,7 +30403,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           const run = async imm => {
             setup('Oath of Devotion', 3, 8);
             state.party.find(p => p.id === 'r635f').immunities = imm ? ['paralyzed'] : [];
-            C.addMonster(ghoul); const g = state.combatants[state.combatants.length - 1]; state.activeCombatantId = g.id; T._onHits = [];
+            const g = C.addMonster(ghoul); state.activeCombatantId = g.id; T._onHits = [];
             const keepD = window.sktD; window.sktD = n => (n === 20 ? 18 : 3);
             try { const ai = T._attacksFor(g).findIndex(a => /claw/i.test(a.name)); T._rollAttack(ai, { attacker: g, target: who('r635f'), mode: 0 }); } finally { window.sktD = keepD; }
             const i = (T._onHits || []).findIndex(x => /paralyzed/i.test(x.cond || ''));
@@ -30439,7 +30435,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           const pc = sktComputeCharacter(b, R); pc.id = 'r636'; pc.name = 'r636'; pc.build = b;
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r636', name: 'r636', isPC: true, hp: hp == null ? 30 : hp, hpMax: 30, ac: 15, initiative: 20, conditions: hp === 0 ? ['Unconscious'] : [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 999; m.hpMax = 999; m.ac = 14; m.name = 'Ogre r636';
+          const m = C.addMonster(ogre); m.hp = 999; m.hpMax = 999; m.ac = 14; m.name = 'Ogre r636';
           state.activeCombatantId = 'r636'; state.combatRound = 2; save();
           return state.combatants[0];
         };
@@ -30582,7 +30578,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           pc.sheet = Object.assign({}, pc.sheet, { attacks: [{ name: 'Javelin', atkBonus: '+6', damage: '1d6+3 piercing', range: '30/120', props: ['T'], str: true }].concat((pc.sheet.attacks || []).filter(a => a.name !== 'Javelin')) });
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r640', name: 'r640', isPC: true, hp: 80, hpMax: 80, ac: 16, initiative: 20, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 999; m.hpMax = 999; m.ac = 1; m.name = 'Ogre r640'; m.id = 'og640';
+          const m = C.addMonster(ogre); m.hp = 999; m.hpMax = 999; m.ac = 1; m.name = 'Ogre r640'; m.id = 'og640';
           state.combatRound = 2; state.activeCombatantId = 'r640'; save();
           BM._gridType = 'square'; BM._ftPerCell = 5; BM._diagRule = 'five';
           BM._tokens = [{ id: 'tk_p640', cid: 'r640', x: 0, y: 0, size: 1 }]; T._mapCache = null; const cs = T._cs(), at = (x, y) => ({ x: (x + 0.5) * cs, y: (y + 0.5) * cs });
@@ -30672,7 +30668,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.party = JSON.parse(keepP).concat([g, mk('fighter', '', 'r642f')]);
         state.combatants = [{ id: 'r642g', name: 'Guardian', isPC: true, hp: 60, hpMax: 60, ac: 1, initiative: 20, conditions: [] },
                             { id: 'r642f', name: 'Fighter', isPC: true, hp: 60, hpMax: 60, ac: 1, initiative: 15, conditions: [] }];
-        C.addMonster(ogre); const og = state.combatants[2]; og.hp = 999; og.hpMax = 999; og.ac = 1; og.name = 'Ogre r642';
+        const og = C.addMonster(ogre); og.hp = 999; og.hpMax = 999; og.ac = 1; og.name = 'Ogre r642';
         state.combatRound = 1; state.activeCombatantId = 'r642g'; save();
         openPanel('turnview'); await sleep(200);
         const who = id => state.combatants.find(x => x.id === id);
@@ -30818,7 +30814,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const fresh = spell => {
           state.party = JSON.parse(keepP).concat([{ id: 'r646b', name: 'Bard', concentration: spell || null, sheet: {} }]);
           state.combatants = [{ id: 'r646b', name: 'Bard', isPC: true, hp: 30, hpMax: 30, ac: 14, initiative: 20, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 59; m.hpMax = 59; m.name = 'Ogre r646'; C._condSaves = [];
+          const m = C.addMonster(ogre); m.hp = 59; m.hpMax = 59; m.name = 'Ogre r646'; C._condSaves = [];
           state.activeCombatantId = 'r646b'; save(); return m; };
         const og = () => state.combatants.find(x => x.name === 'Ogre r646');
         const bard = () => state.combatants[0];
@@ -30863,7 +30859,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const fresh = spell => {
           state.party = JSON.parse(keepP).concat([{ id: 'r647c', name: 'Caster', concentration: spell || null, sheet: {} }]);
           state.combatants = [{ id: 'r647c', name: 'Caster', isPC: true, hp: 30, hpMax: 30, ac: 14, initiative: 20, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 59; m.hpMax = 59; m.name = 'Ogre r647'; C._condSaves = [];
+          const m = C.addMonster(ogre); m.hp = 59; m.hpMax = 59; m.name = 'Ogre r647'; C._condSaves = [];
           state.activeCombatantId = 'r647c'; save(); };
         const og = () => state.combatants.find(x => x.name === 'Ogre r647');
         const cast = n => C._inflictCond(og(), sktSpellSaveCond(sktRulesSpell(R14, n)), 13, 'wis', state.combatants[0]);
@@ -30928,7 +30924,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           const pc = sktComputeCharacter(b, ed === '2014' ? R14 : R); pc.id = 'r649'; pc.name = 'r649'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r649', name: 'r649', isPC: true, hp: 60, hpMax: 60, ac: 1, initiative: 20, conditions: [] }];
-          C.addMonster(mon(foe || 'Ogre')); const m = state.combatants[1];
+          const m = C.addMonster(mon(foe || 'Ogre'));
           state.activeCombatantId = m.id; T._pending = null; save();
           return { pc: () => state.party.find(p => p.id === 'r649'), m };
         };
@@ -30987,7 +30983,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const setup = (pcs, foe) => {
           state.party = JSON.parse(keepP).concat(pcs);
           state.combatants = pcs.map((p, i) => ({ id: p.id, name: p.id, isPC: true, hp: 60, hpMax: 60, ac: 1, initiative: 20 - i, conditions: [] }));
-          C.addMonster(mon(foe || 'Ogre')); const m = state.combatants[state.combatants.length - 1];
+          const m = C.addMonster(mon(foe || 'Ogre'));
           state.activeCombatantId = m.id; T._pending = null; save(); return m;
         };
         const get = id => state.combatants.find(c => c.id === id);
@@ -31034,7 +31030,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           // (signed in the party they're in: what the others can cast on them is part of it)
           pcs.forEach(p => { p.sheet.stateSig = sktStateSig(p); });
           state.combatants = pcs.map((p, i) => ({ id: p.id, name: p.id, isPC: true, hp: 60, hpMax: 60, ac: 20, initiative: 20 - i, conditions: [] }));
-          C.addMonster(ogre); const m = state.combatants[state.combatants.length - 1];
+          const m = C.addMonster(ogre);
           state.activeCombatantId = m.id; T._pending = null; save(); return m; };
         const get = id => state.combatants.find(c => c.id === id);
         let seq = [];
@@ -31090,7 +31086,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const setup = pcs => {
           state.party = JSON.parse(keepP).concat(pcs);
           state.combatants = pcs.map((p, i) => ({ id: p.id, name: p.id, isPC: true, hp: 60, hpMax: 60, ac: 19, initiative: 20 - i, conditions: [] }));
-          C.addMonster(ogre); const m = state.combatants[state.combatants.length - 1];
+          const m = C.addMonster(ogre);
           state.activeCombatantId = m.id; T._pending = null; save(); return m; };
         const get = id => state.combatants.find(c => c.id === id);
         let seq = [];
@@ -31137,7 +31133,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const setup = pcs => {
           state.party = JSON.parse(keepP).concat(pcs);
           state.combatants = pcs.map((p, i) => ({ id: p.id, name: p.id, isPC: true, hp: 60, hpMax: 60, ac: 15, initiative: 20 - i, conditions: [] }));
-          C.addMonster(ogre); const m = state.combatants[state.combatants.length - 1]; m.hp = 999; m.hpMax = 999; m.ac = 20; m.name = 'Ogre r653';
+          const m = C.addMonster(ogre); m.hp = 999; m.hpMax = 999; m.ac = 20; m.name = 'Ogre r653';
           state.combatRound = 2; save(); return m; };
         const get = id => state.combatants.find(c => c.id === id), pp = id => state.party.find(p => p.id === id);
         const miss = (aid, m, d20) => { state.activeCombatantId = aid; T._lastPcMiss = null; T._lastPcHit = null; window.sktD = n => (n === 20 ? d20 : 3);
@@ -31229,7 +31225,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           const pc = sktComputeCharacter(b, R14); pc.id = 'r655'; pc.name = 'r655'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r655', name: 'r655', isPC: true, hp: 60, hpMax: 60, ac: 1, initiative: 20, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 59; m.hpMax = 59; m.name = 'Ogre r655';
+          const m = C.addMonster(ogre); m.hp = 59; m.hpMax = 59; m.name = 'Ogre r655';
           state.activeCombatantId = m.id; T._pending = null; save(); return { pc: () => state.party.find(p => p.id === 'r655'), m };
         };
         const get = () => state.combatants.find(c => c.id === 'r655'), og = () => state.combatants.find(c => c.name === 'Ogre r655');
@@ -31267,7 +31263,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           const pc = sktComputeCharacter(b, R14); pc.id = 'r656'; pc.name = 'r656'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r656', name: 'r656', isPC: true, hp: 60, hpMax: 60, ac: 1, initiative: 20, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 59; m.hpMax = 59; m.name = 'Ogre r656';
+          const m = C.addMonster(ogre); m.hp = 59; m.hpMax = 59; m.name = 'Ogre r656';
           state.activeCombatantId = m.id; T._pending = null; save(); return () => state.party.find(p => p.id === 'r656');
         };
         const get = () => state.combatants.find(c => c.id === 'r656'), og = () => state.combatants.find(c => c.name === 'Ogre r656');
@@ -31310,7 +31306,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           const pc = sktComputeCharacter(b, Rs[ed]); pc.id = 'r657'; pc.name = 'r657'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r657', name: 'r657', isPC: true, hp: 200, hpMax: 200, ac: 1, initiative: 20, conditions: [] }];
-          C.addMonster(mon(monName)); const m = state.combatants[1]; m.hp = 59; m.hpMax = 59; m.name = 'Foe r657';
+          const m = C.addMonster(mon(monName)); m.hp = 59; m.hpMax = 59; m.name = 'Foe r657';
           state.activeCombatantId = m.id; T._pending = null; save(); return pc;
         };
         const get = () => state.combatants.find(c => c.id === 'r657'), foe = () => state.combatants.find(c => c.name === 'Foe r657');
@@ -31373,7 +31369,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           const pc = sktComputeCharacter(b, Rs[ed]); pc.id = 'r658'; pc.name = 'r658'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r658', name: 'r658', isPC: true, hp: 200, hpMax: 200, ac, initiative: 20, conditions: [] }];
-          C.addMonster(mon(monName || 'Ogre')); const m = state.combatants[1]; m.hp = 59; m.hpMax = 59; m.name = 'Foe r658';
+          const m = C.addMonster(mon(monName || 'Ogre')); m.hp = 59; m.hpMax = 59; m.name = 'Foe r658';
           state.activeCombatantId = m.id; T._pending = null; save(); return () => state.party.find(x => x.id === 'r658');
         };
         const get = () => state.combatants.find(c => c.id === 'r658'), foe = () => state.combatants.find(c => c.name === 'Foe r658');
@@ -31499,7 +31495,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r660', name: 'r660', isPC: true, hp: 100, hpMax: 100, ac: 1, initiative: 20, conditions: [] },
                               { id: 'r660b', name: 'r660b', isPC: true, hp: 100, hpMax: 100, ac: 1, initiative: 19, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[2]; m.hp = 59; m.hpMax = 59; m.name = 'Ogre r660';
+          const m = C.addMonster(ogre); m.hp = 59; m.hpMax = 59; m.name = 'Ogre r660';
           state.activeCombatantId = m.id; T._pending = null; save(); return () => state.party.find(x => x.id === 'r660');
         };
         const cb = id => state.combatants.find(c => c.id === id), og = () => state.combatants.find(c => c.name === 'Ogre r660');
@@ -31821,7 +31817,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           pc.sheet = Object.assign({}, pc.sheet, { attacks: [{ name: 'Javelin', atkBonus: '+6', damage: '1d6+3 piercing', range: '30/120', props: ['T'], str: true }].concat((pc.sheet.attacks || []).filter(a => a.name !== 'Javelin')) }); pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r667', name: 'r667', isPC: true, hp: 80, hpMax: 80, ac: 16, initiative: 20, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 999; m.hpMax = 999; m.ac = 1; m.name = 'Ogre r667'; m.id = 'og667';
+          const m = C.addMonster(ogre); m.hp = 999; m.hpMax = 999; m.ac = 1; m.name = 'Ogre r667'; m.id = 'og667';
           state.combatRound = 2; state.activeCombatantId = 'r667'; save();
           BM._gridType = 'square'; BM._ftPerCell = 5; BM._diagRule = 'five';
           BM._tokens = [{ id: 'tk_p667', cid: 'r667', x: 0, y: 0, size: 1 }]; T._mapCache = null; const cs = T._cs(), at = (x, y) => ({ x: (x + 0.5) * cs, y: (y + 0.5) * cs });
@@ -32037,7 +32033,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           pc.sheet = Object.assign({}, pc.sheet, { attacks: ATK }); pc.sheet.stateSig = sktStateSig(pc); pc.hp = 20; pc.hpMax = 80;
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r671', name: 'r671', isPC: true, hp: 20, hpMax: 80, ac: 16, initiative: 20, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 999; m.hpMax = 999; m.ac = 1; m.name = 'Ogre r671'; m.id = 'og671';
+          const m = C.addMonster(ogre); m.hp = 999; m.hpMax = 999; m.ac = 1; m.name = 'Ogre r671'; m.id = 'og671';
           state.combatRound = 1; state.activeCombatantId = 'r671'; T._queue = null; T._armed = 'og671'; save();
         };
         const me = () => state.party.find(p => p.id === 'r671'), cb = () => state.combatants[0], og = () => state.combatants.find(x => x.id === 'og671');
@@ -32083,7 +32079,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           const pc = sktComputeCharacter(b, Rs[ed]); pc.id = 'r672'; pc.name = 'r672'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r672', name: 'r672', isPC: true, hp: 60, hpMax: 60, ac: 16, initiative: 20, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.name = 'Ogre r672'; m.id = 'og672';
+          const m = C.addMonster(ogre); m.name = 'Ogre r672'; m.id = 'og672';
           state.combatRound = 1; state.activeCombatantId = 'r672'; T._armed = 'og672'; save();
           BM._gridType = 'square'; BM._ftPerCell = 5; BM._diagRule = 'five';
           BM._tokens = [{ id: 'tk_p672', cid: 'r672', x: 0, y: 0, size: 1 }]; T._mapCache = null; const cs = T._cs(), at = (x, y, s) => ({ x: (x + (s || 1) / 2) * cs, y: (y + (s || 1) / 2) * cs });
@@ -32139,7 +32135,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           const pc = sktComputeCharacter(b, R); pc.id = 'r673'; pc.name = 'r673'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r673', name: 'r673', isPC: true, hp: 60, hpMax: 60, ac: 15, initiative: 20, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.hp = 999; m.hpMax = 999; m.ac = ac || 15; m.name = 'Ogre r673'; m.id = 'og673';
+          const m = C.addMonster(ogre); m.hp = 999; m.hpMax = 999; m.ac = ac || 15; m.name = 'Ogre r673'; m.id = 'og673';
           state.combatRound = 1; state.activeCombatantId = 'r673'; T._armed = 'og673'; T._lastPcMiss = null; save();
         };
         const me = () => state.party.find(p => p.id === 'r673'), cb = () => state.combatants.find(x => x.id === 'r673'), og = () => state.combatants.find(x => x.id === 'og673');
@@ -32212,7 +32208,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           state.party = JSON.parse(keepP).concat([mk('r674', { cls: 'barbarian', subclass: 'Path of the Giant', level: 10 }), mk('r674a', { cls: 'fighter', level: 5 })]);
           state.combatants = [{ id: 'r674', name: 'r674', isPC: true, hp: 100, hpMax: 100, ac: 16, initiative: 20, conditions: [] },
                               { id: 'r674a', name: 'r674a', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 10, conditions: [] }];
-          C.addMonster(foe); const m = state.combatants[2]; m.id = 'f674'; m.name = 'Foe r674';
+          const m = C.addMonster(foe); m.id = 'f674'; m.name = 'Foe r674';
           state.combatRound = 1; state.activeCombatantId = 'r674'; T._armed = ally ? 'r674a' : 'f674'; save();
         };
         setup(gob);
@@ -32255,7 +32251,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const setup = () => {
           state.party = JSON.parse(keepP).concat([mk('r675', { cls: 'druid', subclass: 'Land', subclassPick: 'Polar Land', level: 6 })]);
           state.combatants = [{ id: 'r675', name: 'r675', isPC: true, hp: 40, hpMax: 40, ac: 14, initiative: 20, conditions: [] }];
-          C.addMonster(gob); const m = state.combatants[1]; m.id = 'f675'; m.name = 'Foe r675';
+          const m = C.addMonster(gob); m.id = 'f675'; m.name = 'Foe r675';
           state.combatRound = 1; state.activeCombatantId = 'r675'; T._armed = 'f675'; save();
         };
         setup();
@@ -32330,7 +32326,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const setup = (pc) => {
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r677', name: 'r677', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 20, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.id = 'f677'; m.name = 'Foe r677'; m.hp = 200; m.hpMax = 200;
+          const m = C.addMonster(ogre); m.id = 'f677'; m.name = 'Foe r677'; m.hp = 200; m.hpMax = 200;
           state.combatRound = 1; state.activeCombatantId = 'r677'; T._onHits = []; save();
         };
         const hit = o => { T._lastPcHit = Object.assign({ turn: T._turnKey(), atkId: 'r677', tgtId: 'f677', crit: false, mode: 0, ranged: false, thrown: false, spell: false, props: null, type: 'slashing', magical: false, used: [] }, o); return T._pcExtraOptions(T._lastPcHit); };
@@ -32395,7 +32391,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const setup = (pc) => {
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r678', name: 'r678', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 20, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.id = 'f678'; m.name = 'Foe r678'; m.hp = 200; m.hpMax = 200;
+          const m = C.addMonster(ogre); m.id = 'f678'; m.name = 'Foe r678'; m.hp = 200; m.hpMax = 200;
           state.combatRound = 1; state.activeCombatantId = 'r678'; T._queue = null; T._armed = 'f678'; save();
         };
         setup(mk('r678', { cls: 'bard', subclass: 'College of Valor', level: 6 }));
@@ -32442,7 +32438,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const setup = () => {
           state.party = JSON.parse(keepP).concat([mk('r679', { cls: 'bard', subclass: 'College of Valor', level: 6 })]);
           state.combatants = [{ id: 'r679', name: 'r679', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 20, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.id = 'f679'; m.name = 'Foe r679'; m.hp = 200; m.hpMax = 200;
+          const m = C.addMonster(ogre); m.id = 'f679'; m.name = 'Foe r679'; m.hp = 200; m.hpMax = 200;
           state.combatRound = 1; state.activeCombatantId = 'r679'; T._queue = null; T._armed = 'f679'; save();
         };
         setup();
@@ -32501,7 +32497,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const setup = () => {
           state.party = JSON.parse(keepP).concat([mk('r680', { cls: 'druid', level: 6 })]);
           state.combatants = [{ id: 'r680', name: 'r680', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 20, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.id = 'f680'; m.name = 'Foe r680'; m.hp = 200; m.hpMax = 200;
+          const m = C.addMonster(ogre); m.id = 'f680'; m.name = 'Foe r680'; m.hp = 200; m.hpMax = 200;
           state.combatRound = 1; state.activeCombatantId = 'r680'; T._queue = null; T._armed = 'f680'; save();
         };
         setup();
@@ -32542,7 +32538,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const setup = (pc) => {
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r681', name: 'r681', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 20, conditions: [] }];
-          C.addMonster(gob); const m = state.combatants[1]; m.id = 'f681'; m.name = 'Foe r681'; m.hp = 200; m.hpMax = 200;
+          const m = C.addMonster(gob); m.id = 'f681'; m.name = 'Foe r681'; m.hp = 200; m.hpMax = 200;
           state.combatRound = 1; state.activeCombatantId = 'r681'; T._onHits = []; save();
           sktEnsureCombatTokens(true);
           const mine = new Set([tok('r681'), tok('f681')]);
@@ -32600,7 +32596,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const setup = lvl => {
           state.party = JSON.parse(keepP).concat([mk('r682', { cls: 'fighter', level: lvl })]);
           state.combatants = [{ id: 'r682', name: 'r682', isPC: true, hp: 10, hpMax: 60, ac: 18, initiative: 20, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.id = 'f682'; m.name = 'Foe r682'; m.hp = 59; m.hpMax = 59;
+          const m = C.addMonster(ogre); m.id = 'f682'; m.name = 'Foe r682'; m.hp = 59; m.hpMax = 59;
           state.combatRound = 1; state.activeCombatantId = 'r682'; save();
           // the ogre's two squares, the fighter beside it; then 4 squares off
           const pos = { r682: { x: 125, y: 50, size: 1 }, f682: { x: 50, y: 50, size: 2 } };
@@ -32652,7 +32648,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const setup = () => {
           state.party = JSON.parse(keepP).concat([mk('r683', { cls: 'bard', level: 6 })]);
           state.combatants = [{ id: 'r683', name: 'r683', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 20, conditions: [] }];
-          C.addMonster(ogre); const m = state.combatants[1]; m.id = 'f683'; m.name = 'Foe r683'; m.hp = 200; m.hpMax = 200; m.conditions = ['Invisible'];
+          const m = C.addMonster(ogre); m.id = 'f683'; m.name = 'Foe r683'; m.hp = 200; m.hpMax = 200; m.conditions = ['Invisible'];
           state.combatRound = 1; state.activeCombatantId = 'r683'; T._queue = null; T._armed = 'f683'; save();
         };
         setup();
@@ -32694,7 +32690,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const mk = (id, extra) => { const b = Object.assign(sktBlankBuild('2024'), { name: id, allBooks: true }, extra); const pc = sktComputeCharacter(b, R); pc.id = id; pc.name = id; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc); return pc; };
         state.party = JSON.parse(keepP).concat([mk('k684', { cls: 'ranger', subclass: 'Gloom Stalker', level: 3 }), mk('h684', { cls: 'ranger', level: 3 })]);
         state.combatants = [{ id: 'k684', name: 'k684', isPC: true, hp: 30, hpMax: 30, ac: 15, initiative: 20, conditions: [] }, { id: 'h684', name: 'h684', isPC: true, hp: 30, hpMax: 30, ac: 15, initiative: 19, conditions: [] }];
-        C.addMonster(ogre); const m = state.combatants[2]; m.id = 'f684'; m.name = 'Foe r684'; m.hp = 59; m.hpMax = 59;
+        const m = C.addMonster(ogre); m.id = 'f684'; m.name = 'Foe r684'; m.hp = 59; m.hpMax = 59;
         state.combatRound = 1; state.activeCombatantId = 'k684'; save();
         openPanel('turnview'); await sleep(200);
         const get = id => state.combatants.find(x => x.id === id);
@@ -32802,8 +32798,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const setup = () => {
           state.party = JSON.parse(keepP).concat([mk('p687', { cls: 'fighter', level: 5 })]);
           state.combatants = [{ id: 'p687', name: 'p687', isPC: true, hp: 300, hpMax: 300, ac: 5, initiative: 10, conditions: [] }];
-          C.addMonster(find('Frost Giant')); let m = state.combatants[state.combatants.length - 1]; m.id = 'g687'; m.name = 'Giant r687'; m.initiative = 20;
-          C.addMonster(find('Berserker Commander')); m = state.combatants[state.combatants.length - 1]; m.id = 'b687'; m.name = 'Berserker r687'; m.initiative = 15;
+          let m = C.addMonster(find('Frost Giant')); m.id = 'g687'; m.name = 'Giant r687'; m.initiative = 20;
+          m = C.addMonster(find('Berserker Commander')); m.id = 'b687'; m.name = 'Berserker r687'; m.initiative = 15;
           state.combatRound = 1; save();
         };
         openPanel('turnview'); await sleep(200);
@@ -32865,7 +32861,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const setup = (mon) => {
           state.party = JSON.parse(keepP).concat([mk('p688', { cls: 'fighter', level: 5 })]);
           state.combatants = [{ id: 'p688', name: 'p688', isPC: true, hp: 300, hpMax: 300, ac: 5, initiative: 10, conditions: [] }];
-          C.addMonster(find(mon)); const m = state.combatants[1]; m.id = 'm688'; m.name = 'Mon r688'; m.initiative = 20; m.hp = 300; m.hpMax = 300; m.ac = 5;
+          const m = C.addMonster(find(mon)); m.id = 'm688'; m.name = 'Mon r688'; m.initiative = 20; m.hp = 300; m.hpMax = 300; m.ac = 5;
           state.combatRound = 1; state.activeCombatantId = 'm688'; save();
           sktEnsureCombatTokens(true);
           const mine = new Set([tok('p688'), tok('m688')]);
@@ -32911,8 +32907,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const get = id => state.combatants.find(x => x.id === id);
         const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
         state.combatants = [{ id: 'p689', name: 'p689', isPC: true, hp: 300, hpMax: 300, ac: 5, initiative: 5, conditions: [] }];
-        C.addMonster(find('Frost Giant')); let m = state.combatants[1]; m.id = 'g689'; m.name = 'Giant r689'; m.initiative = 20;
-        C.addMonster(find('Frost Giant')); m = state.combatants[2]; m.id = 'h689'; m.name = 'Ally r689'; m.initiative = 15;
+        let m = C.addMonster(find('Frost Giant')); m.id = 'g689'; m.name = 'Giant r689'; m.initiative = 20;
+        m = C.addMonster(find('Frost Giant')); m.id = 'h689'; m.name = 'Ally r689'; m.initiative = 15;
         state.combatRound = 1; state.activeCombatantId = 'g689'; T._armed = 'h689'; save();
         openPanel('turnview'); await sleep(200);
         window.sktD = n => (n === 20 ? 15 : n === 10 ? 4 : n === 6 ? 2 : 1); T._d = window.sktD;
@@ -32952,8 +32948,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const get = id => state.combatants.find(x => x.id === id);
         const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
         state.combatants = [{ id: 'p690', name: 'p690', isPC: true, hp: 300, hpMax: 300, ac: 5, initiative: 5, conditions: [] }];
-        C.addMonster(find('Berserker', 'MM')); let m = state.combatants[1]; m.id = 'b690'; m.name = 'Berserker r690'; m.initiative = 20; m.hp = 200; m.hpMax = 200;
-        C.addMonster(find('Ogre', 'MM')); m = state.combatants[2]; m.id = 'o690'; m.name = 'Ogre r690'; m.initiative = 15;
+        let m = C.addMonster(find('Berserker', 'MM')); m.id = 'b690'; m.name = 'Berserker r690'; m.initiative = 20; m.hp = 200; m.hpMax = 200;
+        m = C.addMonster(find('Ogre', 'MM')); m.id = 'o690'; m.name = 'Ogre r690'; m.initiative = 15;
         state.combatRound = 1; state.activeCombatantId = 'b690'; T._adv = 0; save();
         openPanel('turnview'); await sleep(200); T._render(); await sleep(50);
         const btn = () => T._body && T._body.querySelector('[data-tv="reckless"]');
@@ -32984,8 +32980,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const get = id => state.combatants.find(x => x.id === id);
         const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
         state.combatants = [];
-        C.addMonster(find('Scout', 'XMM')); let m = state.combatants[0]; m.id = 's691'; m.name = 'Scout r691'; m.initiative = 20;
-        C.addMonster(find('Stone Giant', 'XMM')); m = state.combatants[1]; m.id = 'g691'; m.name = 'Giant r691'; m.initiative = 10; m.ac = 1;
+        let m = C.addMonster(find('Scout', 'XMM')); m.id = 's691'; m.name = 'Scout r691'; m.initiative = 20;
+        m = C.addMonster(find('Stone Giant', 'XMM')); m.id = 'g691'; m.name = 'Giant r691'; m.initiative = 10; m.ac = 1;
         state.combatRound = 1; state.activeCombatantId = 's691'; T._pending = null; save();
         openPanel('turnview'); await sleep(200);
         const offer = () => T._pending ? T._gatherReactions(T._pending).find(x => x.r.name === 'Deflect Missile' && x.who.id === 'g691') : null;
@@ -33007,7 +33003,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.combatRound = 2; window.sktD = n => (n === 6 ? 5 : 1); T._d = window.sktD; T._rollRecharges(get('g691'));
         ok('…the giant’s turn: a d6 of 5 brings it back', !(get('g691').rechargeSpent || []).length, JSON.stringify(get('g691').rechargeSpent));
         // a goliath warrior's Stone's Endurance: its stat block's own dice
-        C.addMonster(find('Goliath Warrior', 'IDRotF')); const gw = state.combatants[state.combatants.length - 1];
+        const gw = C.addMonster(find('Goliath Warrior', 'IDRotF'));
         const se = T._reactionsFor(gw).find(r => /Stone.s Endurance/.test(r.name));
         ok('a goliath warrior’s Stone’s Endurance: its 1d12+3', !!se && se.ownDice && se.dice === '1d12+3', JSON.stringify(se));
       } catch(e){ ok('round 691 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
@@ -33022,7 +33018,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
         const get = id => state.combatants.find(x => x.id === id);
         state.combatants = [{ id: 'p692', name: 'p692', isPC: true, hp: 300, hpMax: 300, ac: 5, initiative: 5, conditions: [] }];
-        C.addMonster(find('Storm Giant', 'XMM')); const g = state.combatants[1]; g.id = 'g692'; g.name = 'Giant r692'; g.initiative = 20;
+        const g = C.addMonster(find('Storm Giant', 'XMM')); g.id = 'g692'; g.name = 'Giant r692'; g.initiative = 20;
         state.combatRound = 1; state.activeCombatantId = 'g692'; T._onHits = []; save();
         openPanel('turnview'); await sleep(200);
         const tb = T._attacksFor(get('g692')).find(a => a.name === 'Thunderbolt');
@@ -33058,7 +33054,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           const pc = sktComputeCharacter(b, R); pc.id = 'r693'; pc.name = 'r693'; pc.build = b; pc.rulesRev = SKT_RULES_REV; pc.sheet.stateSig = sktStateSig(pc);
           state.party = JSON.parse(keepP).concat([pc]);
           state.combatants = [{ id: 'r693', name: 'r693', isPC: true, hp: 60, hpMax: 60, ac: 15, initiative: 20, conditions: [] }];
-          C.addMonster(find(foe, src)); const m = state.combatants[1]; m.hp = 100; m.hpMax = 100; m.ac = 1;
+          const m = C.addMonster(find(foe, src)); m.hp = 100; m.hpMax = 100; m.ac = 1;
           state.combatRound = 1; state.activeCombatantId = 'r693'; T._pending = null; save();
           return m;
         };
@@ -33086,9 +33082,9 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const get = id => state.combatants.find(x => x.id === id);
         const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
         state.combatants = [{ id: 'p694', name: 'p694', isPC: true, hp: 300, hpMax: 300, ac: 5, initiative: 5, conditions: [] }];
-        C.addMonster(find('Scout', 'XMM')); let m = state.combatants[1]; m.id = 's694'; m.name = 'Scout r694'; m.initiative = 20;
-        C.addMonster(find('Bandit Captain', 'XMM')); m = state.combatants[2]; m.id = 'b694'; m.name = 'Captain r694'; m.initiative = 15; m.ac = 1; m.hp = 200; m.hpMax = 200;
-        C.addMonster(find('Pirate Captain', 'XMM')); m = state.combatants[3]; m.id = 'q694'; m.name = 'Pirate r694'; m.initiative = 12;
+        let m = C.addMonster(find('Scout', 'XMM')); m.id = 's694'; m.name = 'Scout r694'; m.initiative = 20;
+        m = C.addMonster(find('Bandit Captain', 'XMM')); m.id = 'b694'; m.name = 'Captain r694'; m.initiative = 15; m.ac = 1; m.hp = 200; m.hpMax = 200;
+        m = C.addMonster(find('Pirate Captain', 'XMM')); m.id = 'q694'; m.name = 'Pirate r694'; m.initiative = 12;
         state.combatRound = 1; state.activeCombatantId = 's694'; T._pending = null; save();
         openPanel('turnview'); await sleep(200);
         const parry = () => T._pending ? T._gatherReactions(T._pending).find(x => x.r.name === 'Parry' && x.who.id === 'b694') : null;
@@ -33130,10 +33126,10 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.party = (state.party || []).concat([{ id: 'e695', name: 'e695', race: 'Wood Elf', sheet: {} }, { id: 'h695', name: 'h695', race: 'Half-Elf', sheet: {} }]);
         state.combatants = [{ id: 'e695', name: 'e695', isPC: true, hp: 300, hpMax: 300, ac: 1, initiative: 5, conditions: [] },
                             { id: 'h695', name: 'h695', isPC: true, hp: 300, hpMax: 300, ac: 1, initiative: 4, conditions: [] }];
-        C.addMonster(find('Hill Giant', 'XMM')); let m = state.combatants[2]; m.id = 'g695'; m.name = 'Giant r695'; m.initiative = 20; m.ac = 1; m.hp = 400; m.hpMax = 400;
-        C.addMonster(find('Hill Giant', 'XMM')); m = state.combatants[3]; m.id = 'k695'; m.name = 'Giant2 r695'; m.initiative = 18; m.ac = 1; m.hp = 400; m.hpMax = 400;
-        C.addMonster(find('Ghoul', 'MM')); m = state.combatants[4]; m.id = 'u695'; m.name = 'Ghoul r695'; m.initiative = 15;
-        C.addMonster(find('Elephant', 'XMM')); m = state.combatants[5]; m.id = 'l695'; m.name = 'Elephant r695'; m.initiative = 12;
+        let m = C.addMonster(find('Hill Giant', 'XMM')); m.id = 'g695'; m.name = 'Giant r695'; m.initiative = 20; m.ac = 1; m.hp = 400; m.hpMax = 400;
+        m = C.addMonster(find('Hill Giant', 'XMM')); m.id = 'k695'; m.name = 'Giant2 r695'; m.initiative = 18; m.ac = 1; m.hp = 400; m.hpMax = 400;
+        m = C.addMonster(find('Ghoul', 'MM')); m.id = 'u695'; m.name = 'Ghoul r695'; m.initiative = 15;
+        m = C.addMonster(find('Elephant', 'XMM')); m.id = 'l695'; m.name = 'Elephant r695'; m.initiative = 12;
         state.combatRound = 1; state.activeCombatantId = 'g695'; T._pending = null; T._onHits = []; save();
         openPanel('turnview'); await sleep(200);
         const hit = (src, tgt, re) => { T._pending = null; const ai = T._attacksFor(get(src)).findIndex(a => re.test(a.name)); T._rollAttack(ai, { attacker: get(src), target: get(tgt), mode: 0 }); if (T._pending) T._commit(T._pending, ''); };
@@ -33168,10 +33164,10 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
         const get = id => state.combatants.find(x => x.id === id);
         state.combatants = [{ id: 'p696', name: 'p696', isPC: true, hp: 300, hpMax: 300, ac: 1, initiative: 5, conditions: [] }];
-        C.addMonster(find('Boar', 'MM')); let m = state.combatants[1]; m.id = 'b696'; m.name = 'Boar r696'; m.initiative = 20;
-        C.addMonster(find('Giant Ox', 'BGG')); m = state.combatants[2]; m.id = 'o696'; m.name = 'Ox r696'; m.initiative = 15;
-        C.addMonster(find('Lion', 'MM')); m = state.combatants[3]; m.id = 'l696'; m.name = 'Lion r696'; m.initiative = 12;
-        C.addMonster(find('Goblin', 'MM')); m = state.combatants[4]; m.id = 'g696'; m.name = 'Goblin r696'; m.initiative = 10;
+        let m = C.addMonster(find('Boar', 'MM')); m.id = 'b696'; m.name = 'Boar r696'; m.initiative = 20;
+        m = C.addMonster(find('Giant Ox', 'BGG')); m.id = 'o696'; m.name = 'Ox r696'; m.initiative = 15;
+        m = C.addMonster(find('Lion', 'MM')); m.id = 'l696'; m.name = 'Lion r696'; m.initiative = 12;
+        m = C.addMonster(find('Goblin', 'MM')); m.id = 'g696'; m.name = 'Goblin r696'; m.initiative = 10;
         state.combatRound = 1; state.activeCombatantId = 'b696'; T._pending = null; T._onHits = []; save();
         openPanel('turnview'); await sleep(200);
         const btn = () => document.querySelector('[data-tv="charge"]');
@@ -33219,9 +33215,9 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
         const get = id => state.combatants.find(x => x.id === id);
         state.combatants = [];
-        C.addMonster(find('Azer', 'MM')); let m = state.combatants[0]; m.id = 'a697'; m.name = 'Azer r697'; m.initiative = 10; m.ac = 1; m.hp = 300; m.hpMax = 300;
-        C.addMonster(find('Goblin', 'MM')); m = state.combatants[1]; m.id = 'g697'; m.name = 'Goblin r697'; m.initiative = 20; m.hp = 50; m.hpMax = 50;
-        C.addMonster(find('Azer', 'MM')); m = state.combatants[2]; m.id = 'z697'; m.name = 'Azer2 r697'; m.initiative = 15; m.hp = 50; m.hpMax = 50;
+        let m = C.addMonster(find('Azer', 'MM')); m.id = 'a697'; m.name = 'Azer r697'; m.initiative = 10; m.ac = 1; m.hp = 300; m.hpMax = 300;
+        m = C.addMonster(find('Goblin', 'MM')); m.id = 'g697'; m.name = 'Goblin r697'; m.initiative = 20; m.hp = 50; m.hpMax = 50;
+        m = C.addMonster(find('Azer', 'MM')); m.id = 'z697'; m.name = 'Azer2 r697'; m.initiative = 15; m.hp = 50; m.hpMax = 50;
         state.combatRound = 1; state.activeCombatantId = 'g697'; T._pending = null; save();
         openPanel('turnview'); await sleep(200);
         const res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
@@ -33250,9 +33246,9 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
         const get = id => state.combatants.find(x => x.id === id);
         state.combatants = [{ id: 'p698', name: 'p698', isPC: true, hp: 300, hpMax: 300, ac: 1, initiative: 5, conditions: [] }];
-        C.addMonster(find('Balor', 'MM')); let m = state.combatants[1]; m.id = 'b698'; m.name = 'Balor r698'; m.initiative = 20;
-        C.addMonster(find('Goblin', 'MM')); m = state.combatants[2]; m.id = 'g698'; m.name = 'Goblin r698'; m.initiative = 15; m.hp = 50; m.hpMax = 50;
-        C.addMonster(find('Warlock of the Great Old One', 'VGM')); m = state.combatants[3]; m.id = 'w698'; m.name = 'Warlock r698'; m.initiative = 12;
+        let m = C.addMonster(find('Balor', 'MM')); m.id = 'b698'; m.name = 'Balor r698'; m.initiative = 20;
+        m = C.addMonster(find('Goblin', 'MM')); m.id = 'g698'; m.name = 'Goblin r698'; m.initiative = 15; m.hp = 50; m.hpMax = 50;
+        m = C.addMonster(find('Warlock of the Great Old One', 'VGM')); m.id = 'w698'; m.name = 'Warlock r698'; m.initiative = 12;
         state.combatRound = 1; state.activeCombatantId = 'b698'; T._pending = null; T._auraPick = null; save();
         // no map here: everyone 5 ft away, as a map would say
         T._ftBetween = () => 5;
@@ -33293,10 +33289,10 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
         const get = id => state.combatants.find(x => x.id === id);
         state.combatants = [{ id: 'p699', name: 'p699', isPC: true, hp: 300, hpMax: 300, ac: 1, initiative: 20, conditions: [] }];
-        C.addMonster(find('Magma Mephit', 'MM')); let m = state.combatants[1]; m.id = 'm699'; m.name = 'Mephit r699'; m.initiative = 10;
-        C.addMonster(find('Goblin', 'MM')); m = state.combatants[2]; m.id = 'g699'; m.name = 'Goblin r699'; m.initiative = 8; m.hp = 50; m.hpMax = 50;
-        C.addMonster(find('Bone Whelk', 'BGDIA')); m = state.combatants[3]; m.id = 'w699'; m.name = 'Whelk r699'; m.initiative = 6;
-        C.addMonster(find('Mud Mephit', 'XMM')); m = state.combatants[4]; m.id = 'u699'; m.name = 'Mud r699'; m.initiative = 4;
+        let m = C.addMonster(find('Magma Mephit', 'MM')); m.id = 'm699'; m.name = 'Mephit r699'; m.initiative = 10;
+        m = C.addMonster(find('Goblin', 'MM')); m.id = 'g699'; m.name = 'Goblin r699'; m.initiative = 8; m.hp = 50; m.hpMax = 50;
+        m = C.addMonster(find('Bone Whelk', 'BGDIA')); m.id = 'w699'; m.name = 'Whelk r699'; m.initiative = 6;
+        m = C.addMonster(find('Mud Mephit', 'XMM')); m.id = 'u699'; m.name = 'Mud r699'; m.initiative = 4;
         state.combatRound = 1; state.activeCombatantId = 'p699'; T._pending = null; T._auraPick = null; save();
         T._ftBetween = (a, b) => (a.id === 'w699' || b.id === 'w699' ? 30 : 5);
         openPanel('turnview'); await sleep(200); T._render(); await sleep(50);
@@ -33339,8 +33335,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
         const get = id => state.combatants.find(x => x.id === id);
         state.combatants = [{ id: 'p700', name: 'p700', isPC: true, hp: 30, hpMax: 30, ac: 12, initiative: 5, conditions: [] }];
-        C.addMonster(find('Orc', 'MM')); let m = state.combatants[1]; m.id = 'o700'; m.name = 'Orc r700'; m.initiative = 20;
-        C.addMonster(find('Goblin', 'MM')); m = state.combatants[2]; m.id = 'g700'; m.name = 'Goblin r700'; m.initiative = 15;
+        let m = C.addMonster(find('Orc', 'MM')); m.id = 'o700'; m.name = 'Orc r700'; m.initiative = 20;
+        m = C.addMonster(find('Goblin', 'MM')); m.id = 'g700'; m.name = 'Goblin r700'; m.initiative = 15;
         state.combatRound = 1; state.activeCombatantId = 'o700'; T._pending = null; save();
         openPanel('turnview'); await sleep(200); T._render(); await sleep(50);
         const bb = () => [...document.querySelectorAll('[data-tv="bonusact"]')];
@@ -33365,9 +33361,9 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const get = id => state.combatants.find(x => x.id === id);
         state.combatants = [{ id: 'p701', name: 'p701', isPC: true, hp: 3, hpMax: 30, ac: 1, initiative: 5, conditions: [] },
                             { id: 'q701', name: 'q701', isPC: true, hp: 300, hpMax: 300, ac: 1, initiative: 4, conditions: [] }];
-        C.addMonster(find('Gnoll', 'MM')); let m = state.combatants[2]; m.id = 'g701'; m.name = 'Gnoll r701'; m.initiative = 20;
-        C.addMonster(find('Gnoll Warrior', 'XMM')); m = state.combatants[3]; m.id = 'w701'; m.name = 'Warrior r701'; m.initiative = 15;
-        C.addMonster(find('Goblin', 'MM')); m = state.combatants[4]; m.id = 'k701'; m.name = 'Goblin r701'; m.initiative = 10;
+        let m = C.addMonster(find('Gnoll', 'MM')); m.id = 'g701'; m.name = 'Gnoll r701'; m.initiative = 20;
+        m = C.addMonster(find('Gnoll Warrior', 'XMM')); m.id = 'w701'; m.name = 'Warrior r701'; m.initiative = 15;
+        m = C.addMonster(find('Goblin', 'MM')); m.id = 'k701'; m.name = 'Goblin r701'; m.initiative = 10;
         state.combatRound = 1; state.activeCombatantId = 'g701'; T._pending = null; T._queue = null; save();
         openPanel('turnview'); await sleep(200);
         window.sktD = n => (n === 20 ? 15 : 2); T._d = window.sktD;
@@ -33418,7 +33414,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         // (where the map stands is not this round's: unknown, unless set)
         let ftNow = null; T._ftBetween = () => ftNow;
         state.combatants = [];
-        const add = (n, s, id, init) => { C.addMonster(find(n, s)); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = n + ' r702'; m.initiative = init; return m; };
+        const add = (n, s, id, init) => { const m = C.addMonster(find(n, s)); m.id = id; m.name = n + ' r702'; m.initiative = init; return m; };
         add('Goblin', 'MM', 'k702', 20); add('Duergar Hammerer', 'MPMM', 'h702', 15); add('Pirate Captain', 'XMM', 'c702', 12);
         add('Duvessa Shane', 'SKT', 'd702', 10); add('High Fae Kindguard', 'MCV4EC', 'f702', 9);
         const g = get('k702'); g.ac = 1; g.hp = g.hpMax = 300;
@@ -33476,7 +33472,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         let ft = {}; T._ftBetween = (a, b) => (a && b ? (ft[a.id] != null ? ft[a.id] : ft[b.id] != null ? ft[b.id] : null) : null);
         let pre = null; C.openAreaSave = p => { pre = p; };
         state.combatants = [{ id: 'p703', name: 'p703', isPC: true, hp: 30, hpMax: 30, ac: 12, initiative: 5, conditions: [] }];
-        const add = (n, s, id, init) => { C.addMonster(find(n, s)); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = n + ' r703'; m.initiative = init; return m; };
+        const add = (n, s, id, init) => { const m = C.addMonster(find(n, s)); m.id = id; m.name = n + ' r703'; m.initiative = init; return m; };
         add('Troglodyte', 'MM', 't703', 20); add('Ghast', 'XMM', 'g703', 19); add('Pit Fiend', 'MM', 'f703', 18); add('Fury of Kostchtchie', 'BGG', 'k703', 17); add('Medusa', 'MM', 'm703', 16); add('Goblin', 'MM', 'b703', 15);
         state.combatRound = 3; state.activeCombatantId = 'p703'; T._auraPick = null; save();
         openPanel('turnview'); await sleep(200);
@@ -33524,7 +33520,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.party.push({ id: 'd704', name: 'Dru704', cls: 'druid', level: 4, rules: '2014', hp: 30, hpMax: 30, ac: 12, build: { edition: '2014' }, sheet: {} });
         state.combatants = [{ id: 'p704', name: 'p704', isPC: true, hp: 30, hpMax: 30, ac: 12, initiative: 5, conditions: [] },
                             { id: 'd704', name: 'Dru704', isPC: true, hp: 30, hpMax: 30, ac: 12, initiative: 4, conditions: [] }];
-        const add = (e, id) => { C.addMonster(e); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = e.name + ' r704'; m.initiative = 10; return m; };
+        const add = (e, id) => { const m = C.addMonster(e); m.id = id; m.name = e.name + ' r704'; m.initiative = 10; return m; };
         add(owl, 'o704'); add(find('Goblin', 'MM'), 'g704'); add(find('Ogre', 'MM'), 'r704');
         state.combatRound = 1; state.activeCombatantId = 'o704'; save();
         // (pixel centres, 50 to a square: p704 at 0,0; the ogre's two squares far off at 1000,1000)
@@ -33558,7 +33554,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
         const get = id => state.combatants.find(x => x.id === id);
         state.combatants = [{ id: 'p705', name: 'p705', isPC: true, hp: 300, hpMax: 300, ac: 1, initiative: 5, conditions: [] }];
-        const add = (n, s, id) => { C.addMonster(find(n, s)); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = n + ' r705'; m.initiative = 10; return m; };
+        const add = (n, s, id) => { const m = C.addMonster(find(n, s)); m.id = id; m.name = n + ' r705'; m.initiative = 10; return m; };
         add('Chuul', 'XMM', 'c705'); add('Chuul', 'MM', 'h705'); add('Couatl', 'MM', 'q705'); add('Crocodile', 'XMM', 'k705'); add('Carrion Crawler', 'MM', 'w705');
         state.combatRound = 1; state.activeCombatantId = 'c705'; T._pending = null; T._onHits = []; save();
         openPanel('turnview'); await sleep(200);
@@ -33618,7 +33614,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const vamp = find('Vampire', 'MM'), cube = find('Gelatinous Cube', 'XMM');
         state.party.push({ id: 'p706', name: 'P706', cls: 'fighter', level: 5, rules: '2014', hp: 40, hpMax: 40, ac: 16, build: { edition: '2014' }, sheet: {} });
         state.combatants = [{ id: 'p706', name: 'P706', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 15, conditions: [] }];
-        const add = (e, id) => { C.addMonster(e); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = e.name + ' r706'; m.initiative = 10; return m; };
+        const add = (e, id) => { const m = C.addMonster(e); m.id = id; m.name = e.name + ' r706'; m.initiative = 10; return m; };
         add(vamp, 'v706'); add(cube, 'c706');
         state.combatRound = 1; state.activeCombatantId = 'p706'; save();
         const pos = { p706: { x: 25, y: 25, size: 1, cid: 'p706', isPC: true }, v706: { x: 75, y: 25, size: 1, cid: 'v706' }, c706: { x: 2025, y: 2025, size: 2, cid: 'c706' } };
@@ -33662,7 +33658,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
         const get = id => state.combatants.find(x => x.id === id);
         state.combatants = [{ id: 'p707', name: 'P707', isPC: true, hp: 40, hpMax: 40, ac: 12, initiative: 15, conditions: ['Prone'] }];
-        const add = (e, id) => { C.addMonster(e); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = e.name + ' r707'; m.initiative = 10; return m; };
+        const add = (e, id) => { const m = C.addMonster(e); m.id = id; m.name = e.name + ' r707'; m.initiative = 10; return m; };
         add(find('Lion', 'MM'), 'l707'); add(find('Gorgon', 'MM'), 'g707'); add(find('Wolf', 'MM'), 'w707');
         state.combatRound = 1; state.activeCombatantId = 'l707'; T._queue = null; save();
         const names = id => T._bonusActionsFor(get(id)).map(a => a.name);
@@ -33698,7 +33694,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.combatants = [{ id: 'a708', name: 'A708', isPC: false, hp: 30, hpMax: 30, ac: 12, initiative: 15, conditions: [] },
                             { id: 'b708', name: 'B708', isPC: false, hp: 30, hpMax: 30, ac: 12, initiative: 14, conditions: [] },
                             { id: 'e708', name: 'E708', isPC: false, hp: 30, hpMax: 30, ac: 12, initiative: 13, conditions: [] }];
-        const add = (e, id) => { C.addMonster(e); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = e.name + ' r708'; m.initiative = 10; return m; };
+        const add = (e, id) => { const m = C.addMonster(e); m.id = id; m.name = e.name + ' r708'; m.initiative = 10; return m; };
         add(find('Drow', 'MM'), 'd708'); add(find('Mummy', 'MM'), 'm708');
         state.combatRound = 1; state.activeCombatantId = 'd708'; save();
         const hc = (T._attacksFor(get('d708')) || []).find(a => /Hand Crossbow/i.test(a.name)), oh = hc && hc.onHit;
@@ -33740,7 +33736,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
         const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
         state.combatants = [];
-        const add = (e, id) => { C.addMonster(e); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = e.name + ' r709'; return m; };
+        const add = (e, id) => { const m = C.addMonster(e); m.id = id; m.name = e.name + ' r709'; return m; };
         add(find('Displacer Beast', 'MM'), 'x709'); add(find('Ogre', 'MM'), 'o709'); add(find('Displacer Beast', 'XMM'), 'y709');
         const get = id => state.combatants.find(x => x.id === id);
         ok('a displacer beast’s Constitution save for half: saved, nothing', C._saveDamage(get('x709'), 20, true, 'con', true) === 0, String(C._saveDamage(get('x709'), 20, true, 'con', true)));
@@ -33769,7 +33765,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
         const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
         state.combatants = [{ id: 'p710', name: 'P710', isPC: false, hp: 30, hpMax: 30, ac: 12, initiative: 20, conditions: [] }];
-        const add = (e, id) => { C.addMonster(e); const m = state.combatants[state.combatants.length - 1]; m.id = id; m.name = e.name + ' r710'; m.initiative = 10; return m; };
+        const add = (e, id) => { const m = C.addMonster(e); m.id = id; m.name = e.name + ' r710'; m.initiative = 10; return m; };
         add(find('Displacer Beast', 'MM'), 'x710'); add(find('Displacer Beast', 'XMM'), 'y710'); add(find('Ogre', 'MM'), 'o710');
         const h = _5eData.find(r => r.cat === 'monster' && r.name === 'Harvester Devil'); if (h) add(h, 'h710');
         state.combatRound = 1; state.activeCombatantId = 'p710'; save();
@@ -33890,7 +33886,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
         const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && (!src || r._source === src));
         state.combatants = [];
-        const add = (n, src) => { C.addMonster(find(n, src)); const m = state.combatants[state.combatants.length - 1]; m.hpMax = 100; m.hp = 50; return m.id; };
+        const add = (n, src) => { const m = C.addMonster(find(n, src)); m.hpMax = 100; m.hp = 50; return m.id; };
         const by = id => state.combatants.find(x => x.id === id);
         const fg = add('Flesh Golem', 'MM'), fx = add('Flesh Golem', 'XMM'), ig = add('Iron Golem', 'MM'), sm = add('Shambling Mound', 'MM'), gs = add('Giant Strider', 'VGM'), og = add('Ogre');
         const ix = id => state.combatants.findIndex(x => x.id === id);
@@ -34278,8 +34274,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         C._unswallow(get(oid), 'out of the corpse');
         ok('…out of the corpse: prone, not blinded', (get(oid).conditions || []).includes('Prone') && !get(oid).conditions.includes('Blinded') && !get(oid).swallowedBy, JSON.stringify(get(oid).conditions));
         get(oid).conditions = []; get(tid).hp = 40; C._condSaves = [];
-        const by = find('Behir', 'XMM'); C.addMonster(by); await sleep(20);
-        const bid = state.combatants[state.combatants.length - 1].id;
+        const by = find('Behir', 'XMM'); const bid = C.addMonster(by).id; await sleep(20);
         C._inflictCond(get(oid), Object.assign({ name: 'Behir’s Swallow' }, bx.cond), 18, 'Dexterity', get(bid));
         ok('a 2024 behir’s failed save: swallowed, its 21 acid on the behir’s turns', (get(oid).swallowedBy || {}).id === bid && get(oid).conditions.includes('Blinded') && ((get(oid).condDots || {}).Restrained || {}).byId === bid, JSON.stringify([get(oid).conditions, get(oid).condDots]));
         C._unswallow(get(oid), 'regurgitated'); get(oid).conditions = [];
@@ -36734,7 +36729,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const g24 = sktMonsterByName('Goblin Warrior', 'XMM', '2024');
         ok('nimble: both goblins in the bestiary', !!g14 && !!g24, '');
         const setup = m => { state.combatants = [{ id: 'pc_r805', isPC: true, name: 'pc_r805', hp: 30, hpMax: 30, ac: 15, initiative: 5, conditions: [] }];
-          C.addMonster(m, { quiet: true }); const g = state.combatants[1]; g.id = 'r805_g'; g.initiative = 15; state.activeCombatantId = 'r805_g'; state.combatRound = 1; save(); return g; };
+          const g = C.addMonster(m, { quiet: true }); g.id = 'r805_g'; g.initiative = 15; state.activeCombatantId = 'r805_g'; state.combatRound = 1; save(); return g; };
         setup(g14); openPanel('turnview'); await sleep(200); T._armed = 'pc_r805'; T._render(); await sleep(30);
         const row = () => T._body.querySelector('.tv-multi.bonus'), btns = () => row() ? [...row().querySelectorAll('button')].map(b => b.textContent.trim()) : [];
         ok('nimble: 2014 goblin — Disengage and Hide on its Bonus row', btns().join(',') === 'Disengage,Hide' && /Nimble Escape: the Hide action as its bonus action/.test(row().querySelector('[data-a="Hide"]').title), btns().join(','));
@@ -37098,7 +37093,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('a plain save: an ogre’s club — nothing', !sktOnHitCondition(act('Ogre', 'MM', 'Greatclub').desc), '');
         // The tentacle, end to end: grappled and restrained; out of the grapple, neither.
         state.combatants = [{ id: 'pc_r818', isPC: true, name: 'pc_r818', hp: 60, hpMax: 60, ac: 12, initiative: 5, conditions: [], size: 'M' }];
-        C.addMonster(find('Otyugh', 'MM'), { quiet: true }); const o = state.combatants[1]; o.id = 'r818_o'; o.initiative = 15;
+        const o = C.addMonster(find('Otyugh', 'MM'), { quiet: true }); o.id = 'r818_o'; o.initiative = 15;
         state.activeCombatantId = 'r818_o'; state.combatRound = 1; save();
         openPanel('turnview'); await sleep(200); T._armed = 'pc_r818'; T._onHits = []; T._render(); await sleep(40);
         const btn = [...T._body.querySelectorAll('button[data-tv="roll"]')].find(b => /Tentacle/.test((b.closest('.tv-act, .tv-option, li, .tv-row') || b.parentElement).textContent));
@@ -37130,8 +37125,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const p = { id: 'pc_r819', name: 'pc_r819', cls: 'wizard', level: 5, hp: 80, hpMax: 80, ac: 12, abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, conditions: [] };
         state.party.push(p);
         state.combatants = [{ id: 'pc_r819', isPC: true, name: 'pc_r819', hp: 80, hpMax: 80, ac: 12, initiative: 5, conditions: [] }];
-        C.addMonster(find('Psychic Gray Ooze', 'XMM'), { quiet: true }); const o = state.combatants[1]; o.id = 'r819_o'; o.initiative = 15;
-        C.addMonster(find('Goblin', 'MM'), { quiet: true }); const g = state.combatants[2]; g.id = 'r819_g'; g.initiative = 1;
+        const o = C.addMonster(find('Psychic Gray Ooze', 'XMM'), { quiet: true }); o.id = 'r819_o'; o.initiative = 15;
+        const g = C.addMonster(find('Goblin', 'MM'), { quiet: true }); g.id = 'r819_g'; g.initiative = 1;
         state.activeCombatantId = 'r819_o'; state.combatRound = 1; save();
         openPanel('turnview'); await sleep(200);
         const hit = async id => { T._armed = id; T._onHits = []; T._render(); await sleep(40);
@@ -37177,7 +37172,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('hurt save: not a mummy’s glare', !(sktSaveCondition(act('Mummy', 'MM', 'Dreadful').desc) || {}).saveOnDamage, '');
         // End to end: dominated, then hurt — the save comes up.
         state.combatants = [{ id: 'pc_r820', isPC: true, name: 'pc_r820', hp: 60, hpMax: 60, ac: 12, initiative: 5, conditions: [] }];
-        C.addMonster(find('Aboleth', 'XMM'), { quiet: true }); const o = state.combatants[1]; o.id = 'r820_a'; o.initiative = 15;
+        const o = C.addMonster(find('Aboleth', 'XMM'), { quiet: true }); o.id = 'r820_a'; o.initiative = 15;
         state.activeCombatantId = 'r820_a'; state.combatRound = 1; C._condSaves = []; save();
         openPanel('turnview'); await sleep(200); T._armed = 'pc_r820'; T._onHits = []; T._render(); await sleep(40);
         const fb = [...T._body.querySelectorAll('button[data-tv="save"]')].find(b => /Failed/.test(b.textContent) && /Dominate/.test((b.closest('.tv-act, .tv-option, li, .tv-row') || b.parentElement).textContent));
@@ -37208,8 +37203,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('drain heal: a unicorn’s Heal Self is its own', (healOf('Unicorn', 'MM', 'Heal Self') || {}).self === true, '');
         // The steps: Consume Memories (the save), then the heal.
         state.combatants = [{ id: 'pc_r821', isPC: true, name: 'pc_r821', hp: 60, hpMax: 60, ac: 12, initiative: 5, conditions: ['Charmed'] }];
-        C.addMonster(find('Aboleth', 'XMM'), { quiet: true }); const o = state.combatants[1]; o.id = 'r821_a'; o.initiative = 15; o.hp = 100; o.legendaryUsed = 0;
-        C.addMonster(find('Unicorn', 'MM'), { quiet: true }); const u = state.combatants[2]; u.id = 'r821_u'; u.initiative = 12; u.hp = 30;
+        const o = C.addMonster(find('Aboleth', 'XMM'), { quiet: true }); o.id = 'r821_a'; o.initiative = 15; o.hp = 100; o.legendaryUsed = 0;
+        const u = C.addMonster(find('Unicorn', 'MM'), { quiet: true }); u.id = 'r821_u'; u.initiative = 12; u.hp = 30;
         state.activeCombatantId = 'pc_r821'; state.combatRound = 1; save();
         openPanel('turnview'); await sleep(200); T._d = n => n === 20 ? 2 : d0.call(T, n); T._armed = null; T._render(); await sleep(40);
         const L = T._attacksFor(o), legActs = T._rawList(T._entryOf(o)._raw, ['legendary_actions', 'legendary']);

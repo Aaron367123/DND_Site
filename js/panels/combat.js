@@ -415,7 +415,9 @@ registerPanel('combat',{
     const p = (state.party || []).find(x => x.id === pcId), x = p && (p.extras || [])[i];
     if (!x || state.combatants.some(c => c.extraOf && c.extraOf.pc === pcId && c.extraOf.name === x.name)) return null;
     const m = typeof csMonster === 'function' ? csMonster(x.name) : null;
-    if (m) this.addMonster(m);
+    // (it goes after its character, at their initiative: no roll of its own —
+    // and taken out by itself, not as the last in the list)
+    if (m) this.addMonster(m, { noJoin: true });
     else state.combatants.push({ id: uid(), name: x.name, baseName: x.name, isPC: false, hp: 0, hpMax: 0, ac: 10, initiative: 0, conditions: [] });
     const c = state.combatants.pop();
     Object.assign(c, { name: p.name + '’s ' + x.name, hp: x.hp ?? c.hp, hpMax: x.hpMax ?? c.hpMax, ac: x.ac ?? c.ac,
@@ -4732,7 +4734,7 @@ registerPanel('combat',{
     // (Not a summoned spirit: it acts on its caster's.)
     const me = state.combatants[state.combatants.length - 1];
     let joined = null;
-    if (me && !sm && !(opts && opts.summon) && state.activeCombatantId && state.combatants.some(c => c !== me && c.id === state.activeCombatantId)){
+    if (me && !sm && !(opts && (opts.summon || opts.noJoin)) && state.activeCombatantId && state.combatants.some(c => c !== me && c.id === state.activeCombatantId)){
       const bonus = me.initBonus || 0;
       const mate = state.settings && state.settings.combatGroupSimilar
         && state.combatants.find(c => c !== me && !c.isPC && c.baseName === me.baseName && (c._source || '') === (me._source || '') && (+c.initiative || 0) !== (c.initBonus || 0));
