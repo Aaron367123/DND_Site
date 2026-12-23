@@ -68,7 +68,14 @@ const CONTENT_PANEL_SHARED = {
     // Hoverable reference tags + the few link-style ones (area, adventure,
     // book). Everything else continues to flow through _stripTags as-is.
     const TAGS_RE = /\{@(quickref|creature|spell|item|itemProperty|itemMastery|condition|status|disease|background|race|feat|optfeature|class|classFeature|subclassFeature|deity|object|vehicle|reward|psionic|trap|hazard|variantrule|table|language|cult|boon|action|skill|sense|charoption|facility|deck|encounter|recipe|area|adventure|book)\s+([^}]+)\}/gi;
-    const marked = s.replace(TAGS_RE, (_full, tag, body) => {
+    // Dice in the text ("3d6 + 2 bandits", "2d10 gp"): a button that rolls
+    // them (sktAdvDiceRoll).
+    const withDice = s.replace(/\{@(dice|damage) ([^}]*)\}/g, (_full, tag, body) => {
+      const idx = placeholders.length;
+      placeholders.push({ tag: 'dice', body });
+      return '\x10' + idx + '\x10';
+    });
+    const marked = withDice.replace(TAGS_RE, (_full, tag, body) => {
       const idx = placeholders.length;
       placeholders.push({ tag: tag.toLowerCase(), body });
       return '\x10' + idx + '\x10';
@@ -76,6 +83,11 @@ const CONTENT_PANEL_SHARED = {
     let html = _renderInline(esc(_stripTags(marked)));
     html = html.replace(/\x10(\d+)\x10/g, (_m, idxStr) => {
       const ph = placeholders[+idxStr];
+      if (ph && ph.tag === 'dice'){
+        const [expr, shown] = String(ph.body).split('|');
+        const ex = String(expr || '').replace(/;.*$/, '').trim(), sh = (shown || expr || '').trim();
+        return /\d*d\d+/i.test(ex) ? '<button type="button" class="adv-dice" data-dice="' + esc(ex) + '" title="Roll ' + esc(ex) + '">' + esc(sh) + '</button>' : esc(sh);
+      }
       return ph ? this._renderAdvTag(ph.tag, ph.body) : '';
     });
     return html;
@@ -182,7 +194,11 @@ const CONTENT_PANEL_SHARED = {
     // because the search UI shows the name separately above the card.
     const sub = d.meta ? '<div class="adv-pop-sub">' + esc(d.meta) + '</div>' : '';
     const head = '<div class="adv-pop-head"><strong>' + esc(d.name) + '</strong>' + sub + '</div>';
-    if (tag === 'creature' && typeof renderMonsterFull === 'function') return head + renderMonsterFull(d, {});
+    // A creature in the text, into the fight from here: how many (the "3d6 +
+    // 2 bandits" just rolled, or the dice at the table) and Add.
+    const add = tag === 'creature' && d.cat === 'monster' && !document.body.classList.contains('player-mode') && panelDefs.combat
+      ? '<div class="adv-pop-add"><label>How many <input type="number" class="adv-pop-n" min="1" max="60" value="1" inputmode="numeric"></label><button type="button" class="btn small primary" data-adv-add>+ Add to combat</button></div>' : '';
+    if (tag === 'creature' && typeof renderMonsterFull === 'function') return head + add + renderMonsterFull(d, {});
     if (tag === 'spell'    && typeof renderSpellFull   === 'function') return head + renderSpellFull(d);
     if (d.cat === 'item'   && typeof renderItemFull    === 'function') return head + renderItemFull(d);
     // _renderGenericCard already emits its own head — don't double up.
@@ -203,6 +219,7 @@ const CONTENT_PANEL_SHARED = {
       b.removeEventListener('mouseover', H._handlers.over, true);
       b.removeEventListener('mouseout',  H._handlers.out,  true);
       b.removeEventListener('scroll',    H._handlers.scroll, true);
+      if (H._handlers.click) b.removeEventListener('click', H._handlers.click);
     }
     const ensurePop = () => {
       if (H.pop && document.body.contains(H.pop)) return H.pop;
@@ -211,6 +228,13 @@ const CONTENT_PANEL_SHARED = {
       p.style.display = 'none';
       p.addEventListener('mouseenter', () => { clearTimeout(H.leaveTimer); H.leaveTimer = null; });
       p.addEventListener('mouseleave', scheduleHide);
+      p.addEventListener('click', e => {
+        if (!e.target.closest('[data-adv-add]')) return;
+        const P = H.panel, d = P && P._lookup(p.dataset.tag, p.dataset.name, p.dataset.source); if (!d) return;
+        const n = Math.max(1, Math.min(60, parseInt((p.querySelector('.adv-pop-n') || {}).value, 10) || 1));
+        sktAdvAddMonsters(d, n);
+        hide();
+      });
       document.body.appendChild(p);
       H.pop = p;
       return p;
@@ -241,7 +265,8 @@ const CONTENT_PANEL_SHARED = {
     };
     const show = (el) => {
       const pop = ensurePop();
-      H.currentEl = el;
+      H.currentEl = el; H.panel = this;
+      pop.dataset.tag = el.dataset.tag || ''; pop.dataset.name = el.dataset.name || ''; pop.dataset.source = el.dataset.source || '';
       pop.innerHTML = this._renderAdvPop(el.dataset.tag, el.dataset.name, el.dataset.source);
       positionPop(el.getBoundingClientRect());
     };
@@ -260,12 +285,22 @@ const CONTENT_PANEL_SHARED = {
       scheduleHide();
     };
     const onScroll = () => { clearTimeout(H.enterTimer); hide(); };
+    // A tap opens the card at once (a tablet has no hover); a die rolls.
+    const onClick = e => {
+      const dz = e.target.closest && e.target.closest('.adv-dice');
+      if (dz && b.contains(dz)){ e.preventDefault(); sktAdvDiceRoll(dz); return; }
+      const el = e.target.closest && e.target.closest('.adv-tag');
+      if (!el || !b.contains(el) || H.currentEl === el) return;
+      clearTimeout(H.enterTimer); clearTimeout(H.leaveTimer); H.leaveTimer = null;
+      show(el);
+    };
+    b.addEventListener('click', onClick);
     b.addEventListener('mouseover', onOver, true);
     b.addEventListener('mouseout',  onOut,  true);
     // The chapter content scroller emits scroll on its own element, not the
     // body. Capture-phase listener on the body sees it bubble.
     b.addEventListener('scroll', onScroll, true);
-    H._handlers = { over:onOver, out:onOut, scroll:onScroll };
+    H._handlers = { over:onOver, out:onOut, scroll:onScroll, click:onClick };
     // Esc to dismiss.
     if (!H._escWired){
       document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
@@ -932,6 +967,31 @@ function sktTableRoll(btn, n){
   res.querySelector('[data-tbl-again]').addEventListener('click', () => sktTableRoll(btn));
   if (hit && hit.scrollIntoView) try { hit.scrollIntoView({ block: 'nearest' }); } catch(e){}
   return { n, row: hit, what };
+}
+
+// A die in the book's text, rolled: the total beside it ("3d6 + 2 = 13"),
+// the dice in its title; again for another. `n`: a total to show instead.
+function sktAdvDiceRoll(btn, n){
+  if (!btn) return null;
+  const expr = btn.dataset.dice || '';
+  let r = null;
+  if (n == null){
+    r = typeof sktDamageRoll === 'function' ? sktDamageRoll(expr, false) : sktRollDice(expr);
+    n = r ? r.total : 0;
+  }
+  let out = btn.nextElementSibling && btn.nextElementSibling.classList.contains('adv-dice-res') ? btn.nextElementSibling : null;
+  if (!out){ out = document.createElement('span'); out.className = 'adv-dice-res'; btn.after(out); }
+  out.textContent = '= ' + n;
+  out.title = r && r.detail ? r.detail : '';
+  return n;
+}
+// Monsters into the fight from the books: n of them, one Undo for all.
+function sktAdvAddMonsters(d, n){
+  const C = panelDefs.combat; if (!C || !d) return;
+  if (n <= 1){ C.addMonster(d); return; }
+  const go = () => { for (let i = 0; i < n; i++) C.addMonster(d, { quiet: true }); };
+  if (typeof sktUndoable === 'function') sktUndoable('Added ' + n + ' × ' + d.name, go, { keys: ['skt-combat-v1', 'skt-party-v1', 'skt-battlemap-v1'] });
+  else { go(); if (typeof showToast === 'function') showToast('Added ' + n + ' × ' + d.name); }
 }
 
 function applyContentPanelShared(id){

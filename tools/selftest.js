@@ -37743,6 +37743,61 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         try { closePanel('adventures'); } catch(e){}
       }
     }
+    // -- Round 833: the books at the table — dice in the text roll ("3d6 + 2 bandits" → "= 13"), and a creature's card (a tap opens it; a tablet has no hover) adds it to the fight, how many you say, one Undo.
+    if (!PLAYER){
+      const P = panelDefs.adventures, keep = { id: P._currentAdvId, ch: P._currentChapterIdx, bm: localStorage.getItem('skt-adv-bookmarks-v1'), c: JSON.stringify(state.combatants), a: state.activeCombatantId };
+      const keepRoll = window.sktAdvDiceRoll;
+      try {
+        const h = P._inline('a {@dice 3d6 + 2} b {@damage 2d10} c {@dice 1d6|a d6} d {@dice foo}');
+        const tmp = document.createElement('div'); tmp.innerHTML = h;
+        const bs = [...tmp.querySelectorAll('.adv-dice')];
+        ok('book dice: {@dice}/{@damage} are buttons (with their own words), and words that aren’t dice stay words', bs.map(b => b.textContent + '|' + b.dataset.dice).join(',') === '3d6 + 2|3d6 + 2,2d10|2d10,a d6|1d6' && /d foo$/.test(tmp.textContent), JSON.stringify([bs.map(b => b.textContent + '|' + b.dataset.dice), tmp.textContent]));
+        const file = await P._loadAdventure('SKT');
+        const ci = (file.data || []).findIndex(c => JSON.stringify(c).includes('"Random Wilderness Encounters"'));
+        await P._openXref('adventure', 'SKT', ci, 'Bandits'); await sleep(300);
+        // Rendered twice: still one roll a click.
+        P._render(); await sleep(150);
+        const sc = P._body.querySelector('#adv-content');
+        const bd = [...sc.querySelectorAll('.adv-dice')].find(b => b.dataset.dice.replace(/\s/g, '') === '3d6+2');
+        let calls = 0; window.sktAdvDiceRoll = (b, n) => { calls++; return keepRoll(b, n); };
+        bd.click(); await sleep(30);
+        window.sktAdvDiceRoll = keepRoll;
+        const v = () => (bd.nextElementSibling && bd.nextElementSibling.classList.contains('adv-dice-res') ? bd.nextElementSibling.textContent : '');
+        const got = parseInt(v().replace(/\D/g, ''), 10);
+        ok('book dice: the bandits’ 3d6 + 2 rolls once a click, 5–20, beside it', calls === 1 && got >= 5 && got <= 20 && /^= \d+$/.test(v()), JSON.stringify([calls, v()]));
+        keepRoll(bd, 9); keepRoll(bd);
+        ok('book dice: again — one total beside it, not two', bd.parentElement.querySelectorAll('.adv-dice-res').length >= 1 && !(bd.nextElementSibling.nextElementSibling && bd.nextElementSibling.nextElementSibling.classList.contains('adv-dice-res')));
+        // The captain's card: a tap opens it; 3 → three bandit captains.
+        state.combatants = []; state.activeCombatantId = null; save();
+        const cap = [...sc.querySelectorAll('.adv-tag[data-tag="creature"]')].find(t => /bandit captain/i.test(t.textContent));
+        cap.click(); await sleep(60);
+        const pop = document.getElementById('adv-hover-pop');
+        ok('book creatures: a tap opens the card, with How many and Add to combat', pop && pop.style.display === 'block' && pop.querySelector('.adv-pop-n') && pop.querySelector('[data-adv-add]') && /Bandit Captain/.test(pop.textContent), pop && pop.style.display);
+        pop.querySelector('.adv-pop-n').value = '3'; pop.querySelector('[data-adv-add]').click(); await sleep(80);
+        const caps = () => state.combatants.filter(c => /^Bandit Captain/.test(c.name)).length;
+        ok('book creatures: three bandit captains into the fight; the card closes', caps() === 3 && pop.style.display === 'none', JSON.stringify(state.combatants.map(c => c.name)));
+        if (typeof sktUndo === 'function'){ sktUndo(); await sleep(60); ok('book creatures: one Undo takes all three back', caps() === 0, JSON.stringify(state.combatants.map(c => c.name))); }
+        // On a player's screen: no Add (the fight is the DM's).
+        const dmCard = P._renderAdvPop('creature', 'Bandit Captain', 'MM');
+        document.body.classList.add('player-mode');
+        const plCard = P._renderAdvPop('creature', 'Bandit Captain', 'MM');
+        document.body.classList.remove('player-mode');
+        ok('book creatures: the DM’s card has Add; a player’s doesn’t', /data-adv-add/.test(dmCard) && !/data-adv-add/.test(plCard) && /Bandit Captain/.test(plCard));
+        // A card for a spell: no Add.
+        const sp = sc.querySelector('.adv-tag[data-tag="spell"]') || [...document.querySelectorAll('#adv-content .adv-tag[data-tag="spell"]')][0];
+        if (sp){ sp.click(); await sleep(60); ok('book creatures: a spell’s card has no Add to combat', !pop.querySelector('[data-adv-add]')); }
+      } catch(e){ ok('book dice: round 833 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        document.body.classList.remove('player-mode');
+        window.sktAdvDiceRoll = keepRoll;
+        const pop = document.getElementById('adv-hover-pop'); if (pop) pop.style.display = 'none';
+        state.combatants = JSON.parse(keep.c); state.activeCombatantId = keep.a; save();
+        P._currentAdvId = keep.id; P._currentChapterIdx = keep.ch;
+        if (keep.bm == null) localStorage.removeItem('skt-adv-bookmarks-v1'); else localStorage.setItem('skt-adv-bookmarks-v1', keep.bm);
+        try { P._bookmarks = keep.bm ? JSON.parse(keep.bm) : {}; } catch(e){}
+        try { closePanel('adventures'); } catch(e){}
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

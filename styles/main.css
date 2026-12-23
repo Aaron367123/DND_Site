@@ -3242,6 +3242,12 @@ body.player-mode #campaign-btn{display:none !important}
 #adv-hover-pop .adv-pop-head{margin:0 0 6px;border-bottom:1px solid var(--border);padding-bottom:6px}
 #adv-hover-pop .adv-pop-head strong{color:var(--accent);font-size:var(--fs-lg)}
 #adv-hover-pop .adv-pop-sub{font-size:var(--fs-sm);color:var(--text-muted);font-style:italic;margin-top:2px}
+/* The books: a creature's card adds it to the fight; dice in the text roll (content-panel.js) */
+#adv-hover-pop .adv-pop-add{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:var(--fs-sm);color:var(--text-muted)}
+#adv-hover-pop .adv-pop-n{width:4em;margin-left:4px;padding:3px 6px;background:var(--panel-2);border:1px solid var(--border);color:var(--text);border-radius:4px}
+.adv-dice{background:none;border:0;border-bottom:1px dashed var(--accent);padding:0;margin:0;font:inherit;color:var(--accent);cursor:pointer}
+.adv-dice:hover{color:var(--text)}
+.adv-dice-res{margin-left:4px;font-weight:600;color:var(--text)}
 #adv-hover-pop .adv-pop-body p{margin:4px 0}
 #adv-hover-pop .adv-pop-body ul{margin:4px 0;padding-left:20px}
 #adv-hover-pop .adv-pop-empty{padding:6px 0;color:var(--text-muted)}
