@@ -2354,9 +2354,10 @@ registerPanel('turnview', {
     // Pack Tactics: "advantage on an attack roll against a creature if at
     // least one of the wolf's allies is within 5 feet of the creature and the
     // ally isn't incapacitated." Its side is its allies (monsters, or the
-    // party); measured on the map, so with no tokens it adds nothing.
+    // party); measured on the map, so with no tokens it adds nothing. A
+    // druid in a wolf's shape has it too (combat.js _hasTrait).
     const C = panelDefs.combat;
-    if (attacker && target && !attacker.isPC && C && typeof C._hasTrait === 'function' && C._hasTrait(attacker, /^Pack Tactics\b/i)){
+    if (attacker && target && C && typeof C._hasTrait === 'function' && C._hasTrait(attacker, /^Pack Tactics\b/i)){
       const ally = this._allyBeside(attacker, target);
       if (ally) adv.push('pack tactics — ' + ally.name + ' beside the target');
     }

@@ -37578,6 +37578,52 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.party = JSON.parse(f0.party); save();
       }
     }
+    // -- Round 829: a druid in Wild Shape has the beast's traits — Namroc as a Dire Wolf, its Pack Tactics: advantage when an ally of his stands within 5 ft of the target. The turn view gave it only to monsters (and read only monsters' stat blocks for any trait).
+    if (!PLAYER){
+      const f0 = { party: JSON.stringify(state.party), combatants: JSON.stringify(state.combatants), active: state.activeCombatantId };
+      const B = panelDefs.battlemap, T = panelDefs.turnview, C = panelDefs.combat, keepR = T._resolve, keepD = T._d;
+      let tok0 = null;
+      try {
+        const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
+        openPanel('battlemap'); await sleep(300);
+        tok0 = JSON.stringify(B._tokens || []);
+        state.party.push({ id: 'r829', name: 'Druid r829', cls: 'Druid', level: 5, hp: 40, hpMax: 40, ac: 13, spd: 30, abilities: { str: 10, dex: 12, con: 16, int: 13, wis: 18, cha: 8 }, sheet: {}, resources: [], rules: '2014' });
+        state.party.push({ id: 'r829b', name: 'Ally r829', cls: 'Fighter', level: 5, hp: 40, hpMax: 40, ac: 13, abilities: {}, sheet: {}, resources: [] });
+        state.combatants = [
+          { id: 'r829', name: 'Druid r829', isPC: true, hp: 40, hpMax: 40, ac: 13, initiative: 20, conditions: [] },
+          { id: 'r829b', name: 'Ally r829', isPC: true, hp: 40, hpMax: 40, ac: 13, initiative: 15, conditions: [] }];
+        const og = C.addMonster(find('Ogre', 'MM')); og.hp = og.hpMax = 300; og.ac = 1;
+        state.activeCombatantId = 'r829'; save();
+        const dr = () => state.combatants.find(c => c.id === 'r829'), al = state.combatants.find(c => c.id === 'r829b');
+        const cs = B._csScreen ? B._cellSize : 50;
+        const put = (c, x, y) => ({ id: 'tk' + c.id, label: c.name, cid: c.id, isPC: !!c.isPC, x: cs * (x + 0.5), y: cs * (y + 0.5), size: 1 });
+        const place = pos => { B._tokens = pos.map(([c, x, y]) => put(c, x, y)); B._saveMap && B._saveMap(); T._mapCache = null; };
+        place([[dr(), 4, 5], [al, 6, 5], [og, 5, 5]]);
+        const pack = () => T._condMods(dr(), og).adv.some(x => /pack tactics/.test(x));
+        ok('wild traits: in his own form, no Pack Tactics', !pack() && !C._hasTrait(dr(), /^Pack Tactics\b/i));
+        const i = state.party.findIndex(p => p.id === 'r829');
+        panelDefs.party._applyWildShape(i, find('Dire Wolf', 'MM'), { paid: true }); save();
+        place([[dr(), 4, 5], [al, 6, 5], [og, 5, 5]]);
+        ok('wild traits: as a dire wolf, its Pack Tactics — his ally beside the ogre', pack() && C._hasTrait(dr(), /^Pack Tactics\b/i), JSON.stringify(T._condMods(dr(), og).adv));
+        // The wolf's Bite, rolled in the turn view.
+        const list = T._attacksFor(dr()), bite = list.findIndex(a => /Bite/.test(a.name));
+        const seen = []; T._resolve = o => seen.push(o); T._d = () => 10;
+        T._rollAttack(bite, { attacker: dr(), target: og });
+        ok('wild traits: the Bite rolls with advantage, and says why', bite >= 0 && seen.length === 1 && /pack tactics/.test(seen[0].hitNote || ''), JSON.stringify([bite, seen.map(o => o.hitNote)]));
+        T._resolve = keepR; T._d = keepD;
+        place([[dr(), 4, 5], [al, 9, 5], [og, 5, 5]]);
+        ok('wild traits: the ally 15 ft away doesn’t help', !pack(), JSON.stringify(T._condMods(dr(), og).adv));
+        place([[dr(), 4, 5], [al, 6, 5], [og, 5, 5]]);
+        ok('wild traits: the ogre gets none against the ally (it has no Pack Tactics)', !T._condMods(og, al).adv.some(x => /pack tactics/.test(x)));
+        state.party[i].wildshape = null; save();
+        ok('wild traits: back in his own form, gone again', !pack() && !C._hasTrait(dr(), /^Pack Tactics\b/i));
+      } catch(e){ ok('wild traits: round 829 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        T._resolve = keepR; T._d = keepD;
+        if (tok0){ B._tokens = JSON.parse(tok0); B._saveMap && B._saveMap(); T._mapCache = null; }
+        state.party = JSON.parse(f0.party); state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; save();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

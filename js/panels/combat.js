@@ -3529,8 +3529,14 @@ registerPanel('combat',{
       }
     }
   },
+  // A character in Wild Shape has the beast's traits: Namroc as a dire wolf,
+  // its Pack Tactics.
   _hasTrait(c, re){
-    const e = c && !c.isPC ? this.statBlockFor(c) : null;
+    let e = c && !c.isPC ? this.statBlockFor(c) : null;
+    if (c && c.isPC){
+      const p = (state.party || []).find(x => x && x.id === c.id), ws = p && p.wildshape;
+      if (ws && ws.name && typeof sktFindMonster === 'function') e = sktFindMonster(ws.slug, ws.source) || (typeof csMonster === 'function' ? csMonster(ws.name, ws.source) : null);
+    }
     const raw = e && (e._raw || e);
     return !!(raw && [].concat(raw.special_abilities || [], raw.trait || []).some(t => t && re.test(String(t.name || ''))));
   },
