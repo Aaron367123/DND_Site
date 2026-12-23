@@ -1372,7 +1372,7 @@ function sktFindMonster(slug, source){
 // Constitution in place of the character's — their own Intelligence, Wisdom
 // and Charisma, and their own save and skill proficiencies, kept; where the
 // stat block's bonus is higher (a wolf's Stealth +4), that one is used.
-// → null out of Wild Shape, else { name, ab, size, speeds, save(k, own), skill(k, own),
+// → null out of Wild Shape, else { name, ab, size, speeds, senses, save(k, own), skill(k, own),
 // init(own) }: own is the value the sheet would use, on the character's scores.
 function sktWildStats(pc){
   const ws = pc && pc.wildshape; if (!ws || !ws.name) return null;
@@ -1398,6 +1398,7 @@ function sktWildStats(pc){
   else if (sp != null){ const t = String(sp), w = /^\s*(\d+)/.exec(t); if (w) speeds.walk = +w[1]; t.replace(/\b(fly|swim|climb|burrow)\s+(\d+)/gi, (m, k, v) => { speeds[k.toLowerCase()] = +v; return m; }); }
   if (speeds.walk == null) speeds.walk = 0;
   return { name: ws.name, ab, size: size ? String(size) : '', speeds,
+    senses: typeof sktParseSenses === 'function' ? sktParseSenses(raw.senses) : {},
     save: (k, v) => best((+v || 0) + (shift[k] || 0), 'Saving Throw: ' + String(k).toUpperCase()),
     skill: (k, v) => { k = key(k); return SK[k] ? best((+v || 0) + (shift[SKAB[k]] || 0), 'Skill: ' + SK[k]) : (+v || 0); },
     init: v => (+v || 0) + (shift.dex || 0) };
@@ -4284,7 +4285,19 @@ function sktSenses(c){
   if (!c) return {};
   const pc = c.isPC || (state.party || []).some(p => p && p.id === c.id) ? (state.party || []).find(p => p && (p.id === c.id || p.name === c.name)) : null;
   if (pc){
-    const o = sktParseSenses((pc.sheet || {}).senses);
+    let o = sktParseSenses((pc.sheet || {}).senses);
+    // In Wild Shape, the beast's senses (a giant spider's darkvision and
+    // blindsight). 2014 keeps racial traits the form can use, so the better
+    // of the two; 2024 keeps only type, HP, mental scores, class features,
+    // languages and feats — a half-elf as a dire wolf has no darkvision.
+    const W = typeof sktWildStats === 'function' ? sktWildStats(pc) : null;
+    if (W){
+      const ed = (pc.build && pc.build.edition) || pc.rules || '2024';
+      const b = Object.assign({}, W.senses);
+      if (ed === '2014') Object.keys(o).forEach(k => { b[k] = Math.max(b[k] || 0, o[k]); });
+      o = b;
+    }
+    // (Devil's Sight is a class feature: kept)
     if ((((pc.sheet || {}).featureList) || []).some(f => f && /devil.?s sight/i.test(f.name || ''))) o.devilsight = 120;
     return o;
   }

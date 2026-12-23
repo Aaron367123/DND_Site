@@ -37624,6 +37624,39 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.party = JSON.parse(f0.party); state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; save();
       }
     }
+    // -- Round 830: Wild Shape takes the beast's senses — on a dark map a druid as a giant spider sees by its darkvision and blindsight. 2024 keeps only type, HP, mental scores, class features, languages and feats, so a half-elf as a dire wolf (no darkvision) sees as a wolf; 2014 keeps the racial darkvision the form can use. Devil's Sight, a class feature, stays.
+    if (!PLAYER){
+      const f0 = { party: JSON.stringify(state.party) };
+      const P = panelDefs.party;
+      try {
+        const find = n => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === 'MM');
+        state.party.push({ id: 'r830', name: 'Druid r830', cls: 'Druid', level: 5, hp: 40, hpMax: 40, ac: 13, abilities: { str: 10, dex: 12, con: 16, int: 13, wis: 18, cha: 8 }, sheet: { senses: 'Darkvision 60 ft.' }, resources: [], rules: '2024' });
+        save();
+        const i = state.party.findIndex(p => p.id === 'r830'), me = () => state.party[i], sn = () => sktSenses({ isPC: true, id: 'r830', name: 'Druid r830' });
+        const tk = { isPC: true, label: 'Druid r830', cid: 'r830' };
+        ok('wild senses: his own darkvision 60', sn().darkvision === 60 && sktTokenSenses(tk).darkvision === 60);
+        P._applyWildShape(i, find('Dire Wolf'), { paid: true });
+        ok('wild senses: 2024, as a dire wolf — no darkvision', !(sn().darkvision > 0) && !(sktTokenSenses(tk).darkvision > 0), JSON.stringify(sn()));
+        openCharSheet('r830'); await sleep(250);
+        { const t = document.querySelector('#cs-root [data-cs-tab="abilities"]'); if (t){ t.click(); await sleep(80); } }
+        const note = () => (document.querySelector('#cs-root .cs-wild-senses') || {}).textContent || '';
+        ok('wild senses: the sheet says what he sees with', note() === 'As the Dire Wolf: no darkvision', note());
+        P._applyWildShape(i, find('Giant Spider'), { paid: true });
+        csRender(); await sleep(50);
+        ok('wild senses: …as a giant spider', note() === 'As the Giant Spider: Darkvision 60 ft., Blindsight 10 ft.', note());
+        try { csClose(); } catch(e){}
+        ok('wild senses: as a giant spider, its darkvision 60 and blindsight 10', sn().darkvision === 60 && sn().blindsight === 10, JSON.stringify(sn()));
+        me().rules = '2014'; me().sheet.senses = 'Darkvision 120 ft.';
+        ok('wild senses: 2014 keeps his own where it’s the better (darkvision 120, the spider’s blindsight 10)', sn().darkvision === 120 && sn().blindsight === 10, JSON.stringify(sn()));
+        P._applyWildShape(i, find('Dire Wolf'), { paid: true });
+        ok('wild senses: 2014, as a dire wolf — still his darkvision', sn().darkvision === 120, JSON.stringify(sn()));
+        me().rules = '2024'; me().sheet.featureList = [{ name: 'Devil’s Sight' }];
+        ok('wild senses: Devil’s Sight (a class feature) stays', sn().devilsight === 120 && !(sn().darkvision > 0), JSON.stringify(sn()));
+        me().wildshape = null; me().sheet.featureList = []; me().sheet.senses = 'Darkvision 60 ft.'; save();
+        ok('wild senses: back in his own form, his own', sn().darkvision === 60 && !sn().blindsight, JSON.stringify(sn()));
+      } catch(e){ ok('wild senses: round 830 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.party = JSON.parse(f0.party); save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

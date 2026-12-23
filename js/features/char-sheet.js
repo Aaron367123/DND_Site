@@ -673,7 +673,11 @@ function csSide(pc){
   h += '<h5>Senses</h5><div class="cs-kv"><span>Passive Perception</span><b>' + (W ? pas('perception') : sh.passivePerception || pas('perception')) + '</b></div>'
     + '<div class="cs-kv"><span>Passive Investigation</span><b>' + pas('investigation') + '</b></div>'
     + '<div class="cs-kv"><span>Passive Insight</span><b>' + pas('insight') + '</b></div>'
-    + (sh.senses ? '<div class="cs-note">' + csE(sh.senses) + '</div>' : '')
+    // (in Wild Shape, what he sees with now: the beast's, by the edition's rule)
+    + (W ? '<div class="cs-note cs-wild-senses">' + (() => { const o = typeof sktSenses === 'function' ? sktSenses({ isPC: true, id: pc.id, name: pc.name }) : {};
+        const t = ['darkvision', 'blindsight', 'tremorsense', 'truesight'].filter(k => o[k] > 0).map(k => k[0].toUpperCase() + k.slice(1) + ' ' + o[k] + ' ft.').join(', ');
+        return 'As the ' + csE(W.name) + ': ' + (t || 'no darkvision'); })() + '</div>'
+      : sh.senses ? '<div class="cs-note">' + csE(sh.senses) + '</div>' : '')
     + (pc.build ? '' : csItemSensesHtml(pc));
   const pr = Object.assign({}, csPdfProfs(sh.languages), sh.proficiencies || {});
   const langs = csPdfProfs(sh.languages).languages || sh.languages;
