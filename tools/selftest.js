@@ -37434,6 +37434,48 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.party = JSON.parse(f0.party); save();
       }
     }
+    // -- Round 826: a quest's reward into the party's loot — the real campaign's quests are written "500gp", and finishing one did nothing with it. Marked Done, a reward that names coins offers "Add 500 gp to the loot": once (the quest remembers), and Undo takes back both.
+    if (!PLAYER){
+      const f0 = { q: localStorage.getItem('skt-quests-v1'), l: localStorage.getItem('skt-loot-v1'), lp: panelDefs.loot && panelDefs.loot._loot ? JSON.stringify(panelDefs.loot._loot) : null };
+      const rt = window.showToast; let toast = ''; window.showToast = m => { toast = String(m); };
+      try {
+        ok('quest reward: the coins a reward names', JSON.stringify(sktQuestRewardCoins('2,000 GP and a favour')) === '{"gp":2000}'
+          && JSON.stringify(sktQuestRewardCoins('50 pp and 20 gold pieces')) === '{"pp":50,"gp":20}' && JSON.stringify(sktQuestRewardCoins('500gp')) === '{"gp":500}'
+          && sktQuestRewardCoins('DEBT SETTLED') === null && sktQuestRewardCoins('a 5gpx gem') === null && sktQuestRewardCoins('') === null,
+          JSON.stringify([sktQuestRewardCoins('2,000 GP and a favour'), sktQuestRewardCoins('50 pp and 20 gold pieces'), sktQuestRewardCoins('a 5gpx gem')]));
+        const coins = () => { const L = JSON.parse(localStorage.getItem('skt-loot-v1') || '{}'); return [+L.gp || 0, +L.pp || 0]; };
+        const q = sktQuestAdd({ title: 'Quest r826', reward: '1,250 gp and 3 pp', shown: true });
+        const q2 = sktQuestAdd({ title: 'Debt r826', reward: 'Debt settled', status: 'done' });
+        openPanel('quests'); await sleep(200);
+        const Q = panelDefs.quests; Q._open = q.id; Q._view = 'active'; Q._render(); await sleep(50);
+        const card = () => document.querySelector('.qst-card.open');
+        ok('quest reward: not offered while the quest is active', !card().querySelector('[data-q-pay]'));
+        card().querySelector('[data-q-status="done"]').click(); await sleep(80);
+        const btn = card().querySelector('[data-q-pay]');
+        ok('quest reward: Done offers it', !!btn && btn.textContent === 'Add 3 pp, 1,250 gp to the loot', btn && btn.textContent);
+        const c0 = coins();
+        btn.click(); await sleep(80);
+        const c1 = coins();
+        ok('quest reward: into the party’s coins (+1,250 gp, +3 pp)', c1[0] === c0[0] + 1250 && c1[1] === c0[1] + 3, JSON.stringify([c0, c1]));
+        ok('quest reward: the quest says it’s paid, and the toast', !card().querySelector('[data-q-pay]') && /3 pp, 1,250 gp in the party’s loot/.test((card().querySelector('.qst-paid') || {}).textContent || '')
+          && /Quest r826: 3 pp, 1,250 gp to the party/.test(toast), toast);
+        ok('quest reward: only once', sktQuestPayReward(q.id) === null && coins()[0] === c1[0]);
+        sktUndo(); await sleep(80);
+        ok('quest reward: Undo takes back the coins and the paid mark', coins()[0] === c0[0] && coins()[1] === c0[1] && !sktQuests().find(x => x.id === q.id).rewardPaid, JSON.stringify(coins()));
+        Q._render(); await sleep(30);
+        ok('quest reward: …and it’s offered again', !!card() && !!card().querySelector('[data-q-pay]'));
+        Q._open = q2.id; Q._view = 'past'; Q._render(); await sleep(30);
+        ok('quest reward: a reward with no coins offers nothing', !!card() && !card().querySelector('[data-q-pay]') && !card().querySelector('.qst-paid'));
+      } catch(e){ ok('quest reward: round 826 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        window.showToast = rt;
+        if (f0.q == null) localStorage.removeItem('skt-quests-v1'); else localStorage.setItem('skt-quests-v1', f0.q);
+        if (f0.l == null) localStorage.removeItem('skt-loot-v1'); else localStorage.setItem('skt-loot-v1', f0.l);
+        if (panelDefs.loot && f0.lp) panelDefs.loot._loot = JSON.parse(f0.lp);
+        try { panelDefs.quests._open = null; panelDefs.quests._render(); } catch(e){}
+        if (typeof sktQuestsChanged === 'function') sktQuestsChanged();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

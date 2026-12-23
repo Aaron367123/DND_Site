@@ -33,6 +33,39 @@ function sktQuestUpdate(id, patch){
   _sktQuestsSave(list);
   return q;
 }
+// The coins a reward names — "500gp", "2,000 GP and a favour", "50 pp and
+// 20 gold pieces" → { gp: 500 } — or null when it names none ("Debt settled").
+function sktQuestRewardCoins(text){
+  const W = { platinum: 'pp', gold: 'gp', electrum: 'ep', silver: 'sp', copper: 'cp' }, out = {};
+  let any = false;
+  String(text || '').replace(/(\d[\d,]*)\s*(pp|gp|ep|sp|cp|platinum|gold|electrum|silver|copper)(?![a-z])/gi, (m, n, c) => {
+    const v = parseInt(n.replace(/,/g, ''), 10); c = c.toLowerCase(); c = W[c] || c;
+    if (v > 0){ out[c] = (out[c] || 0) + v; any = true; }
+    return m;
+  });
+  return any ? out : null;
+}
+function sktQuestCoinsText(c){ return ['pp', 'gp', 'ep', 'sp', 'cp'].filter(k => c && c[k]).map(k => c[k].toLocaleString() + ' ' + k).join(', '); }
+// A finished quest's coins into the party's loot, once: the quest remembers
+// it was paid, and Undo takes back both. → the label, or null.
+function sktQuestPayReward(id){
+  const q = sktQuests().find(x => x.id === id), c = q && sktQuestRewardCoins(q.reward);
+  if (!c || q.rewardPaid) return null;
+  const P = typeof panelDefs !== 'undefined' && panelDefs.loot;
+  const run = () => {
+    let cur = P && P._loot;
+    if (!cur){ try { cur = JSON.parse(localStorage.getItem('skt-loot-v1') || 'null'); } catch(e){ cur = null; } }
+    if (!cur || typeof cur !== 'object') cur = { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0, items: [], tabGroups: [] };
+    Object.keys(c).forEach(k => { cur[k] = (+cur[k] || 0) + c[k]; });
+    saveJson('skt-loot-v1', cur, 'loot');
+    if (P){ P._loot = cur; if (P._body) P._render(); if (typeof P._tellSheet === 'function') P._tellSheet(); }
+    sktQuestUpdate(id, { rewardPaid: true });
+    if (typeof sktQuestsChanged === 'function') sktQuestsChanged();
+  };
+  const label = (q.title || 'Quest') + ': ' + sktQuestCoinsText(c) + ' to the party';
+  if (typeof sktUndoable === 'function') sktUndoable(label, run, { keys: ['skt-loot-v1', 'skt-quests-v1'] }); else run();
+  return label;
+}
 function sktQuestRemove(id){ _sktQuestsSave(sktQuests().filter(q => q.id !== id)); }
 // Nothing typed, no step written, never shown or finished: a "+ New quest"
 // clicked and left. Those stayed for good as "Untitled quest".
@@ -209,6 +242,9 @@ registerPanel('quests', {
         : '<div class="qst-f"><button class="btn small qst-prog-add" data-qp-on title="Count toward a total — training, research, building, long rests of waiting">+ Track progress</button></div>')
       + '<label class="qst-f"><span>Only you see this</span><textarea class="input" data-qf="notes" rows="3" placeholder="Who’s really behind it, what happens if they wait">' + esc(q.notes || '') + '</textarea></label>'
       + '<div class="qst-foot"><div class="qst-seg">' + ['active', 'done', 'failed'].map(s => '<button class="' + (q.status === s ? 'on' : '') + '" data-q-status="' + s + '">' + { active: 'Active', done: 'Done', failed: 'Failed' }[s] + '</button>').join('') + '</div>'
+      + (() => { const c = q.status === 'done' ? sktQuestRewardCoins(q.reward) : null; if (!c) return '';
+          return q.rewardPaid ? '<span class="qst-paid cb-dim">' + esc(sktQuestCoinsText(c)) + ' in the party’s loot</span>'
+            : '<button class="btn small primary" data-q-pay title="Into the party’s coins in Loot">Add ' + esc(sktQuestCoinsText(c)) + ' to the loot</button>'; })()
       + '<button class="btn small' + (q.shown ? '' : ' primary') + '" data-q-shown>' + (q.shown ? 'Hide from players' : 'Show to players') + '</button>'
       + '<button class="btn small danger" data-q-del>Delete</button></div>'
       + '</div></div>';
@@ -264,6 +300,8 @@ registerPanel('quests', {
       // A finished quest moves to Finished; follow it there.
       this._view = x.dataset.qStatus === 'active' ? 'active' : 'past'; this._render();
     }));
+    // (its toast is Undo's, with the button to take it back)
+    card.querySelector('[data-q-pay]')?.addEventListener('click', () => { sktQuestPayReward(id); this._render(); });
     card.querySelector('[data-q-shown]').addEventListener('click', () => {
       const q = sktQuestUpdate(id, q => ({ shown: !q.shown }));
       this._render();
