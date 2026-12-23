@@ -987,7 +987,14 @@ body:has(#cb-root) #toast-host { bottom: 64px; }
 /* ── 45. Temporary hit points on the tracker ─────────────── */
 /* A fourth button, T, beside − amount +: smaller, quieter, blue as the
    temp badge is. */
-.hp-dmg-bar { grid-template-columns: 1fr 36px 1fr 26px; }
+.hp-dmg-bar { grid-template-columns: 1fr 36px 1fr 44px; }
+/* Words on the buttons ("Damage", "Heal", "Temp"), the old symbols only in
+   the compact list, where there's no room for words. */
+.hp-dmg-bar .hp-dmg-btn { font-size: var(--fs-xs); font-weight: 600; }
+.hp-dmg-bar .hp-dmg-sym { display: none; }
+.combatant-list.compact .hp-dmg-bar .hp-dmg-word { display: none; }
+.combatant-list.compact .hp-dmg-bar .hp-dmg-sym { display: inline; }
+.combatant-list.compact .hp-dmg-bar .hp-dmg-btn { font-size: var(--fs-md); font-weight: 700; }
 .hp-dmg-bar .hp-dmg-btn.temp { font-size: var(--fs-xs); color: #7fb0e0; }
 .hp-dmg-bar .hp-dmg-btn.temp:hover { background: rgba(90, 140, 200, .2); border-color: rgba(90, 140, 200, .55); }
 

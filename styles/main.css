@@ -1557,6 +1557,17 @@ body.player-mode .combat-hide-banner{padding:8px 10px;font-size:var(--fs-sm);col
 }
 /* Picker badges */
 .ws-cr-warn{color:#c9a050;font-size:var(--fs-sm);margin-left:4px;cursor:help}
+/* The combat tracker's second row: a word beside each icon (Ask, Area save,
+   Initiative, Sort) — four bare pictures read as nothing on a tablet, which
+   has no hover for their titles. Gone when the panel is too narrow. */
+.combat-controls{container-type:inline-size}
+.combat-controls .cc-row .btn .cc-word{margin-left:5px;font-size:var(--fs-sm)}
+.combat-controls .cc-row .btn.icon-btn:has(.cc-word){width:auto;padding-left:8px;padding-right:9px}
+@container (max-width: 340px){ .combat-controls .cc-row .btn .cc-word{display:none} .combat-controls .cc-row .btn.icon-btn:has(.cc-word){padding-left:0;padding-right:0} }
+/* The map: tokens hidden in its settings, said under it (battlemap.js) */
+.map-foot-hidden{background:none;border:1px solid var(--warn, #c9a050);color:var(--warn, #c9a050);border-radius:4px;padding:1px 8px;font-size:var(--fs-xs);cursor:pointer;flex-shrink:0}
+.map-foot-hidden:hover{color:var(--text);border-color:var(--text-muted)}
+.bm-set-note{font-size:var(--fs-xs);color:var(--text-muted);margin:-2px 0 6px}
 /* 2024 Wild Shape: a known form's star (party.js _editWildShape) */
 .ws-know{background:none;border:0;padding:0 6px 0 0;margin:0;font-size:var(--fs-md);line-height:1;color:var(--text-muted);cursor:pointer}
 .ws-know.on{color:#c9a050}
@@ -4514,6 +4525,9 @@ select.tv-in.wide { width:126px; }
 .tv-adjust-name { flex:1; min-width:0; font-size:var(--fs-sm); color:var(--text-muted);
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .tv-adjust .btn { padding:3px 9px; font-size:var(--fs-lg); line-height:1; }
+.tv-adjust .btn.tv-adj-dmg, .tv-adjust .btn.tv-adj-heal { font-size:var(--fs-sm); font-weight:600; }
+.tv-adjust .btn.tv-adj-dmg { color:var(--danger); }
+.tv-adjust .btn.tv-adj-heal { color:var(--success); }
 
 /* ── Reaction prompt ──────────────────────────────────────────────────────
    A hit is held un-committed only when someone actually holds an unused

@@ -6601,6 +6601,9 @@ registerPanel('battlemap',{
       +'<span>1 '+(this._gridType==='hex'?'hex':'sq')+' = <strong>'+_bmDist(ft)+'</strong></span>'
       +'<span class="bt-l" style="color:var(--text-dim)">'+this._cols+'×'+this._rows+' '+(this._gridType==='hex'?'hexes':'squares')+' ('+_bmDist(this._cols*ft)+' × '+_bmDist(this._rows*ft)+')</span>'
       +'<span style="flex:1"></span>'
+      // Tokens switched off in Settings: said here, with the way back. They
+      // vanished from the map (everyone's) and nothing on it said why.
+      +(!document.body.classList.contains('player-mode') && this._hiddenTokensWords() ? '<button class="map-foot-hidden" data-mact="show-tokens" title="Hidden in the map settings, for everyone — show them again">'+esc(this._hiddenTokensWords())+' hidden · Show</button>' : '')
       // In a fight: how far the creature whose turn it is has moved, and
       // Take back (see _footMove).
       +'<span class="map-foot-move" hidden></span>'
@@ -6848,6 +6851,10 @@ registerPanel('battlemap',{
       else if(act==='clear-areas'){
         if (!this._areas().length) return;
         this._drawings = this._drawings.filter(s => !(s && s.k === 'tpl' && !this._isFixture(s)));
+        this._saveMap(); this._render();
+      }
+      else if(act==='show-tokens'){
+        this._tokensVisible = this._namesVisible = this._pcsVisible = this._npcsVisible = true;
         this._saveMap(); this._render();
       }
       else if(act==='toggle-settings'){
@@ -7865,11 +7872,24 @@ registerPanel('battlemap',{
       }
       if (k === 'reset-align'){ this._resetAlign(); return; }
       if (k === 'match-grid'){ this._matchGrid(); return; }
+      // The drawer's Fog of War switch. Off threw away every square revealed,
+      // and on again started from a map all in fog — the old toolbar Fog's
+      // trap, left here. Now what was revealed is kept (on this device, for
+      // this map) and comes back with the fog.
       if (k === 'fog-toggle'){
-        this._fog = this._fog!==null ? null : new Set();
-        if (this._fog!==null) this._fogTool = true;
-        else this._fogTool = false;
-        this._saveMap(); this._render(); return;
+        const KK = 'skt-fog-kept-v1', mapKey = this._bgMapPath || '';
+        if (this._fog !== null){
+          try { localStorage.setItem(KK, JSON.stringify({ map: mapKey, cells: [...this._fog], strokes: this._fogStrokes || [] })); } catch(e){}
+          this._fog = null; this._fogTool = false;
+          if (typeof showToast === 'function') showToast('Fog off: the players see the whole map. What you revealed comes back when you turn it on again');
+        } else {
+          let kept = null; try { kept = JSON.parse(localStorage.getItem(KK) || 'null'); } catch(e){}
+          const same = kept && kept.map === mapKey && Array.isArray(kept.cells);
+          this._fog = new Set(same ? kept.cells : []);
+          if (same && Array.isArray(kept.strokes)) this._fogStrokes = kept.strokes;
+          this._fogTool = true;
+        }
+        this._saveMap(); this._render(); this._broadcast && this._broadcast(); return;
       }
       if (k === 'rotate'){
         this._mapRotation = ((this._mapRotation || 0) + 90) % 360;
@@ -7956,6 +7976,11 @@ registerPanel('battlemap',{
           if (this._tokensVisible) scroll.style.removeProperty('--bm-hide-tokens');
           else scroll.style.setProperty('--bm-hide-tokens', '1');
         }
+        // (and the line under the map says what's hidden)
+        const foot = b.querySelector('.map-foot'), w = this._hiddenTokensWords();
+        let note = foot && foot.querySelector('.map-foot-hidden');
+        if (foot && w && !note){ note = document.createElement('button'); note.className = 'map-foot-hidden'; note.dataset.mact = 'show-tokens'; note.title = 'Hidden in the map settings, for everyone — show them again'; note.addEventListener('click', () => { this._tokensVisible = this._namesVisible = this._pcsVisible = this._npcsVisible = true; this._saveMap(); this._render(); }); const sp = foot.querySelector('.map-foot-move'); foot.insertBefore(note, sp || null); }
+        if (note){ if (w) note.textContent = w + ' hidden · Show'; else note.remove(); }
         this._refreshSettings();
         return;
       }
@@ -8828,6 +8853,15 @@ registerPanel('battlemap',{
     }
     return 'Drag tokens · Right-click for options · Hold to ping';
   },
+  // What the map settings hide: "Tokens", "NPC tokens", "Names"… or ''.
+  _hiddenTokensWords(){
+    if (this._tokensVisible === false) return 'Tokens';
+    const w = [];
+    if (this._pcsVisible === false) w.push('PC tokens');
+    if (this._npcsVisible === false) w.push('NPC tokens');
+    if (this._namesVisible === false) w.push('Names');
+    return w.join(', ');
+  },
   // A brush of radius r covers a (2r−1)-square block: "3×3".
   _fogSizeWords(r){ const n = 2 * (r || 1) - 1; return n + '×' + n; },
   // The whole map revealed, or covered again: free-brush strokes go too, or
@@ -9140,14 +9174,11 @@ registerPanel('battlemap',{
       +   tile('light-dim',    'Dim',    'dusk, moonlight', this._light === 'dim', {title:'Lightly obscured: everyone still sees'})
       +   tile('light-dark',   'Dark',   'a cave, no moon', this._light === 'dark', {title:'Only what light or darkvision reaches is seen'})
       + '</div>'
-      + '<div class="bm-set-section-head">FOG OF WAR</div>'
-      + '<div class="bm-set-tiles four">'
-      +   tile('fog-reveal',  'Reveal', '', fogOn && paint==='reveal', {disabled:!fogOn,title:fogOn?'':'Enable Fog of War first'})
-      +   tile('fog-hide',    'Hide',   '', fogOn && paint==='hide',   {disabled:!fogOn,title:fogOn?'':'Enable Fog of War first'})
-      +   tile('fog-clear',   'Reveal all', '', false,                    {disabled:!fogOn,title:fogOn?'':'Enable Fog of War first'})
-      +   tile('fog-fill',    'Hide all', '', false,                    {disabled:!fogOn,title:fogOn?'':'Enable Fog of War first'})
-      + '</div>'
-
+      // (Reveal, Hide, Reveal all and Hide all are on the fog bar, under the
+      // toolbar's Fog: two sets of the same buttons was the old fog's muddle.
+      // Here, only how the brush paints.)
+      + '<div class="bm-set-section-head">FOG BRUSH</div>'
+      + '<div class="bm-set-note">Paint with the toolbar’s Fog. These set how its brush lands.</div>'
       + '<div class="bm-set-section-head">BRUSH MODE</div>'
       + '<div class="bm-set-tiles two">'
       +   tile('fog-mode-grid', 'Grid', 'Snap to cells', this._fogBrushMode==='grid', {disabled:!fogOn,title:fogOn?'':'Enable Fog of War first'})
@@ -9160,9 +9191,7 @@ registerPanel('battlemap',{
       +   tile('fog-shape-circle', 'Circle', '', this._fogBrushShape==='circle', {disabled:!fogOn,title:fogOn?'':'Enable Fog of War first'})
       + '</div>'
 
-      + '<div class="bm-set-section-head">FOG SLIDERS</div>'
-      + slider('brush',    'Brush Size', brushPct,          '%', 0, 100)
-      + slider('hardness', 'Hardness',   this._fogHardness, '%', 0, 100)
+      + slider('hardness', 'Edge hardness', this._fogHardness, '%', 0, 100)
 
       + '<div class="bm-set-section-head">GRID</div>'
       + '<div class="bm-set-tiles four">'
@@ -9228,7 +9257,7 @@ registerPanel('battlemap',{
       +   tile('tok-npcs',  'NPCs',   '', this._npcsVisible,   {})
       + '</div>'
 
-      + '<button class="btn primary bm-set-load-init" data-bmset="load-init">Load Initiative</button>'
+      + '<button class="btn primary bm-set-load-init" data-bmset="load-init" title="Put every party member’s token on the map, around the middle of your view (in a fight, the ones in it)">Place the whole party</button>'
       + '</aside>';
   },
 

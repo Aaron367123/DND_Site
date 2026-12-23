@@ -780,10 +780,10 @@ registerPanel('combat',{
         </div>
         <div class="cc-row">
           <button class="btn combat-add-btn" data-act="add-menu" title="Add to the fight — a monster, a party member, or a creature with no stat block">＋ Add</button>
-          ${state.party.some(p => !p.foe)?'<button class="btn icon-btn" data-act="ask-init" title="Ask the players to roll — initiative, a save or a check — on their phones">'+ICO('i-phone')+'</button>':''}
-          ${inCombat?'<button class="btn icon-btn" data-act="area-save" title="Area save — roll one saving throw for each of several creatures (Fireball, a breath weapon, a trap)">'+ICO('i-burst')+'</button>':''}
-          ${inCombat?'<button class="btn icon-btn" data-act="roll-init" title="Roll initiative for every NPC (d20 + their bonus; PCs keep their own rolls)">'+ICO('i-dice')+'</button>':''}
-          ${inCombat?'<button class="btn icon-btn" data-act="sort-init" title="Sort by initiative — highest first, Dex breaks ties">⇅</button>':''}
+          ${state.party.some(p => !p.foe)?'<button class="btn icon-btn" data-act="ask-init" title="Ask the players to roll — initiative, a save or a check — on their phones">'+ICO('i-phone')+'<span class="cc-word">Ask</span></button>':''}
+          ${inCombat?'<button class="btn icon-btn" data-act="area-save" title="Area save — roll one saving throw for each of several creatures (Fireball, a breath weapon, a trap)">'+ICO('i-burst')+'<span class="cc-word">Area save</span></button>':''}
+          ${inCombat?'<button class="btn icon-btn" data-act="roll-init" title="Roll initiative for every NPC (d20 + their bonus; PCs keep their own rolls)">'+ICO('i-dice')+'<span class="cc-word">Initiative</span></button>':''}
+          ${inCombat?'<button class="btn icon-btn" data-act="sort-init" title="Sort by initiative — highest first, Dex breaks ties">⇅<span class="cc-word">Sort</span></button>':''}
         </div>
       </div>
 
@@ -1036,10 +1036,10 @@ registerPanel('combat',{
     const dmgStripRow = (mode !== 'show')
       ? ''
       : `<div class="hp-dmg-bar" data-idx="${i}" title="Type amount, click − to damage (drains temp HP first) or + to heal">
-          <button class="hp-dmg-btn dmg" data-act="hp-damage" data-idx="${i}" title="Damage">−</button>
+          <button class="hp-dmg-btn dmg" data-act="hp-damage" data-idx="${i}" title="Damage: take this many off (temporary hit points first)"><span class="hp-dmg-word">Damage</span><span class="hp-dmg-sym">−</span></button>
           <input type="number" class="hp-dmg-amt" data-idx="${i}" value="${this._lastDmgAmount || 5}" min="0" max="999" title="Heal / damage amount" aria-label="${esc(c.name)}: amount to damage, heal or give as temporary hit points">
-          <button class="hp-dmg-btn heal" data-act="hp-heal" data-idx="${i}" title="Heal (clamped to max HP)">+</button>
-          <button class="hp-dmg-btn temp" data-act="hp-temp" data-idx="${i}" title="Temporary hit points: this many (they don't stack — the higher stays; 0 clears them)">T</button>
+          <button class="hp-dmg-btn heal" data-act="hp-heal" data-idx="${i}" title="Heal this many (up to max HP)"><span class="hp-dmg-word">Heal</span><span class="hp-dmg-sym">+</span></button>
+          <button class="hp-dmg-btn temp" data-act="hp-temp" data-idx="${i}" title="Temporary hit points: this many (they don't stack — the higher stays; 0 clears them)"><span class="hp-dmg-word">Temp</span><span class="hp-dmg-sym">T</span></button>
         </div>`;
     const tempBadge = tempHp > 0 ? `<span class="hp-temp-badge" title="Temporary HP (absorbs damage first)">+${tempHp}</span>` : '';
     const hpField = mode === 'hide'

@@ -4008,9 +4008,9 @@ registerPanel('turnview', {
   _renderAdjust(){
     const a = this._order().find(x => x.id === this._armed);
     return `<span class="tv-adjust-name">${a ? esc(a.name) : 'Pick a target'}</span>
-      <button class="btn" data-tv="adj" data-sign="-1" ${a ? '' : 'disabled'} aria-label="Damage">−</button>
+      <button class="btn tv-adj-dmg" data-tv="adj" data-sign="-1" ${a ? '' : 'disabled'} title="Take this many hit points off">Damage</button>
       <input class="tv-in" data-tvadj="amt" type="number" value="5" style="width:46px" aria-label="Amount">
-      <button class="btn" data-tv="adj" data-sign="1" ${a ? '' : 'disabled'} aria-label="Heal">+</button>`;
+      <button class="btn tv-adj-heal" data-tv="adj" data-sign="1" ${a ? '' : 'disabled'} title="Give this many hit points back">Heal</button>`;
   },
 
   _renderTurnline(c){

@@ -37798,6 +37798,92 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         try { closePanel('adventures'); } catch(e){}
       }
     }
+    // -- Round 834: the map's settings drawer, made plain. Its Fog of War switch threw away every square revealed (off) and came back all fog (on) — the old toolbar Fog's trap, left in the drawer; it now keeps them. Reveal / Hide / Reveal all / Hide all, which the fog bar has, aren't repeated there. "Load Initiative" (it places the party's tokens) says so. Tokens hidden in the settings are said under the map, with Show.
+    if (!PLAYER){
+      const B = panelDefs.battlemap;
+      const keep = { fog: B._fog === null ? null : [...B._fog], strokes: JSON.stringify(B._fogStrokes || []), path: B._bgMapPath, vis: [B._tokensVisible, B._namesVisible, B._pcsVisible, B._npcsVisible], so: B._settingsOpen, kept: localStorage.getItem('skt-fog-kept-v1') };
+      const toasts = [], keepT = window.showToast;
+      try {
+        window.showToast = m => toasts.push(String(m));
+        openPanel('battlemap'); await sleep(300);
+        B._settingsOpen = true; B._render(); await sleep(150);
+        const b = B._body, set = () => b.querySelector('.bm-settings');
+        ok('map drawer: no second set of fog buttons (Reveal, Hide, Reveal all, Hide all are on the fog bar)', set() && !set().querySelector('[data-bmset="fog-reveal"],[data-bmset="fog-hide"],[data-bmset="fog-clear"],[data-bmset="fog-fill"]') && /FOG BRUSH/.test(set().textContent) && set().querySelector('[data-bmset="fog-mode-free"]'), set() && set().textContent.slice(0, 200));
+        ok('map drawer: "Place the whole party", not "Load Initiative"', /^Place the whole party$/.test((set().querySelector('[data-bmset="load-init"]') || {}).textContent || ''), (set().querySelector('[data-bmset="load-init"]') || {}).textContent);
+        // The fog switch: off and on again keeps what was revealed.
+        B._bgMapPath = 'r834/a.png'; B._fog = new Set(['1,1', '2,2', '3,2']); B._saveMap(); B._render(); await sleep(100);
+        set().querySelector('[data-bmset="fog-toggle"]').click(); await sleep(100);
+        ok('map drawer: Fog of War off — no fog, and it says the reveals are kept', B._fog === null && toasts.some(t => /comes back when you turn it on again/.test(t)), JSON.stringify([B._fog, toasts]));
+        set().querySelector('[data-bmset="fog-toggle"]').click(); await sleep(100);
+        ok('map drawer: on again — the three squares revealed are still revealed', B._fog instanceof Set && B._fog.size === 3 && B._fog.has('2,2'), JSON.stringify(B._fog && [...B._fog]));
+        // Another map: its fog starts fresh, not this one's.
+        set().querySelector('[data-bmset="fog-toggle"]').click(); await sleep(80);
+        B._bgMapPath = 'r834/b.png';
+        set().querySelector('[data-bmset="fog-toggle"]').click(); await sleep(80);
+        ok('map drawer: on another map, that map’s fog — not these reveals', B._fog instanceof Set && B._fog.size === 0, JSON.stringify(B._fog && [...B._fog]));
+        // Hidden tokens: said under the map, with Show.
+        B._tokensVisible = B._namesVisible = B._pcsVisible = B._npcsVisible = true; B._render(); await sleep(80);
+        const note = () => b.querySelector('.map-foot-hidden');
+        ok('map: nothing hidden, nothing said', !note());
+        set().querySelector('[data-bmset="tok-npcs"]').click(); await sleep(60);
+        ok('map: NPC tokens switched off — said under the map', note() && note().textContent === 'NPC tokens hidden · Show', note() && note().textContent);
+        set().querySelector('[data-bmset="tok-names"]').click(); await sleep(60);
+        ok('map: …and names', note() && note().textContent === 'NPC tokens, Names hidden · Show', note() && note().textContent);
+        note().click(); await sleep(80);
+        ok('map: Show brings them all back, and the note goes', B._tokensVisible && B._namesVisible && B._pcsVisible && B._npcsVisible && !note() && !b.querySelector('#map-stage.hide-npcs'));
+        B._tokensVisible = false; B._render(); await sleep(60);
+        ok('map: all tokens off — "Tokens hidden", after a redraw too', note() && note().textContent === 'Tokens hidden · Show', note() && note().textContent);
+        note().click(); await sleep(80);
+        ok('map: …and its Show works too', B._tokensVisible && !note() && !b.querySelector('#map-stage.hide-tokens'));
+      } catch(e){ ok('map drawer: round 834 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        window.showToast = keepT;
+        B._fog = keep.fog === null ? null : new Set(keep.fog); B._fogStrokes = JSON.parse(keep.strokes); B._bgMapPath = keep.path;
+        [B._tokensVisible, B._namesVisible, B._pcsVisible, B._npcsVisible] = keep.vis; B._settingsOpen = keep.so;
+        if (keep.kept == null) localStorage.removeItem('skt-fog-kept-v1'); else localStorage.setItem('skt-fog-kept-v1', keep.kept);
+        B._saveMap(); B._render();
+      }
+    }
+    // -- Round 835: the combat tracker in words. A card's "− 5 +" read as a number to step up and down, with a bare "T"; it's "Damage 5 Heal Temp" (the symbols only in the compact list). The second row's four bare icons have their words (Ask, Area save, Initiative, Sort), gone when the panel is narrow; the turn view's "− 5 +" is "Damage 5 Heal".
+    if (!PLAYER){
+      const f0 = { c: JSON.stringify(state.combatants), a: state.activeCombatantId, s: JSON.stringify(state.settings || {}) };
+      const C = panelDefs.combat, T = panelDefs.turnview;
+      let win = null, w0 = null;
+      try {
+        openPanel('combat'); await sleep(200);
+        state.combatants = [{ id: 'r835a', name: 'Orc r835', isPC: false, hp: 15, hpMax: 15, ac: 13, initiative: 12, conditions: [] }, { id: 'r835b', name: 'Hero r835', isPC: true, hp: 30, hpMax: 30, ac: 15, initiative: 10, conditions: [] }];
+        state.activeCombatantId = 'r835a'; state.settings = Object.assign({}, state.settings, { combatCompact: false }); save(); C._render(); await sleep(100);
+        win = C._body.closest('.window'); w0 = win && win.style.width; if (win){ win.style.width = '440px'; await sleep(120); }
+        const bar = () => C._body.querySelector('.hp-dmg-bar[data-idx="0"]');
+        const vis = el => !!el && getComputedStyle(el).display !== 'none';
+        const words = () => [...bar().querySelectorAll('.hp-dmg-btn')].map(x => [...x.children].filter(vis).map(c => c.textContent).join(''));
+        ok('combat card: Damage, Heal, Temp — in words', JSON.stringify(words()) === '["Damage","Heal","Temp"]', JSON.stringify(words()));
+        bar().querySelector('.hp-dmg-amt').value = '4'; bar().querySelector('[data-act="hp-damage"]').click(); await sleep(60);
+        ok('combat card: Damage with 4 takes 4 off', state.combatants.find(c => c.id === 'r835a').hp === 11, String(state.combatants.find(c => c.id === 'r835a').hp));
+        state.settings.combatCompact = true; save(); C._render(); await sleep(80);
+        ok('combat card: the compact list keeps the symbols (no room for words)', JSON.stringify(words()) === '["−","+","T"]', JSON.stringify(words()));
+        state.settings.combatCompact = false; save(); C._render(); await sleep(80);
+        const row = () => [...C._body.querySelectorAll('.combat-controls .cc-row')][1];
+        const rowWords = () => [...row().querySelectorAll('.cc-word')].filter(vis).map(x => x.textContent);
+        ok('combat tracker: the icons say what they do', JSON.stringify(rowWords()) === '["Ask","Area save","Initiative","Sort"]', JSON.stringify(rowWords()));
+        if (win){ win.style.width = '300px'; await sleep(150); }
+        ok('combat tracker: too narrow — the pictures alone, on one row', rowWords().length === 0 && (() => { const bs = [...row().querySelectorAll('.btn')]; return bs.every(x => Math.abs(x.getBoundingClientRect().top - bs[0].getBoundingClientRect().top) < 4); })(), JSON.stringify(rowWords()));
+        if (win) win.style.width = '440px';
+        // The turn view's adjust row.
+        openPanel('turnview'); await sleep(200);
+        T._armed = 'r835b'; T._render(); await sleep(80);
+        const adj = [...T._body.querySelectorAll('[data-tv="adj"]')].map(x => x.textContent.trim());
+        ok('turn view: "Damage 5 Heal", not "− 5 +"', JSON.stringify(adj) === '["Damage","Heal"]', JSON.stringify(adj));
+        const inp = T._body.querySelector('[data-tvadj="amt"]'); inp.value = '7';
+        T._body.querySelector('[data-tv="adj"][data-sign="-1"]').click(); await sleep(60);
+        ok('turn view: Damage 7 takes 7 off the one picked', state.combatants.find(c => c.id === 'r835b').hp === 23, String(state.combatants.find(c => c.id === 'r835b').hp));
+      } catch(e){ ok('combat words: round 835 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        if (win) win.style.width = w0 || '';
+        T._armed = null;
+        state.combatants = JSON.parse(f0.c); state.activeCombatantId = f0.a; state.settings = JSON.parse(f0.s); save(); C._render();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
