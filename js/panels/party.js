@@ -1212,6 +1212,13 @@ registerPanel('party',{
     const noFly = druidLvl < 8, noSwim = ed === '2014' && druidLvl < 4;
     const moves = raw => { const s = raw.speed; const t = typeof s === 'string' ? s : JSON.stringify(s || {}); return { fly: /fly/i.test(t), swim: /swim/i.test(t) }; };
 
+    // 2024: a druid knows only so many forms (4 at druid level 2, 6 at 4, 8
+    // at 8) and swaps one after each long rest. Starred (★) in the list and
+    // first in it; a form picked while there's room is learned. Over the
+    // count it's still allowed — a warning, like the CR cap's.
+    const kCap = this._wsKnownCap(c, druidLvl);
+    const known = () => (state.party[i] && state.party[i].wsForms) || [];
+    const isKnown = d => known().some(k => k && k.name === d.name && (!k.source || !d._source || k.source === d._source));
     const backdrop = document.createElement('div');
     backdrop.className = 'modal-backdrop';
     const renderList = (q) => {
@@ -1219,7 +1226,7 @@ registerPanel('party',{
       const list = backdrop.querySelector('#ws-pick-list');
       // Search matches name OR source (code AND friendly name) so the DM
       // can filter by book — type "MM", "Monster Manual", "Volo", etc.
-      const pool = qn
+      let pool = qn
         ? all.filter(d => {
             if (d.name.toLowerCase().includes(qn)) return true;
             const src = (d._source || '').toLowerCase();
@@ -1229,6 +1236,10 @@ registerPanel('party',{
             return false;
           })
         : all;
+      if (kCap){
+        const k = pool.filter(isKnown); pool = k.concat(pool.filter(d => !isKnown(d)));
+        const n = backdrop.querySelector('#ws-known-n'); if (n) n.textContent = known().length + ' of ' + kCap;
+      }
       list.innerHTML = pool.slice(0, 240).map(d => {
         const raw = d._raw || {};
         // raw.challenge_rating is a string from _parseCR ("1/4", "1", "None")
@@ -1250,6 +1261,7 @@ registerPanel('party',{
           ? _formatSource(src) : src;
         return `<div class="bestiary-pick-row" data-slug="${esc(d._slug)}">
           <div class="bestiary-pick-left">
+            ${kCap ? `<button class="ws-know${isKnown(d) ? ' on' : ''}" data-ws-know="${esc(d._slug)}" aria-pressed="${isKnown(d)}" title="${isKnown(d) ? 'One of your known forms — tap to forget it' : 'Learn this form'}">${isKnown(d) ? '★' : '☆'}</button>` : ''}
             <span class="bestiary-pick-name">${esc(d.name)}</span>
             ${src ? `<span class="detail-source-badge" title="From ${esc(srcLabel)}">${esc(srcLabel)}</span>` : ''}
             ${overCap?'<span class="ws-cr-warn" title="Above your druid-level CR cap (vanilla 5e) — Circle of the Moon may override">⚠</span>':''}
@@ -1263,7 +1275,7 @@ registerPanel('party',{
     backdrop.innerHTML = `<div class="modal" role="dialog" aria-modal="true" style="width:540px;max-width:92vw">
       <h3>🐺 Wild Shape — ${esc(c.name)}</h3>
       <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px">
-        <span style="font-size:var(--fs-sm);color:var(--text-muted)">Druid lv ${druidLvl} · CR cap ≤ ${crCap}${noFly ? ' · no flying' + (noSwim ? ' or swimming' : '') : ''}${wsr ? ' · ' + (+wsr.current || 0) + ' of ' + wsr.max + ' uses left' : ''}</span>
+        <span style="font-size:var(--fs-sm);color:var(--text-muted)">Druid lv ${druidLvl} · CR cap ≤ ${crCap}${noFly ? ' · no flying' + (noSwim ? ' or swimming' : '') : ''}${kCap ? ' · known forms <b id="ws-known-n"></b>' : ''}${wsr ? ' · ' + (+wsr.current || 0) + ' of ' + wsr.max + ' uses left' : ''}</span>
         <span style="flex:1"></span>
         ${cur.name ? `<button class="btn small" id="ws-revert" title="Drop the current form">↩ Revert (${esc(cur.name)})</button>` : ''}
       </div>
@@ -1284,8 +1296,21 @@ registerPanel('party',{
       this._endWildShape(i);
     });
     backdrop.querySelector('#ws-pick-list').addEventListener('click', e => {
+      const kb = e.target.closest('[data-ws-know]');
+      if (kb){
+        const d = all.find(x => x._slug === kb.dataset.wsKnow); if (!d) return;
+        if (isKnown(d)) this._wsForget(i, d);
+        else if (known().length >= kCap){ showToast(c.name + ' knows ' + kCap + ' forms already — forget one first (one swap after each long rest)'); return; }
+        else this._wsLearn(i, d);
+        renderList(backdrop.querySelector('#ws-pick-search').value);
+        return;
+      }
       const row = e.target.closest('.bestiary-pick-row'); if (!row) return;
       const d = all.find(x => x._slug === row.dataset.slug); if (!d) return;
+      if (kCap && !isKnown(d)){
+        if (known().length < kCap){ this._wsLearn(i, d); showToast(d.name + ' is now one of ' + c.name + '’s known forms (' + known().length + ' of ' + kCap + ')'); }
+        else showToast('The ' + d.name + ' isn’t one of ' + c.name + '’s ' + kCap + ' known forms — after a long rest, swap one (★ in the list)');
+      }
       this._applyWildShape(i, d);
       close();
       if (typeof onPick === 'function') onPick(d);
@@ -1324,6 +1349,20 @@ registerPanel('party',{
 
   // The highest CR a druid can shape into: 1/4 from 2nd level, 1/2 from 4th,
   // 1 from 8th; a Circle of the Moon druid a third of their level (at least 1).
+  // 2024's Known Forms (the Druid table): 4 at druid level 2, 6 at 4, 8 at
+  // 8. 2014 has no such count: 0, no limit.
+  _wsKnownCap(c, lvl){
+    if (this._rulesOf(c) !== '2024') return 0;
+    return lvl >= 8 ? 8 : lvl >= 4 ? 6 : lvl >= 2 ? 4 : 0;
+  },
+  _wsLearn(i, d){
+    const p = state.party[i]; if (!p) return;
+    p.wsForms = (p.wsForms || []).concat([{ name: d.name, source: d._source || '' }]); save();
+  },
+  _wsForget(i, d){
+    const p = state.party[i]; if (!p) return;
+    p.wsForms = (p.wsForms || []).filter(k => !(k && k.name === d.name && (!k.source || !d._source || k.source === d._source))); save();
+  },
   _wildShapeCrCap(c, lvl){
     const moon = /moon/i.test(String(c.subclass || (c.build && c.build.subclass) || ''));
     if (moon) return (c.rules || (c.build && c.build.edition)) === '2014' && lvl < 6 ? 1 : Math.max(1, Math.floor(lvl / 3));

@@ -37657,6 +37657,47 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('wild senses: round 830 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.party = JSON.parse(f0.party); save(); }
     }
+    // -- Round 831: 2024 Wild Shape's Known Forms — a druid knows 4 forms at druid level 2, 6 at 4, 8 at 8. The picker stars them and lists them first; a form picked while there's room is learned; over the count, a warning (as the CR cap). 2014: no count.
+    if (!PLAYER){
+      const f0 = { party: JSON.stringify(state.party) };
+      const P = panelDefs.party, toasts = [], keepT = window.showToast;
+      try {
+        window.showToast = m => toasts.push(String(m));
+        state.party.push({ id: 'r831', name: 'Druid r831', cls: 'Druid', level: 4, hp: 30, hpMax: 30, ac: 13, abilities: { str: 10, dex: 12, con: 14, int: 10, wis: 16, cha: 8 }, sheet: {}, resources: [{ name: 'Wild Shape', type: 'pool', current: 9, max: 9, recharge: 'short-one' }], rules: '2024' });
+        save();
+        const i = state.party.findIndex(p => p.id === 'r831'), me = () => state.party[i];
+        ok('known forms: 2024 caps — 4 at druid level 2, 6 at 4, 8 at 8; 2014 none', P._wsKnownCap(me(), 2) === 4 && P._wsKnownCap(me(), 4) === 6 && P._wsKnownCap(me(), 8) === 8 && P._wsKnownCap(me(), 1) === 0 && P._wsKnownCap({ rules: '2014' }, 8) === 0);
+        const open = async () => { document.querySelectorAll('.modal-backdrop').forEach(b => b.remove()); P._editWildShape(i); await sleep(150); return document.querySelector('#ws-pick-list'); };
+        let L = await open();
+        const head = () => ((document.querySelector('#ws-known-n') || {}).textContent || '');
+        ok('known forms: the picker counts them (0 of 6)', head() === '0 of 6', head());
+        const row = n => [...L.querySelectorAll('.bestiary-pick-row')].find(r => r.querySelector('.bestiary-pick-name').textContent === n);
+        // Pick a Wolf: learned, applied.
+        row('Wolf').click(); await sleep(50);
+        ok('known forms: a form picked with room is learned and taken', me().wildshape && me().wildshape.name === 'Wolf' && (me().wsForms || []).length === 1 && toasts.some(t => /Wolf is now one of Druid r831’s known forms \(1 of 6\)/.test(t)), JSON.stringify([me().wsForms, toasts]));
+        L = await open();
+        const names = () => [...L.querySelectorAll('.bestiary-pick-row .bestiary-pick-name')].map(e => e.textContent);
+        ok('known forms: the known one is first, starred', names()[0] === 'Wolf' && row('Wolf').querySelector('.ws-know.on') && !row('Cat').querySelector('.ws-know.on') && head() === '1 of 6', JSON.stringify([names().slice(0, 3), head()]));
+        // Star five more: 6 of 6; a seventh refused.
+        for (const n of ['Cat', 'Boar', 'Mastiff', 'Panther', 'Riding Horse']){ const b = row(n) && row(n).querySelector('[data-ws-know]'); if (b) b.click(); await sleep(20); }
+        ok('known forms: starring learns (6 of 6)', (me().wsForms || []).length === 6 && head() === '6 of 6', JSON.stringify([(me().wsForms || []).map(k => k.name), head()]));
+        toasts.length = 0;
+        row('Giant Badger').querySelector('[data-ws-know]').click(); await sleep(20);
+        ok('known forms: a seventh isn’t learned — forget one first', (me().wsForms || []).length === 6 && toasts.some(t => /knows 6 forms already/.test(t)), JSON.stringify(toasts));
+        // Unstarring forgets; picking an unknown form when full warns but still shapes.
+        row('Cat').querySelector('[data-ws-know]').click(); await sleep(20);
+        ok('known forms: unstarring forgets (5 of 6)', (me().wsForms || []).length === 5 && !me().wsForms.some(k => k.name === 'Cat'), JSON.stringify(me().wsForms));
+        row('Cat').querySelector('[data-ws-know]').click(); await sleep(20);
+        toasts.length = 0;
+        row('Giant Badger').click(); await sleep(50);
+        ok('known forms: an unknown form over the count — taken, with a warning', me().wildshape && me().wildshape.name === 'Giant Badger' && (me().wsForms || []).length === 6 && toasts.some(t => /isn’t one of Druid r831’s 6 known forms/.test(t)), JSON.stringify(toasts));
+        // 2014: no stars, no count.
+        me().rules = '2014'; me().wildshape = null; save();
+        L = await open();
+        ok('known forms: 2014 has none', !L.querySelector('[data-ws-know]') && !document.querySelector('#ws-known-n'));
+      } catch(e){ ok('known forms: round 831 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.showToast = keepT; document.querySelectorAll('.modal-backdrop').forEach(b => b.remove()); state.party = JSON.parse(f0.party); save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
