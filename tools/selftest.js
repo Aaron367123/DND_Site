@@ -37698,6 +37698,51 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('known forms: round 831 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.showToast = keepT; document.querySelectorAll('.modal-backdrop').forEach(b => b.remove()); state.party = JSON.parse(f0.party); save(); }
     }
+    // -- Round 832: rolling on a table in the books — a column of dice ranges gets a roll button in its header (SKT's Random Wilderness Encounters, a d100 for each terrain); the row that comes up is marked and named above the table, the number in a box for a die rolled at the table.
+    if (!PLAYER){
+      const P = panelDefs.adventures, keep = { id: P._currentAdvId, ch: P._currentChapterIdx, bm: localStorage.getItem('skt-adv-bookmarks-v1') };
+      try {
+        const R = sktTableRange;
+        ok('table roll: ranges read — "01–08", "96–00", "7", "—"', JSON.stringify([R('01–08'), R('96–00'), R('7'), R('—'), R('Elves')]) === JSON.stringify([{ lo: 1, hi: 8 }, { lo: 96, hi: 100 }, { lo: 7, hi: 7 }, { none: true }, null]), JSON.stringify([R('01–08'), R('96–00'), R('7'), R('—'), R('Elves')]));
+        const C = sktTableRollCols;
+        const lv = Array.from({ length: 20 }, (_, k) => [String(k + 1), '+' + (2 + Math.floor(k / 4))]);
+        ok('table roll: a d8 column, a 2d6 one; not a Level column, nor numbered areas, nor "Character Level" ranges, nor one with a gap, nor a span no die has', JSON.stringify(C(['d8', 'Result'], Array.from({ length: 8 }, (_, k) => [String(k + 1), 'x'])).map(x => x.die)) === '["1d8"]'
+          && JSON.stringify(C(['2d6', 'Result'], [['2–4', 'a'], ['5–9', 'b'], ['10–12', 'c']]).map(x => x.die)) === '["2d6"]'
+          && C(['Level', 'Proficiency Bonus'], lv).length === 0
+          && C(['Area', 'Name'], Array.from({ length: 6 }, (_, k) => [String(k + 1), 'room ' + k])).length === 0
+          && C(['Character Level', 'Setback'], [['1–4', 'a'], ['5–10', 'b'], ['11–16', 'c'], ['17–20', 'd']]).length === 0
+          && C(['Encounter', 'Forest'], [['a', '01–40'], ['b', '45–00']]).length === 0
+          && C(['Score', 'Modifier'], [['1', '-5'], ['2–3', '-4'], ['4–5', '-3'], ['6–7', '-2'], ['8–9', '-1'], ['10–11', '+0'], ['12–13', '+1'], ['14–15', '+2']]).length === 0);
+        const file = await P._loadAdventure('SKT');
+        const ci = (file.data || []).findIndex(c => JSON.stringify(c).includes('"Random Wilderness Encounters"'));
+        await P._openXref('adventure', 'SKT', ci, 'Random Wilderness Encounters'); await sleep(300);
+        const sc = P._body.querySelector('#adv-content');
+        const tbl = [...sc.querySelectorAll('table')].find(t => /Random Wilderness Encounters/.test((t.querySelector('caption') || {}).textContent || ''));
+        const btns = tbl ? [...tbl.querySelectorAll('[data-tbl-roll]')] : [];
+        ok('table roll: SKT’s wilderness table has a d100 for each of its 7 terrains', btns.length === 7 && btns.every(b => b.dataset.tblDie === '1d100') && /Forest/.test(btns[0].parentElement.textContent), JSON.stringify(btns.map(b => b.parentElement.textContent + b.dataset.tblDie)));
+        const strip = () => { const w = tbl.closest('.adv-table-wrap'), p = w && w.previousElementSibling; return p && p.classList.contains('tbl-roll-res') ? p : null; };
+        const hit = () => [...tbl.querySelectorAll('tr.tbl-hit')].map(tr => tr.children[0].textContent.trim());
+        sktTableRoll(btns[0], 47); await sleep(30);
+        ok('table roll: Forest, 47 — the Elves (38–53), marked and named above the table', JSON.stringify(hit()) === '["Elves"]' && strip() && /Forest · d100\s*→ Elves/.test(strip().textContent) && strip().querySelector('input').value === '47', JSON.stringify([hit(), strip() && strip().textContent]));
+        // A die rolled at the table, typed in.
+        const inp = strip().querySelector('input'); inp.value = '5'; inp.dispatchEvent(new Event('change')); await sleep(30);
+        ok('table roll: a typed 5 — the Bandits', JSON.stringify(hit()) === '["Bandits"]' && /→ Bandits/.test(strip().textContent), JSON.stringify([hit(), strip().textContent]));
+        // The button: a roll of its own, one row marked; one strip, not two.
+        btns[5].click(); await sleep(30);
+        const n = +strip().querySelector('input').value;
+        ok('table roll: the Sea button rolls 1–100 and marks one row (or says none), one strip', n >= 1 && n <= 100 && hit().length <= 1 && /^Sea · d100/.test(strip().textContent) && tbl.closest('.adv-table-wrap').parentElement.querySelectorAll('.tbl-roll-res').length === 1, JSON.stringify([n, hit(), strip().textContent]));
+        sktTableRoll(btns[5], 95); await sleep(30);
+        ok('table roll: Sea, 95 — the Travelers (81–00)', JSON.stringify(hit()) === '["Travelers"]', JSON.stringify(hit()));
+        sktTableRoll(btns[3], 5); await sleep(30);
+        ok('table roll: Mountains, 5 — Uthgardt Marauders (01–10; no bandits in the mountains)', JSON.stringify(hit()) === '["Uthgardt Marauders"]', JSON.stringify(hit()));
+      } catch(e){ ok('table roll: round 832 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        P._currentAdvId = keep.id; P._currentChapterIdx = keep.ch;
+        if (keep.bm == null) localStorage.removeItem('skt-adv-bookmarks-v1'); else localStorage.setItem('skt-adv-bookmarks-v1', keep.bm);
+        try { P._bookmarks = keep.bm ? JSON.parse(keep.bm) : {}; } catch(e){}
+        try { closePanel('adventures'); } catch(e){}
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

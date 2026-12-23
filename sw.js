@@ -34,10 +34,10 @@
  */
 'use strict';
 
-const BUILD = '427b506665';
+const BUILD = '60b55264c3';
 const PRECACHE = [
   'skt-workspace.html',
-  'styles/main.css?v=f48e51fbcc',
+  'styles/main.css?v=0f84acbba0',
   'styles/theme.css?v=e76d3cc7a2',
   'js/core/errors.js?v=67c70f2e1d',
   'js/core/data.js?v=183a16905e',
@@ -73,7 +73,7 @@ const PRECACHE = [
   'js/panels/battlemap.js?v=5f42a24e33',
   'js/panels/npc-library.js?v=3080576d3c',
   'js/panels/bestiary.js?v=da542163a4',
-  'js/panels/content-panel.js?v=bc984f8676',
+  'js/panels/content-panel.js?v=adab8aee7f',
   'js/panels/adventures.js?v=0870abbb59',
   'js/panels/books.js?v=a1261d751d',
   'js/panels/library.js?v=d41e1e85e4',

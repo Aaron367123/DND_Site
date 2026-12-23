@@ -3255,6 +3255,14 @@ body.player-mode #campaign-btn{display:none !important}
 .adv-table caption{padding:6px 8px;font-style:italic;color:var(--text-muted);text-align:left;background:var(--panel-3);border-bottom:1px solid var(--border)}
 .adv-table th{padding:6px 10px;background:var(--panel-3);color:var(--text-muted);font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.04em;text-align:left;border-bottom:1px solid var(--border)}
 .adv-table td{padding:5px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+/* Rolling on a table (content-panel.js sktTableRoll) */
+.tbl-roll-btn{background:none;border:0;padding:0 0 0 4px;margin:0;color:var(--accent);cursor:pointer;vertical-align:middle;line-height:1}
+.tbl-roll-btn svg{width:14px;height:14px}
+.tbl-roll-btn:hover{color:var(--text)}
+.adv-table tr.tbl-hit td{background:color-mix(in srgb, var(--accent) 22%, transparent)}
+.tbl-roll-res{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 -4px;font-size:var(--fs-md)}
+.tbl-roll-res .tbl-roll-col{color:var(--text-muted)}
+.tbl-roll-res .tbl-roll-n{width:4.5em;padding:3px 6px;background:var(--panel-2);border:1px solid var(--border);color:var(--text);border-radius:4px;font-size:var(--fs-md)}
 .adv-table tr:last-child td{border-bottom:none}
 .adv-table tr:hover td{background:rgba(255,255,255,.025)}
 /* Insets / read-aloud / quotes */

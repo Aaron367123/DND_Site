@@ -379,8 +379,12 @@ const CONTENT_PANEL_SHARED = {
           return (node.tables||[]).map(tb => this._renderNode(tb)).join('');
         }
         const caption = node.caption ? `<caption>${this._inline(node.caption)}</caption>` : '';
+        // A column of dice ranges (SKT's Random Wilderness Encounters: a d100
+        // for each terrain) gets a roll button in its header.
+        const rc = sktTableRollCols(node.colLabels || [], node.rows || []);
         const head = (node.colLabels||[]).length
-          ? `<thead><tr>${node.colLabels.map(c => `<th>${this._inline(c)}</th>`).join('')}</tr></thead>`
+          ? `<thead><tr>${node.colLabels.map((c, i) => { const r = rc.find(x => x.col === i);
+              return `<th>${this._inline(c)}${r ? `<button class="tbl-roll-btn" data-tbl-roll="${i}" data-tbl-die="${esc(r.die)}" title="Roll ${esc(r.die.replace(/^1d/, 'd'))} on this column" aria-label="Roll ${esc(r.die.replace(/^1d/, 'd'))}${sktStripTagsPlain(c) ? ' for ' + esc(sktStripTagsPlain(c)) : ''}">${typeof ICO === 'function' ? ICO('i-dice') : '🎲'}</button>` : ''}</th>`; }).join('')}</tr></thead>`
           : '';
         const rows = (node.rows||[]).map(r => {
           const cells = (Array.isArray(r) ? r : [r]).map(c => {
@@ -639,6 +643,9 @@ const CONTENT_PANEL_SHARED = {
       this._openXref(a.dataset.kind, a.dataset.src, a.dataset.ch, a.dataset.sec);
     }));
 
+    // A table's roll buttons (sktTableRoll).
+    b.querySelectorAll('[data-tbl-roll]').forEach(btn => btn.addEventListener('click', e => { e.preventDefault(); sktTableRoll(btn); }));
+
     // Area links: click to scroll to the matching section.
     b.querySelectorAll('.adv-link.adv-area').forEach(a => a.addEventListener('click', e => {
       e.preventDefault();
@@ -859,6 +866,74 @@ const CONTENT_PANEL_SHARED = {
 // Merge shared behaviour into a registered panel WITHOUT clobbering anything
 // the panel defines itself, so a panel can still specialise any of these by
 // simply declaring its own. Call after registerPanel().
+// A table cell's dice range: "01–08" → {lo: 1, hi: 8}, "96–00" → {lo: 96,
+// hi: 100}, "7" → {lo: 7, hi: 7}; "—" (no entry for this column) → {none:
+// true}; anything else null.
+function sktTableRange(t){
+  t = String(t == null ? '' : t).replace(/\{@\w+ ([^|}]*)[^}]*\}/g, '$1').trim();
+  if (/^[—–-]$/.test(t)) return { none: true };
+  const m = /^(\d+)\s*(?:[–—-]|to)\s*(\d+)$/.exec(t) || /^(\d+)\+?$/.exec(t); if (!m) return null;
+  const n = x => (x === '00' || x === '000') ? Math.pow(10, x.length) : parseInt(x, 10);
+  const lo = n(m[1]), hi = m[2] != null ? n(m[2]) : lo;
+  return hi >= lo ? { lo, hi } : null;
+}
+function sktStripTagsPlain(t){ return String(t == null ? '' : t).replace(/\{@\w+ ([^|}]*)[^}]*\}/g, '$1').replace(/<[^>]+>/g, '').trim(); }
+// The columns of a table that are rolled on, and with what: every cell a
+// range or "—", the ranges laid end to end from the lowest a die can show to
+// its highest (so a Level column, 1 to 20 with no ranges, isn't one: it needs
+// a range in it or a die in its header). The die: the header's ("d8",
+// "2d6"), else 1d<the highest> if a die has that many sides.
+function sktTableRollCols(labels, rows){
+  const out = [], W = Math.max(labels.length, ...rows.map(r => Array.isArray(r) ? r.length : 0));
+  const cellText = c => typeof c === 'string' ? c : c && c.roll ? (c.roll.exact != null ? String(c.roll.exact) : c.roll.min + '–' + (c.roll.max === 0 ? '00' : c.roll.max)) : c && typeof c.entry === 'string' ? c.entry : '';
+  for (let i = 0; i < W; i++){
+    const rs = rows.map(r => sktTableRange(cellText(Array.isArray(r) ? r[i] : null)));
+    if (!rs.length || rs.some(r => !r)) continue;
+    const got = rs.filter(r => !r.none).sort((a, b) => a.lo - b.lo); if (got.length < 2) continue;
+    const head = sktStripTagsPlain(labels[i] || ''), hm = /^(\d*)d(\d+)\b/i.exec(head);
+    if (!hm && !got.some(r => r.hi > r.lo)) continue;
+    // (no die named: a level, a score, a CR or a check total laid out in
+    // ranges is looked up, not rolled — and nor is a span no die has)
+    if (!hm && /\b(levels?|score|cr|challenge|hit points|total|range|xp|cost|price|weight|age)\b/i.test(head)) continue;
+    if (!hm && ![2, 3, 4, 6, 8, 10, 12, 20, 100].includes(got[got.length - 1].hi)) continue;
+    let ok = true; for (let k = 1; k < got.length; k++) if (got[k].lo !== got[k - 1].hi + 1){ ok = false; break; }
+    if (!ok) continue;
+    const top = got[got.length - 1].hi, lo = got[0].lo;
+    const die = hm ? (hm[1] || '1') + 'd' + hm[2] : '1d' + top;
+    const dn = (/^(\d+)d(\d+)$/.exec(die) || []).slice(1).map(Number);
+    if (lo !== dn[0] || top !== dn[0] * dn[1]) continue;   // doesn't span the die
+    out.push({ col: i, die });
+  }
+  return out;
+}
+// Roll on a table's column (its header's button): the row that comes up is
+// marked, and said above the table — the number in a box, for a die rolled
+// at the table instead. `n`: that number.
+function sktTableRoll(btn, n){
+  const tbl = btn && btn.closest('table'); if (!tbl) return null;
+  const col = +btn.dataset.tblRoll, die = btn.dataset.tblDie;
+  if (n == null) n = sktRollDice(die).total;
+  const rows = [...tbl.querySelectorAll('tbody tr')];
+  const hit = rows.find(tr => { const r = sktTableRange((tr.children[col] || {}).textContent); return r && !r.none && n >= r.lo && n <= r.hi; }) || null;
+  rows.forEach(tr => tr.classList.toggle('tbl-hit', tr === hit));
+  const nameCol = col === 0 ? 1 : 0;
+  const what = hit ? (hit.children[nameCol] || {}).textContent.trim() : '';
+  const colName = (btn.parentElement.textContent || '').trim();
+  const wrap = tbl.closest('.adv-table-wrap') || tbl;
+  // (above the table, by its buttons: below a 20-row table it was out of sight)
+  let res = wrap.previousElementSibling && wrap.previousElementSibling.classList.contains('tbl-roll-res') ? wrap.previousElementSibling : null;
+  if (!res){ res = document.createElement('div'); res.className = 'tbl-roll-res'; wrap.before(res); }
+  const dn = die.replace(/^1d/, 'd');
+  res.innerHTML = (colName ? '<span class="tbl-roll-col">' + esc(colName) + '</span> · ' : '') + esc(dn)
+    + ' <input type="number" class="tbl-roll-n" inputmode="numeric" min="1" value="' + n + '" aria-label="The ' + esc(dn) + ' (type a roll made at the table)">'
+    + ' → ' + (hit ? '<b>' + esc(what) + '</b>' : '<span class="cb-dim">no row for ' + n + '</span>')
+    + ' <button class="btn small" data-tbl-again>Roll again</button>';
+  res.querySelector('.tbl-roll-n').addEventListener('change', e => { const v = parseInt(e.target.value, 10); if (v > 0) sktTableRoll(btn, v); });
+  res.querySelector('[data-tbl-again]').addEventListener('click', () => sktTableRoll(btn));
+  if (hit && hit.scrollIntoView) try { hit.scrollIntoView({ block: 'nearest' }); } catch(e){}
+  return { n, row: hit, what };
+}
+
 function applyContentPanelShared(id){
   const def = (typeof panelDefs !== 'undefined') && panelDefs[id];
   if (!def) return;
