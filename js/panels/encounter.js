@@ -319,8 +319,8 @@ registerPanel('encounter',{
             </select>
           </div>
           <div class="enc-acts">
-            <button class="btn small primary" id="enc-push-combat" ${!this._monsters.length?'disabled':''}>▶ Push to Combat Tracker</button>
-            <button class="btn small" id="enc-push-map" ${!this._monsters.length?'disabled':''} title="Add them to the fight, then click the battle map where they stand">Push and place on map</button>
+            <button class="btn small primary" id="enc-push-combat" ${!this._monsters.length?'disabled':''} title="Put these monsters in the combat tracker">▶ Add to the fight</button>
+            <button class="btn small" id="enc-push-map" ${!this._monsters.length?'disabled':''} title="Add them to the fight, then click the battle map where they stand">Add and place on the map</button>
             <button class="btn small danger" id="enc-clear">Clear encounter</button>
           </div>
           <h3 style="font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted);margin:14px 0 8px">Saved encounters</h3>
@@ -404,7 +404,7 @@ registerPanel('encounter',{
   _confirmPush(go){
     const n = this._alreadyIn();
     if (!n) return go();
-    showConfirm('This encounter is already in the fight (' + n + ' of its monsters). Add another set of them?', { title:'Push again', confirmLabel:'Add another set' }).then(ok => { if (ok) go(); });
+    showConfirm('This encounter is already in the fight (' + n + ' of its monsters). Add another set of them?', { title:'Add them again?', confirmLabel:'Add another set' }).then(ok => { if (ok) go(); });
   },
   // Into the tracker: every monster, its stat block, its hit points as
   // chosen. → the ids of the creatures added.

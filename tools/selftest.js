@@ -37913,6 +37913,45 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('multiattack: round 836 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.combatants = JSON.parse(f0.c); state.activeCombatantId = f0.a; save(); }
     }
+    // -- Round 837: a tap on a sheet's pips is one use. A lit pip spent DOWN TO the one tapped — a player tapping the first of five Psionic Energy dice to use one had none left; a slot's or an item's pips, and the Party card's, the same. Now a lit pip spends one, a dark one gives one back, wherever it's tapped; each says so ("Used one? Tap").
+    if (!PLAYER){
+      const f0 = JSON.stringify(state.party);
+      try {
+        const pc = state.party[0];
+        pc.resources = [{ name: 'Psionic Energy', max: 5, current: 5, recharge: 'long' }];
+        pc.sheet = Object.assign({}, pc.sheet || {}, { spellSlots: { 1: { total: 4, expended: 0 } } });
+        save();
+        openCharSheet(pc.id); await sleep(250);
+        const root = () => document.querySelector('#cs-root');
+        const q = s => root().querySelector(s);
+        q('[data-cs-tab="actions"]').click(); await sleep(80);
+        const me = () => state.party.find(x => x.id === pc.id);
+        q('[data-cs-res="0:0"]').click(); await sleep(60);
+        ok('pips: tapping the FIRST of five lit pips spends one, not all five', me().resources[0].current === 4, me().resources[0].current);
+        q('[data-cs-res="0:0"]').click(); await sleep(60);
+        ok('pips: …and again, one more', me().resources[0].current === 3, me().resources[0].current);
+        ok('pips: a lit one says "Used one? Tap", a dark one "Got one back? Tap"', q('[data-cs-res="0:0"]').title === 'Used one? Tap' && q('[data-cs-res="0:4"]').title === 'Got one back? Tap', q('[data-cs-res="0:0"]').title + ' / ' + q('[data-cs-res="0:4"]').title);
+        q('[data-cs-res="0:4"]').click(); await sleep(60);
+        ok('pips: tapping the LAST dark pip gives one back, not all', me().resources[0].current === 4, me().resources[0].current);
+        q('[data-cs-tab="spells"]').click(); await sleep(80);
+        const slot = q('[data-cs-slot="1:0"]');
+        slot && slot.click(); await sleep(60);
+        ok('slots: the first of four lit slots spends one slot', (me().sheet.spellSlots[1].expended || 0) === 1, JSON.stringify(me().sheet.spellSlots[1]));
+        q('[data-cs-slot="1:3"]').click(); await sleep(60);
+        ok('slots: the dark one gives that slot back', (me().sheet.spellSlots[1].expended || 0) === 0, JSON.stringify(me().sheet.spellSlots[1]));
+        csClose(); await sleep(100);
+        // The Party card's pips.
+        const P = panelDefs.party; openPanel('party'); await sleep(150); P._render(); await sleep(60);
+        const card = P._body.querySelector('[data-cidx="0"]');
+        const pip0 = card && card.querySelector('[data-act="pip"][data-ri="0"][data-pi="0"]');
+        pip0 && pip0.click(); await sleep(60);
+        ok('party card: the first of four filled pips spends one', me().resources[0].current === 3, me().resources[0].current);
+        const sl0 = P._body.querySelector('[data-cidx="0"] [data-act="slot"][data-lvl="1"][data-pi="0"]');
+        sl0 && sl0.click(); await sleep(60);
+        ok('party card: the first slot pip spends one slot', (me().sheet.spellSlots[1].expended || 0) === 1, JSON.stringify(me().sheet.spellSlots[1]));
+      } catch(e){ ok('pips: round 837 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { try { csClose(); } catch(e){} state.party = JSON.parse(f0); save(); panelDefs.party?._render?.(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

@@ -1463,7 +1463,7 @@ CS_TAB_RENDER.actions = pc => {
   const res = pc.resources || [];
   if (res.length){
     h += '<div class="cs-asec" data-k="limited"><h4>Limited use</h4>' + res.map((r, i) => '<div class="cs-res"><b>' + csE(sktResLabel(pc, r.name)) + '</b>'
-      + '<span class="cs-pips">' + Array.from({ length: Math.min(r.max || 0, 20) }, (_, n) => '<button class="cs-pip' + (n < (r.current || 0) ? ' on' : '') + '" data-cs-res="' + i + ':' + n + '"' + (ro ? ' disabled' : '') + ' aria-label="' + csE(r.name) + ' ' + (n + 1) + '"></button>').join('') + '</span>'
+      + '<span class="cs-pips">' + Array.from({ length: Math.min(r.max || 0, 20) }, (_, n) => '<button class="cs-pip' + (n < (r.current || 0) ? ' on' : '') + '" data-cs-res="' + i + ':' + n + '"' + (ro ? ' disabled' : ' title="' + (n < (r.current || 0) ? 'Used one? Tap' : 'Got one back? Tap') + '"') + ' aria-label="' + csE(r.name) + ' ' + (n + 1) + '"></button>').join('') + '</span>'
       + csDawnHtml(pc, r) + '<span class="cb-dim">' + (r.current || 0) + '/' + (r.max || 0) + (r.recharge ? ' · ' + (r.recharge === 'short-one' ? 'one back on a short rest' : r.recharge === 'turn' ? 'once a turn' : /short/.test(r.recharge) ? 'short rest' : r.recharge === 'dawn' ? (r.note || 'at dawn') : r.recharge === 'never' ? 'doesn’t come back' : 'long rest') : '') + (CS_RES_HINT[r.name] ? ' · ' + CS_RES_HINT[r.name] : '') + '</span></div>').join('') + '</div>';
   }
   if (!ro && pc.build){
@@ -1639,7 +1639,7 @@ function csFeatureUses(pc, name){
   if (ri < 0 && !act) return '';
   const r = res[ri], ro = CS.readOnly;
   let h = ' <span class="cs-fuses">';
-  if (r && r.type !== 'toggle') h += '<span class="cs-pips">' + Array.from({ length: Math.min(r.max || 0, 20) }, (_, n) => '<button class="cs-pip' + (n < (r.current || 0) ? ' on' : '') + '" data-cs-res="' + ri + ':' + n + '"' + (ro ? ' disabled' : '') + ' aria-label="' + csE(r.name) + ' ' + (n + 1) + '"></button>').join('') + '</span>'
+  if (r && r.type !== 'toggle') h += '<span class="cs-pips">' + Array.from({ length: Math.min(r.max || 0, 20) }, (_, n) => '<button class="cs-pip' + (n < (r.current || 0) ? ' on' : '') + '" data-cs-res="' + ri + ':' + n + '"' + (ro ? ' disabled' : ' title="' + (n < (r.current || 0) ? 'Used one? Tap' : 'Got one back? Tap') + '"') + ' aria-label="' + csE(r.name) + ' ' + (n + 1) + '"></button>').join('') + '</span>'
     + '<span class="cb-dim">' + (r.current || 0) + '/' + (r.max || 0) + '</span>';
   const ac = act && typeof sktActCost === 'function' ? sktActCost(res, act) : act;
   if (act && act.resource && !ro) h += '<button class="btn small" data-cs-use="' + csE(act.name) + '"' + ((res.find(x => x.name === ac.resource) || {}).current >= (ac.amount || 1) ? '' : ' disabled') + '>Use</button>';
@@ -2218,8 +2218,10 @@ function csOnClick(e){
     const [i, n] = d.csRes.split(':').map(Number);
     return csEdit('Used a feature', p => {
       const r = p.resources[i]; if (!r) return;
-      // Tap a lit pip to spend down to it; an unlit one to get it back.
-      r.current = n < (r.current || 0) ? n : n + 1;
+      // One use a tap: a lit pip spends one, a dark one gives one back. (It spent
+      // DOWN TO the pip tapped — a player tapping the first of Zoey's five
+      // Psionic Energy dice to use one had none left.)
+      r.current = Math.max(0, Math.min(r.max || 0, (r.current || 0) + (n < (r.current || 0) ? -1 : 1)));
     }, CS_QUIET);
   }
   if (d.csActroll){
@@ -2921,7 +2923,7 @@ function csSpellsHtml(pc, opt){
   if (lvls.length) h += '<div class="cs-slots">' + lvls.map(l => {
     const s = slots[l];
     return '<div class="cs-slot"><span>' + CS_ORD[l] + (typeof sktSlotPactTag === 'function' ? sktSlotPactTag(s) : (s.pact ? ' (pact)' : '')) + '</span><span class="cs-pips">'
-      + Array.from({ length: s.total }, (_, n) => '<button class="cs-pip slot' + (n < (s.total - (s.expended || 0)) ? ' on' : '') + '" data-cs-slot="' + l + ':' + n + '"' + (ro ? ' disabled' : '') + ' aria-label="Level ' + l + ' slot ' + (n + 1) + '"></button>').join('')
+      + Array.from({ length: s.total }, (_, n) => '<button class="cs-pip slot' + (n < (s.total - (s.expended || 0)) ? ' on' : '') + '" data-cs-slot="' + l + ':' + n + '"' + (ro ? ' disabled' : ' title="' + (n < (s.total - (s.expended || 0)) ? 'Used one? Tap' : 'Got one back? Tap') + '"') + ' aria-label="Level ' + l + ' slot ' + (n + 1) + '"></button>').join('')
       + '</span></div>';
   }).join('') + '</div>';
   // Where each spell comes from, for the labels.
@@ -3198,8 +3200,8 @@ function csSpellsClick(e, t, d, pc){
     csEdit('Spell slot', p => {
       const s = p.sheet.spellSlots[l]; if (!s) return;
       const left = s.total - (s.expended || 0);
-      // A lit pip spends down to it; an unlit one gives it back.
-      const nowLeft = n < left ? n : n + 1;
+      // (one a tap, as the uses' pips)
+      const nowLeft = left + (n < left ? -1 : 1);
       s.expended = Math.max(0, Math.min(s.total, s.total - nowLeft));
     }, CS_QUIET);
     return true;
@@ -3773,7 +3775,7 @@ function csItemUses(pc, m, key){
 function csItemPips(pc, m, u){
   const ro = CS.readOnly;
   return '<span class="cs-pips">' + Array.from({ length: Math.min(u.max, 20) }, (_, n) => '<button class="cs-pip' + (n < u.left ? ' on' : '') + '" data-cs-ipip="'
-    + csE(m.name + '|' + u.key + '|' + n) + '"' + (ro ? ' disabled' : '') + ' aria-label="' + csE(m.name) + ' use ' + (n + 1) + '"></button>').join('') + '</span>';
+    + csE(m.name + '|' + u.key + '|' + n) + '"' + (ro ? ' disabled' : ' title="' + (n < u.left ? 'Used one? Tap' : 'Got one back? Tap') + '"') + ' aria-label="' + csE(m.name) + ' use ' + (n + 1) + '"></button>').join('') + '</span>';
 }
 // One of an item's spells: its level and timing, the save or attack at the
 // character's own numbers, its uses, and Cast.
@@ -4016,11 +4018,11 @@ function csItemClick(d, pc){
   if (d.csIpip != null){
     const parts = d.csIpip.split('|'), n = +parts.pop(), key = parts.pop(), name = parts.join('|');
     csEdit('Item uses', p => {
-      if (key === 'c' && p.build){ const r = (p.resources || []).find(x => x.name === name); if (r){ r.current = n < (r.current || 0) ? n : n + 1; return; } }
+      if (key === 'c' && p.build){ const r = (p.resources || []).find(x => x.name === name); if (r){ r.current = Math.max(0, Math.min(r.max || 0, (r.current || 0) + (n < (r.current || 0) ? -1 : 1))); return; } }
       const m = store(p).find(x => x.name === name); if (!m) return;
       const max = csItemUseMax(m, key), left = max - (+((m.used || {})[key]) || 0);
-      // Tap a lit pip to spend down to it; an unlit one to get it back.
-      const now = n < left ? n : n + 1;
+      // (one a tap, as the uses' pips)
+      const now = left + (n < left ? -1 : 1);
       m.used = Object.assign({}, m.used, { [key]: Math.max(0, max - now) });
     }, CS_QUIET);
     return true;

@@ -291,7 +291,7 @@ registerPanel('party',{
         } else {
           pipHtml = '<div class="resource-pips">';
           for(let p=0;p<pips;p++){
-            pipHtml+='<div class="pip '+(p<r.current?'filled':'')+'" data-act="pip" data-idx="'+i+'" data-ri="'+ri+'" data-pi="'+p+'"></div>';
+            pipHtml+='<div class="pip '+(p<r.current?'filled':'')+'" title="'+(p<r.current?'Used one? Click':'Got one back? Click')+'" data-act="pip" data-idx="'+i+'" data-ri="'+ri+'" data-pi="'+p+'"></div>';
           }
           pipHtml+='</div>';
         }
@@ -3668,18 +3668,19 @@ registerPanel('party',{
         const ri=+el.dataset.ri, pi=+el.dataset.pi;
         const res=[...state.party[i].resources];
         const r={...res[ri]};
-        // Toggle: clicking a filled pip unfills it and all after; clicking empty fills up to it
-        r.current=pi<r.current?pi:pi+1;
+        // One a click: a filled pip spends one, an empty one gives one back.
+        // (It emptied everything from the pip clicked — the first of five, all five.)
+        r.current=Math.max(0,Math.min(r.max||0,(r.current||0)+(pi<(r.current||0)?-1:1)));
         res[ri]=r;
         state.party[i]={...state.party[i],resources:res};
         save();this._render();
       }
       else if(act==='slot'){
-        // As the pips above: a lit one spends down to it, a dark one restores up to it.
+        // As the pips above: a lit one spends one, a dark one gives one back.
         const l = +el.dataset.lvl, pi = +el.dataset.pi;
         const p0 = state.party[i]; if (!p0 || !p0.sheet || !p0.sheet.spellSlots || !p0.sheet.spellSlots[l]) return;
         const s = { ...p0.sheet.spellSlots[l] }, t = +s.total || 0, left = t - (+s.expended || 0);
-        s.expended = Math.max(0, Math.min(t, t - (pi < left ? pi : pi + 1)));
+        s.expended = Math.max(0, Math.min(t, t - (left + (pi < left ? -1 : 1))));
         state.party[i] = { ...p0, sheet: { ...p0.sheet, spellSlots: { ...p0.sheet.spellSlots, [l]: s } } };
         save(); this._render();
       }

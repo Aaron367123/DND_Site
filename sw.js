@@ -34,7 +34,7 @@
  */
 'use strict';
 
-const BUILD = '6f1f204c1f';
+const BUILD = '39abecd102';
 const PRECACHE = [
   'skt-workspace.html',
   'styles/main.css?v=19d2e36a33',
@@ -58,7 +58,7 @@ const PRECACHE = [
   'js/generated/reactions.js?v=0e74ab8786',
   'js/generated/rules.js?v=8efb8beae9',
   'js/panels/turnview.js?v=e6a771c91c',
-  'js/panels/party.js?v=96677dc256',
+  'js/panels/party.js?v=7f0c9b51e4',
   'js/panels/shop.js?v=9da0330813',
   'js/sync/notes-sync.js?v=7ee89969f6',
   'js/sync/dropbox-config.js?v=ccf8533d50',
@@ -79,7 +79,7 @@ const PRECACHE = [
   'js/panels/library.js?v=d41e1e85e4',
   'js/panels/npc-generator.js?v=a01d4a85df',
   'js/panels/loot.js?v=298c9c3783',
-  'js/panels/encounter.js?v=e823216cac',
+  'js/panels/encounter.js?v=f32852f274',
   'js/panels/soundboard.js?v=82c35c166e',
   'js/panels/weather.js?v=521eb46546',
   'js/panels/timetracker.js?v=a4bf06c348',
@@ -96,7 +96,7 @@ const PRECACHE = [
   'js/ui/command-palette.js?v=fd1d3547c2',
   'js/features/char-rules.js?v=0e60ec70b9',
   'js/features/char-effects.js?v=c12e60e54a',
-  'js/features/char-sheet.js?v=6db02910c9',
+  'js/features/char-sheet.js?v=10983edd1f',
   'js/features/char-print.js?v=15358eb7f9',
   'js/features/char-builder.js?v=f475bcc93a',
   'js/features/pdf-import.js?v=95d9f5740f',
