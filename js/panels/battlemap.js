@@ -6532,9 +6532,11 @@ registerPanel('battlemap',{
       +'<div class="bm-div" style="width:1px;background:var(--border);height:18px;margin:0 4px;flex-shrink:0"></div>'
       +'<button class="btn" data-mact="map-menu" style="flex-shrink:0" title="Choose a map, or remove this one">'+ICO('i-map')+'<span class="bt-l">Map ▾</span></button>'
       +(this._floorList().length > 1 ? '<select id="bm-floor" title="Which floor is on everyone’s screen" style="flex-shrink:0;max-width:140px;font-size:var(--fs-sm);padding:2px 4px">'+this._floorList().map(f => '<option value="'+esc(f.id)+'"'+(f.id===this._floors.active?' selected':'')+'>'+esc(f.name)+'</option>').join('')+'</select>' : '')
-      +(_mapBgImage?'<input type="range" id="map-bg-scale" min="0.1" max="3" step="0.05" value="'+(this._bgMapScale||1)+'" style="width:56px;flex-shrink:0" title="Zoom">':'')
+      // (A bare slider and "⊙ 45%": what they did was on hover alone — a
+      // tablet has none. They say "Zoom" and "Fit" now, while there's room.)
+      +(_mapBgImage?'<label class="bm-zoom" title="Zoom" style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;font-size:var(--fs-sm);color:var(--text-muted)"><span class="bt-l">Zoom</span><input type="range" id="map-bg-scale" min="0.1" max="3" step="0.05" value="'+(this._bgMapScale||1)+'" style="width:56px;flex-shrink:0" aria-label="Zoom"></label>':'')
       // The zoom reads out on the Fit button, which is where you go to undo it.
-      +(_mapBgImage?'<button class="btn" data-mact="fit-map" style="flex-shrink:0" title="Fit the map to the panel">⊙ <span id="map-bg-scale-pct">'+Math.round((this._bgMapScale||1)*100)+'%</span></button>':'')
+      +(_mapBgImage?'<button class="btn" data-mact="fit-map" style="flex-shrink:0" title="Fit the map to the panel"><span class="bt-l">Fit</span> <span id="map-bg-scale-pct">'+Math.round((this._bgMapScale||1)*100)+'%</span></button>':'')
       +(this._tool==='align'?'<span class="bm-align-note">Align: click two corners of one printed cell</span>':'')
       +'<div class="bm-spacer" style="flex:1"></div>'
       // Undo/redo for fog, drawings and tokens. Fog is the one that matters:

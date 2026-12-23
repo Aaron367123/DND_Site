@@ -37952,6 +37952,22 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('pips: round 837 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { try { csClose(); } catch(e){} state.party = JSON.parse(f0); save(); panelDefs.party?._render?.(); }
     }
+    // -- Round 838: the battle map's zoom says what it is. A bare slider (its title "Zoom" on hover only) and "⊙ 45%" — a button that fits the map — were the toolbar's two unexplained controls; a tablet has no hover. They say "Zoom" and "Fit 45%" when the toolbar has room; compact, the words go as the other buttons' do.
+    if (!PLAYER && typeof _mapBgImage !== 'undefined'){
+      const B = panelDefs.battlemap;
+      try {
+        openPanel('battlemap'); await sleep(250); B._render(); await sleep(100);
+        if (_mapBgImage){
+          const z = B._body.querySelector('label.bm-zoom'), fit = B._body.querySelector('[data-mact="fit-map"]');
+          ok('map zoom: the slider is labelled "Zoom"', !!z && z.textContent.trim() === 'Zoom' && !!z.querySelector('#map-bg-scale'), z && z.outerHTML.slice(0, 120));
+          ok('map zoom: the fit button says "Fit" and the zoom', !!fit && /^Fit \d+%$/.test(fit.textContent.trim()) && !/⊙/.test(fit.textContent), fit && fit.textContent);
+          const tb = B._body.querySelector('.map-toolbar'); const had = tb.classList.contains('compact');
+          tb.classList.add('compact'); await sleep(30);
+          ok('map zoom: compact, the words go (slider and % stay)', getComputedStyle(z.querySelector('.bt-l')).display === 'none' && getComputedStyle(fit.querySelector('.bt-l')).display === 'none' && z.querySelector('#map-bg-scale').offsetWidth > 0);
+          if (!had) tb.classList.remove('compact');
+        }
+      } catch(e){ ok('map zoom: round 838 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
