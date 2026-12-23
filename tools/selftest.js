@@ -19447,7 +19447,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('turn view: the sheet’s class line — “Human · Fighter (Champion) Level 5”', B().querySelector('.tv-actor-sub').textContent.trim() === 'Human · Fighter (Champion) Level 5', B().querySelector('.tv-actor-sub').textContent);
         ok('turn view: “Next up” is the goblin — the fallen orc has no turn, as End turn skips it', /Next up Goblin Boss/.test(B().querySelector('.tv-turnline').textContent), B().querySelector('.tv-turnline').textContent);
         const head = () => { const m = B().querySelector('.tv-multi:not(.bonus)'); return m ? m.textContent.replace(/\s+/g, ' ').trim() : ''; };
-        ok('extra attack: Ann’s turn offers Attack ×2', /^Attack ×2 2 attacks with each Attack action Run 2$/.test(head()), head());
+        ok('extra attack: Ann’s turn offers Attack ×2', /^Attack ×2 2 attacks with each Attack action Run 2 attacks$/.test(head()), head());
         B().querySelector('[data-tv="multi"]').click(); await sleep(80);
         const picks = [...B().querySelectorAll('.tv-multi-pick button')].map(x => x.textContent.trim());
         ok('extra attack: running it — attack 1 of 2', /^Attack 1\/2/.test(head()) && TV._queue && TV._queue.pc === true, head());
@@ -37885,6 +37885,33 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         T._armed = null;
         state.combatants = JSON.parse(f0.c); state.activeCombatantId = f0.a; state.settings = JSON.parse(f0.s); save(); C._render();
       }
+    }
+    // -- Round 836: shapechangers' Multiattack. A werewolf "makes two attacks: two with its spear (humanoid form) or one with its bite and one with its claws (hybrid form)" ran as one Bite — the bracket after "spear" stopped the name, so only the bite was counted; the turn view's button said "Run 1". A wererat's "two attacks, only one of which can be a bite" ran as Bite + Bite. Now Spear + Spear, and Shortsword + Shortsword (a bite one swing's choice); the button says "Run 2 attacks".
+    if (!PLAYER){
+      const f0 = { c: JSON.stringify(state.combatants), a: state.activeCombatantId };
+      const T = panelDefs.turnview, A = panelDefs.attacks;
+      try {
+        const find = n => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === 'MM');
+        const plan = n => { const raw = find(n)._raw; return A._plan({ multi: sktParseMultiattack(raw), attacks: sktParseMonsterAttacks(raw) }, {}); };
+        const short = p => p.map(x => x.name.replace(/\s*\(.*\)$/, ''));
+        const ww = sktParseMultiattack(find('Werewolf')._raw);
+        ok('multiattack: the werewolf’s spear (humanoid form) counts — two; its other form, a bite and claws', JSON.stringify(ww.counts) === '{"spear":2}' && ww.altCounts.some(c => c.bite === 1 && c.claws === 1), JSON.stringify([ww.counts, ww.altCounts]));
+        ok('multiattack: the werewolf runs Spear + Spear, not a lone Bite', JSON.stringify(short(plan('Werewolf'))) === '["Spear","Spear"]', JSON.stringify(short(plan('Werewolf'))));
+        const wr = plan('Wererat');
+        ok('multiattack: the wererat (only one of which can be a bite) — Shortsword + Shortsword, the bite a choice', JSON.stringify(short(wr)) === '["Shortsword","Shortsword"]' && wr.every(x => (x.choice || []).length >= 2), JSON.stringify(wr));
+        const wb = plan('Wereboar');
+        ok('multiattack: the wereboar (only one with its tusks) — Maul + Maul', JSON.stringify(short(wb)) === '["Maul","Maul"]', JSON.stringify(short(wb)));
+        // …and other multiattacks as they were.
+        ok('multiattack: an ogre-less check — the werebear still Claw + Claw, a knight still two', JSON.stringify(short(plan('Werebear'))) === '["Claw","Claw"]' && plan('Knight').length === 2, JSON.stringify([short(plan('Werebear')), short(plan('Knight'))]));
+        // The turn view's button.
+        state.combatants = []; save();
+        const w = panelDefs.combat.addMonster(find('Werewolf'), { noJoin: true });
+        state.activeCombatantId = w.id; save();
+        openPanel('turnview'); await sleep(200); T._render(); await sleep(80);
+        const run = [...T._body.querySelectorAll('button')].find(b => /^Run\b/.test(b.textContent.trim()));
+        ok('turn view: "Run 2 attacks"', run && run.textContent.trim() === 'Run 2 attacks', run && run.textContent);
+      } catch(e){ ok('multiattack: round 836 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.combatants = JSON.parse(f0.c); state.activeCombatantId = f0.a; save(); }
     }
     // -- Class features: represented, not just text ------------------------
     {

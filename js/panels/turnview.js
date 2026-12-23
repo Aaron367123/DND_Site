@@ -3421,7 +3421,7 @@ registerPanel('turnview', {
         <span class="tv-multi-text">${esc(m.text)}</span>
         ${m.plan.length || m.ask ? `<button class="btn" data-tv="multi"
             title="${esc(m.plan.length ? m.plan.map(p => p.name).join(' → ') : 'One for each of its ' + m.ask.what)} — roll each in turn, choosing a target for every one"
-            >${ICO('i-dice')}Run${m.plan.length ? ' ' + m.plan.length : '…'}</button>` : ''}
+            >${ICO('i-dice')}Run${m.plan.length ? ' ' + m.plan.length + (m.plan.every(p => !p.save) ? ' attack' + (m.plan.length === 1 ? '' : 's') : '') : '…'}</button>` : ''}
       </div>`;
     }
     // Reckless (a monster's trait: a 2014 berserker, a minotaur): "At the

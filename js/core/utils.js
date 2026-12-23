@@ -3155,7 +3155,10 @@ function sktParseMultiattack(raw){
   // (an em dash ends a name too: "three attacks—one with its slam and two with its eldritch turrets—")
   // (a bonus in the name: "two with her +1 rapier")
   // (and "one with a dagger" — a Swashbuckler's)
-  const reWith = /(\w+)\s+(?:(?:melee|ranged|weapon)\s+)?(?:attacks?\s+)?with\s+(?:(?:its|his|her|their|the|an?)\s+)?((?:[+-]\d+\s+)?[A-Za-z][\w'’\- ]*?)(?=\s*(?:,|\.|;|—|\band\b|\bor\b|$))/gi;
+  // (a form in brackets after the name: a werewolf's "two with its spear
+  // (humanoid form) or one with its bite and one with its claws (hybrid
+  // form)" — the bracket stopped the name, and only the bite was counted)
+  const reWith = /(\w+)\s+(?:(?:melee|ranged|weapon)\s+)?(?:attacks?\s+)?with\s+(?:(?:its|his|her|their|the|an?)\s+)?((?:[+-]\d+\s+)?[A-Za-z][\w'’\- ]*?)(?=\s*(?:\([^)]*\)\s*)?(?:,|\.|;|—|\band\b|\bor\b|$))/gi;
   // ("one with his gore attack": the gore)
   while ((m = reWith.exec(text))) add(m[1], m[2].replace(/\s+attack$/i, ''));
   // "one with its bite and one to constrict" (a behir): the verb is the attack.
@@ -3282,7 +3285,9 @@ function sktParseMultiattack(raw){
   const rep = /replace\s+(?:one|any)\s+(?:of\s+(?:the|those)\s+)?attacks?\s+with\s+(?:a|an|one)\s+([A-Za-z][\w'’\- ]*?)\s+attack/i.exec(text);
   if (combo && rep) combo.extra = [rep[1].trim().toLowerCase()];
   // "…two attacks, only one of which can be a bite attack": not the default.
-  const only = /only one of which can be (?:a|an|its)\s+([A-Za-z][\w'’\- ]*?)\s+attack/i.exec(text);
+  // (and "…only one of which can be a bite." — a wererat's, no "attack" —
+  // or "…can be with its tusks", a wereboar's: Bite, Bite was the plan)
+  const only = /only one of which can be (?:(?:a|an|its)\s+|with\s+(?:its|his|her|their)\s+)([A-Za-z][\w'’\- ]*?)(?:\s+attacks?)?(?=\s*(?:[.,;]|$))/i.exec(text);
   if (combo && only) combo.notDefault = only[1].trim().toLowerCase();
   else if (combo && onlyOnce) combo.notDefault = clean(onlyOnce[1]);
   return { text, counts, combo, soft: [...soft], altCounts };
