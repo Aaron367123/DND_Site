@@ -37541,6 +37541,43 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         if (!f0.open && typeof closePanel === 'function' && B._body) closePanel('battlemap');
       }
     }
+    // -- Round 828: Wild Shape takes the beast's speeds — Namroc as a Dire Wolf still moved his own 30 ft on the sheet and the map (the wolf runs 50); as a giant eagle he couldn't fly. Now the beast's walk, fly, swim and climb, and no flying unless it flies: the sheet's Speed, the party card, the map's movement.
+    if (!PLAYER){
+      const f0 = { party: JSON.stringify(state.party), data: _5eData.length };
+      const P = panelDefs.party, B = panelDefs.battlemap;
+      try {
+        state.party.push({ id: 'r828', name: 'Druid r828', cls: 'Druid', level: 5, hp: 40, hpMax: 40, ac: 13, spd: 30, speeds: { walk: 30, fly: 30 }, abilities: { str: 10, dex: 12, con: 16, int: 13, wis: 18, cha: 8 }, sheet: {}, resources: [], rules: '2024' });
+        save();
+        const i = state.party.findIndex(p => p.id === 'r828'), me = () => state.party[i], tk = { isPC: true, label: 'Druid r828', cid: 'r828' };
+        const f = n => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === 'MM');
+        ok('wild speed: his own 30 ft, and his boots’ 30 flying', sktSpeedNow(me()).ft === 30 && sktSpeedNow(me(), 'fly').ft === 30 && B._tokenSpeed(tk) === 30);
+        P._applyWildShape(i, f('Dire Wolf'), { paid: true });
+        ok('wild speed: a dire wolf runs 50, and doesn’t fly (not on his boots either)', sktSpeedNow(me()).ft === 50 && sktSpeedNow(me(), 'fly').ft === 0 && B._tokenSpeed(tk) === 50,
+          JSON.stringify([sktSpeedNow(me()).ft, sktSpeedNow(me(), 'fly').ft, B._tokenSpeed(tk)]));
+        me().exhaustion = 1;
+        ok('wild speed: exhaustion still takes its 5 ft (2024): 45', sktSpeedNow(me()).ft === 45 && B._tokenSpeed(tk) === 45, String(sktSpeedNow(me()).ft));
+        me().exhaustion = 0;
+        P._applyWildShape(i, f('Giant Eagle'), { paid: true });
+        ok('wild speed: a giant eagle walks 10 and flies 80 — the map lets it fly', sktSpeedNow(me()).ft === 10 && sktSpeedNow(me(), 'fly').ft === 80 && B._tokenSpeed(tk) === 80,
+          JSON.stringify([sktSpeedNow(me()).ft, sktSpeedNow(me(), 'fly').ft, B._tokenSpeed(tk)]));
+        openCharSheet('r828'); await sleep(250);
+        const box = [...document.querySelectorAll('#cs-root .cs-box')].find(b => /^Speed/.test(b.textContent));
+        ok('wild speed: the sheet’s Speed, and its modes', !!box && box.textContent === 'Speed10 ft' && box.title === 'The Giant Eagle’s · Walk 10 ft, Fly 80 ft', box && box.textContent + ' / ' + box.title);
+        try { csClose(); } catch(e){}
+        // A stat block that writes its speed as text.
+        _5eData.push({ cat: 'monster', name: 'Beast r828', _slug: 'beast-r828', _source: 'R828', _raw: { name: 'Beast r828', size: 'Medium', speed: '40 ft., swim 30 ft.', strength: 12, dexterity: 12, constitution: 12 } });
+        P._applyWildShape(i, _5eData[_5eData.length - 1], { paid: true });
+        ok('wild speed: “40 ft., swim 30 ft.” read too', sktSpeedNow(me()).ft === 40 && sktSpeedNow(me(), 'swim').ft === 30 && sktSpeedNow(me(), 'fly').ft === 0,
+          JSON.stringify(sktWildStats(me()) && sktWildStats(me()).speeds));
+        me().wildshape = null; save();
+        ok('wild speed: back to his own 30', sktSpeedNow(me()).ft === 30 && B._tokenSpeed(tk) === 30);
+      } catch(e){ ok('wild speed: round 828 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        try { csClose(); } catch(e){}
+        _5eData.length = f0.data;
+        state.party = JSON.parse(f0.party); save();
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

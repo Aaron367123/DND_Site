@@ -1372,7 +1372,7 @@ function sktFindMonster(slug, source){
 // Constitution in place of the character's — their own Intelligence, Wisdom
 // and Charisma, and their own save and skill proficiencies, kept; where the
 // stat block's bonus is higher (a wolf's Stealth +4), that one is used.
-// → null out of Wild Shape, else { name, ab, size, save(k, own), skill(k, own),
+// → null out of Wild Shape, else { name, ab, size, speeds, save(k, own), skill(k, own),
 // init(own) }: own is the value the sheet would use, on the character's scores.
 function sktWildStats(pc){
   const ws = pc && pc.wildshape; if (!ws || !ws.name) return null;
@@ -1391,7 +1391,13 @@ function sktWildStats(pc){
   const key = k => String(k).replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase();
   // (its size too: a dire wolf is Large — its token, a grapple, a shove)
   const size = Array.isArray(raw.size) ? raw.size[0] : raw.size;
-  return { name: ws.name, ab, size: size ? String(size) : '',
+  // and its speeds: a dire wolf runs 50 ft, a giant eagle flies 80 — only those
+  // ({ walk: 50 }; a wolf has no fly)
+  const speeds = {}, sp = raw.speed;
+  if (sp && typeof sp === 'object') Object.keys(sp).forEach(k => { const v = parseInt(typeof sp[k] === 'object' && sp[k] ? sp[k].number : sp[k], 10); if (v >= 0 && /^(walk|fly|swim|climb|burrow)$/.test(k)) speeds[k] = v; });
+  else if (sp != null){ const t = String(sp), w = /^\s*(\d+)/.exec(t); if (w) speeds.walk = +w[1]; t.replace(/\b(fly|swim|climb|burrow)\s+(\d+)/gi, (m, k, v) => { speeds[k.toLowerCase()] = +v; return m; }); }
+  if (speeds.walk == null) speeds.walk = 0;
+  return { name: ws.name, ab, size: size ? String(size) : '', speeds,
     save: (k, v) => best((+v || 0) + (shift[k] || 0), 'Saving Throw: ' + String(k).toUpperCase()),
     skill: (k, v) => { k = key(k); return SK[k] ? best((+v || 0) + (shift[SKAB[k]] || 0), 'Skill: ' + SK[k]) : (+v || 0); },
     init: v => (+v || 0) + (shift.dex || 0) };
@@ -3387,7 +3393,10 @@ function sktHdRestWords(chars){
 const SKT_SPEED_ZERO = ['grappled', 'restrained', 'paralyzed', 'petrified', 'unconscious'];
 function sktSpeedNow(pc, mode){
   if (!pc) return { ft: 0, base: 0, why: '' };
-  const base = mode && mode !== 'walk' && pc.speeds && pc.speeds[mode] != null ? +pc.speeds[mode] : (pc.spd ?? 30);
+  // In Wild Shape, the beast's: a dire wolf's 50 ft, and no flying unless it flies.
+  const W = typeof sktWildStats === 'function' ? sktWildStats(pc) : null;
+  const base = W ? (mode && mode !== 'walk' ? +W.speeds[mode] || 0 : W.speeds.walk)
+    : mode && mode !== 'walk' && pc.speeds && pc.speeds[mode] != null ? +pc.speeds[mode] : (pc.spd ?? 30);
   const ed = (pc.build && pc.build.edition) || pc.rules || '2024', exh0 = +pc.exhaustion || 0;
   const co = (typeof state !== 'undefined' && state.combatants || []).find(x => x && x.id === pc.id);
   const conds = [...new Set([...(pc.conditions || []), ...((co && co.conditions) || [])])].map(c => String(c).toLowerCase());

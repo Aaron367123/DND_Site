@@ -439,10 +439,11 @@ function csTop(pc){
     + ' <button class="btn primary" data-cs="concsave">Roll it</button><button class="btn" data-cs="concok" title="Made the save at the table">Kept it</button><button class="btn" data-cs="dropconc">Drop it</button></div>';
   h += '<div class="cs-boxes">' + box('AC', pc.ac ?? '—', null, sh.acDetail || sh.acSource || '')
     + (CS.play ? '' : box('Initiative' + csAdvMark(pc, 'init'), csSigned(csInitOf(pc)), 'init'))
-    + (() => { const mode = pc.speeds && pc.speeds[pc.speedShow] != null ? pc.speedShow : 'walk';
-        const all = pc.speeds ? Object.keys(CS_MOVES).filter(k => pc.speeds[k] != null).map(k => CS_MOVES[k] + ' ' + csSpeed(pc, k) + ' ft').join(', ') : '';
+    + (() => { const W = typeof sktWildStats === 'function' ? sktWildStats(pc) : null, sp = W ? W.speeds : pc.speeds;   // (in Wild Shape, the beast's)
+        const mode = sp && sp[pc.speedShow] != null ? pc.speedShow : 'walk';
+        const all = sp ? Object.keys(CS_MOVES).filter(k => sp[k] != null).map(k => CS_MOVES[k] + ' ' + csSpeed(pc, k) + ' ft').join(', ') : '';
         return box(mode === 'walk' ? 'Speed' : CS_MOVES[mode], csSpeed(pc, mode) + ' ft', null,
-          [all.includes(',') ? all : '', sktSpeedNow(pc).why ? sktSpeedNow(pc).why + ': ' + (pc.spd ?? 30) + ' ft walking normally' : ''].filter(Boolean).join(' · ')); })()
+          [W ? 'The ' + W.name + '’s' : '', all.includes(',') ? all : '', sktSpeedNow(pc).why ? sktSpeedNow(pc).why + ': ' + (W ? W.speeds.walk : pc.spd ?? 30) + ' ft walking normally' : ''].filter(Boolean).join(' · ')); })()
     + (CS.play ? '' : box('Proficiency', csSigned(sh.profBonus || 2)))
     + csInspHtml(pc, ro) + '</div>';
   h += csStatesHtml(pc);

@@ -4136,7 +4136,9 @@ registerPanel('battlemap',{
     const pc = (state.party || []).find(p => p && (p.id === t.cid || (t.isPC && p.name === t.label)));
     // As it stands: a grappled or exhausted character's, which can be 0.
     if (pc){
-      const v = +(pc.speeds && pc.speeds.walk) || +pc.spd, fly = +(pc.speeds && pc.speeds.fly) || 0;
+      // (in Wild Shape, the beast's: a dire wolf runs 50, a giant eagle flies 80)
+      const W = typeof sktWildStats === 'function' ? sktWildStats(pc) : null;
+      const v = W ? +W.speeds.walk || 0 : +(pc.speeds && pc.speeds.walk) || +pc.spd, fly = W ? +W.speeds.fly || 0 : +(pc.speeds && pc.speeds.fly) || 0;
       if (!(v > 0) && !(fly > 0)) return null;
       const walkNow = v > 0 ? (typeof sktSpeedNow === 'function' ? sktSpeedNow(Object.assign({}, pc, { spd: v })).ft : v) : 0;
       const flyNow = fly > 0 ? (typeof sktSpeedNow === 'function' ? sktSpeedNow(pc, 'fly').ft : fly) : 0;
