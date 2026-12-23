@@ -10162,6 +10162,29 @@ function sktReconcileTokens(tokens, combatants, cols, rows, cs, centre, opts){
     added++;
   });
 
+  // Wild Shape: a character's token takes the beast's space (a dire wolf is
+  // Large, twice a Medium character across) — in a fight or out of one — and
+  // gives it back when the form ends. Measured against the party's tokens on
+  // this map (the middle of the other characters' sizes): on a book map with a
+  // finer grid the characters stand at ¾ of a square, so the wolf is 1½. Its
+  // own size waits on the token meanwhile, so one the DM set by hand comes
+  // back too; resized by hand during the form, it stays as set.
+  const ownSize = o => o.sizeOwn != null ? +o.sizeOwn : +o.size || 1;
+  tokens.forEach(t => {
+    if (!t || !t.isPC) return;
+    const p = (typeof state !== 'undefined' && state.party || []).find(x => x && ((t.cid != null && x.id === t.cid) || sktNormName(x.name) === sktNormName(t.label)));
+    const W = p && typeof sktWildStats === 'function' ? sktWildStats(p) : null;
+    let want = null;
+    if (W && W.size){
+      const mates = tokens.filter(o => o && o !== t && o.isPC && o.x != null).map(ownSize).sort((x, y) => x - y);
+      const ref = mates.length ? mates[(mates.length - 1) >> 1] : ownSize(t);
+      want = ref * sktTokenCellsForSize(W.size);
+    }
+    if (want != null){
+      if (t.wsSize !== want){ if (t.sizeOwn == null) t.sizeOwn = t.size || 1; t.size = want; t.wsSize = want; renamed++; }
+    } else if (t.sizeOwn != null){ t.size = t.sizeOwn; delete t.sizeOwn; delete t.wsSize; renamed++; }
+  });
+
   return { added, removed, renamed };
 }
 
@@ -10173,7 +10196,9 @@ function _sktRosterSig(){
   if (typeof state === 'undefined' || !Array.isArray(state.combatants)) return '';
   return state.combatants
     .map(c => sktNormName(c.name) + ((c.dead || (c.hp || 0) <= 0) ? '†' : '') + ((c.conditions || []).length ? '[' + c.conditions.join(',') + ']' : ''))
-    .join('|');
+    .join('|')
+    // (a character's Wild Shape resizes their token)
+    + (state.party || []).filter(p => p && p.wildshape && p.wildshape.name).map(p => '|ws:' + p.id + ':' + p.wildshape.name).join('');
 }
 let _sktLastRosterSig = null;
 

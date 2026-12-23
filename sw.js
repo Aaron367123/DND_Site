@@ -34,7 +34,7 @@
  */
 'use strict';
 
-const BUILD = '001d1aa200';
+const BUILD = '65605bd42d';
 const PRECACHE = [
   'skt-workspace.html',
   'styles/main.css?v=5466fadcdd',
@@ -46,7 +46,7 @@ const PRECACHE = [
   'js/generated/token-index.js?v=2840810fc7',
   'js/generated/species-portraits.js?v=56581792b0',
   'js/core/campaign.js?v=171a617f55',
-  'js/core/utils.js?v=6af29937ea',
+  'js/core/utils.js?v=6fc589cd09',
   'js/ui/dice-fx.js?v=2302444723',
   'js/core/state.js?v=26c63377b4',
   'js/core/undo.js?v=4f85ceee9b',
@@ -70,7 +70,7 @@ const PRECACHE = [
   'js/panels/quests.js?v=58072eeac9',
   'js/panels/factions.js?v=2e8f37a553',
   'js/panels/homebrew.js?v=20e00336d0',
-  'js/panels/battlemap.js?v=39df80e4a9',
+  'js/panels/battlemap.js?v=aa7cbb856d',
   'js/panels/npc-library.js?v=3080576d3c',
   'js/panels/bestiary.js?v=da542163a4',
   'js/panels/content-panel.js?v=bc984f8676',

@@ -1372,7 +1372,7 @@ function sktFindMonster(slug, source){
 // Constitution in place of the character's — their own Intelligence, Wisdom
 // and Charisma, and their own save and skill proficiencies, kept; where the
 // stat block's bonus is higher (a wolf's Stealth +4), that one is used.
-// → null out of Wild Shape, else { name, ab, save(k, own), skill(k, own),
+// → null out of Wild Shape, else { name, ab, size, save(k, own), skill(k, own),
 // init(own) }: own is the value the sheet would use, on the character's scores.
 function sktWildStats(pc){
   const ws = pc && pc.wildshape; if (!ws || !ws.name) return null;
@@ -1389,7 +1389,9 @@ function sktWildStats(pc){
   const block = n => { const x = (raw.proficiencies || []).find(q => q && q.proficiency && q.proficiency.name === n); return x ? +x.value || 0 : null; };
   const best = (v, n) => { const b = block(n); return b != null && b > v ? b : v; };
   const key = k => String(k).replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase();
-  return { name: ws.name, ab,
+  // (its size too: a dire wolf is Large — its token, a grapple, a shove)
+  const size = Array.isArray(raw.size) ? raw.size[0] : raw.size;
+  return { name: ws.name, ab, size: size ? String(size) : '',
     save: (k, v) => best((+v || 0) + (shift[k] || 0), 'Saving Throw: ' + String(k).toUpperCase()),
     skill: (k, v) => { k = key(k); return SK[k] ? best((+v || 0) + (shift[SKAB[k]] || 0), 'Skill: ' + SK[k]) : (+v || 0); },
     init: v => (+v || 0) + (shift.dex || 0) };
@@ -4193,7 +4195,10 @@ function sktHeldBy(c){
 // Size, 0 (Tiny) … 5 (Gargantuan). A character's from its sheet, else Medium.
 function sktSizeRank(c){
   let s = c && c.size;
-  if (c && c.isPC){ const p = (state.party || []).find(x => x && x.id === c.id); s = (p && p.sheet && p.sheet.size) || s || 'medium'; }
+  if (c && c.isPC){
+    const p = (state.party || []).find(x => x && x.id === c.id), W = p && typeof sktWildStats === 'function' ? sktWildStats(p) : null;
+    s = (W && W.size) || (p && p.sheet && p.sheet.size) || s || 'medium';
+  }
   else if (!s && typeof _sktCombatantSize === 'function') s = _sktCombatantSize(c);
   const k = String(s || 'medium').trim().toLowerCase().split(/[\s,/]+/)[0];
   const r = { tiny: 0, t: 0, small: 1, s: 1, medium: 2, m: 2, large: 3, l: 3, huge: 4, h: 4, gargantuan: 5, g: 5 }[k];

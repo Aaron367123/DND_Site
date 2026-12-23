@@ -37487,6 +37487,60 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         if (typeof sktQuestsChanged === 'function') sktQuestsChanged();
       }
     }
+    // -- Round 827: Wild Shape on the battle map — Namroc as a Dire Wolf kept his character's token, though a Large beast takes twice the space. His token takes the beast's, measured against the party's tokens on the map (on the campaign's book map they stand at ¾ of a square: the wolf at 1½), in a fight or out of one; his own size comes back when the form ends; a grapple counts him Large.
+    if (!PLAYER){
+      const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, party: JSON.stringify(state.party), map: localStorage.getItem('skt-battlemap-v1'), open: !!(panelDefs.battlemap && panelDefs.battlemap._body) };
+      const B = panelDefs.battlemap, P = panelDefs.party;
+      try {
+        state.combatants = []; state.activeCombatantId = null;   // (out of a fight: the tracker places no tokens of its own)
+        state.party.push({ id: 'r827', name: 'Druid r827', cls: 'Druid', level: 5, hp: 40, hpMax: 40, ac: 13, abilities: { str: 10, dex: 12, con: 16, int: 13, wis: 18, cha: 8 }, sheet: { size: 'Medium' }, resources: [], rules: '2014' });
+        state.party.push({ id: 'r827b', name: 'Mate r827', cls: 'Fighter', level: 5, hp: 40, hpMax: 40, ac: 13, abilities: {}, sheet: {}, resources: [] });
+        save();
+        const i = state.party.findIndex(p => p.id === 'r827');
+        const wolf = _5eData.find(r => r.cat === 'monster' && r.name === 'Dire Wolf' && r._source === 'MM');
+        // The map closed: the stored map is what changes.
+        if (typeof closePanel === 'function' && B._body) closePanel('battlemap');
+        await sleep(100);
+        const map = JSON.parse(localStorage.getItem('skt-battlemap-v1') || '{}');
+        map.tokens = (map.tokens || []).filter(t => !/r827/.test(t.label)).concat([
+          { id: 'tk827', label: 'Druid r827', isPC: true, x: 100, y: 100, size: 0.5 },
+          { id: 'tk827b', label: 'Mate r827', isPC: true, x: 200, y: 100, size: 0.75 }]);
+        // (only these two characters on it: the party's yardstick is the mate's ¾)
+        map.tokens = map.tokens.filter(t => !t.isPC || /r827/.test(t.label));
+        localStorage.setItem('skt-battlemap-v1', JSON.stringify(map));
+        const tok = () => ((JSON.parse(localStorage.getItem('skt-battlemap-v1') || '{}').tokens) || []).find(t => t.id === 'tk827');
+        P._applyWildShape(i, wolf, { paid: true }); await sleep(60);
+        ok('wild token: a Dire Wolf is twice the party’s ¾ (1½), his own ½ kept on the token', !!tok() && tok().size === 1.5 && tok().sizeOwn === 0.5, JSON.stringify(tok()));
+        ok('wild token: a grapple counts him Large', sktSizeRank({ isPC: true, id: 'r827' }) === 3, String(sktSizeRank({ isPC: true, id: 'r827' })));
+        // Straight into another form (a cat, Tiny): still measured from the party, his own ½ still kept.
+        P._applyWildShape(i, _5eData.find(r => r.cat === 'monster' && r.name === 'Cat' && r._source === 'MM'), { paid: true }); await sleep(60);
+        ok('wild token: a cat next — half a square of the party’s ¾, his own ½ still kept', tok().size === 0.375 && tok().sizeOwn === 0.5, JSON.stringify(tok()));
+        // Resized by hand during the form: it stays.
+        { const m = JSON.parse(localStorage.getItem('skt-battlemap-v1')); m.tokens.find(t => t.id === 'tk827').size = 1.25; localStorage.setItem('skt-battlemap-v1', JSON.stringify(m)); }
+        sktEnsureCombatTokens(true);
+        ok('wild token: a size the DM sets during the form stays', tok().size === 1.25, String(tok().size));
+        state.party[i].wildshape = null; save(); await sleep(60);
+        ok('wild token: back in his own form, his own ½', tok().size === 0.5 && tok().sizeOwn == null && tok().wsSize == null && sktSizeRank({ isPC: true, id: 'r827' }) === 2, JSON.stringify(tok()));
+        // The map open: its tokens on screen.
+        openPanel('battlemap'); await sleep(400);
+        P._applyWildShape(i, wolf, { paid: true }); await sleep(100);
+        const live = () => B._tokens.find(t => t.id === 'tk827');
+        ok('wild token: on the open map too', !!live() && live().size === 1.5, JSON.stringify(live()));
+        state.party[i].wildshape = null; save(); await sleep(100);
+        ok('wild token: …and back', live().size === 0.5, String(live().size));
+        // Alone on the map: against his own token.
+        B._tokens = B._tokens.filter(t => t.id !== 'tk827b'); B._saveMap();
+        P._applyWildShape(i, wolf, { paid: true }); await sleep(100);
+        ok('wild token: with no other character on the map, twice his own (1)', live().size === 1, String(live().size));
+        state.party[i].wildshape = null; save(); await sleep(60);
+      } catch(e){ ok('wild token: round 827 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        state.party = JSON.parse(f0.party); state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; save();
+        if (f0.map == null) localStorage.removeItem('skt-battlemap-v1'); else localStorage.setItem('skt-battlemap-v1', f0.map);
+        try { if (B._body) B.applyMapState(JSON.parse(f0.map || '{}')); } catch(e){}
+        if (!f0.open && typeof closePanel === 'function' && B._body) closePanel('battlemap');
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
