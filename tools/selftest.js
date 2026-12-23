@@ -35526,7 +35526,9 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('fog: Esc is Done', !B._fogTool && !bar() && B._fog.size === B._cols * B._rows, B._fogTool);
         click('toggle-settings'); await sleep(150);
         const tiles = [...B._body.querySelectorAll('.bm-settings .bm-set-tile-label')].map(x => x.textContent);
-        ok('fog: ⚙ says Reveal all and Hide all too (were Clear and Fill)', tiles.includes('Reveal all') && tiles.includes('Hide all') && !tiles.includes('Clear') && !tiles.includes('Fill'), JSON.stringify(tiles));
+        // (Round 834: Reveal all and Hide all are the fog bar's alone now — the
+        // drawer had a second set. Neither says the old Clear and Fill.)
+        ok('fog: ⚙ doesn’t repeat the fog bar’s Reveal all / Hide all (nor the old Clear and Fill)', !tiles.includes('Reveal all') && !tiles.includes('Hide all') && !tiles.includes('Clear') && !tiles.includes('Fill') && tiles.includes('Free'), JSON.stringify(tiles));
         click('toggle-settings'); await sleep(80);
         w.style.width = w0.w; w.style.height = w0.h;
       } catch(e){ ok('fog: round 763 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
