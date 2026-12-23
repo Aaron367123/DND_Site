@@ -76,6 +76,14 @@
   // ══════════════════════════════════════════════════════════ DM / desktop
   if (MODE === 'dm'){
 
+    // A monster added to a fight under way rolls its initiative and takes a
+    // random place in the order (round 824). The rounds written before that
+    // add one to the fixture's fight and walk the turns from where it stands,
+    // so it goes at the end, unrolled, as they expect; round 824 (and any
+    // round about joining) sets window.__sktJoinRolls to see the real thing.
+    { const C = panelDefs.combat, add = C.addMonster;
+      C.addMonster = function(m, o){ return add.call(this, m, window.__sktJoinRolls ? o : Object.assign({}, o, { noJoin: true })); }; }
+
     // 0. Preconditions. Every check below is only as good as the data it runs
     // against, and several of them pass for free when that data is missing.
     // The spell-slot check read "6 checked" one morning and "0 checked" that
@@ -4826,7 +4834,9 @@
         const m = _5eLoaded && _5eData.find(d => d.cat === 'monster' && d.name === 'Adult Red Dragon');
         ok('combat: a dragon to test with', !!m);
         if (m){
-          C.addMonster(m); await sleep(80);
+          // (added before the fight: a monster joining one under way rolls its
+          // initiative and takes a random place in the order)
+          { const act = state.activeCombatantId; state.activeCombatantId = null; C.addMonster(m); state.activeCombatantId = act; } await sleep(80);
           const did = state.combatants.find(c => c.baseName === 'Adult Red Dragon').id;
           const D = () => state.combatants.find(c => c.id === did);
           ok('combat: legendary resistance is read off the stat block (3/day)', D().lrMax === 3 && D().lrUsed === 0);
@@ -37338,6 +37348,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       const f0 = { combatants: JSON.stringify(state.combatants), active: state.activeCombatantId, round: state.combatRound, grp: state.settings.combatGroupSimilar };
       const C = panelDefs.combat, realD = sktD;
       try {
+        window.__sktJoinRolls = true;
         const find = (n, src) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === src);
         state.combatants = []; state.activeCombatantId = null; state.settings.combatGroupSimilar = true;
         C._addPartyToCombat(0); C._addPartyToCombat(1);
@@ -37376,7 +37387,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         try { sktD = () => 10; C.addMonster(find('Orc', 'MM')); } finally { sktD = realD; window.showToast = st; }
         ok('join init: the toast says its number', /^Added Orc — initiative 11$/.test(t0), t0);
       } catch(e){ ok('join init: round 824 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
-      finally { sktD = realD; state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; state.settings.combatGroupSimilar = f0.grp; save(); try { C._render(); } catch(e){} }
+      finally { window.__sktJoinRolls = false; sktD = realD; state.combatants = JSON.parse(f0.combatants); state.activeCombatantId = f0.active; state.combatRound = f0.round; state.settings.combatGroupSimilar = f0.grp; save(); try { C._render(); } catch(e){} }
     }
     // -- Round 825: Wild Shape takes the beast's Strength, Dexterity and Constitution (both editions) — Namroc as a Dire Wolf rolled his STR save, Athletics and Stealth on his own STR 10 / DEX 12. Now: the wolf's scores; his proficiencies kept, on them; the stat block's bonus where higher (Stealth +4); his own INT, WIS and CHA. The sheet, its rolls, the phone's saves and checks, the tracker's saves and the turn view's skills all agree.
     if (!PLAYER){
