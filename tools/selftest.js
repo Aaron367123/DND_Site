@@ -38057,6 +38057,25 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('words: round 842 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.combatants = JSON.parse(f0.c); state.activeCombatantId = f0.a; state.combatRound = f0.r; save(); C._render(); P._render(); }
     }
+    // -- Round 843: on a laptop the Turn View opens beside the Combat Tracker. At 1280×800 there was no spot clear of both the tracker and the party panel, so it landed on the tracker's cards — their Temp, the order, under it. Now, when it would cover the tracker and there's room (720 px) to its right, it opens there, narrower; on a wide screen it's placed as before.
+    if (!PLAYER && typeof _wmPlaceWindow === 'function' && typeof DEFAULT_LAYOUT !== 'undefined'){
+      const keep = JSON.stringify({ c: layout.combat, p: layout.party, t: layout.turnview });
+      const ws = document.getElementById('workspace'), w0 = ws.style.width;
+      try {
+        const z = (typeof getZoom === 'function' ? getZoom() : 1) || 1;
+        layout.combat = Object.assign({}, layout.combat, { open: true, minimized: false, x: 16, y: 16, w: 320, h: 560 });
+        layout.party = Object.assign({}, layout.party, { open: true, minimized: false, x: 354, y: 16, w: 720, h: 500 });
+        const place = W => { ws.style.width = (W * z) + 'px'; layout.turnview = Object.assign({}, layout.turnview, { open: false, x: DEFAULT_LAYOUT.turnview.x, y: DEFAULT_LAYOUT.turnview.y, w: 960, h: 660 }); _wmPlaceWindow('turnview'); return Object.assign({}, layout.turnview); };
+        const t = place(1236);
+        const cr = layout.combat.x + layout.combat.w;
+        ok('turn view, laptop: beside the combat tracker, not on it', t.x >= cr && t.x + t.w <= 1236 && t.w >= 720, JSON.stringify([t.x, t.y, t.w, cr]));
+        const t2 = place(1396);
+        ok('turn view, wide: clear of the tracker at its full width', (t2.x >= cr || t2.y >= layout.combat.y + layout.combat.h) && t2.w === 960, JSON.stringify([t2.x, t2.y, t2.w]));
+        const t3 = place(1000);
+        ok('turn view, too narrow for 720 beside it: left where the search put it, its width kept', t3.w === 960 || t3.x < cr, JSON.stringify([t3.x, t3.w]));
+      } catch(e){ ok('placing: round 843 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { ws.style.width = w0; const k = JSON.parse(keep); layout.combat = k.c; layout.party = k.p; layout.turnview = k.t; }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

@@ -136,6 +136,16 @@ function _wmPlaceWindow(id){
   }
   l.x = Math.max(0, Math.min(best[0], Math.max(0, maxW - l.w)));
   l.y = Math.max(0, Math.min(best[1], Math.max(0, maxH - l.h)));
+  // The Turn View is run beside the Combat Tracker — its cards' Damage /
+  // Heal / Temp, the order. On a laptop there was no spot clear of both the
+  // tracker and the party panel, and it landed on the tracker's cards. Beside
+  // the tracker, narrower to fit, when that leaves it room to work (720 px).
+  const ct = layout.combat;
+  if (id === 'turnview' && ct && ct.open && !ct.minimized){
+    const hits = l.x < ct.x + ct.w && l.x + l.w > ct.x && l.y < ct.y + ct.h && l.y + l.h > ct.y;
+    const x = ct.x + ct.w + 8, room = maxW - x - 8;
+    if (hits && room >= 720){ l.x = x; l.y = Math.max(0, Math.min(ct.y, maxH - l.h)); l.w = Math.min(l.w, room); }
+  }
 }
 
 // A panel that lives inside another window (SKT_PANEL_HOST in data.js):
