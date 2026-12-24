@@ -37975,7 +37975,10 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         openPanel('npclib'); await sleep(250);
         const nb = panelDefs.npclib._body;
         const gen = () => nb.querySelector('#npclib-gen'), add = nb.querySelector('#npclib-add');
-        ok('npc library: the dice says "Roll", the + says "+New"', gen() && gen().textContent.trim() === 'Roll' && add && add.textContent.trim() === '+New', [gen() && gen().textContent, add && add.textContent]);
+        // (an earlier round may have left the generator open: start from the list)
+        if (panelDefs.npclib._gen){ gen().click(); await sleep(150); }
+        const add2 = nb.querySelector('#npclib-add');
+        ok('npc library: the dice says "Roll", the + says "+New"', gen() && gen().textContent.trim() === 'Roll' && add2 && add2.textContent.trim() === '+New', [gen() && gen().textContent, add2 && add2.textContent]);
         gen().click(); await sleep(150);
         ok('npc library: …and while rolling, "Back"', gen() && gen().textContent.trim() === 'Back', gen() && gen().textContent);
         gen().click(); await sleep(150);
