@@ -38135,16 +38135,12 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('touch: the open note’s and the folders’ rename / delete show', /\.notes-tree-row\.notes-file\.selected \.notes-tree-actions[^{]*\.notes-folder \.notes-tree-actions\s*\{\s*display:\s*flex/.test(all), all.slice(0, 160));
         ok('touch: the active group tab’s edit shows', /\.loot-view-tab\.tabgroup\.active \.loot-tab-edit\s*\{\s*display:\s*inline-flex/.test(all));
         ok('touch: a bestiary folder’s ⋯ shows', /\.bestiary-folder-head \.folder-menu\s*\{\s*opacity:\s*0\.85/.test(all));
-        // …and on a mouse, still with the pointer only.
-        openPanel('notes'); await sleep(250);
-        const N = panelDefs.notes, N0 = localStorage.getItem('skt-notes-v2'), v0 = N._view;
-        localStorage.setItem('skt-notes-v2', JSON.stringify({ items: [{ id: 'r846f', type: 'folder', name: 'R846', parent: null, expanded: true }, { id: 'r846n', type: 'file', name: 'R846 note', parent: 'r846f', content: 'x' }], selectedId: 'r846n' }));
-        N._data = null; N.mount(N._body); N._view = 'local'; N._render(); await sleep(150);
-        const a = N._body.querySelector('.notes-tree-row.notes-file.selected .notes-tree-actions');
-        // (the full suite's mouse may rest where the row is drawn: hovered, it shows — as it should)
-        ok('mouse: a note’s actions still wait for the pointer', a && (getComputedStyle(a).display === 'none' || a.closest('.notes-tree-row').matches(':hover')), a && getComputedStyle(a).display);
-        if (N0 != null) localStorage.setItem('skt-notes-v2', N0); else localStorage.removeItem('skt-notes-v2');
-        N._data = null; N.mount(N._body); N._view = v0; N._render(); closePanel('notes');
+        // …and on a mouse, still with the pointer only: outside the touch rule
+        // nothing shows a note's actions but :hover. (Read from the sheets: the
+        // Notes panel's own state varies over the full suite.)
+        const showers = []; const walk = (list, inTouch) => { for (const r of list){ if (r.cssRules && r.media){ walk(r.cssRules, inTouch || /hover:\s*none/.test(r.media.mediaText)); continue; } if (!inTouch && r.selectorText && /notes-tree-actions\s*(?:,|$)/.test(r.selectorText) && r.style && r.style.display && r.style.display !== 'none' && !/\.pa-mount/.test(r.selectorText)) showers.push(r.selectorText); } };
+        for (const sh of document.styleSheets){ try { walk(sh.cssRules, false); } catch(e){} }
+        ok('mouse: a note’s actions still wait for the pointer', showers.length > 0 && showers.every(sel => sel.split(',').every(x => /:hover/.test(x))), JSON.stringify(showers));
       } catch(e){ ok('touch: round 846 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
     }
     // -- Class features: represented, not just text ------------------------
