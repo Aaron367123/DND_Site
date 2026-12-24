@@ -38141,7 +38141,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         localStorage.setItem('skt-notes-v2', JSON.stringify({ items: [{ id: 'r846f', type: 'folder', name: 'R846', parent: null, expanded: true }, { id: 'r846n', type: 'file', name: 'R846 note', parent: 'r846f', content: 'x' }], selectedId: 'r846n' }));
         N._data = null; N.mount(N._body); N._view = 'local'; N._render(); await sleep(150);
         const a = N._body.querySelector('.notes-tree-row.notes-file.selected .notes-tree-actions');
-        ok('mouse: a note’s actions still wait for the pointer', a && getComputedStyle(a).display === 'none');
+        // (the full suite's mouse may rest where the row is drawn: hovered, it shows — as it should)
+        ok('mouse: a note’s actions still wait for the pointer', a && (getComputedStyle(a).display === 'none' || a.closest('.notes-tree-row').matches(':hover')), a && getComputedStyle(a).display);
         if (N0 != null) localStorage.setItem('skt-notes-v2', N0); else localStorage.removeItem('skt-notes-v2');
         N._data = null; N.mount(N._body); N._view = v0; N._render(); closePanel('notes');
       } catch(e){ ok('touch: round 846 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
