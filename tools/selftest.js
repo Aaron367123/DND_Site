@@ -38019,6 +38019,44 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('versatile: round 841 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { try { csClose(); } catch(e){} state.party = JSON.parse(f0); save(); }
     }
+    // -- Round 842: the party cards and an empty combat tracker in words. A party card's "− 5 +" read as a number stepper, as the combat card's did: "Damage 5 Heal" (the symbols when compact). Its "+ ⚔" / "⚔ In" is "+ Fight" / "In fight". The combat tracker before a fight was a bare ▶ and a phone icon at its first width (the words went below 340 px): "▶ Start" and "Ask" — only a full row of five drops its words.
+    if (!PLAYER){
+      const f0 = { c: JSON.stringify(state.combatants), a: state.activeCombatantId, r: state.combatRound };
+      const C = panelDefs.combat, P = panelDefs.party;
+      try {
+        state.combatants = []; state.activeCombatantId = null; save();
+        openPanel('party'); await sleep(200); P._render(); await sleep(80);
+        const card = () => P._body.querySelector('[data-cidx="0"]');
+        const dmg = card().querySelector('[data-act="hp-damage"]'), heal = card().querySelector('[data-act="hp-heal"]');
+        const vis = el => el && getComputedStyle(el).display !== 'none';
+        ok('party card: "Damage" and "Heal", not − and +', dmg && heal && vis(dmg.querySelector('.hp-dmg-word')) && !vis(dmg.querySelector('.hp-dmg-sym')) && dmg.innerText.trim() === 'Damage' && heal.innerText.trim() === 'Heal', [dmg && dmg.innerText, heal && heal.innerText]);
+        const grid = P._body.querySelector('.party-grid'); const wasC = grid.classList.contains('compact');
+        grid.classList.add('compact'); await sleep(30);
+        ok('party card: compact, the symbols', dmg.innerText.trim() === '−' && heal.innerText.trim() === '+', [dmg.innerText, heal.innerText]);
+        if (!wasC) grid.classList.remove('compact');
+        const fb = () => card().querySelector('[data-act="toggle-combat"]');
+        ok('party card: "+ Fight" (was + ⚔)', fb() && fb().textContent.trim() === '+ Fight', fb() && fb().textContent);
+        fb().click(); await sleep(150); P._render(); await sleep(60);
+        ok('party card: in it, "In fight"', fb() && fb().textContent.trim() === 'In fight', fb() && fb().textContent);
+        // Every card in the fight, and every header still inside its card (Namroc's, with "1 to choose", pushed its ⋯ out).
+        for (let i = 0; i < state.party.length; i++){ const b = P._body.querySelector('[data-cidx="' + i + '"] [data-act="toggle-combat"]'); if (b && !b.classList.contains('in-combat')){ b.click(); await sleep(60); } }
+        P._render(); await sleep(80);
+        const over = [...P._body.querySelectorAll('.char-card')].map(cd => { const r = cd.getBoundingClientRect(); return Math.max(...[...cd.querySelectorAll('.char-header *')].map(x => x.getBoundingClientRect().right)) - r.right; }).filter(d => d > 1);
+        ok('party card: in the fight, every header fits its card', over.length === 0, JSON.stringify(over));
+        state.combatants = []; state.activeCombatantId = null; save();
+        openPanel('combat'); await sleep(200);
+        const w = C._body.closest('.window'), w0 = { w: w.style.width };
+        w.style.width = '320px'; C._render(); await sleep(120);
+        const start = C._body.querySelector('[data-act="next"]'), ask = C._body.querySelector('[data-act="ask-init"]');
+        ok('combat, before a fight, narrow: "▶ Start" and "Ask" say so', start && /Start/.test(start.innerText) && (!ask || /Ask/.test(ask.innerText)), [start && start.innerText, ask && ask.innerText]);
+        // In a fight the full row still drops its words when narrow.
+        panelDefs.combat.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Goblin'), { noJoin: true }); await sleep(60); C._render(); await sleep(120);
+        const ini = C._body.querySelector('[data-act="roll-init"]');
+        ok('combat, in a fight, narrow: the full row is icons', ini && !/Initiative/.test(ini.innerText) && !/Start/.test(C._body.querySelector('[data-act="next"]').innerText), ini && ini.innerText);
+        w.style.width = w0.w;
+      } catch(e){ ok('words: round 842 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.combatants = JSON.parse(f0.c); state.activeCombatantId = f0.a; state.combatRound = f0.r; save(); C._render(); P._render(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

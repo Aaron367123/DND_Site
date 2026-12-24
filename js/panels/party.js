@@ -387,7 +387,8 @@ registerPanel('party',{
         +(!((c.level || 1) < 20 && +c.levelTo > (c.level || 1)) ? this._todoChip(c) : '')
         +'<button class="char-sheet-btn" data-act="open-sheet" data-idx="'+i+'" title="Open the full character sheet">Sheet</button>'
         +'<button class="char-combat-btn'+(inCombat?' in-combat':'')+'" data-act="toggle-combat" data-idx="'+i+'" title="'+(inCombat?'Remove from combat':'Add to combat')+'">'
-          +(inCombat?'⚔ In':'+ ⚔')
+          // (words: "+ ⚔" and "⚔ In" were a puzzle beside Sheet)
+          +(inCombat?'In fight':'+ Fight')
         +'</button>'
         // ⋯ actions menu — consolidated menu of less-frequent actions
         // (combat toggle, rage/wild shape, hit die, inspiration, edit,
@@ -429,9 +430,9 @@ registerPanel('party',{
         // width of the card. Bigger tap targets, clearer grouping, and no
         // more 4-tall column that fights with the HP/max/temp inputs above.
         +'<div class="party-hp-dmg" data-idx="'+i+'" title="Type amount, click − to damage (drains temp HP first, applies resist/vuln/immune) or + to heal">'
-          +'<button class="party-hp-btn dmg" data-act="hp-damage" data-idx="'+i+'" title="Damage">−</button>'
+          +'<button class="party-hp-btn dmg" data-act="hp-damage" data-idx="'+i+'" title="Damage">'+'<span class="hp-dmg-word">Damage</span><span class="hp-dmg-sym">−</span></button>'
           +'<input class="party-hp-amt" type="number" value="'+(this._lastDmgAmount[c.id]||5)+'" min="0" max="999" data-idx="'+i+'" title="Heal / damage amount">'
-          +'<button class="party-hp-btn heal" data-act="hp-heal" data-idx="'+i+'" title="Heal (clamped to max)">+</button>'
+          +'<button class="party-hp-btn heal" data-act="hp-heal" data-idx="'+i+'" title="Heal (clamped to max)">'+'<span class="hp-dmg-word">Heal</span><span class="hp-dmg-sym">+</span></button>'
           +(()=>{
             // Dropdown panel shows the FULL type name; collapsed chip shows
             // the 2-letter abbreviation. The visible chip text is an overlay

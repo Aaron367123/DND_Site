@@ -1415,7 +1415,7 @@ body.player-mode .combat-hide-banner{padding:8px 10px;font-size:var(--fs-sm);col
 /* Heal/damage bar on the party card — horizontal row below the HP fields.
    Matches the combat tracker's new layout: [−────] [amt] [+] [type]. */
 .party-hp-dmg{
-  display:grid;grid-template-columns:1fr 40px 1fr 30px;gap:4px;
+  display:grid;grid-template-columns:1fr 36px 1fr 30px;gap:4px;
   margin-top:4px;
   align-items:stretch
 }
@@ -1453,6 +1453,11 @@ body.player-mode .combat-hide-banner{padding:8px 10px;font-size:var(--fs-sm);col
   transition:background .12s,border-color .12s,color .12s
 }
 .party-hp-btn.dmg{color:var(--danger)}
+/* "Damage 5 Heal", as the combat card says it (− 5 + read as a stepper); the symbols when compact */
+.party-hp-btn .hp-dmg-word{font-size:var(--fs-xs);font-weight:600}
+.party-hp-btn .hp-dmg-sym{display:none}
+.party-grid.compact .party-hp-btn .hp-dmg-word{display:none}
+.party-grid.compact .party-hp-btn .hp-dmg-sym{display:inline}
 .party-hp-btn.dmg:hover{background:rgba(194,84,80,.22);border-color:rgba(194,84,80,.6)}
 .party-hp-btn.heal{color:var(--success)}
 .party-hp-btn.heal:hover{background:rgba(107,158,107,.22);border-color:rgba(107,158,107,.6)}
@@ -1563,7 +1568,8 @@ body.player-mode .combat-hide-banner{padding:8px 10px;font-size:var(--fs-sm);col
 .combat-controls{container-type:inline-size}
 .combat-controls .cc-row .btn .cc-word{margin-left:5px;font-size:var(--fs-sm)}
 .combat-controls .cc-row .btn.icon-btn:has(.cc-word){width:auto;padding-left:8px;padding-right:9px}
-@container (max-width: 340px){ .combat-controls .cc-row .btn .cc-word{display:none} .combat-controls .cc-row .btn.icon-btn:has(.cc-word){padding-left:0;padding-right:0} }
+/* (only a full row loses its words: before a fight there are two buttons, room for both) */
+@container (max-width: 340px){ .combat-controls .cc-row:has(> .btn:nth-of-type(4)) .btn .cc-word{display:none} .combat-controls .cc-row:has(> .btn:nth-of-type(4)) .btn.icon-btn:has(.cc-word){padding-left:0;padding-right:0} }
 /* The map: tokens hidden in its settings, said under it (battlemap.js) */
 .map-foot-hidden{background:none;border:1px solid var(--warn, #c9a050);color:var(--warn, #c9a050);border-radius:4px;padding:1px 8px;font-size:var(--fs-xs);cursor:pointer;flex-shrink:0}
 .map-foot-hidden:hover{color:var(--text);border-color:var(--text-muted)}

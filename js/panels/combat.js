@@ -764,7 +764,7 @@ registerPanel('combat',{
       <div class="combat-controls">
         <div class="cc-row">
           ${inCombat?'<button class="btn icon-btn" data-act="prev" title="Step back one turn (undo turn advance)">◀</button>':''}
-          <button class="btn icon-btn" data-act="next" title="Advance turn">▶</button>
+          <button class="btn icon-btn" data-act="next" title="${inCombat ? 'Advance turn' : 'Start the fight: the first in initiative goes'}">▶${inCombat ? '' : '<span class="cc-word">Start</span>'}</button>
           ${inCombat?`<span class="round-display">Round ${state.combatRound||1}</span>`:''}
           <span style="flex:1"></span>
           ${(() => {
