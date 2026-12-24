@@ -156,7 +156,7 @@ function sktLogRollerHtml(withHidden){
     + '<input type="text" class="glog-input" data-glog-input autocomplete="off" spellcheck="false" placeholder="Roll… 2d6+3, 1d20+5 Stealth, 2d20kh1" aria-label="Dice to roll">'
     + '<button class="btn primary" type="submit">Roll</button></form>'
     + '<div class="glog-dice">' + [4, 6, 8, 10, 12, 20, 100].map(d => '<button type="button" class="glog-die" data-glog-die="' + d + '">d' + d + '</button>').join('')
-    + (withHidden ? '<label class="glog-hidden" title="Your roll shows only on this screen"><input type="checkbox" data-glog-hidden' + (sktLogHiddenPref() ? ' checked' : '') + '> Only me</label>' : '')
+    + (withHidden ? '<label class="glog-hidden" title="Behind the screen: your roll shows only here, not on the players’ phones"><input type="checkbox" data-glog-hidden' + (sktLogHiddenPref() ? ' checked' : '') + '> Hidden roll</label>' : '')
     + '</div></div>';
 }
 function sktLogHiddenPref(){ try { return localStorage.getItem('skt-gamelog-hide-v1') !== '0'; } catch(e){ return true; } }

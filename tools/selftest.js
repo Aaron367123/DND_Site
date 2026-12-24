@@ -37995,6 +37995,17 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('panels: round 839 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.shop = JSON.parse(s0); save(); }
     }
+    // -- Round 840: two more words. The Loot Tracker's "Tab" made a tab for a group of the party (a split party's loot) — a bare "Tab" said nothing: "+ Group". The Game Log's "Only me" was the DM's roll behind the screen: "Hidden roll".
+    if (!PLAYER){
+      try {
+        openPanel('loot'); await sleep(250);
+        const add = panelDefs.loot._body.querySelector('[data-tg-add]');
+        ok('loot: the new-group tab says "+ Group" (was "Tab")', add && add.textContent.trim() === '+ Group', add && add.textContent);
+        openPanel('gamelog'); await sleep(250);
+        const h = (panelDefs.gamelog._body || document).querySelector('.glog-hidden');
+        ok('game log: the DM’s private roll says "Hidden roll" (was "Only me")', h && h.textContent.trim() === 'Hidden roll' && /players’ phones/.test(h.title), h && h.textContent);
+      } catch(e){ ok('words: round 840 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

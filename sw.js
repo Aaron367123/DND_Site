@@ -34,7 +34,7 @@
  */
 'use strict';
 
-const BUILD = 'd8f0986d64';
+const BUILD = '62e5ec0f97';
 const PRECACHE = [
   'skt-workspace.html',
   'styles/main.css?v=8befad3ff0',
@@ -65,7 +65,7 @@ const PRECACHE = [
   'js/sync/dropbox-sync.js?v=c4897e8ffa',
   'js/panels/notes.js?v=cd706c7e98',
   'js/panels/handouts.js?v=92072fbc59',
-  'js/panels/game-log.js?v=cd1ef34bdf',
+  'js/panels/game-log.js?v=93657227d1',
   'js/panels/messages.js?v=e3402e8a52',
   'js/panels/quests.js?v=58072eeac9',
   'js/panels/factions.js?v=2e8f37a553',
@@ -78,7 +78,7 @@ const PRECACHE = [
   'js/panels/books.js?v=a1261d751d',
   'js/panels/library.js?v=d41e1e85e4',
   'js/panels/npc-generator.js?v=a01d4a85df',
-  'js/panels/loot.js?v=298c9c3783',
+  'js/panels/loot.js?v=9dac0282da',
   'js/panels/encounter.js?v=f32852f274',
   'js/panels/soundboard.js?v=82c35c166e',
   'js/panels/weather.js?v=e56a822177',

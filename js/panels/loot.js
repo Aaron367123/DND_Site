@@ -1253,7 +1253,7 @@ registerPanel('loot',{
             ${this._isPlayer() ? '' : `<span class="loot-tab-edit" data-tg-edit="${esc(g.id)}" title="Edit tab">${ICO('i-gear')}</span>`}
           </button>`;
         }).join('')}
-        ${this._isPlayer() ? '' : `<button class="loot-view-tab loot-tab-add" data-tg-add="1" title="Create a custom tab grouping party members"><span class="loot-tab-icon">${ICO('i-tag')}</span><span class="loot-tab-name">Tab</span></button>`}
+        ${this._isPlayer() ? '' : `<button class="loot-view-tab loot-tab-add" data-tg-add="1" title="A tab for some of the party — a split party, a ship’s crew — with its own loot"><span class="loot-tab-icon">${ICO('i-tag')}</span><span class="loot-tab-name">+ Group</span></button>`}
         ${(() => {
           // "Group" tab = shared / unassigned loot (treats items pointing at
           // a deleted party member as unassigned too).
