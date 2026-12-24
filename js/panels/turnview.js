@@ -4097,7 +4097,8 @@ registerPanel('turnview', {
     if (!onMap) return 'no tokens on the battle map';
     if (this._mapBig) return 'drag a token — reach updates live, and leaving it provokes';
     if (!this._canExpandMap()) return 'drag a token — leaving reach provokes';
-    return 'hover to enlarge';
+    // (a tablet has no hover: it said "hover" there too, until a redraw)
+    return matchMedia('(pointer: coarse)').matches ? 'tap to enlarge' : 'hover to enlarge';
   },
   // Tokens are absolutely positioned from the real ones' stage coordinates, so
   // the thumbnail is a view of battlemap's data rather than a second copy.

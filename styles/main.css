@@ -4530,6 +4530,11 @@ select.tv-in.wide { width:126px; }
   background:var(--panel-2); border:1px solid var(--border); border-radius:var(--r-md); }
 .tv-adjust-name { flex:1; min-width:0; font-size:var(--fs-sm); color:var(--text-muted);
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* (The name had ~30 px beside the buttons — "Pick a t…", "Zindle…": its own
+   line, and the buttons share the column below it.) */
+.tv-adjust { flex-wrap:wrap; row-gap:5px; }
+.tv-adjust .tv-adjust-name { flex:1 0 100%; }
+.tv-adjust .btn.tv-adj-dmg, .tv-adjust .btn.tv-adj-heal { flex:1 1 0; }
 .tv-adjust .btn { padding:3px 9px; font-size:var(--fs-lg); line-height:1; }
 .tv-adjust .btn.tv-adj-dmg, .tv-adjust .btn.tv-adj-heal { font-size:var(--fs-sm); font-weight:600; }
 .tv-adjust .btn.tv-adj-dmg { color:var(--danger); }
@@ -6480,3 +6485,15 @@ body.player-app .pa-roll .pa-roll-in { box-shadow:var(--sh-4); background:var(--
 .cs-cr-skills { display:flex; flex-wrap:wrap; gap:4px; margin:4px 0 2px; }
 /* the sheet's versatile damage: "1d8 two hands" (a bare second 1d8 said nothing) */
 .cs-dmg2-w { color:var(--text-muted); font-size:var(--fs-xs); }
+/* A touch screen has no hover for the titles, and there the card's little
+   controls are always showing (on a mouse they come with the pointer): they
+   say what they are. And the tracker's row keeps its words, on two lines. */
+.combat-status-row .status-ctrl .sc-w{display:none}
+@media (hover: none){
+  .combat-status-row .status-ctrl:has(.sc-w){width:auto;padding:0 6px;gap:3px}
+  .combat-status-row .status-ctrl .sc-w{display:inline;font-size:var(--fs-xs)}
+  .combat-status-row{flex-wrap:wrap}
+}
+@media (pointer: coarse){
+  @container (max-width: 340px){ .combat-controls .cc-row:has(> .btn:nth-of-type(4)) .btn .cc-word{display:inline} .combat-controls .cc-row:has(> .btn:nth-of-type(4)) .btn.icon-btn:has(.cc-word){padding-left:8px;padding-right:9px} }
+}

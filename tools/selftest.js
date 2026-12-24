@@ -38076,6 +38076,35 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('placing: round 843 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { ws.style.width = w0; const k = JSON.parse(keep); layout.combat = k.c; layout.party = k.p; layout.turnview = k.t; }
     }
+    // -- Round 844: a DM on a tablet. The Turn View's map said "hover to enlarge" (a tablet has no hover; the redraw said "tap", its first drawing didn't). A combat card's ↩ ◎ ✦ — always showing on a touch screen, with titles it can't show — say "Reaction", "Conc.", "Buff" there (on a mouse they still come with the pointer, words hidden). On a touch screen the tracker's row keeps its words on two lines. And the Turn View's Damage / Heal bar gave the target's name ~30 px — "Pick a t…", "Zindle…": its own line now.
+    if (!PLAYER){
+      const f0 = { c: JSON.stringify(state.combatants), a: state.activeCombatantId };
+      const T = panelDefs.turnview, C = panelDefs.combat, mm = window.matchMedia;
+      try {
+        window.matchMedia = q => /pointer:\s*coarse/.test(q) ? { matches: true, addEventListener(){}, removeEventListener(){} } : mm.call(window, q);
+        T._mapBig = false; const was = T._bodyW; T._bodyW = 900;
+        ok('turn view map, touch: "tap to enlarge"', T._mapHint(true) === 'tap to enlarge', T._mapHint(true));
+        window.matchMedia = mm;
+        ok('turn view map, mouse: "hover to enlarge"', T._mapHint(true) === 'hover to enlarge', T._mapHint(true));
+        T._bodyW = was;
+        state.combatants = []; save();
+        const g = C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Goblin'), { noJoin: true });
+        const long = C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Goblin'), { noJoin: true });
+        long.name = 'Zindle "Deathwhistle" Farrago'; state.activeCombatantId = g.id; save();
+        openPanel('combat'); C._render(); await sleep(100);
+        const card = C._body.querySelector('.combatant-card');
+        const words = ['toggle-reaction', 'set-conc', 'add-buff'].map(a => (card.querySelector('[data-act="' + a + '"] .sc-w') || {}).textContent);
+        ok('combat card: its controls carry "Reaction", "Conc.", "Buff"', JSON.stringify(words) === '["Reaction","Conc.","Buff"]', JSON.stringify(words));
+        ok('combat card, mouse: the words hidden (they come with the pointer)', getComputedStyle(card.querySelector('.sc-w')).display === 'none');
+        openPanel('turnview'); await sleep(200); T._armed = long.id; T._render(); await sleep(120);
+        const n = T._body.querySelector('.tv-adjust-name'), dmg = T._body.querySelector('.tv-adjust .tv-adj-dmg');
+        ok('turn view: the target’s name on its own line, whole', n && n.scrollWidth <= n.clientWidth + 1 && dmg.getBoundingClientRect().top >= n.getBoundingClientRect().bottom - 1, n && [n.scrollWidth, n.clientWidth]);
+        T._armed = null; T._render(); await sleep(80);
+        const n2 = T._body.querySelector('.tv-adjust-name');
+        ok('turn view: no target — "Pick a target", whole', n2 && n2.textContent === 'Pick a target' && n2.scrollWidth <= n2.clientWidth + 1);
+      } catch(e){ ok('tablet: round 844 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.matchMedia = mm; state.combatants = JSON.parse(f0.c); state.activeCombatantId = f0.a; save(); C._render(); T._render && T._render(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

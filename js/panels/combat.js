@@ -1129,9 +1129,9 @@ registerPanel('combat',{
     // these are just the fast entry points (mirrors the handlers at toggle-
     // reaction / set-conc / add-buff).
     const ctrls =
-        `<button class="status-ctrl react-toggle${c.reactionUsed?' spent':''}" data-act="toggle-reaction" data-idx="${i}" aria-pressed="${c.reactionUsed?'true':'false'}" title="${c.reactionUsed?'Reaction used this round — click to refund':'Reaction available — click to mark used'}">↩</button>`
-      + `<button class="status-ctrl conc-ctrl${conc?' on':''}" data-act="set-conc" data-idx="${i}" title="${conc?('Concentrating on '+esc(conc)+' — click to change'):'Set concentration spell'}">${ICO('i-conc')}</button>`
-      + `<button class="status-ctrl buff-ctrl" data-act="add-buff" data-idx="${i}" title="Add a buff (AC / HP / duration)">✦</button>`
+        `<button class="status-ctrl react-toggle${c.reactionUsed?' spent':''}" data-act="toggle-reaction" data-idx="${i}" aria-pressed="${c.reactionUsed?'true':'false'}" title="${c.reactionUsed?'Reaction used this round — click to refund':'Reaction available — click to mark used'}">↩<span class="sc-w">Reaction</span></button>`
+      + `<button class="status-ctrl conc-ctrl${conc?' on':''}" data-act="set-conc" data-idx="${i}" title="${conc?('Concentrating on '+esc(conc)+' — click to change'):'Set concentration spell'}">${ICO('i-conc')}<span class="sc-w">Conc.</span></button>`
+      + `<button class="status-ctrl buff-ctrl" data-act="add-buff" data-idx="${i}" title="Add a buff (AC / HP / duration)">✦<span class="sc-w">Buff</span></button>`
       // The card's menu — conditions, Surprised, exhaustion, legendary
       // actions and resistance, its lair, max HP — was only a right-click or
       // a held finger away, and nothing on the card said so.
