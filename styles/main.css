@@ -5481,6 +5481,9 @@ button.tv-cover-why { background:none; border:none; font:inherit; font-size:var(
 .party-compact-btn.active { border-color:var(--accent); color:var(--accent); }
 /* NPC Library: words where a symbol meant nothing on its own */
 #npclib-bulk-toggle { width:auto; padding:0 8px; font-size:var(--fs-xs); }
+/* Roll and + New say so (the empty view explained the bare icons) */
+#npclib-gen, #npclib-add { width:auto; padding:0 8px; gap:4px; }
+.npclib-tool-l { font-size:var(--fs-xs); }
 .npclib-stat .lab { display:flex; align-items:center; justify-content:center; gap:4px; font-size:var(--fs-2xs); text-transform:uppercase; letter-spacing:.06em; color:var(--text-muted); }
 .bm-align-note { font-size:var(--fs-xs); color:var(--accent); white-space:nowrap; flex-shrink:0; }
 /* The DM's map toolbar on one row at its default width */

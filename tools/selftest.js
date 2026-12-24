@@ -37968,6 +37968,30 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         }
       } catch(e){ ok('map zoom: round 838 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
     }
+    // -- Round 839: three more panels that only made sense on hover. The NPC Library's dice and "+" were bare icons, and its empty view explained them ("add one with +, or roll one up with the dice button"): they say "Roll" and "+ New". The weather's "Tick day" and "Sync season" read as jargon: "Next day" and "Season from date". The shop's settings were "Shop price" and "Town economy", its header "Wealth: … · Band: …" (and swapped, wealth being the town's): "Prices: … · Town: …".
+    if (!PLAYER){
+      const s0 = JSON.stringify(state.shop || null);
+      try {
+        openPanel('npclib'); await sleep(250);
+        const nb = panelDefs.npclib._body;
+        const gen = () => nb.querySelector('#npclib-gen'), add = nb.querySelector('#npclib-add');
+        ok('npc library: the dice says "Roll", the + says "+New"', gen() && gen().textContent.trim() === 'Roll' && add && add.textContent.trim() === '+New', [gen() && gen().textContent, add && add.textContent]);
+        gen().click(); await sleep(150);
+        ok('npc library: …and while rolling, "Back"', gen() && gen().textContent.trim() === 'Back', gen() && gen().textContent);
+        gen().click(); await sleep(150);
+        openPanel('weather'); await sleep(250);
+        const wb = document.getElementById('panel-body-weather') || panelDefs.weather._body;
+        const tick = wb.querySelector('#weather-tick-day'), sync = wb.querySelector('#weather-sync-season');
+        ok('weather: "Next day" and "Season from date" (were Tick day, Sync season)', tick && tick.textContent.trim() === 'Next day' && sync && sync.textContent.trim() === 'Season from date', [tick && tick.textContent, sync && sync.textContent]);
+        openPanel('shop'); await sleep(250);
+        const sb = panelDefs.shop._body;
+        sb.querySelector('#shop-price').value = 'Expensive'; sb.querySelector('#shop-economy').value = 'Poor';
+        sb.querySelector('[data-act="gen"]').click(); await sleep(250);
+        const meta = panelDefs.shop._body.querySelector('.shop-section .meta-line');
+        ok('shop: the header names what the settings name — Prices Expensive, Town Poor', meta && /^Prices: Expensive · Town: Poor · Assortment: /.test(meta.textContent.trim()), meta && meta.textContent);
+      } catch(e){ ok('panels: round 839 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.shop = JSON.parse(s0); save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

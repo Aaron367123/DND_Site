@@ -507,8 +507,8 @@ registerPanel('npclib', {
         <div class="npclib-toolbar">
           <input type="search" id="npclib-search" placeholder="Search NPCs..." value="${esc(this._searchQ)}">
           <button class="icon-btn npclib-tool-btn ${this._bulkMode?'active':''}" id="npclib-bulk-toggle" title="${this._bulkMode?'Done selecting':'Select several NPCs to move, tag or delete together'}">${this._bulkMode?'Done':'Select'}</button>
-          <button class="icon-btn npclib-tool-btn ${this._gen?'active':''}" id="npclib-gen" title="${this._gen?'Back to the selected NPC':'Generate an NPC — race, role, quirks, a secret'}">${ICO('i-dice')}</button>
-          <button class="icon-btn npclib-tool-btn" id="npclib-add" title="New NPC">+</button>
+          <button class="icon-btn npclib-tool-btn ${this._gen?'active':''}" id="npclib-gen" title="${this._gen?'Back to the selected NPC':'Generate an NPC — race, role, quirks, a secret'}">${ICO('i-dice')}<span class="npclib-tool-l">${this._gen?'Back':'Roll'}</span></button>
+          <button class="icon-btn npclib-tool-btn" id="npclib-add" title="New NPC">+<span class="npclib-tool-l">New</span></button>
         </div>
         <div class="npclib-groups" id="npclib-groups">
           ${groups.map(g => this._renderGroup(g, q)).join('')}
@@ -518,7 +518,7 @@ registerPanel('npclib', {
       <div class="npclib-divider" id="npclib-divider" title="Drag to resize"></div>
       <div class="npclib-right">
         ${this._gen ? '<div class="npclib-gen"></div>'
-          : sel ? this._renderDetail(sel) : emptyState({ icon:'i-user', title:'No NPC open', hint:'Pick one on the left, add one with +, or roll one up with the dice button.', roomy:true })}
+          : sel ? this._renderDetail(sel) : emptyState({ icon:'i-user', title:'No NPC open', hint:'Pick one on the left, or make one: + New, or Roll for one at random.', roomy:true })}
       </div>
     </div>`;
     this._wire();

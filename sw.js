@@ -34,10 +34,10 @@
  */
 'use strict';
 
-const BUILD = 'd49082c541';
+const BUILD = 'd8f0986d64';
 const PRECACHE = [
   'skt-workspace.html',
-  'styles/main.css?v=19d2e36a33',
+  'styles/main.css?v=8befad3ff0',
   'styles/theme.css?v=f0fba81204',
   'js/core/errors.js?v=67c70f2e1d',
   'js/core/data.js?v=183a16905e',
@@ -59,7 +59,7 @@ const PRECACHE = [
   'js/generated/rules.js?v=8efb8beae9',
   'js/panels/turnview.js?v=e6a771c91c',
   'js/panels/party.js?v=7f0c9b51e4',
-  'js/panels/shop.js?v=9da0330813',
+  'js/panels/shop.js?v=280c149da9',
   'js/sync/notes-sync.js?v=7ee89969f6',
   'js/sync/dropbox-config.js?v=ccf8533d50',
   'js/sync/dropbox-sync.js?v=c4897e8ffa',
@@ -71,7 +71,7 @@ const PRECACHE = [
   'js/panels/factions.js?v=2e8f37a553',
   'js/panels/homebrew.js?v=20e00336d0',
   'js/panels/battlemap.js?v=7f29f185fc',
-  'js/panels/npc-library.js?v=3080576d3c',
+  'js/panels/npc-library.js?v=17b9a9a06a',
   'js/panels/bestiary.js?v=da542163a4',
   'js/panels/content-panel.js?v=38f6e308c4',
   'js/panels/adventures.js?v=0870abbb59',
@@ -81,7 +81,7 @@ const PRECACHE = [
   'js/panels/loot.js?v=298c9c3783',
   'js/panels/encounter.js?v=f32852f274',
   'js/panels/soundboard.js?v=82c35c166e',
-  'js/panels/weather.js?v=521eb46546',
+  'js/panels/weather.js?v=e56a822177',
   'js/panels/timetracker.js?v=a4bf06c348',
   'js/panels/world.js?v=3363ff2d50',
   'js/content/data-loader.js?v=1b129a7196',
