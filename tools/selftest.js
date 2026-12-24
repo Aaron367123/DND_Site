@@ -38105,6 +38105,28 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('tablet: round 844 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.matchMedia = mm; state.combatants = JSON.parse(f0.c); state.activeCombatantId = f0.a; save(); C._render(); T._render && T._render(); }
     }
+    // -- Round 845: the battle map on a tablet. Its footer said "Drag tokens · Right-click for options" and hid the hold-a-token hint — that swap was for a phone's width only, and a tablet is a touch screen too. Any touch screen now: "Hold a token for its options". The DM's first-tap tip said "Right-click a token…" there too: "Hold a token…".
+    if (!PLAYER){
+      const TIP0 = localStorage.getItem('skt-tip-token-menu-v1'), mm = window.matchMedia;
+      const B = panelDefs.battlemap, T0 = B._tokens;
+      try {
+        // The rule: under (pointer: coarse), whatever the width.
+        const rules = []; for (const sh of document.styleSheets){ try { for (const r of sh.cssRules) if (r.media && /pointer:\s*coarse/.test(r.media.mediaText) && !/max-width/.test(r.media.mediaText)) rules.push(r.cssText); } catch(e){} }
+        ok('map footer: a touch screen of any width hides "Right-click for options" and shows the hold hint', rules.some(t => /\.map-foot \.map-foot-hint\s*\{\s*display:\s*none/.test(t) && /\.map-foot \.map-foot-touch\s*\{\s*display:\s*inline/.test(t)), rules.filter(t => /map-foot/.test(t)).join(' ').slice(0, 200));
+        window.matchMedia = q => /pointer:\s*coarse/.test(q) ? { matches: true, addEventListener(){}, removeEventListener(){} } : mm.call(window, q);
+        localStorage.removeItem('skt-tip-token-menu-v1');
+        openPanel('battlemap'); await sleep(400);
+        B._tokens = (T0 || []).concat([{ id: 'r845t', label: 'R845 Tok', x: 120, y: 120, size: 1, color: '#844' }]); B._tool = null; B._render(); await sleep(150);
+        const tel = B._body.querySelector('.map-token[data-tid="r845t"]');
+        document.querySelectorAll('#toast-host .toast-item').forEach(t => t.remove());
+        const r = tel.getBoundingClientRect(), x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+        tel.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, buttons: 1, clientX: x, clientY: y }));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0, clientX: x, clientY: y })); await sleep(120);
+        const tip = [...document.querySelectorAll('#toast-host .toast-item')].map(t => t.textContent).find(t => /a token for its hit points/.test(t));
+        ok('map, touch: the first-tap tip says "Hold a token…", not right-click', !!tip && /Hold a token/.test(tip) && !/Right-click/.test(tip), tip);
+      } catch(e){ ok('tablet map: round 845 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.matchMedia = mm; B._tokens = T0; B._render(); if (TIP0 == null) localStorage.removeItem('skt-tip-token-menu-v1'); else localStorage.setItem('skt-tip-token-menu-v1', TIP0); document.querySelectorAll('#toast-host .toast-item').forEach(t => t.remove()); closePanel('battlemap'); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

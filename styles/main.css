@@ -2843,6 +2843,9 @@ body.player-mode #campaign-btn{display:none !important}
 .bm-nomap-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:6px}
 /* A ping by finger: said on a phone's map, not on a computer's. */
 .map-foot-touch{display:none}
+/* …and on a tablet: a touch screen of any width has no right-click (it said
+   "Right-click for options" there, and hid the hold-a-token hint). */
+@media (pointer: coarse){ .map-foot .map-foot-hint{display:none} .map-foot .map-foot-touch{display:inline} }
 /* A tap on someone else's token (a player): what they can see of it. */
 .bm-tok-card{position:absolute;z-index:30;display:flex;flex-direction:column;gap:1px;max-width:220px;padding:6px 10px;
   background:var(--panel);border:1px solid var(--border);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.45);

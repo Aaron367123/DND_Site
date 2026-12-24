@@ -9569,7 +9569,7 @@ registerPanel('battlemap',{
           // The DM's first click on a token on this computer says so, once:
           // the footer's hint is gone in a fight (the move readout takes its
           // place), and a click that only selects looks like nothing works.
-          if (!moved && !isPlayer) this._tipOnce('token-menu', 'Right-click a token for its hit points, conditions and more.');
+          if (!moved && !isPlayer) this._tipOnce('token-menu', (matchMedia('(pointer: coarse)').matches ? 'Hold' : 'Right-click') + ' a token for its hit points, conditions and more.');
           // A player's (or the TV's) click on someone else's token that it
           // may drag (Anyone can move any token): its card, as before the
           // rule — a click that doesn't move it showed nothing.
