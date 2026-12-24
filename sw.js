@@ -34,11 +34,11 @@
  */
 'use strict';
 
-const BUILD = '8d837a365c';
+const BUILD = '3db4fcda6d';
 const PRECACHE = [
   'skt-workspace.html',
-  'styles/main.css?v=1fc0e3ae50',
-  'styles/theme.css?v=f0fba81204',
+  'styles/main.css?v=5f6481f0d7',
+  'styles/theme.css?v=35515a8471',
   'js/core/errors.js?v=67c70f2e1d',
   'js/core/data.js?v=183a16905e',
   'js/core/theme.js?v=9db78fe46f',
@@ -52,7 +52,7 @@ const PRECACHE = [
   'js/core/undo.js?v=4f85ceee9b',
   'js/features/roll-requests.js?v=5a2836f072',
   'js/features/monster-picker.js?v=c742f66779',
-  'js/core/window-manager.js?v=293955a9ab',
+  'js/core/window-manager.js?v=8aa752ea60',
   'js/panels/combat.js?v=19156f8416',
   'js/panels/attacks.js?v=99097afcf2',
   'js/generated/reactions.js?v=0e74ab8786',
@@ -100,13 +100,13 @@ const PRECACHE = [
   'js/features/char-print.js?v=15358eb7f9',
   'js/features/char-builder.js?v=f475bcc93a',
   'js/features/pdf-import.js?v=95d9f5740f',
-  'js/player/player-app.js?v=b2ad1c853b',
+  'js/player/player-app.js?v=f06419cf73',
   'js/ui/player-view.js?v=2481f28c78',
   'js/sync/realtime.js?v=4ac30de81d',
   'js/sync/presence.js?v=50e9bead2e',
   'js/ui/tutorial.js?v=7427317caa',
   'js/ui/onboarding.js?v=af17803033',
-  'js/ui/dock-tools.js?v=39406b40c4',
+  'js/ui/dock-tools.js?v=97a99de9c1',
   'js/ui/dock-more.js?v=416a1415d3',
   'js/app.js?v=c8ffc2eae7',
 ];

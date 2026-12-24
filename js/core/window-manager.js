@@ -182,7 +182,7 @@ function closePanel(id){
 // and the dock is a bottom tab bar. Matches the CSS breakpoint exactly — if one
 // moves, the other has to.
 function _isMobileLayout(){
-  try { return window.matchMedia('(max-width: 768px) and (pointer: coarse)').matches; }
+  try { return window.matchMedia('(max-width: 900px) and (pointer: coarse)').matches; }
   catch(e){ return false; }
 }
 function togglePanel(id){

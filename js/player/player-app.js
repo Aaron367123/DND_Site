@@ -115,7 +115,7 @@ const PA_TABS = [
 
 // The same gate the phone layout uses in main.css — one definition of
 // "phone", or the tab and the hidden toolbar could disagree.
-const PA_PHONE_Q = '(max-width: 768px) and (pointer: coarse)';
+const PA_PHONE_Q = '(max-width: 900px) and (pointer: coarse)';
 function paIsPhone(){ try { return matchMedia(PA_PHONE_Q).matches; } catch(e){ return false; } }
 let paTab = 'you';
 // The tab this device was on, back after a reload — a TV on the map went

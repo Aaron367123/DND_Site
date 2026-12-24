@@ -828,7 +828,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
    strip, which has its own solid ground), so the bar reserves nothing.
    A stale measurement once reserved the whole width and stacked
    "5 turns until you" one word per line. */
-@media (max-width: 768px) and (pointer: coarse){
+@media (max-width: 900px) and (pointer: coarse){
   body.player-mode .pa-turn-head { padding-right: 0; min-height: 0; }
 }
 /* The item is for another class: said plainly, in the warning colour. */

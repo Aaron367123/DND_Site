@@ -10,7 +10,7 @@
 // Playwright, no Puppeteer, no browser download.
 //
 // Why not just size the window: the phone layout is gated on
-// `(max-width: 768px) and (pointer: coarse)`, so a narrow DESKTOP window
+// `(max-width: 900px) and (pointer: coarse)`, so a narrow DESKTOP window
 // deliberately does NOT trigger it. Only real device emulation
 // (Emulation.setDeviceMetricsOverride mobile:true + touch emulation) flips
 // the pointer to coarse. The tool asserts the query actually matched before
@@ -448,7 +448,7 @@ function findChrome(){
       expression: `JSON.stringify({
         w: innerWidth, h: innerHeight, dpr: devicePixelRatio,
         coarse: matchMedia('(pointer: coarse)').matches,
-        phoneLayout: matchMedia('(max-width: 768px) and (pointer: coarse)').matches,
+        phoneLayout: matchMedia('(max-width: 900px) and (pointer: coarse)').matches,
         playerMode: document.body.classList.contains('player-mode'),
         title: document.title
       })`,

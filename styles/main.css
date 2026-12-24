@@ -250,7 +250,7 @@ body.dock-expanded .dock-panels{align-items:stretch}
 /* Dock names (app.js, initDockNames). Hidden in the narrow dock and on the
    phone's bottom bar; the rules that show them are desktop-only below. */
 .dock-label,.dock-group-label{display:none}
-@media not all and (max-width: 768px) and (pointer: coarse){
+@media not all and (max-width: 900px) and (pointer: coarse){
   /* Above the windows, so the hover label is not drawn underneath them. */
   body:not(.player-mode) .panel-dock{position:relative; z-index:9000}
   .panel-dock .dock-btn[data-label]{position:relative}
@@ -385,7 +385,7 @@ body.player-mode .app{grid-template-rows:1fr;grid-template-columns:var(--dock-w)
   body.player-mode .pv-dock:focus-within{opacity:1}
 }
 
-/* ============ MOBILE PLAYER VIEW (≤768px) ============ */
+/* ============ MOBILE PLAYER VIEW (≤768px, or a touch screen ≤900px) ============ */
 /* Mobile players see one fullscreen panel at a time, with the pv-dock
    pinned to the bottom as a horizontally-scrolling tab bar. Resize and
    drag are disabled — windows always occupy the available area minus
@@ -408,7 +408,7 @@ body.player-mode .app{grid-template-rows:1fr;grid-template-columns:var(--dock-w)
 
    Scoped to `pointer: coarse` so a narrow DESKTOP window keeps the real
    multi-window workspace, matching the existing breakpoint's reasoning. */
-@media (max-width: 768px) and (pointer: coarse){
+@media (max-width: 900px) and (pointer: coarse){
   /* One step up the type ramp, phones only. This is what stage 1's token pass
      bought: the whole app rescales coherently from here instead of needing 578
      declarations edited. Desktop density is untouched. */
@@ -2532,7 +2532,7 @@ input[type="range"]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;b
    One horizontally-scrolling row, matching the battle map and the dock. The
    separators stay — they group bold/italic from headings from lists, which is
    worth more than the ~40px they cost — but their margins tighten. */
-@media (max-width: 768px) and (pointer: coarse){
+@media (max-width: 900px) and (pointer: coarse){
   .notes-toolbar-2{
     flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden;
     -webkit-overflow-scrolling:touch;
@@ -2579,7 +2579,7 @@ input[type="range"]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;b
    view" are the DM's, and the whole bar sat over the top ~48px of every tab,
    covering titles. Search and the text-size setting go with it — on phones
    only; the desktop player view keeps the bar. Same gate as the phone layout. */
-@media (max-width: 768px) and (pointer: coarse){
+@media (max-width: 900px) and (pointer: coarse){
   body.player-mode .float-toolbar{display:none !important}
   /* Everything it held now lives in the player app's More tab. Search is the
      real search box: while searching, the bar comes back as a full-width
@@ -2798,7 +2798,7 @@ body.player-mode #campaign-btn{display:none !important}
    already uses — with the buttons icon-only. That's what the sprite additions
    were for: at this width a label costs more than it explains, and every
    button keeps its title. */
-@media (max-width: 768px) and (pointer: coarse){
+@media (max-width: 900px) and (pointer: coarse){
   .map-toolbar{
     flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden;
     -webkit-overflow-scrolling:touch;
@@ -3891,7 +3891,7 @@ body.player-mode .loot-sumbar > span[style*="flex:1"]{display:none}
    Skip / ‹ Prev / Next ›. At 390px, with mobile's 44px-min buttons, that row
    cannot fit; the labels wrapped and were clipped off the card's bottom edge.
    The checkbox now takes its own row with the buttons right-aligned beneath. */
-@media (max-width: 768px) and (pointer: coarse){
+@media (max-width: 900px) and (pointer: coarse){
   .tutorial-footer{flex-wrap:wrap; justify-content:flex-end; row-gap:10px}
   .tutorial-dontshow{flex:1 0 100%; order:-1}
   .tutorial-nav{flex-wrap:wrap; justify-content:flex-end}

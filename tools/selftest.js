@@ -38143,6 +38143,18 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('mouse: a note’s actions still wait for the pointer', showers.length > 0 && showers.every(sel => sel.split(',').every(x => /:hover/.test(x))), JSON.stringify(showers));
       } catch(e){ ok('touch: round 846 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
     }
+    // -- Round 847: a tablet held upright gets the phone's layout. At 820×1180 (an iPad upright) the desktop's windows were laid out for a wide screen: the Turn View sat on the Combat Tracker and the party panel, the bottom third of the screen empty. The phone layout (one window at a time, the dock below; the player's tabs) took touch screens to 768 px; it takes them to 900 now. A narrow desktop window, with a mouse, is unchanged.
+    if (!PLAYER){
+      try {
+        const q900 = '(max-width: 900px) and (pointer: coarse)', q768 = '(max-width: 768px) and (pointer: coarse)';
+        const media = []; const walk = list => { for (const r of list){ if (r.media){ media.push(r.media.mediaText); if (r.cssRules) walk(r.cssRules); } } };
+        for (const sh of document.styleSheets){ try { walk(sh.cssRules); } catch(e){} }
+        const has = (t, w) => t.replace(/\s+/g, ' ').includes('(max-width: ' + w + 'px) and (pointer: coarse)');
+        ok('the phone layout’s rules reach a 900 px touch screen (none left at 768)', media.filter(t => has(t, 900)).length >= 7 && !media.some(t => has(t, 768)), media.filter(t => /pointer: coarse/.test(t)).join(' ; ').slice(0, 200));
+        ok('…and the code that lays out windows asks the same', typeof PA_PHONE_Q !== 'undefined' && PA_PHONE_Q === q900 && typeof DT_PHONE !== 'undefined' && DT_PHONE === q900 && /900px\) and \(pointer: coarse\)/.test(String(_isMobileLayout)), [typeof PA_PHONE_Q !== 'undefined' && PA_PHONE_Q, typeof DT_PHONE !== 'undefined' && DT_PHONE]);
+        ok('…and a computer’s window is not a phone (no coarse pointer here)', !_isMobileLayout() && !matchMedia(q900).matches);
+      } catch(e){ ok('upright tablet: round 847 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
@@ -41485,7 +41497,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const off1 = paMyOffset();
         ok('phone: the map opens on your token, and stays on it when the view refits', off0 != null && off0 < 8 && off1 != null && off1 < 8, JSON.stringify([off0, off1, B._viewScale]));
         const ft = document.querySelector('.pa-mount .map-foot-touch');
-        const phone = matchMedia('(max-width: 768px) and (pointer: coarse)').matches;
+        const phone = matchMedia('(max-width: 900px) and (pointer: coarse)').matches;
         ok('…and its footer says how to ping (on a phone; a computer has its own hint)', !!ft && (phone ? ft.offsetWidth > 0 : ft.offsetWidth === 0) && /Hold a finger/.test(ft.textContent));
         // Once you've touched the map, it's yours
         document.querySelector('.pa-mount').dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [] }));

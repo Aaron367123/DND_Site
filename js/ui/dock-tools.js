@@ -14,7 +14,7 @@
 // windows reserve room for it in their title bars — and so does the player
 // view; crossing between the two puts them back.
 
-const DT_PHONE = '(max-width: 768px) and (pointer: coarse)';
+const DT_PHONE = '(max-width: 900px) and (pointer: coarse)';
 // [id, where, name when it has no title to take one from]
 // Switching campaign and the tutorial live in Settings instead (the top of
 // the drawer, and Help & about): rarely wanted, and the dock was too long.
