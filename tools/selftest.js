@@ -38127,6 +38127,25 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('tablet map: round 845 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.matchMedia = mm; B._tokens = T0; B._render(); if (TIP0 == null) localStorage.removeItem('skt-tip-token-menu-v1'); else localStorage.setItem('skt-tip-token-menu-v1', TIP0); document.querySelectorAll('#toast-host .toast-item').forEach(t => t.remove()); closePanel('battlemap'); }
     }
+    // -- Round 846: controls that came only with the pointer, which a touch screen never brings. The Notes tree's rename / delete (and a folder's new file) were display:none until hovered — on a tablet a note couldn't be renamed or deleted; a party group tab's ⚙ the same; a bestiary folder's ⋯ invisible. Under (hover: none): the open note's and every folder's show, the active group tab's, the folder menu.
+    if (!PLAYER){
+      try {
+        const rules = []; for (const sh of document.styleSheets){ try { for (const r of sh.cssRules) if (r.media && /hover:\s*none/.test(r.media.mediaText)) rules.push(r.cssText); } catch(e){} }
+        const all = rules.join(' ');
+        ok('touch: the open note’s and the folders’ rename / delete show', /\.notes-tree-row\.notes-file\.selected \.notes-tree-actions[^{]*\.notes-folder \.notes-tree-actions\s*\{\s*display:\s*flex/.test(all), all.slice(0, 160));
+        ok('touch: the active group tab’s edit shows', /\.loot-view-tab\.tabgroup\.active \.loot-tab-edit\s*\{\s*display:\s*inline-flex/.test(all));
+        ok('touch: a bestiary folder’s ⋯ shows', /\.bestiary-folder-head \.folder-menu\s*\{\s*opacity:\s*0\.85/.test(all));
+        // …and on a mouse, still with the pointer only.
+        openPanel('notes'); await sleep(250);
+        const N = panelDefs.notes, N0 = localStorage.getItem('skt-notes-v2'), v0 = N._view;
+        localStorage.setItem('skt-notes-v2', JSON.stringify({ items: [{ id: 'r846f', type: 'folder', name: 'R846', parent: null, expanded: true }, { id: 'r846n', type: 'file', name: 'R846 note', parent: 'r846f', content: 'x' }], selectedId: 'r846n' }));
+        N._data = null; N.mount(N._body); N._view = 'local'; N._render(); await sleep(150);
+        const a = N._body.querySelector('.notes-tree-row.notes-file.selected .notes-tree-actions');
+        ok('mouse: a note’s actions still wait for the pointer', a && getComputedStyle(a).display === 'none');
+        if (N0 != null) localStorage.setItem('skt-notes-v2', N0); else localStorage.removeItem('skt-notes-v2');
+        N._data = null; N.mount(N._body); N._view = v0; N._render(); closePanel('notes');
+      } catch(e){ ok('touch: round 846 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

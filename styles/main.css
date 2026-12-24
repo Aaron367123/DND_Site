@@ -6500,3 +6500,12 @@ body.player-app .pa-roll .pa-roll-in { box-shadow:var(--sh-4); background:var(--
 @media (pointer: coarse){
   @container (max-width: 340px){ .combat-controls .cc-row:has(> .btn:nth-of-type(4)) .btn .cc-word{display:inline} .combat-controls .cc-row:has(> .btn:nth-of-type(4)) .btn.icon-btn:has(.cc-word){padding-left:8px;padding-right:9px} }
 }
+/* Controls that came only with the pointer, which a touch screen never
+   brings: a note's rename / delete (and a folder's new file), a party group
+   tab's edit, a bestiary folder's ⋯ — there, the open note's and the folders'
+   show, the active group tab's, and the folder menu. */
+@media (hover: none){
+  .notes-tree-row.notes-file.selected .notes-tree-actions, .notes-tree-row.notes-folder .notes-tree-actions{display:flex}
+  .loot-view-tab.tabgroup.active .loot-tab-edit{display:inline-flex;align-items:center}
+  .bestiary-folder-head .folder-menu{opacity:.85}
+}
