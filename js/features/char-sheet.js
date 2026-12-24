@@ -1438,7 +1438,7 @@ CS_TAB_RENDER.actions = pc => {
     + atks.map(a => { const i = a.i; return '<div class="cs-atk"><b>' + csE(sktAtkLabel(a)) + (a.n > 1 ? ' <span class="cs-atk-x">×' + a.n + '</span>' : '') + '</b>'
       + (/^[+-]?\d+$/.test(String(a.atkBonus || '').trim()) ? '<button class="btn small" data-cs-atk="' + i + '">' + csE(a.atkBonus) + '</button>' : '<span>' + csE(a.atkBonus || '') + '</span>')
       + (a.damage ? '<span class="cs-dmgs"><button class="btn small" data-cs-dmg="' + i + '">' + (csCleaveArmed(a) ? csDmgHtml(csCleaveDmg(pc, a, csAtkDmg(pc, a, a.damage))) + ' Cleave' : csDmgHtml(csAtkDmg(pc, a, a.damage))) + '</button>'
-        + (a.versatile ? '<button class="btn small" data-cs-dmg2="' + i + '" title="Two-handed">' + csDmgHtml(csAtkDmg(pc, a, a.versatile)) + '</button>' : '') + '</span>' : '<span></span>')
+        + (a.versatile ? '<button class="btn small" data-cs-dmg2="' + i + '" title="Two-handed">' + csDmgHtml(csAtkDmg(pc, a, a.versatile)) + ' <span class="cs-dmg2-w">two hands</span></button>' : '') + '</span>' : '<span></span>')
       + '<span class="cb-dim">' + csCleaveBtn(pc, a, i) + csGrazeBtn(pc, a, i) + csAtkNotes(pc, a) + '</span></div>'; }).join('') + '</div>'
     : '<div class="cb-dim">No attacks recorded.</div>';
   // Levelled spells that attack or call for a save, as D&D Beyond lists them.

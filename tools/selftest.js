@@ -38006,6 +38006,19 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('game log: the DM’s private roll says "Hidden roll" (was "Only me")', h && h.textContent.trim() === 'Hidden roll' && /players’ phones/.test(h.title), h && h.textContent);
       } catch(e){ ok('words: round 840 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
     }
+    // -- Round 841: the sheet's versatile damage says so. A quarterstaff's row showed "1d6 bludgeoning" and a bare "1d8" — the two-handed damage, said on hover only (the compact list said "two hands"): "1d8 two hands".
+    if (!PLAYER){
+      const f0 = JSON.stringify(state.party);
+      try {
+        const pc = state.party[0];
+        pc.sheet = Object.assign({}, pc.sheet || {}, { attacks: [{ name: 'Quarterstaff', atkBonus: '+3', damage: '1d6 bludgeoning', versatile: '1d8' }] });
+        save(); openCharSheet(pc.id); await sleep(300);
+        const r = document.querySelector('#cs-root'); r.querySelector('[data-cs-tab="actions"]')?.click(); await sleep(100);
+        const v = [...r.querySelectorAll('[data-cs-dmg2]')].find(x => x.offsetParent);
+        ok('sheet: the versatile damage reads "1d8 two hands"', v && /1d8\s*two hands$/.test(v.textContent.trim()), v && v.textContent);
+      } catch(e){ ok('versatile: round 841 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { try { csClose(); } catch(e){} state.party = JSON.parse(f0); save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
