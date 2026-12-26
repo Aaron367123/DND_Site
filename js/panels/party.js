@@ -285,7 +285,9 @@ registerPanel('party',{
         if (pips > 12){
           pipHtml = '<div class="resource-pips compact">'
             + '<button class="pip-step" data-act="pip-step" data-idx="'+i+'" data-ri="'+ri+'" data-dir="-1" title="Spend one">−</button>'
-            + '<span class="pip-count">'+r.current+' / '+pips+'</span>'
+            // (the number typed, too: Lay on Hands' 30, healing 10 was ten clicks)
+            + '<input class="pip-count-n" type="number" min="0" max="'+pips+'" step="1" inputmode="numeric" value="'+(r.current||0)+'" data-idx="'+i+'" data-ri="'+ri+'" title="How many left — type it" aria-label="'+esc(sktResLabel(c, r.name))+' left">'
+            + '<span class="pip-count">/ '+pips+'</span>'
             + '<button class="pip-step" data-act="pip-step" data-idx="'+i+'" data-ri="'+ri+'" data-dir="+1" title="Restore one">+</button>'
             + '</div>';
         } else {
@@ -3167,6 +3169,18 @@ registerPanel('party',{
         const v = parseInt(inp.value) || 0;
         const cid = state.party[+inp.dataset.idx]?.id;
         if (v > 0 && cid) this._lastDmgAmount[cid] = v;
+      });
+    });
+
+    // A big pool's number, typed: kept between 0 and the most, undoable as a step is.
+    b.querySelectorAll('.pip-count-n').forEach(inp => {
+      inp.addEventListener('click', e => e.stopPropagation());
+      inp.addEventListener('mousedown', e => e.stopPropagation());
+      inp.addEventListener('change', () => {
+        const i = +inp.dataset.idx, ri = +inp.dataset.ri, v = parseInt(inp.value, 10), p = state.party[i];
+        if (!p || !(p.resources || [])[ri] || !(v >= 0)){ this._render(); return; }
+        const set = () => { const res = [...state.party[i].resources]; res[ri] = { ...res[ri], current: Math.min(res[ri].max || 0, v) }; state.party[i] = { ...state.party[i], resources: res }; save(); this._render(); };
+        if (typeof sktUndoable === 'function') sktUndoable((p.name || '') + ' — a resource', set, { quiet: true }); else set();
       });
     });
 

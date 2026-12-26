@@ -38280,6 +38280,33 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('pool: round 850 ran to completion', false, e.message + ' ' + (e.stack || '').split('\n')[1]); }
       finally { window._findCombatantForPartyMember = st.find; try { csClose(); } catch(e){} state.party = JSON.parse(p0); save(); }
     }
+    // -- Round 851: a big pool's number typed on the party card. Over 12 the card shows − N / M +, and N could only be stepped: Lay on Hands' 30, healing 10 was ten clicks. N is a box now: typed, kept between 0 and the most, undoable.
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'R851', species: 'Human', cls: 'Paladin', subclass: 'Devotion', level: 6, background: 'Farmer',
+          abilities: { method: 'manual', base: { str: 16, dex: 10, con: 14, int: 8, wis: 10, cha: 14 } }, equipment: { cls: 'A', bg: 'A' } });
+        const rec = sktComputeCharacter(b, R); rec.id = 'pc_r851'; state.party.push(rec); save();
+        const me = () => state.party.find(p => p.id === 'pc_r851'), idx = () => state.party.findIndex(p => p.id === 'pc_r851');
+        const li = me().resources.findIndex(r => /Lay on Hands/.test(r.name));
+        openPanel('party'); await sleep(400); panelDefs.party._render(); await sleep(100);
+        const box = () => panelDefs.party._body.querySelector('.pip-count-n[data-idx="' + idx() + '"][data-ri="' + li + '"]');
+        ok('party card: Lay on Hands’ number is a box', !!box() && +box().value === 30 && /\/ 30/.test(box().parentElement.textContent), box() && box().parentElement.textContent);
+        box().value = '12'; box().dispatchEvent(new Event('change', { bubbles: true })); await sleep(60);
+        ok('typed 12: 12 left', me().resources[li].current === 12 && +box().value === 12, me().resources[li].current);
+        box().value = '50'; box().dispatchEvent(new Event('change', { bubbles: true })); await sleep(60);
+        ok('typed 50: no more than 30', me().resources[li].current === 30, me().resources[li].current);
+        sktUndo(); await sleep(80);
+        ok('Undo: 12 again', me().resources[li].current === 12, me().resources[li].current);
+        box().value = 'x'; box().dispatchEvent(new Event('change', { bubbles: true })); await sleep(60);
+        ok('nonsense typed: unchanged', me().resources[li].current === 12 && +box().value === 12, me().resources[li].current + ' ' + (box() && box().value));
+        panelDefs.party._body.querySelector('.pip-step[data-idx="' + idx() + '"][data-ri="' + li + '"][data-dir="-1"]').click(); await sleep(60);
+        ok('− still steps one', me().resources[li].current === 11, me().resources[li].current);
+      } catch(e){ ok('party pool: round 851 ran to completion', false, e.message + ' ' + (e.stack || '').split('\n')[1]); }
+      finally { state.party = JSON.parse(p0); save(); try { panelDefs.party._render(); } catch(e){} }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

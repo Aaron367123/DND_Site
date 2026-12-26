@@ -1974,7 +1974,10 @@ body.player-mode .combat-hide-banner{padding:8px 10px;font-size:var(--fs-sm);col
 .resource-pips.compact{flex-wrap:nowrap;align-items:center;gap:4px}
 .resource-pips.compact .pip-step{background:var(--panel-2);border:1px solid var(--border);color:var(--text);width:18px;height:18px;border-radius:var(--r-sm);padding:0;font-size:var(--fs-md);line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .resource-pips.compact .pip-step:hover{background:var(--panel-3);border-color:var(--accent)}
-.resource-pips.compact .pip-count{font-variant-numeric:tabular-nums;font-size:var(--fs-sm);color:var(--text);min-width:46px;text-align:center}
+.resource-pips.compact .pip-count{font-variant-numeric:tabular-nums;font-size:var(--fs-sm);color:var(--text-muted);text-align:left}
+.resource-pips.compact .pip-count-n{width:40px;height:20px;padding:0 2px;font-size:var(--fs-sm);font-weight:600;text-align:center;font-variant-numeric:tabular-nums;background:var(--panel-3);border:1px solid var(--border);color:var(--text);border-radius:var(--r-sm);-moz-appearance:textfield}
+.resource-pips.compact .pip-count-n::-webkit-outer-spin-button,.resource-pips.compact .pip-count-n::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+@media (pointer: coarse){ .resource-pips.compact .pip-count-n{height:30px;width:46px} .resource-pips.compact .pip-step{width:30px;height:30px} }
 .pip{width:13px;height:13px;border-radius:var(--r-sm);border:1px solid var(--border);cursor:pointer;transition:all .1s;flex-shrink:0}
 .pip.filled{background:var(--accent);border-color:var(--accent)}
 .pip:hover{border-color:var(--accent)}
