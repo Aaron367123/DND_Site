@@ -38307,6 +38307,31 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('party pool: round 851 ran to completion', false, e.message + ' ' + (e.stack || '').split('\n')[1]); }
       finally { state.party = JSON.parse(p0); save(); try { panelDefs.party._render(); } catch(e){} }
     }
+    // -- Round 852: the Bardic half of the inspiration strip on a phone. In a row there, the giver's whole name — Zindle "Deathwhistle" Farrago — squeezed BARDIC to "BA…". The strip gives the first name (the whole one in the title), and the label and die keep their room.
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'R852', species: 'Human', cls: 'Fighter', level: 3, background: 'Farmer',
+          abilities: { method: 'manual', base: { str: 16, dex: 14, con: 14, int: 8, wis: 10, cha: 10 } }, equipment: { cls: 'A', bg: 'A' } });
+        const rec = sktComputeCharacter(b, R); rec.id = 'pc_r852'; rec.bardicInspiration = 'd8'; rec.bardicFrom = 'Zindle "Deathwhistle" Farrago'; state.party.push(rec); save();
+        openCharSheet('pc_r852', {}); await sleep(400);
+        const s = document.querySelector('#cs-root .cs-bardic');
+        ok('strip: the giver’s first name', !!s && (s.querySelector('i') || {}).textContent === 'Zindle', s && s.innerHTML);
+        ok('…the whole name in the title', !!s && /from Zindle "Deathwhistle" Farrago/.test(s.title), s && s.title);
+        ok('…the die beside BARDIC', !!s && (s.querySelector('b') || {}).textContent === 'd8' && /Bardic/i.test((s.querySelector('span') || {}).textContent));
+        ok('one name stays whole', csFirstName('Zoey') === 'Zoey' && csFirstName('  Kael Willard Thornwood ') === 'Kael' && csFirstName('') === '');
+        csClose();
+        // The phone's row: the label and the die don't shrink, the name does.
+        const rules = []; const walk = (list, inP) => { for (const r of list){ if (r.cssRules && r.media){ walk(r.cssRules, inP || /max-width:\s*760px/.test(r.media.mediaText)); continue; } if (inP && r.selectorText && /cs-inspbox \.cs-insp-h (span|b|i)/.test(r.selectorText)) rules.push(r.selectorText + '{' + r.style.cssText + '}'); } };
+        for (const sh of document.styleSheets){ try { walk(sh.cssRules, false); } catch(e){} }
+        const all = rules.join(' ');
+        ok('phone: BARDIC and the die keep their room', /cs-insp-h span[^{]*cs-insp-h b\s*\{[^}]*flex-shrink:\s*0/.test(all), all.slice(0, 300));
+        ok('phone: the name gives way', /cs-insp-h i\s*\{[^}]*min-width:\s*0/.test(all));
+      } catch(e){ ok('strip: round 852 ran to completion', false, e.message + ' ' + (e.stack || '').split('\n')[1]); }
+      finally { try { csClose(); } catch(e){} state.party = JSON.parse(p0); save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

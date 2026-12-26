@@ -396,6 +396,10 @@ function csHeadMenuHtml(pc, ready){
     + '</div>';
 }
 
+// Who gave it, as the strip says it: the first name ("Zindle", not
+// Zindle "Deathwhistle" Farrago — on a phone the whole name squeezed the
+// BARDIC above it to "BA…"). The whole name is in the title.
+function csFirstName(n){ return String(n || '').trim().split(/\s+/)[0] || ''; }
 // Heroic Inspiration and a Bardic Inspiration die, side by side in one box.
 // The bardic half shows the die a bard gave this character (and who); tap it
 // to roll it and spend it. Without one it's empty — a bard grants it, from
@@ -406,7 +410,7 @@ function csInspHtml(pc, ro){
     + '<button class="cs-insp-h cs-insp' + (pc.inspiration ? ' on' : '') + '" data-cs="insp"' + (ro ? ' disabled' : '') + ' title="Heroic Inspiration' + (pc.inspiration ? ' — tap to spend it' : '') + '"><span>Inspiration</span><b>' + (pc.inspiration ? '✦' : '—') + '</b></button>'
     + (held ? '<button class="cs-insp-h cs-bardic on" data-cs="bardic" title="Bardic Inspiration: the ' + held.n + ' you rolled goes on your next roll — tap when a bard inspires you again"><span>Bardic</span><b>+' + held.n + '</b><i>next roll</i></button></div>'
     : '<button class="cs-insp-h cs-bardic' + (bd ? ' on' : '') + '" data-cs="bardic"' + (ro ? ' disabled' : '') + ' title="' + (bd ? 'Bardic Inspiration ' + bd + (pc.bardicFrom ? ' from ' + csE(pc.bardicFrom) : '') + ' — tap to roll it and use it' : 'Tap when a bard inspires you') + '">'
-    + '<span>Bardic</span><b>' + (bd ? csE(bd) : '—') + '</b>' + (bd && pc.bardicFrom ? '<i>' + csE(pc.bardicFrom) + '</i>' : '') + '</button></div>');
+    + '<span>Bardic</span><b>' + (bd ? csE(bd) : '—') + '</b>' + (bd && pc.bardicFrom ? '<i>' + csE(csFirstName(pc.bardicFrom)) + '</i>' : '') + '</button></div>');
 }
 
 // ── Across the top: hit points, defences, the day's state, rolls ─────────────
