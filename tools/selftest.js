@@ -38181,6 +38181,63 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('windows side by side: it still does', /drag them in from the Party Tracker/.test(deskHint), deskHint);
       } catch(e){ ok('touch: round 848 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
     }
+    // -- Round 849: a group of tokens on a tablet. A group was Shift+click or Shift+drag only — a tablet has no Shift — and a finger's drag moved one token even of a group (a copied group said "drag one to move them all"). The token panel's "Move with others…": this one in, a tap on each of the others, Done; a finger drags the lot; "Let the 2 go apart".
+    if (!PLAYER){
+      const B = panelDefs.battlemap;
+      let keepT = null, keepD = null, keepF, keepSnap, keepTool, saved = false;
+      try {
+        openPanel('battlemap'); await sleep(700);
+        keepT = B._tokens.slice(); keepD = B._drawings.slice(); keepF = B._fog; keepSnap = B._snapToGrid; keepTool = B._tool; saved = true;
+        const cs = B._csScreen();
+        const A = { id: 't849a', label: 'r849 A', x: 3.5 * cs, y: 3.5 * cs, size: 1 }, Bt = { id: 't849b', label: 'r849 B', x: 4.5 * cs, y: 3.5 * cs, size: 1 }, C = { id: 't849c', label: 'r849 C', x: 10.5 * cs, y: 9.5 * cs, size: 1 };
+        B._tokens = [A, Bt, C]; B._drawings = []; B._fog = null; B._snapToGrid = true; B._tool = ''; B._group = null; B._render(); await sleep(150);
+        const st = () => B._body.querySelector('#map-stage');
+        const cl = (sx, sy) => { const r = st().getBoundingClientRect(), z = B._screenScale(); return { x: Math.round(r.left + sx * z), y: Math.round(r.top + sy * z) }; };
+        const tok = id => B._body.querySelector('.map-token[data-tid="' + id + '"]');
+        const grouped = id => !!tok(id) && tok(id).classList.contains('grouped');
+        const T = (el, x, y) => new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+        const tap = async t => { const el = tok(t.id), p = cl(t.x, t.y); el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [T(el, p.x, p.y)], changedTouches: [T(el, p.x, p.y)] })); document.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], changedTouches: [T(el, p.x, p.y)] })); await sleep(60); };
+        const fingerDrag = async (t, cells) => { const el = tok(t.id), p = cl(t.x, t.y), q = cl(t.x + cells * cs, t.y);
+          el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [T(el, p.x, p.y)], changedTouches: [T(el, p.x, p.y)] }));
+          for (let k = 1; k <= 6; k++){ const m = T(el, Math.round(p.x + (q.x - p.x) * k / 6), p.y); document.dispatchEvent(new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: [m], changedTouches: [m] })); }
+          document.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], changedTouches: [T(el, q.x, q.y)] })); await sleep(120); };
+        // The token panel, as a hold opens it.
+        B._selected = A.id; B._showPanel(A); await sleep(60);
+        const gb = () => B._body.querySelector('#tp-group');
+        ok('token panel: Move with others…', !!gb() && /Move with others/.test(gb().textContent) && gb().offsetParent !== null, gb() && gb().textContent);
+        gb().click(); await sleep(80);
+        const hint = () => B._body.querySelector('[data-group-pick]');
+        ok('…asks for the others, with Done', !!hint() && /Tap the tokens that move with r849 A/.test(hint().textContent) && !!hint().querySelector('[data-group-done]'), hint() && hint().textContent);
+        await tap(Bt);
+        ok('…a tap on another puts it in', grouped('t849a') && grouped('t849b') && !grouped('t849c') && /2 together/.test(hint() ? hint().textContent : ''), hint() && hint().textContent);
+        ok('…and doesn’t move it or open its panel', Bt.x === 4.5 * cs && B._selected !== Bt.id);
+        await tap(C); await tap(C);
+        ok('…tapped twice, it’s out again', !grouped('t849c') && B._group.size === 2);
+        hint().querySelector('[data-group-done]').click(); await sleep(80);
+        ok('Done: the picking ends, the group stays', !hint() && !B._groupPick && grouped('t849a') && grouped('t849b'));
+        await fingerDrag(A, 3);
+        ok('a finger drags one: both go, as they stood', A.x === 6.5 * cs && Bt.x === 7.5 * cs && A.y === 3.5 * cs && Bt.y === 3.5 * cs && C.x === 10.5 * cs, JSON.stringify([A.x / cs, Bt.x / cs, C.x / cs]));
+        B._selected = A.id; B._showPanel(A); await sleep(60);
+        ok('one of a group: “Let the 2 go apart”', /Let the 2 go apart/.test(gb().textContent), gb().textContent);
+        gb().click(); await sleep(60);
+        ok('…and they do', !grouped('t849a') && !grouped('t849b') && (!B._group || !B._group.size));
+        // A press on one outside a group lets the group go (as a click does).
+        B._group = new Set([A.id, Bt.id]); B._renderTokens(); await sleep(40);
+        await fingerDrag(C, -1);
+        ok('a finger on another token lets the group go, and moves only that one', !grouped('t849a') && (!B._group || !B._group.size) && A.x === 6.5 * cs && C.x === 9.5 * cs, JSON.stringify([A.x / cs, C.x / cs]));
+        // Esc ends the picking too.
+        B._showPanel(A); gb().click(); await sleep(60);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await sleep(60);
+        ok('Esc ends the picking (one alone is no group)', !hint() && !B._groupPick && (!B._group || !B._group.size));
+      } catch(e){ ok('round 849 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        try { if (B._groupPick) B._endMode(); } catch(e){}
+        B._group = null;
+        if (saved){ B._tokens = keepT; B._drawings = keepD; B._fog = keepF; B._snapToGrid = keepSnap; B._tool = keepTool; try { B._saveMap(); } catch(e){} }
+        try { B._closePanel(); B._render(); } catch(e){}
+        closePanel('battlemap');
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

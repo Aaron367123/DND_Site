@@ -929,7 +929,38 @@ registerPanel('battlemap',{
     const g = this._group || (this._group = new Set());
     if (g.has(id)) g.delete(id); else g.add(id);
     this._renderTokens();
-    if (g.size === 2 && typeof showToast === 'function') showToast('Tokens together: drag one to move them all (Esc lets go).');
+    if (this._groupPickPaint) this._groupPickPaint();
+    else if (g.size === 2 && typeof showToast === 'function') showToast('Tokens together: drag one to move them all (Esc lets go).');
+  },
+  // A group without Shift — a tablet has none: the token panel's "Move with
+  // others…" puts this one in, then a tap on each of the others puts it in
+  // (or, again, takes it out). Done, Esc, the bare map or another tool ends
+  // the picking; the group stays — drag one and they all go.
+  _groupPickStart(t){
+    const b = this._body; if (!b || document.body.classList.contains('player-mode')) return;
+    this._endMode();
+    const g = this._group || (this._group = new Set());
+    if (t) g.add(t.id);
+    this._groupPick = true;
+    b.querySelector('.map-place-hint')?.remove();
+    const hint = document.createElement('div');
+    hint.className = 'map-place-hint'; hint.setAttribute('data-group-pick', '');
+    hint.innerHTML = '<span></span><button class="btn small" data-group-done>Done</button>';
+    (b.querySelector('.bm-main') || b).appendChild(hint);
+    const paint = () => { const sp = hint.querySelector('span'); if (sp) sp.textContent = g.size > 1 ? g.size + ' together — tap more, or one again to leave it out' : 'Tap the tokens that move with ' + ((t && t.label) || 'it'); };
+    this._groupPickPaint = paint; paint();
+    const onKey = e => { if (e.key === 'Escape'){ e.stopPropagation(); this._endMode(); } };
+    const done = () => {
+      this._modeDone(done); this._groupPick = false; this._groupPickPaint = null; hint.remove();
+      document.removeEventListener('keydown', onKey, true);
+      if (g.size < 2) g.clear();
+      else if (typeof showToast === 'function') showToast(g.size + ' tokens together: drag one to move them all.');
+      this._renderTokens();
+    };
+    hint.querySelector('[data-group-done]').addEventListener('click', e => { e.stopPropagation(); this._endMode(); });
+    document.addEventListener('keydown', onKey, true);
+    this._modeStart(done, hint);
+    this._selected = null; this._closePanel(); this._renderTokens();
   },
   _groupClear(){ if (!this._group || !this._group.size) return; this._group.clear(); this._renderTokens(); },
   _groupBox(box){
@@ -5492,6 +5523,7 @@ registerPanel('battlemap',{
   },
   // A tap on the map with no tool up. Only a door's handle answers it.
   _tapMap(x, y, cx, cy){
+    if (this._groupPick){ this._endMode(); return true; }
     if (this._group && this._group.size) this._groupClear();
     const nt = this._noteAt(x, y);
     if (nt){ this._showNoteCard(nt, cx, cy); return true; }
@@ -6643,6 +6675,7 @@ registerPanel('battlemap',{
       +'<button class="btn small" id="tp-join" style="width:100%;margin-top:6px;display:none" title="Into the Combat Tracker as this token, with its stat block">⚔ Add to the fight</button>'
       +'<button class="btn small" id="tp-hide" style="width:100%;margin-top:6px"></button>'
       +'<button class="btn small" id="tp-floor" style="width:100%;margin-top:6px;display:none" title="Up or down the stairs: onto another floor of the building">⇅ To another floor…</button>'
+      +'<button class="btn small" id="tp-group" style="width:100%;margin-top:6px"></button>'
       +'<div style="display:flex;gap:4px;margin-top:6px">'
         +'<button class="btn small" id="tp-kill" style="flex:1">☠</button>'
         +'<button class="btn small" id="tp-copy" style="flex:1.4" title="Another one beside it — in the fight too, with its own hit points. Or Ctrl+C, then Ctrl+V where you want it">⎘ Copy</button>'
@@ -9455,7 +9488,7 @@ registerPanel('battlemap',{
         if (this._tool === 'ruler'){ this._rulerDrag(t.x, t.y, false, t); return; }
         if (this._tool === 'area'){ const p = this._stagePoint(e.clientX, e.clientY, stage); this._areaPointerDown(p.x, p.y, e.clientX, e.clientY, false, t); return; }
         // Shift+click (the DM's, no tool up): this token into the group, or out.
-        if (!isPlayer && e.shiftKey && !this._tool){ this._groupToggle(t.id); return; }
+        if (!isPlayer && (e.shiftKey || this._groupPick) && !this._tool){ this._groupToggle(t.id); return; }
         if (this._group && this._group.size && !this._group.has(t.id)) this._groupClear();
         // A player moves (or rubs out) only what is theirs. Someone else's:
         // a click shows what they can see of it (see _tokCard).
@@ -9597,6 +9630,11 @@ registerPanel('battlemap',{
         if (this._tool === 'ruler'){ this._rulerDrag(t.x, t.y, true, t); return; }
         if (this._tool === 'area'){ const p = this._stagePoint(touch.clientX, touch.clientY, stage); this._areaPointerDown(p.x, p.y, touch.clientX, touch.clientY, true, t); return; }
         if (isPlayer && !sktMayDragToken(t)){ this._tapCard(t, touch.clientX, touch.clientY, 'touchend'); return; }
+        // Picking a group (the token panel's Move with others…): a tap puts it in or out.
+        if (!isPlayer && this._groupPick && !this._tool){ this._groupToggle(t.id); return; }
+        // A press on one outside the group lets the group go, as a click does.
+        // (Not redrawn: this token's element is the one being dragged.)
+        if (this._group && this._group.size && !this._group.has(t.id)){ this._group.clear(); stage.querySelectorAll('.map-token.grouped').forEach(x => x.classList.remove('grouped')); }
 
         if(this._tool==='erase'){
           // (a phone rubs out only its own: moving anyone is the table's
@@ -9628,6 +9666,12 @@ registerPanel('battlemap',{
         const drag = this._drag = { moved:false, startPx:t.x, startPy:t.y };
         this._glideStop(t.id);   // (picked up while someone's ticks still glided it: it follows the hand)
         const _oaFrom = { x:t.x, y:t.y };   // origin for the opportunity-attack check
+        // A finger drags a group too: the rest come, as they stand. (Only the
+        // mouse's path did — a copied group said "drag one to move them all"
+        // and on a tablet one went.)
+        const grp = !isPlayer && this._group && this._group.size > 1 && this._group.has(t.id)
+          ? [...this._group].filter(id => id !== t.id).map(id => { const m = (this._tokens || []).find(x => x && x.id === id); return m && m.x != null ? { t: m, el: stage.querySelector('.map-token[data-tid="' + CSS.escape(String(id)) + '"]'), sx: m.x, sy: m.y } : null; }).filter(Boolean)
+          : null;
         // What follows the token — the measuring line and its feet, an
         // emanation, the other screens' ghost — once a frame, not once a
         // pointer event: a fast mouse sends 8-16 a frame, and each measured
@@ -9664,6 +9708,7 @@ registerPanel('battlemap',{
           curPy = drag.startPy + dy;
           el.style.left = curPx+'px';
           el.style.top  = curPy+'px';
+          if (grp) grp.forEach(m => { if (m.el){ m.el.style.left = (m.sx + curPx - drag.startPx) + 'px'; m.el.style.top = (m.sy + curPy - drag.startPy) + 'px'; } });
           this._pathFollow(t, drag.startPx, drag.startPy, curPx, curPy);
           frameSoon();
         };
@@ -9696,6 +9741,7 @@ registerPanel('battlemap',{
             if (this._fearBlocks(t, land, _oaFrom)){ land.x = _oaFrom.x; land.y = _oaFrom.y; land.moved = false; }
             { const ws = this._wallStop(t, land, _oaFrom, this._drag && this._drag.path); if (ws){ land.x = ws.x; land.y = ws.y; land.moved = false; } }
             t.x = land.x; t.y = land.y;
+            if (grp){ const ddx = t.x - _oaFrom.x, ddy = t.y - _oaFrom.y; grp.forEach(m => { const mh = (m.t.size || 1) * this._tokenUnitScreen() / 2; m.t.x = Math.max(mh, Math.min(stageW - mh, m.sx + ddx)); m.t.y = Math.max(mh, Math.min(stageH - mh, m.sy + ddy)); }); }
             if (land.moved) this._landingNote();
             this._noteTurnMove(t, _oaFrom, this._drag && this._drag.path);
             this._saveMap();
@@ -9812,6 +9858,14 @@ registerPanel('battlemap',{
     // Another floor of the building (the DM's, with floors).
     const otherFloors = () => document.body.classList.contains('player-mode') || !this._floors ? [] : this._floorList().filter(f => f.id !== this._floors.active);
     { const fb = b.querySelector('#tp-floor'); if (fb) fb.style.display = otherFloors().length ? '' : 'none'; }
+    // Move with others: pick the tokens that go with this one (Shift+click on a
+    // mouse; this is the way on a tablet). One of a group: let them go.
+    { const gb = b.querySelector('#tp-group'), n = this._withGroup(t).length;
+      if (gb){ gb.textContent = n > 1 ? '⛓ Let the ' + n + ' go apart' : '⛓ Move with others…'; gb.title = n > 1 ? 'They move one at a time again' : 'Pick the tokens that move with this one — drag one and they all go (or Shift+click them)'; } }
+    rewire('#tp-group','click', () => {
+      if (this._withGroup(t).length > 1){ this._groupClear(); this._showPanel(t); }
+      else this._groupPickStart(t);
+    });
     rewire('#tp-floor','click', ev => {
       const r = ev.currentTarget.getBoundingClientRect();
       if (typeof showContextMenu === 'function') showContextMenu(r.left, r.bottom + 4, otherFloors().map(f => ({ label: f.name, onClick: () => this._tokenToFloor(t, f.id) })));
