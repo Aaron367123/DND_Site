@@ -2112,6 +2112,15 @@ registerPanel('combat',{
     this._endTurnEconomy(id);
     const cur = id ? state.combatants.findIndex(c => c.id === id) : -1;
     if (cur < 0){
+      // Starting the fight (no one's turn yet): a monster still on the bonus it
+      // came in with hasn't rolled. ▶ before Initiative (or Ask) started the
+      // fight in bonus order — the Chuul at 0 first, the cultists at +1 ahead
+      // of it. They roll now, and the order sorts; one the DM rolled or typed
+      // keeps its number, and the characters keep theirs.
+      if (!state.activeCombatantId){
+        const said = this._rollInitiative({ unrolled: true, quiet: true });
+        if (said.length){ this._sortByInitiative(true); showToast('🎲 Initiative — ' + said.join(', ')); }
+      }
       // Either combat hasn't started, or the active combatant is no longer in
       // the list (a sync or a restore can drop it). Start at the top and leave
       // the round alone. This used to be reached by accident — findIndex

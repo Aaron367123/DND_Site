@@ -38332,6 +38332,39 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('strip: round 852 ran to completion', false, e.message + ' ' + (e.stack || '').split('\n')[1]); }
       finally { try { csClose(); } catch(e){} state.party = JSON.parse(p0); save(); }
     }
+    // -- Round 853: ▶ starting a fight rolls the monsters' initiative they haven't rolled. They come in on their bonus; pressed before Initiative (or Ask), ▶ started the fight in bonus order — a Chuul at 0 went first, the cultists at +1 ahead of it. Now the unrolled roll and the order sorts; one rolled or typed keeps its number; a character keeps theirs; once the fight is on, ▶ rolls no one.
+    if (!PLAYER){
+      const C = panelDefs.combat, cb0 = JSON.stringify(state.combatants || []), act0 = state.activeCombatantId, rd0 = state.combatRound, d0 = window.sktD, t0 = window.showToast;
+      const toasts = [];
+      try {
+        openPanel('combat'); await sleep(200);
+        state.combatants = []; state.activeCombatantId = null; state.combatRound = 0;
+        window.sktD = n => n === 20 ? 10 : 1;
+        window.showToast = m => toasts.push(String(m));
+        const a = C.addMonster({ name: 'R853 Slowpoke', hp: 20, ac: 12, dex: 10 }, { noJoin: true, quiet: true });
+        const b = C.addMonster({ name: 'R853 Quick', hp: 9, ac: 12, dex: 14 }, { noJoin: true, quiet: true });
+        const c = C.addMonster({ name: 'R853 Typed', hp: 9, ac: 12, dex: 12 }, { noJoin: true, quiet: true });
+        const byName = n => state.combatants.find(x => x.name === n);
+        byName('R853 Typed').initiative = 18;   // the DM typed it
+        state.combatants.push({ id: 'pc_r853', name: 'R853 Hero', isPC: true, hp: 30, hpMax: 30, ac: 15, initiative: 13, conditions: [] });
+        ok('before: the monsters on their bonus', byName('R853 Slowpoke').initiative === 0 && byName('R853 Quick').initiative === 2, JSON.stringify(state.combatants.map(x => [x.name, x.initiative])));
+        toasts.length = 0;
+        C._nextTurn(); await sleep(60);
+        ok('▶ starts it: the unrolled roll (d20 10 + bonus)', byName('R853 Slowpoke').initiative === 10 && byName('R853 Quick').initiative === 12, JSON.stringify(state.combatants.map(x => [x.name, x.initiative])));
+        ok('…one the DM typed keeps it, the character theirs', byName('R853 Typed').initiative === 18 && byName('R853 Hero').initiative === 13);
+        ok('…in order, the highest first and on their turn', state.combatants.map(x => x.name).join(',') === 'R853 Typed,R853 Hero,R853 Quick,R853 Slowpoke' && state.activeCombatantId === byName('R853 Typed').id, state.combatants.map(x => x.name).join(','));
+        ok('…and it says what they rolled', toasts.some(m => /Initiative/.test(m) && /R853 Slowpoke 10/.test(m) && /R853 Quick 12/.test(m) && !/R853 Typed/.test(m)), JSON.stringify(toasts));
+        // Under way: one more that came in on its bonus without joining isn't rolled by ▶ —
+        // nor when the one whose turn it was has gone (a sync dropped it) and ▶ starts from the top.
+        C.addMonster({ name: 'R853 Late', hp: 9, ac: 12, dex: 10 }, { noJoin: true, quiet: true });
+        C._nextTurn(); await sleep(60);
+        ok('under way: ▶ rolls no one', byName('R853 Late').initiative === 0 && state.activeCombatantId === byName('R853 Hero').id, JSON.stringify([byName('R853 Late').initiative, (state.combatants.find(x => x.id === state.activeCombatantId) || {}).name]));
+        state.activeCombatantId = 'r853-gone';
+        C._nextTurn(); await sleep(60);
+        ok('…nor with the one whose turn it was gone', byName('R853 Late').initiative === 0 && state.combatants[state.combatants.length - 1].name === 'R853 Late', JSON.stringify(state.combatants.map(x => [x.name, x.initiative])));
+      } catch(e){ ok('init: round 853 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = d0; window.showToast = t0; state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; save(); try { C._render(); } catch(e){} }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
