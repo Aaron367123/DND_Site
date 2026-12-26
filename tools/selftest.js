@@ -38184,10 +38184,12 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
     // -- Round 849: a group of tokens on a tablet. A group was Shift+click or Shift+drag only — a tablet has no Shift — and a finger's drag moved one token even of a group (a copied group said "drag one to move them all"). The token panel's "Move with others…": this one in, a tap on each of the others, Done; a finger drags the lot; "Let the 2 go apart".
     if (!PLAYER){
       const B = panelDefs.battlemap;
-      let keepT = null, keepD = null, keepF, keepSnap, keepTool, saved = false;
+      let keepT = null, keepD = null, keepF, keepSnap, keepTool, keepOff = null, saved = false;
       try {
         openPanel('battlemap'); await sleep(700);
         keepT = B._tokens.slice(); keepD = B._drawings.slice(); keepF = B._fog; keepSnap = B._snapToGrid; keepTool = B._tool; saved = true;
+        // (the grid lined up at 0,0: an earlier round's alignment moves where a token snaps)
+        keepOff = [B._gridOffsetX, B._gridOffsetY]; B._gridOffsetX = 0; B._gridOffsetY = 0;
         const cs = B._csScreen();
         const A = { id: 't849a', label: 'r849 A', x: 3.5 * cs, y: 3.5 * cs, size: 1 }, Bt = { id: 't849b', label: 'r849 B', x: 4.5 * cs, y: 3.5 * cs, size: 1 }, C = { id: 't849c', label: 'r849 C', x: 10.5 * cs, y: 9.5 * cs, size: 1 };
         B._tokens = [A, Bt, C]; B._drawings = []; B._fog = null; B._snapToGrid = true; B._tool = ''; B._group = null; B._render(); await sleep(150);
@@ -38233,6 +38235,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally {
         try { if (B._groupPick) B._endMode(); } catch(e){}
         B._group = null;
+        if (keepOff){ B._gridOffsetX = keepOff[0]; B._gridOffsetY = keepOff[1]; }
         if (saved){ B._tokens = keepT; B._drawings = keepD; B._fog = keepF; B._snapToGrid = keepSnap; B._tool = keepTool; try { B._saveMap(); } catch(e){} }
         try { B._closePanel(); B._render(); } catch(e){}
         closePanel('battlemap');
