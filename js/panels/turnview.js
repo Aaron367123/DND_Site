@@ -3520,6 +3520,12 @@ registerPanel('turnview', {
     if (res) res.classList.toggle('on', !!this._resultLive);
     const add = b.querySelector('.tv-addrow');
     if (add) add.hidden = !this._editInit;
+    // Before the fight starts the button starts it. The panel showed the first
+    // in the list (on their bonus) as if it were their turn, End turn under
+    // them — and that press is what started the fight. (The first ▶ rolls the
+    // monsters still on their bonus: the tracker's _nextTurn.)
+    const end = b.querySelector('.tv-end');
+    if (end){ const want = this._preFight() ? 'Start the fight' : 'End turn'; if (end.textContent !== want) end.textContent = want; }
     return wrote;
   },
 
@@ -4013,7 +4019,10 @@ registerPanel('turnview', {
       <button class="btn tv-adj-heal" data-tv="adj" data-sign="1" ${a ? '' : 'disabled'} title="Give this many hit points back">Heal</button>`;
   },
 
+  // The DM's fight with creatures in it and no one's turn yet.
+  _preFight(){ return !state.activeCombatantId && (state.combatants || []).length > 0 && !document.body.classList.contains('player-mode'); },
   _renderTurnline(c){
+    if (this._preFight()) return 'Not started — <b>Start the fight</b> rolls the monsters’ initiative, and the first in the order goes';
     const o = this._order();
     const i = o.findIndex(x => x.id === (c && c.id));
     // Past the fallen, as End turn goes: a monster at 0 HP has no turn.

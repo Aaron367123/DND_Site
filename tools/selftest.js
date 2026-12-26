@@ -38050,7 +38050,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const start = C._body.querySelector('[data-act="next"]'), ask = C._body.querySelector('[data-act="ask-init"]');
         ok('combat, before a fight, narrow: "▶ Start" and "Ask" say so', start && /Start/.test(start.innerText) && (!ask || /Ask/.test(ask.innerText)), [start && start.innerText, ask && ask.innerText]);
         // In a fight the full row still drops its words when narrow.
-        panelDefs.combat.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Goblin'), { noJoin: true }); await sleep(60); C._render(); await sleep(120);
+        // (started: until someone has the turn, ▶ says Start — round 854)
+        panelDefs.combat.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Goblin'), { noJoin: true }); await sleep(60); C._nextTurn(); C._render(); await sleep(120);
         const ini = C._body.querySelector('[data-act="roll-init"]');
         ok('combat, in a fight, narrow: the full row is icons', ini && !/Initiative/.test(ini.innerText) && !/Start/.test(C._body.querySelector('[data-act="next"]').innerText), ini && ini.innerText);
         w.style.width = w0.w;
@@ -38364,6 +38365,29 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('…nor with the one whose turn it was gone', byName('R853 Late').initiative === 0 && state.combatants[state.combatants.length - 1].name === 'R853 Late', JSON.stringify(state.combatants.map(x => [x.name, x.initiative])));
       } catch(e){ ok('init: round 853 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = d0; window.showToast = t0; state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; save(); try { C._render(); } catch(e){} }
+    }
+    // -- Round 854: before the fight starts, the Turn View and the tracker say so. The Turn View showed the first in the list (on their bonus) as if it were their turn, with End turn under them — the press that actually started the fight; the tracker's ▶ said Start only with no one in it. Now: "Start the fight" and a line saying the monsters roll; ▶ Start; once started, End turn and a bare ▶.
+    if (!PLAYER){
+      const C = panelDefs.combat, T = panelDefs.turnview, cb0 = JSON.stringify(state.combatants || []), act0 = state.activeCombatantId, rd0 = state.combatRound, d0 = window.sktD;
+      try {
+        openPanel('combat'); await sleep(150);
+        state.combatants = []; state.activeCombatantId = null; state.combatRound = 0;
+        window.sktD = n => n === 20 ? 10 : 1;
+        C.addMonster({ name: 'R854 Ogre', hp: 59, ac: 11, dex: 8 }, { noJoin: true, quiet: true });
+        C.addMonster({ name: 'R854 Wolf', hp: 11, ac: 13, dex: 15 }, { noJoin: true, quiet: true });
+        C._render(); openPanel('turnview'); await sleep(300); T._render(); await sleep(100);
+        const end = () => T._body.querySelector('.tv-end'), line = () => (T._body.querySelector('.tv-turnline') || {}).textContent || '';
+        const play = () => C._body.querySelector('[data-act="next"]');
+        ok('not started: the Turn View’s button starts the fight', !!end() && end().textContent === 'Start the fight', end() && end().textContent);
+        ok('…and says the monsters roll', /Not started/.test(line()) && /initiative/.test(line()), line());
+        ok('…the tracker’s ▶ says Start', !!play() && /Start/.test(play().textContent), play() && play().outerHTML.slice(0, 160));
+        end().click(); await sleep(150); T._render(); await sleep(60);
+        const first = state.combatants.find(x => x.id === state.activeCombatantId);
+        ok('pressed: the fight starts, the monsters rolled, the first goes', !!first && first.name === 'R854 Wolf' && first.initiative === 12 && state.combatants.find(x => x.name === 'R854 Ogre').initiative === 9, JSON.stringify(state.combatants.map(x => [x.name, x.initiative])) + ' ' + (first && first.name));
+        ok('…End turn again, and Next up', end().textContent === 'End turn' && /Next up/.test(line()), end().textContent + ' | ' + line());
+        ok('…a bare ▶', !/Start/.test(play().textContent), play().textContent);
+      } catch(e){ ok('pre-fight: round 854 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = d0; state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; save(); try { C._render(); T._render(); } catch(e){} try { closePanel('turnview'); } catch(e){} }
     }
     // -- Class features: represented, not just text ------------------------
     {
