@@ -1463,8 +1463,8 @@ CS_TAB_RENDER.actions = pc => {
   const res = pc.resources || [];
   if (res.length){
     h += '<div class="cs-asec" data-k="limited"><h4>Limited use</h4>' + res.map((r, i) => '<div class="cs-res"><b>' + csE(sktResLabel(pc, r.name)) + '</b>'
-      + '<span class="cs-pips">' + Array.from({ length: Math.min(r.max || 0, 20) }, (_, n) => '<button class="cs-pip' + (n < (r.current || 0) ? ' on' : '') + '" data-cs-res="' + i + ':' + n + '"' + (ro ? ' disabled' : ' title="' + (n < (r.current || 0) ? 'Used one? Tap' : 'Got one back? Tap') + '"') + ' aria-label="' + csE(r.name) + ' ' + (n + 1) + '"></button>').join('') + '</span>'
-      + csDawnHtml(pc, r) + '<span class="cb-dim">' + (r.current || 0) + '/' + (r.max || 0) + (r.recharge ? ' · ' + (r.recharge === 'short-one' ? 'one back on a short rest' : r.recharge === 'turn' ? 'once a turn' : /short/.test(r.recharge) ? 'short rest' : r.recharge === 'dawn' ? (r.note || 'at dawn') : r.recharge === 'never' ? 'doesn’t come back' : 'long rest') : '') + (CS_RES_HINT[r.name] ? ' · ' + CS_RES_HINT[r.name] : '') + '</span></div>').join('') + '</div>';
+      + (csPoolHtml(pc, r, i, ro) || '<span class="cs-pips">' + Array.from({ length: Math.min(r.max || 0, 20) }, (_, n) => '<button class="cs-pip' + (n < (r.current || 0) ? ' on' : '') + '" data-cs-res="' + i + ':' + n + '"' + (ro ? ' disabled' : ' title="' + (n < (r.current || 0) ? 'Used one? Tap' : 'Got one back? Tap') + '"') + ' aria-label="' + csE(r.name) + ' ' + (n + 1) + '"></button>').join('') + '</span>')
+      + csDawnHtml(pc, r) + '<span class="cb-dim">' + csPoolCount(r) + (r.recharge ? ' · ' + (r.recharge === 'short-one' ? 'one back on a short rest' : r.recharge === 'turn' ? 'once a turn' : /short/.test(r.recharge) ? 'short rest' : r.recharge === 'dawn' ? (r.note || 'at dawn') : r.recharge === 'never' ? 'doesn’t come back' : 'long rest') : '') + (CS_RES_HINT[r.name] ? ' · ' + CS_RES_HINT[r.name] : '') + '</span></div>').join('') + '</div>';
   }
   if (!ro && pc.build){
     h += '<details class="cs-addcustom"><summary>+ Add a tracker, an action or a spell</summary>'
@@ -1630,6 +1630,21 @@ CS_TAB_RENDER.features = pc => {
   return h;
 };
 
+// A pool too big for pips — Lay on Hands' 30 hit points at 6th level, a
+// tracker counting the 336 hours of a griffon's training: − N +, and N can be
+// typed. Twenty pips stood for thirty (the rest unseen), and healing 10 with
+// Lay on Hands was ten taps. The party card steps its big pools the same way.
+const CS_POOL_PIPS = 20;
+function csPoolHtml(pc, r, ri, ro){
+  if (!r || (r.max || 0) <= CS_POOL_PIPS) return '';
+  const l = csE(sktResLabel(pc, r.name));
+  return '<span class="cs-pool">' + (ro ? '' : '<button class="cs-pool-step" data-cs-pool="' + ri + ':-1" title="Used one" aria-label="' + l + ': one fewer">−</button>')
+    + '<input type="number" class="cs-pool-n" data-cs-pooln="' + ri + '" min="0" max="' + r.max + '" step="1" inputmode="numeric" value="' + (r.current || 0) + '"' + (ro ? ' disabled' : ' title="How many left — type it"') + ' aria-label="' + l + ' left">'
+    + (ro ? '' : '<button class="cs-pool-step" data-cs-pool="' + ri + ':1" title="Got one back" aria-label="' + l + ': one more">+</button>') + '</span>';
+}
+// "3/5" beside pips; "of 30" beside a pool's box (its number is in the box).
+function csPoolCount(r){ return (r.max || 0) > CS_POOL_PIPS ? 'of ' + r.max : (r.current || 0) + '/' + (r.max || 0); }
+
 // The uses a feature has left, with pips to spend and a Use button for its
 // action, when it has a tracker.
 function csFeatureUses(pc, name){
@@ -1639,8 +1654,8 @@ function csFeatureUses(pc, name){
   if (ri < 0 && !act) return '';
   const r = res[ri], ro = CS.readOnly;
   let h = ' <span class="cs-fuses">';
-  if (r && r.type !== 'toggle') h += '<span class="cs-pips">' + Array.from({ length: Math.min(r.max || 0, 20) }, (_, n) => '<button class="cs-pip' + (n < (r.current || 0) ? ' on' : '') + '" data-cs-res="' + ri + ':' + n + '"' + (ro ? ' disabled' : ' title="' + (n < (r.current || 0) ? 'Used one? Tap' : 'Got one back? Tap') + '"') + ' aria-label="' + csE(r.name) + ' ' + (n + 1) + '"></button>').join('') + '</span>'
-    + '<span class="cb-dim">' + (r.current || 0) + '/' + (r.max || 0) + '</span>';
+  if (r && r.type !== 'toggle') h += (csPoolHtml(pc, r, ri, ro) || '<span class="cs-pips">' + Array.from({ length: Math.min(r.max || 0, 20) }, (_, n) => '<button class="cs-pip' + (n < (r.current || 0) ? ' on' : '') + '" data-cs-res="' + ri + ':' + n + '"' + (ro ? ' disabled' : ' title="' + (n < (r.current || 0) ? 'Used one? Tap' : 'Got one back? Tap') + '"') + ' aria-label="' + csE(r.name) + ' ' + (n + 1) + '"></button>').join('') + '</span>')
+    + '<span class="cb-dim">' + csPoolCount(r) + '</span>';
   const ac = act && typeof sktActCost === 'function' ? sktActCost(res, act) : act;
   if (act && act.resource && !ro) h += '<button class="btn small" data-cs-use="' + csE(act.name) + '"' + ((res.find(x => x.name === ac.resource) || {}).current >= (ac.amount || 1) ? '' : ' disabled') + '>Use</button>';
   return h + '</span>';
@@ -2214,6 +2229,10 @@ function csOnClick(e){
     csLog({ kind: 'd20', label: 'Death save', mod: 0, rolls: [r.nat], natural: r.nat, total: r.nat, mode: 'normal', crit: r.nat === 20, fumble: r.nat === 1, noAsk: true });
     return csCommit();
   }
+  if (d.csPool){
+    const [i, dir] = d.csPool.split(':').map(Number);
+    return csEdit('Used a feature', p => { const r = p.resources[i]; if (r) r.current = Math.max(0, Math.min(r.max || 0, (r.current || 0) + dir)); }, CS_QUIET);
+  }
   if (d.csRes){
     const [i, n] = d.csRes.split(':').map(Number);
     return csEdit('Used a feature', p => {
@@ -2605,6 +2624,10 @@ function csOnChange(e){
     return csEdit('Custom skill', p => { const l = (p.customSkills || []).slice(); if (!l[i]) return; l[i] = Object.assign({}, l[i], { [k]: v }); p.customSkills = l; }, CS_QUIET);
   }
   if (CS.readOnly) return;
+  if ('csPooln' in d){
+    const i = +d.csPooln, v = parseInt(t.value, 10);
+    return csEdit('Used a feature', p => { const r = p.resources[i]; if (r && v >= 0) r.current = Math.min(r.max || 0, v); }, CS_QUIET);
+  }
   if ('csAddcond' in d){ if (t.value) csEdit('Condition', () => panelDefs.party._toggleCondition(csIdx(), t.value), CS_QUIET); return; }
   if ('csHand' in d) return csEdit('Main hand: ' + t.value, p => { p.mainHand = t.value; }, CS_QUIET);
   // The infusion is picked as the rage begins; changing it after is a Bonus Action.

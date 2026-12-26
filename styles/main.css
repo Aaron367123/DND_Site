@@ -5677,6 +5677,13 @@ body.player-mode .dm-only{display:none !important}
 .cs-res b { min-width:140px; }
 .cs-pips { display:inline-flex; flex-wrap:wrap; gap:4px; }
 .cs-pip { width:16px; height:16px; border-radius:50%; border:1px solid var(--accent); background:transparent; cursor:pointer; padding:0; }
+/* A pool too big for pips (Lay on Hands' hit points): − N +, the number typed or stepped. */
+.cs-pool { display:inline-flex; align-items:center; gap:4px; }
+.cs-pool-step { width:24px; height:24px; border-radius:var(--r-sm); border:1px solid var(--border); background:var(--panel-3); color:var(--text); cursor:pointer; padding:0; font:inherit; font-size:var(--fs-md); line-height:1; display:inline-flex; align-items:center; justify-content:center; }
+.cs-pool-step:hover { border-color:var(--accent); }
+.cs-pool-n { width:56px; text-align:center; font-variant-numeric:tabular-nums; padding:2px 4px; -moz-appearance:textfield; }
+.cs-pool-n::-webkit-outer-spin-button, .cs-pool-n::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+@media (pointer: coarse){ .cs-pool-step { width:34px; height:34px; } .cs-pool-n { min-height:34px; } }
 .cs-pip.on { background:var(--accent); }
 .cs-pip.slot { border-radius:3px; }
 /* A finger: 16px circles four apart, and the third of six was a guess. The

@@ -38242,6 +38242,44 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         closePanel('battlemap');
       }
     }
+    // -- Round 850: a pool too big for pips on the sheet. Lay on Hands is 30 hit points at 6th level: the sheet drew 20 pips for it (the rest unseen) and healing 10 was ten taps. Over 20 it's − N + with N typed; "of 30" beside it; a small pool keeps its pips.
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), st = { find: window._findCombatantForPartyMember };
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const b = Object.assign(sktBlankBuild('2024'), { name: 'R850', species: 'Human', cls: 'Paladin', subclass: 'Devotion', level: 6, background: 'Farmer',
+          abilities: { method: 'manual', base: { str: 16, dex: 10, con: 14, int: 8, wis: 10, cha: 14 } }, equipment: { cls: 'A', bg: 'A' } });
+        const rec = sktComputeCharacter(b, R); rec.id = 'pc_r850'; state.party.push(rec); save();
+        const me = () => state.party.find(p => p.id === 'pc_r850');
+        const loh = () => (me().resources || []).find(r => /Lay on Hands/.test(r.name));
+        window._findCombatantForPartyMember = () => -1;
+        ok('a 6th-level paladin: Lay on Hands is 30', !!loh() && loh().max === 30, JSON.stringify((me().resources || []).map(r => r.name + ' ' + r.max)));
+        openCharSheet('pc_r850', { tab: 'actions' }); await sleep(400);
+        const q = s => document.querySelector('#cs-root ' + s);
+        const li = me().resources.indexOf(loh());
+        const box = () => q('.cs-asec[data-k="limited"] [data-cs-pooln="' + li + '"]');
+        ok('Limited use: a box with its number, not 20 pips', !!box() && +box().value === 30 && !q('.cs-asec[data-k="limited"] [data-cs-res^="' + li + ':"]'), box() && box().outerHTML.slice(0, 100));
+        const row = box().closest('.cs-res');
+        ok('…“of 30” beside it, not 30/30', /of 30/.test(row.textContent) && !/30\/30/.test(row.textContent), row.textContent.trim().slice(0, 80));
+        q('.cs-asec[data-k="limited"] [data-cs-pool="' + li + ':-1"]').click(); await sleep(60);
+        ok('− : one used', loh().current === 29 && +box().value === 29, loh().current);
+        box().value = '18'; box().dispatchEvent(new Event('change', { bubbles: true })); await sleep(60);
+        ok('typed 18: 18 left (healed 11 in one go)', loh().current === 18, loh().current);
+        box().value = '99'; box().dispatchEvent(new Event('change', { bubbles: true })); await sleep(60);
+        ok('typed 99: no more than 30', loh().current === 30, loh().current);
+        q('.cs-asec[data-k="limited"] [data-cs-pool="' + li + ':1"]').click(); await sleep(60);
+        ok('+ at 30 stays 30', loh().current === 30, loh().current);
+        // A small pool keeps its pips.
+        const si = (me().resources || []).findIndex(r => r.type !== 'toggle' && (r.max || 0) > 0 && (r.max || 0) <= 20);
+        ok('a small pool keeps its pips', si >= 0 && !!q('.cs-asec[data-k="limited"] [data-cs-res="' + si + ':0"]') && !q('.cs-asec[data-k="limited"] [data-cs-pooln="' + si + '"]'), si + ' ' + JSON.stringify((me().resources || [])[si]));
+        // The Features tab's uses: the same box.
+        csClose(); openCharSheet('pc_r850', { tab: 'features' }); await sleep(400);
+        ok('Features: Lay on Hands’ uses — the box too', !!q('[data-cs-pooln="' + li + '"]') && !q('[data-cs-res^="' + li + ':"]'));
+        csClose();
+      } catch(e){ ok('pool: round 850 ran to completion', false, e.message + ' ' + (e.stack || '').split('\n')[1]); }
+      finally { window._findCombatantForPartyMember = st.find; try { csClose(); } catch(e){} state.party = JSON.parse(p0); save(); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
