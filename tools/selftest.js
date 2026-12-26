@@ -38194,6 +38194,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const A = { id: 't849a', label: 'r849 A', x: 3.5 * cs, y: 3.5 * cs, size: 1 }, Bt = { id: 't849b', label: 'r849 B', x: 4.5 * cs, y: 3.5 * cs, size: 1 }, C = { id: 't849c', label: 'r849 C', x: 10.5 * cs, y: 9.5 * cs, size: 1 };
         B._tokens = [A, Bt, C]; B._drawings = []; B._fog = null; B._snapToGrid = true; B._tool = ''; B._group = null; B._render(); await sleep(150);
         const st = () => B._body.querySelector('#map-stage');
+        const at = (v, c) => Math.abs(v - c * cs) < 0.02 * cs;   // (to a fiftieth of a square: 6.4999… is 6.5)
         const cl = (sx, sy) => { const r = st().getBoundingClientRect(), z = B._screenScale(); return { x: Math.round(r.left + sx * z), y: Math.round(r.top + sy * z) }; };
         const tok = id => B._body.querySelector('.map-token[data-tid="' + id + '"]');
         const grouped = id => !!tok(id) && tok(id).classList.contains('grouped');
@@ -38212,13 +38213,13 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('…asks for the others, with Done', !!hint() && /Tap the tokens that move with r849 A/.test(hint().textContent) && !!hint().querySelector('[data-group-done]'), hint() && hint().textContent);
         await tap(Bt);
         ok('…a tap on another puts it in', grouped('t849a') && grouped('t849b') && !grouped('t849c') && /2 together/.test(hint() ? hint().textContent : ''), hint() && hint().textContent);
-        ok('…and doesn’t move it or open its panel', Bt.x === 4.5 * cs && B._selected !== Bt.id);
+        ok('…and doesn’t move it or open its panel', at(Bt.x, 4.5) && B._selected !== Bt.id);
         await tap(C); await tap(C);
         ok('…tapped twice, it’s out again', !grouped('t849c') && B._group.size === 2);
         hint().querySelector('[data-group-done]').click(); await sleep(80);
         ok('Done: the picking ends, the group stays', !hint() && !B._groupPick && grouped('t849a') && grouped('t849b'));
         await fingerDrag(A, 3);
-        ok('a finger drags one: both go, as they stood', A.x === 6.5 * cs && Bt.x === 7.5 * cs && A.y === 3.5 * cs && Bt.y === 3.5 * cs && C.x === 10.5 * cs, JSON.stringify([A.x / cs, Bt.x / cs, C.x / cs]));
+        ok('a finger drags one: both go, as they stood', at(A.x, 6.5) && at(Bt.x, 7.5) && at(A.y, 3.5) && at(Bt.y, 3.5) && at(C.x, 10.5), JSON.stringify([A.x / cs, Bt.x / cs, C.x / cs]));
         B._selected = A.id; B._showPanel(A); await sleep(60);
         ok('one of a group: “Let the 2 go apart”', /Let the 2 go apart/.test(gb().textContent), gb().textContent);
         gb().click(); await sleep(60);
@@ -38226,7 +38227,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         // A press on one outside a group lets the group go (as a click does).
         B._group = new Set([A.id, Bt.id]); B._renderTokens(); await sleep(40);
         await fingerDrag(C, -1);
-        ok('a finger on another token lets the group go, and moves only that one', !grouped('t849a') && (!B._group || !B._group.size) && A.x === 6.5 * cs && C.x === 9.5 * cs, JSON.stringify([A.x / cs, C.x / cs]));
+        ok('a finger on another token lets the group go, and moves only that one', !grouped('t849a') && (!B._group || !B._group.size) && at(A.x, 6.5) && at(C.x, 9.5), JSON.stringify([A.x / cs, C.x / cs]));
         // Esc ends the picking too.
         B._showPanel(A); gb().click(); await sleep(60);
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await sleep(60);
