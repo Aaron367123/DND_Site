@@ -39742,7 +39742,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
                 if (r && nm !== 'Bardic Inspiration' && !waits && r2 && r2.current !== Math.max(0, before - (a.amount || 1))) bad.push(nm + ' did not spend (' + before + '→' + r2.current + ')');
                 if (waits && r2 && r2.current !== before) bad.push(nm + ' spent with nothing for it to do (' + before + '→' + r2.current + ')');
               }
-              (pc().resources || []).forEach((r, i) => { if ((r.max || 0) > 0 && r.type !== 'toggle' && !q('[data-cs-res^="' + i + ':"]')) bad.push(r.name + ' has uses but no pips'); });
+              // (pips, or a pool too big for them its box: Lay on Hands' 25 — round 850)
+              (pc().resources || []).forEach((r, i) => { if ((r.max || 0) > 0 && r.type !== 'toggle' && !q('[data-cs-res^="' + i + ':"]') && !q('[data-cs-pooln="' + i + '"]')) bad.push(r.name + ' has uses but no pips'); });
               // Spells
               if ((pc().sheet.spells || []).length){
                 q('[data-cs-tab="spells"]').click(); await sleep(30);
