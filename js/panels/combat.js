@@ -792,7 +792,8 @@ registerPanel('combat',{
       ${inCombat
         ? `<div class="combatant-list${compact?' compact':''}${grouped?' grouped':''}${(state.settings&&state.settings.combatHpBar===false)?' no-hp-bar':''}" id="combat-list">`+this._renderCombatants()+'</div>'
         : emptyState({ icon:'i-combat', title:'No one in the fight yet',
-            hint:'＋ Add above brings in the party and the monsters — or drag them in from the Party Tracker and the Bestiary.' })}
+            // One window at a time (a phone, an upright tablet): nothing to drag from.
+            hint:'＋ Add above brings in the party and the monsters' + ((typeof _isMobileLayout === 'function' && _isMobileLayout()) ? '.' : ' — or drag them in from the Party Tracker and the Bestiary.') })}
 
       ${inCombat ? this._renderLog() : ''}
 

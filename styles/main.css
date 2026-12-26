@@ -1978,6 +1978,26 @@ body.player-mode .combat-hide-banner{padding:8px 10px;font-size:var(--fs-sm);col
 .pip{width:13px;height:13px;border-radius:var(--r-sm);border:1px solid var(--border);cursor:pointer;transition:all .1s;flex-shrink:0}
 .pip.filled{background:var(--accent);border-color:var(--accent)}
 .pip:hover{border-color:var(--accent)}
+/* A finger on the DM's party cards (a tablet). The pips were 13 px with 3 px
+   between, the hit-dice dots 10 px, and Damage / Heal, the amount and the
+   damage type 20 px tall: a tap missed, or took the neighbour. A player's
+   phone had its own sizes already (the larger rules under body.player-mode
+   still win there). 18 px a pip and 6 between, the character sheet's own. */
+@media (pointer: coarse){
+  .char-card .pip{width:18px;height:18px}
+  .char-card .resource-pips{gap:6px}
+  .char-card .hd-row .hd-pip{width:16px;height:16px}
+  .char-card .hd-row .hd-pips{gap:6px}
+  .char-card .party-hp-btn, .party-grid.compact .char-card .party-hp-btn,
+  .char-card .party-hp-dmg .party-hp-amt, .char-card .party-hp-type-wrap{height:30px}
+  .char-card .char-sheet-btn, .char-card .char-combat-btn{min-height:28px}
+  .loot-item .loot-assign{min-height:30px}
+  .loot-item .loot-info-btn{min-height:30px;min-width:30px}
+  .bestiary-card-x, .bestiary-card-more{width:24px;height:24px}
+  .npcgen-lock{width:26px;height:26px}
+  .adv-card-hide{width:28px;height:28px}
+  .enc-sys-btn{padding:7px 10px}
+}
 .resource-edit-row{display:flex;gap:4px;align-items:center;font-size:var(--fs-xs);color:var(--text-dim)}
 .resource-edit-row input{width:32px;font-size:var(--fs-xs);padding:1px 3px;text-align:center}
 /* Icon picker popup */

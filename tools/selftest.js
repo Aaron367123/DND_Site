@@ -38155,6 +38155,32 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('…and a computer’s window is not a phone (no coarse pointer here)', !_isMobileLayout() && !matchMedia(q900).matches);
       } catch(e){ ok('upright tablet: round 847 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
     }
+    // -- Round 848: a finger on the DM's party cards. On a tablet the pips were 13 px with 3 between, the hit-dice dots 10, Damage / Heal and the damage type 20 px tall — a player's phone had bigger ones, the DM's touch screen didn't. Under (pointer: coarse) now: 18 px pips 6 apart, 16 px dots, 30 px Damage / Heal. And the empty Combat Tracker, one window at a time, no longer says to drag the party in from the Party Tracker.
+    if (!PLAYER){
+      try {
+        const coarse = {}; const fine = {};
+        const walk = (list, inC) => { for (const r of list){ if (r.cssRules && r.media){ walk(r.cssRules, inC || /pointer:\s*coarse/.test(r.media.mediaText)); continue; } if (!r.selectorText || !r.style) continue; r.selectorText.split(',').map(s => s.trim()).forEach(sel => { const into = inC ? coarse : fine; (into[sel] = into[sel] || []).push(r.style); }); } };
+        for (const sh of document.styleSheets){ try { walk(sh.cssRules, false); } catch(e){} }
+        const px = (map, sel, prop) => Math.max(0, ...(map[sel] || []).map(s => parseFloat(s[prop]) || 0));
+        ok('touch: a party card’s pips are 18 px', px(coarse, '.char-card .pip', 'width') >= 18 && px(coarse, '.char-card .pip', 'height') >= 18, JSON.stringify((coarse['.char-card .pip']||[]).map(s => s.cssText)));
+        ok('touch: 6 px between them', px(coarse, '.char-card .resource-pips', 'gap') >= 6 || px(coarse, '.char-card .resource-pips', 'column-gap') >= 6);
+        ok('touch: the hit-dice dots are 16 px', px(coarse, '.char-card .hd-row .hd-pip', 'width') >= 16);
+        ok('touch: Damage / Heal are 30 px tall, compact too', px(coarse, '.char-card .party-hp-btn', 'height') >= 30 && px(coarse, '.party-grid.compact .char-card .party-hp-btn', 'height') >= 30 && px(coarse, '.char-card .party-hp-type-wrap', 'height') >= 30);
+        // On a mouse they keep their size (the rule is the touch screen's only).
+        ok('mouse: a pip is still 13 px', px(fine, '.pip', 'width') === 13 && !fine['.char-card .pip'], JSON.stringify(fine['.char-card .pip']||null));
+        // The empty tracker's hint, one window at a time and not.
+        openPanel('combat'); await sleep(200);
+        const C = panelDefs.combat; const savedCb = state.combatants; const savedML = window._isMobileLayout;
+        let phoneHint = '', deskHint = '';
+        try {
+          state.combatants = [];
+          window._isMobileLayout = () => true; C._render(); phoneHint = (C._body.querySelector('.empty-state-hint') || {}).textContent || '';
+          window._isMobileLayout = () => false; C._render(); deskHint = (C._body.querySelector('.empty-state-hint') || {}).textContent || '';
+        } finally { state.combatants = savedCb; window._isMobileLayout = savedML; C._render(); }
+        ok('phone layout: the empty tracker doesn’t say to drag', /Add above brings in the party and the monsters\.$/.test(phoneHint.trim()) && !/drag/i.test(phoneHint), phoneHint);
+        ok('windows side by side: it still does', /drag them in from the Party Tracker/.test(deskHint), deskHint);
+      } catch(e){ ok('touch: round 848 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
