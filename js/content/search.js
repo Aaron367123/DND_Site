@@ -1310,8 +1310,8 @@ function buildDetailBody(d) {
     }
     // All the long-tail reference categories (background, race, class, deity,
     // object, vehicle, action, skill, chapter, etc.) share a generic
-    // entries→paragraphs render.
-    return renderRefFull(d);
+    // entries→paragraphs render. (Gambling and Pit Fighting: run the week below.)
+    return renderRefFull(d) + (d.cat === 'variantrule' ? sktDtBlockHtml(d._raw) : '');
   }
   // Fallback for old SEARCH_DATA entries without _raw
   if(isMonster){
@@ -1702,4 +1702,176 @@ document.addEventListener('change', e => {
   const box = s.closest('.deck-draw'), deck = box && _sktDeckRaw[box.dataset.deckKey]; if (!deck) return;
   const card = sktDeckLeft(deck, sktDeckState(sktDeckKey(deck))).find(c => c.name === s.value); if (!card) return;
   sktDeckShow(box, deck, card);
+});
+
+// ── Downtime: Gambling and Pit Fighting (Xanathar's) ────────────────────────
+// Both are three checks against DCs of 5 + 2d10, a results table and a 10%
+// complication each workweek. The entries were only their text: the DM rolled
+// six times, read the table and moved the gold by hand (the party gambled on
+// the casino boat, Session 26). Roll the week rolls the character's checks
+// (their skill, or a gaming set they're proficient with, whichever is
+// better) and the DCs; every total and DC is a box, for dice rolled at the
+// table. The result is paid into the party's coins or the character's purse
+// (undoable) and goes in the game log.
+const _sktDtRaw = {};
+const SKT_DT = {
+  gambling: { checks: [['insight', 'wis', 'Wisdom (Insight)'], ['deception', 'cha', 'Charisma (Deception)'], ['intimidation', 'cha', 'Charisma (Intimidation)']], stake: true,
+    amount: (s, stake) => [-stake, -Math.floor(stake / 2), Math.floor(stake * 1.5), stake * 2][s] },
+  pit: { checks: [['athletics', 'str', 'Strength (Athletics)'], ['acrobatics', 'dex', 'Dexterity (Acrobatics)'], ['hd', 'con', 'Constitution + its largest Hit Die']],
+    amount: s => [0, 50, 100, 200][s] },
+};
+function sktDtKind(r){
+  if (!r || r.source !== 'XGE') return null;
+  return /^Downtime Activity: Gambling$/.test(r.name) ? 'gambling' : /^Downtime Activity: Pit Fighting$/.test(r.name) ? 'pit' : null;
+}
+// A table of the rule's by its caption ("Gambling Results", "… Complications"): its rows.
+function sktDtTable(r, re){
+  let rows = null;
+  const walk = x => { if (rows || !x || typeof x !== 'object') return; if (x.type === 'table' && re.test(x.caption || '')) { rows = x.rows; return; } (Array.isArray(x) ? x : x.entries || []).forEach(walk); };
+  walk(r.entries || []);
+  return (rows || []).map(row => row.map(c => String(typeof c === 'string' ? c : (c && c.entry) || '').replace(/\{@\w+ ([^|}]+)[^}]*\}/g, '$1').replace(/\*+$/, '').trim()));
+}
+function sktDtGaming(pc){
+  const sh = (pc && pc.sheet) || {}, t = [].concat((sh.proficiencies || {}).tools || sh.tools || []);
+  return t.map(String).find(x => /dice|playing card|dragonchess|three-dragon|gaming set/i.test(x)) || '';
+}
+function sktDtLargestHd(pc){
+  const ns = (typeof sktHdPools === 'function' ? sktHdPools(pc) : []).map(p => parseInt(String(p.die).replace(/\D/g, ''), 10) || 0);
+  const one = parseInt(String((pc && pc.hitDice && pc.hitDice.dieType) || '').replace(/\D/g, ''), 10) || 0;
+  return Math.max(one, ...ns, 0) || 8;
+}
+// A check's bonus for this character: { n, why } (for the Hit Die check, the die too).
+function sktDtBonus(pc, kind, c){
+  const [k, ab] = c;
+  const am = Math.floor(((+(pc.abilities || {})[ab] || 10) - 10) / 2);
+  if (k === 'hd') return { n: am, die: sktDtLargestHd(pc) };
+  const sh = pc.sheet || {};
+  const v = typeof csSkillVal === 'function' ? csSkillVal(sh, k) : (sh.skills || {})[k];
+  const skill = typeof v === 'number' ? v : am;
+  const set = kind === 'gambling' ? sktDtGaming(pc) : '';
+  const viaSet = set ? am + (+sh.profBonus || 2) : -99;
+  return viaSet > skill ? { n: viaSet, why: set } : { n: skill };
+}
+function sktDtWho(box){
+  const s = box.querySelector('[data-dt-who]');
+  return (typeof state !== 'undefined' && (state.party || []).find(p => p.id === (s && s.value))) || null;
+}
+function sktDtBlockHtml(r){
+  const kind = sktDtKind(r); if (!kind) return '';
+  const party = typeof state !== 'undefined' ? (state.party || []).filter(p => typeof sktWithParty !== 'function' || sktWithParty(p)) : [];
+  if (!party.length) return '';
+  const key = r.name + '|' + r.source; _sktDtRaw[key] = r;
+  const me = document.body.classList.contains('player-mode') && typeof paMe === 'function' ? paMe().pcId : '';
+  const D = SKT_DT[kind], who = party.find(p => p.id === me) || party[0];
+  return '<div class="detail-section dt-run" data-dt="' + kind + '" data-dt-key="' + esc(key) + '">'
+    + '<div class="dt-head"><label class="deck-pick">Who <select class="cb-sel" data-dt-who>'
+    + party.map(p => '<option value="' + esc(p.id) + '"' + (p.id === me ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></label>'
+    + (D.stake ? '<label class="deck-pick">Bet <input type="number" class="dt-stake" data-dt-stake min="10" step="10" value="100" inputmode="numeric"> gp</label>' : '')
+    + '<button class="btn primary" data-dt-roll>Roll the week</button></div>'
+    + '<div class="dt-checks">' + D.checks.map((c, i) => '<div class="dt-check" data-i="' + i + '"><span class="dt-name">' + esc(c[2]) + '<span class="dt-bonus">' + esc(sktDtBonusText(who, kind, c)) + '</span></span>'
+      + '<input type="number" data-dt-tot aria-label="' + esc(c[2]) + ' total" placeholder="total" inputmode="numeric"> <span class="cb-dim">vs DC</span> '
+      + '<input type="number" data-dt-dc aria-label="' + esc(c[2]) + ' DC" placeholder="DC" inputmode="numeric"><span class="dt-ok"></span></div>').join('') + '</div>'
+    + '<div class="cb-dim dt-hint">Rolled at the table? Type the totals and the DCs (5 + 2d10 each).</div>'
+    + '<div class="dt-out"></div></div>';
+}
+// The bonus beside a check ("+4", "+2 + d12", "+5 (dice set)"), and beside each for whoever is picked.
+function sktDtBonusText(pc, kind, c){
+  const b = sktDtBonus(pc, kind, c);
+  return ' ' + (b.n >= 0 ? '+' : '') + b.n + (b.die ? ' + d' + b.die : '') + (b.why ? ' (' + b.why + ')' : '');
+}
+function sktDtPaintBonus(box){
+  const pc = sktDtWho(box), kind = box.dataset.dt; if (!pc) return;
+  SKT_DT[kind].checks.forEach((c, i) => {
+    const el = box.querySelector('.dt-check[data-i="' + i + '"] .dt-bonus'); if (el) el.textContent = sktDtBonusText(pc, kind, c);
+  });
+}
+function sktDtRoll(box){
+  const pc = sktDtWho(box), kind = box.dataset.dt; if (!pc) return;
+  SKT_DT[kind].checks.forEach((c, i) => {
+    const b = sktDtBonus(pc, kind, c), row = box.querySelector('.dt-check[data-i="' + i + '"]');
+    row.querySelector('[data-dt-tot]').value = sktD(20) + b.n + (b.die ? sktD(b.die) : 0);
+    row.querySelector('[data-dt-dc]').value = 5 + sktD(10) + sktD(10);
+  });
+  // The week's complication: 10%, then the d6 on the rule's table.
+  const d100 = sktD(100);
+  box.dataset.comp = d100 <= 10 ? String(sktD(6)) : '0';
+  box.dataset.d100 = String(d100);
+  delete box.dataset.applied;
+  sktDtPaint(box);
+}
+// Successes, the book's result, and what to pay.
+function sktDtPaint(box){
+  const kind = box.dataset.dt, r = _sktDtRaw[box.dataset.dtKey], pc = sktDtWho(box); if (!r || !pc) return;
+  let s = 0, all = true;
+  box.querySelectorAll('.dt-check').forEach(row => {
+    const t = parseInt(row.querySelector('[data-dt-tot]').value, 10), dc = parseInt(row.querySelector('[data-dt-dc]').value, 10);
+    const ok = row.querySelector('.dt-ok');
+    if (isNaN(t) || isNaN(dc)){ all = false; ok.textContent = ''; ok.className = 'dt-ok'; return; }
+    const hit = t >= dc; if (hit) s++;
+    ok.textContent = hit ? '✓' : '✗'; ok.className = 'dt-ok ' + (hit ? 'yes' : 'no');
+  });
+  const out = box.querySelector('.dt-out');
+  if (!all){ out.innerHTML = ''; return; }
+  const stake = Math.max(0, parseInt((box.querySelector('[data-dt-stake]') || {}).value, 10) || 0);
+  const res = sktDtTable(r, /Results/)[s] || [];
+  const amt = SKT_DT[kind].amount(s, stake);
+  const comp = +box.dataset.comp || 0, compRow = comp ? sktDtTable(r, /Complications/)[comp - 1] : null;
+  const debt = kind === 'gambling' && s === 0 && stake > 0;
+  const L = typeof csLootRead === 'function' ? csLootRead() : null;
+  out.innerHTML = '<div class="dt-res"><b>' + s + ' success' + (s === 1 ? '' : 'es') + '</b> — ' + esc(res[1] || '')
+    + (amt ? ' <b class="' + (amt > 0 ? 'dt-gain' : 'dt-loss') + '">' + (amt > 0 ? '+' : '−') + sktGp(Math.abs(amt)) + ' gp</b>' : '') + '</div>'
+    + (debt ? '<div class="cb-dim">' + esc(pc.name) + ' owes ' + sktGp(stake) + ' gp besides — the game log will say so.</div>' : '')
+    + (box.dataset.d100 ? '<div class="dt-comp' + (compRow ? ' on' : '') + '">' + (compRow ? '⚠ Complication (d6 ' + comp + '): ' + esc(compRow[1] || '') : 'No complication this week') + '</div>' : '')
+    + (amt ? '<div class="dt-pay"><label class="deck-pick">' + (amt > 0 ? 'Into' : 'From') + ' <select class="cb-sel" data-dt-to>'
+        + '<option value="party">the party’s coins' + (L ? ' (' + sktGp(+L.gp || 0) + ' gp)' : '') + '</option>'
+        + '<option value="pc">' + esc(pc.name) + '’s purse (' + sktGp(+pc.gold || 0) + ' gp)</option></select></label>'
+        + '<button class="btn primary" data-dt-apply' + (box.dataset.applied ? ' disabled' : '') + '>' + (box.dataset.applied ? 'Done' : (amt > 0 ? 'Add ' : 'Take ') + sktGp(Math.abs(amt)) + ' gp') + '</button></div>'
+      : '<div class="dt-pay"><button class="btn" data-dt-apply' + (box.dataset.applied ? ' disabled' : '') + '>' + (box.dataset.applied ? 'Logged' : 'Put it in the game log') + '</button></div>');
+}
+function sktDtApply(box){
+  const kind = box.dataset.dt, pc = sktDtWho(box), r = _sktDtRaw[box.dataset.dtKey]; if (!pc || !r || box.dataset.applied) return;
+  let s = 0; box.querySelectorAll('.dt-ok.yes').forEach(() => s++);
+  const stake = Math.max(0, parseInt((box.querySelector('[data-dt-stake]') || {}).value, 10) || 0);
+  const amt = SKT_DT[kind].amount(s, stake), to = (box.querySelector('[data-dt-to]') || {}).value || 'party';
+  const what = kind === 'gambling' ? 'Gambling' : 'Pit fighting';
+  const comp = +box.dataset.comp || 0, compRow = comp ? sktDtTable(r, /Complications/)[comp - 1] : null;
+  const debt = kind === 'gambling' && s === 0 && stake > 0;
+  if (amt < 0){
+    const have = to === 'party' ? (typeof csLootRead === 'function' ? csLootRead() : null) : null;
+    if (to === 'party' && have && !sktLootPay(have, -amt * 100)){ showToast('The party’s coins come to less than ' + sktGp(-amt) + ' gp', { alert: true }); return; }
+    if (to === 'pc' && (+pc.gold || 0) < -amt){ showToast(pc.name + ' has ' + sktGp(+pc.gold || 0) + ' gp — not ' + sktGp(-amt), { alert: true }); return; }
+  }
+  const where = to === 'party' ? 'the party’s coins' : pc.name + '’s purse';
+  const run = () => {
+    if (amt && to === 'party'){
+      const L = csLootRead();
+      if (amt > 0) L.gp = (+L.gp || 0) + amt; else Object.assign(L, sktLootPay(L, -amt * 100));
+      csLootWrite(L);
+    } else if (amt){
+      state.party = state.party.map(p => p.id === pc.id ? Object.assign({}, p, { gold: (+p.gold || 0) + amt }) : p);
+      save();
+      try { const P = panelDefs.party; if (P && P._body) P._render(); } catch(e){}
+    }
+    if (typeof sktLogAdd === 'function') sktLogAdd({ who: pc.name, pcId: pc.id, from: document.body.classList.contains('player-mode') ? 'player' : 'dm', kind: 'note',
+      label: what + ' — ' + s + ' success' + (s === 1 ? '' : 'es'), total: amt ? (amt > 0 ? '+' : '−') + sktGp(Math.abs(amt)) + ' gp' : '—',
+      text: 'A workweek' + (kind === 'gambling' ? ', ' + sktGp(stake) + ' gp bet' : '') + (amt ? (amt > 0 ? ' · into ' : ' · from ') + where : '')
+        + (debt ? ' · owes ' + sktGp(stake) + ' gp' : '') + (compRow ? ' · complication: ' + compRow[1] : '') });
+  };
+  const keys = amt && to === 'party' ? ['skt-loot-v1'] : amt ? ['skt-party-v1'] : [];
+  if (amt && typeof sktUndoable === 'function') sktUndoable(what + ': ' + (amt > 0 ? '+' : '−') + sktGp(Math.abs(amt)) + ' gp, ' + where, run, { keys }); else run();
+  box.dataset.applied = '1';
+  sktDtPaint(box);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-dt-roll], [data-dt-apply]'); if (!b) return;
+  const box = b.closest('.dt-run'); if (!box) return;
+  if (b.matches('[data-dt-roll]')) sktDtRoll(box); else sktDtApply(box);
+});
+document.addEventListener('input', e => {
+  const t = e.target.closest && e.target.closest('.dt-run [data-dt-tot], .dt-run [data-dt-dc], .dt-run [data-dt-stake]'); if (!t) return;
+  const box = t.closest('.dt-run'); delete box.dataset.applied; sktDtPaint(box);
+});
+document.addEventListener('change', e => {
+  const t = e.target.closest && e.target.closest('.dt-run [data-dt-who]'); if (!t) return;
+  const box = t.closest('.dt-run'); delete box.dataset.applied; sktDtPaintBonus(box); sktDtPaint(box);
 });

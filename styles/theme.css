@@ -1117,6 +1117,25 @@ select.cs-hand-n { width: 100%; min-width: 0; }
 .deck-card { border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); padding: 10px 12px; display: flow-root; }
 .deck-card-img { float: right; width: 34%; max-width: 150px; margin: 0 0 6px 10px; border-radius: 6px; aspect-ratio: 850 / 1552; object-fit: cover; background: var(--panel-3); }
 .deck-card-n { font-weight: 700; font-size: var(--fs-md, 15px); color: var(--accent); margin-bottom: 4px; }
+/* Gambling and Pit Fighting's Roll the week (search.js sktDtBlockHtml). */
+.dt-run { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); padding-top: 10px; }
+.dt-head, .dt-pay { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dt-stake { width: 80px; margin: 0 4px 0 6px; }
+.dt-run .deck-pick .cb-sel { width: auto; max-width: 100%; display: inline-block; padding-right: 30px; }
+.dt-checks { display: flex; flex-direction: column; gap: 6px; }
+.dt-check { display: grid; grid-template-columns: minmax(0, 1fr) 64px auto 64px 18px; align-items: center; gap: 6px; }
+.dt-name { min-width: 0; }
+.dt-bonus { color: var(--text-dim); font-size: var(--fs-sm); }
+.dt-check input { width: 64px; }
+.dt-ok { width: 18px; font-weight: 700; text-align: center; }
+.dt-ok.yes, .dt-gain { color: var(--success); }
+.dt-ok.no, .dt-loss { color: var(--danger); }
+.dt-hint { font-size: var(--fs-sm); }
+.dt-out:empty { display: none; }
+.dt-out { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); padding: 10px 12px; }
+.dt-comp { font-size: var(--fs-sm); color: var(--text-dim); }
+.dt-comp.on { color: var(--warning); }
+@media (pointer: coarse) { .dt-check input, .dt-stake { min-height: 34px; } }
 /* Wild Shape on Act and React (char-sheet.js csWildHtml): the beast's attacks, not the weapons. */
 .cs-wild { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 12px; }
 .cs-wild .cs-hands { margin: 0; }

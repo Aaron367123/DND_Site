@@ -38389,6 +38389,74 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('pre-fight: round 854 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = d0; state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; save(); try { C._render(); T._render(); } catch(e){} try { closePanel('turnview'); } catch(e){} }
     }
+    // -- Round 855: Gambling and Pit Fighting (Xanathar's downtime) run from their Search entries. They were only text: the DM rolled the three checks and three DCs of 5 + 2d10, read the results table and moved the gold by hand. Roll the week rolls them (the character's skill, or a gaming set when better; Pit Fighting's Constitution adds its largest Hit Die), says the book's result, rolls the 10% complication, and pays the party's coins or the purse — undoable, and in the game log. Every total and DC is a box for dice rolled at the table.
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), l0 = localStorage.getItem('skt-loot-v1'), g0 = localStorage.getItem(SKT_LOG_KEY), d0 = window.sktD;
+      const wins = [];
+      try {
+        const z = state.party.find(p => p.id === 'zoey'), u = state.party.find(p => p.id === 'ulrick');
+        z.sheet = Object.assign({}, z.sheet, { skills: Object.assign({}, (z.sheet || {}).skills, { insight: 5, deception: 0, intimidation: 0 }), profBonus: 3, proficiencies: Object.assign({}, (z.sheet || {}).proficiencies, { tools: ["thieves' tools", 'dice set'] }) });
+        u.sheet = Object.assign({}, u.sheet, { skills: Object.assign({}, (u.sheet || {}).skills, { athletics: 7, acrobatics: 2 }) });
+        save();
+        const L0 = JSON.parse(localStorage.getItem('skt-loot-v1'));
+        const open = async (name) => { const d = _5eData.find(r => r.cat === 'variantrule' && r.name === name && (r._raw || {}).source === 'XGE'); popOutDetail(d); await sleep(250); const w = [...document.querySelectorAll('.window')].pop(); wins.push(w); return w.querySelector('.dt-run'); };
+        const box = await open('Downtime Activity: Gambling');
+        ok('Gambling’s entry has Roll the week', !!box && !!box.querySelector('[data-dt-roll]') && !!box.querySelector('[data-dt-stake]'));
+        const who = box.querySelector('[data-dt-who]'); who.value = 'zoey'; who.dispatchEvent(new Event('change', { bubbles: true }));
+        const bon = [...box.querySelectorAll('.dt-bonus')].map(x => x.textContent.trim());
+        // Insight +5 (skill; the dice set's Wis +1 + 3 is less), Deception: Cha 11 → +0, the dice set +0 + 3 = +3; Intimidation the same.
+        ok('…the bonuses: the skill, or the gaming set when better', bon[0] === '+5' && bon[1] === '+3 (dice set)' && bon[2] === '+3 (dice set)', JSON.stringify(bon));
+        // d20s 15, d10s 5 (DC 15), d100 50 (no complication): 20, 18, 18 vs 15 → 3 successes.
+        window.sktD = n => n === 20 ? 15 : n === 10 ? 5 : n === 100 ? 50 : 1;
+        box.querySelector('[data-dt-stake]').value = '200';
+        box.querySelector('[data-dt-roll]').click(); await sleep(60);
+        const tots = [...box.querySelectorAll('[data-dt-tot]')].map(x => x.value).join(','), dcs = [...box.querySelectorAll('[data-dt-dc]')].map(x => x.value).join(',');
+        ok('rolled: d20 + bonus against 5 + 2d10', tots === '20,18,18' && dcs === '15,15,15', tots + ' / ' + dcs);
+        const out = () => box.querySelector('.dt-out').textContent;
+        ok('…3 successes: the book’s words, +400 gp on a 200 bet', /3 successes/.test(out()) && /Gain double the amount you bet/.test(out()) && /\+400 gp/.test(out()) && /No complication/.test(out()), out());
+        // Typed at the table: the Insight total 10 → 2 successes, +300.
+        const t0 = box.querySelector('[data-dt-tot]'); t0.value = '10'; t0.dispatchEvent(new Event('input', { bubbles: true })); await sleep(30);
+        ok('a total typed: 2 successes, +300 gp', /2 successes/.test(out()) && /\+300 gp/.test(out()) && box.querySelector('.dt-ok.no'), out());
+        box.querySelector('[data-dt-apply]').click(); await sleep(100);
+        const L1 = JSON.parse(localStorage.getItem('skt-loot-v1'));
+        ok('paid into the party’s coins', (+L1.gp) === (+L0.gp) + 300, [L0.gp, L1.gp]);
+        const log = JSON.parse(localStorage.getItem(SKT_LOG_KEY) || '[]').pop() || {};
+        ok('…in the game log, Zoey’s', log.who === 'Zoey' && /Gambling — 2 successes/.test(log.label) && log.total === '+300 gp' && /200 gp bet/.test(log.text), JSON.stringify(log).slice(0, 200));
+        ok('…once (the button is done)', box.querySelector('[data-dt-apply]').disabled);
+        sktUndo(); await sleep(100);
+        ok('…and undone, the coins as they were', (+JSON.parse(localStorage.getItem('skt-loot-v1')).gp) === (+L0.gp));
+        // A loss from the purse: 0 successes on a 50 bet, a debt and the complication (d100 7, d6 2: the guards).
+        window.sktD = n => n === 20 ? 1 : n === 10 ? 10 : n === 100 ? 7 : n === 6 ? 2 : 1;
+        state.party = state.party.map(p => p.id === 'zoey' ? Object.assign({}, p, { gold: 80 }) : p); save();
+        box.querySelector('[data-dt-stake]').value = '50'; box.querySelector('[data-dt-roll]').click(); await sleep(60);
+        ok('0 successes: lose the bet, a debt, the complication', /0 successes/.test(out()) && /−50 gp/.test(out()) && /owes 50 gp/.test(out()) && /Complication \(d6 2\): The town guards raid/.test(out()), out());
+        const to = box.querySelector('[data-dt-to]'); to.value = 'pc';
+        box.querySelector('[data-dt-apply]').click(); await sleep(100);
+        ok('…taken from Zoey’s purse', state.party.find(p => p.id === 'zoey').gold === 30, state.party.find(p => p.id === 'zoey').gold);
+        const log2 = JSON.parse(localStorage.getItem(SKT_LOG_KEY) || '[]').pop() || {};
+        ok('…logged with the debt and the complication', /owes 50 gp/.test(log2.text) && /complication: The town guards/.test(log2.text), log2.text);
+        // Pit Fighting: Ulrick, Constitution 16 (+3) + his d12.
+        const pit = await open('Downtime Activity: Pit Fighting');
+        const pw = pit.querySelector('[data-dt-who]'); pw.value = 'ulrick'; pw.dispatchEvent(new Event('change', { bubbles: true }));
+        const pb = [...pit.querySelectorAll('.dt-bonus')].map(x => x.textContent.trim());
+        ok('Pit Fighting: Athletics, Acrobatics, Con + the largest Hit Die', pb[0] === '+7' && pb[1] === '+2' && pb[2] === '+3 + d12' && !pit.querySelector('[data-dt-stake]'), JSON.stringify(pb));
+        window.sktD = n => n === 20 ? 10 : n === 12 ? 12 : n === 10 ? 5 : n === 100 ? 99 : 1;
+        pit.querySelector('[data-dt-roll]').click(); await sleep(60);
+        const pt = [...pit.querySelectorAll('[data-dt-tot]')].map(x => x.value).join(',');
+        ok('…rolled: 17, 12, 10 + 3 + 12 = 25 vs 15 → 2 successes, win 100 gp', pt === '17,12,25' && /2 successes/.test(pit.querySelector('.dt-out').textContent) && /\+100 gp/.test(pit.querySelector('.dt-out').textContent), pt + ' | ' + pit.querySelector('.dt-out').textContent);
+        // Not a downtime rule: no runner.
+        const other = _5eData.find(r => r.cat === 'variantrule' && /Carousing/.test(r.name));
+        ok('another rule has none', !!other && !/dt-run/.test(buildDetailBody(other)));
+      } catch(e){ ok('downtime: round 855 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally {
+        window.sktD = d0; wins.forEach(w => { try { w.querySelector('.window-close, [data-act="close"], .win-close') ? w.querySelector('.window-close, [data-act="close"], .win-close').click() : w.remove(); } catch(e){} });
+        state.party = JSON.parse(p0); save();
+        if (l0 == null) localStorage.removeItem('skt-loot-v1'); else localStorage.setItem('skt-loot-v1', l0);
+        if (g0 == null) localStorage.removeItem(SKT_LOG_KEY); else localStorage.setItem(SKT_LOG_KEY, g0);
+        try { if (panelDefs.loot) { panelDefs.loot._loot = JSON.parse(localStorage.getItem('skt-loot-v1') || 'null') || panelDefs.loot._loot; if (panelDefs.loot._body) panelDefs.loot._render(); } } catch(e){}
+        try { if (panelDefs.party._body) panelDefs.party._render(); } catch(e){}
+      }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
