@@ -86,6 +86,15 @@ label.field-label{display:block;font-size:var(--fs-xs);color:var(--text-muted);t
    ⋯ _ ✕ controls remain reachable. Hover (or focus-within for keyboard
    users) brings it back to full opacity. */
 body.toolbar-occluded .float-toolbar{opacity:.2}
+/* A player's sheet on a wide screen: its header's buttons ran to the right
+   edge, under the bar (Print and Export hidden). Room for the bar, measured
+   (player-app.js publishes --toolbar-w). */
+/* (and the Loot tab's coins, whose PP box was under it). Not on a phone,
+   where the bar is hidden — the same query that hides it. */
+@media not all and (max-width: 900px) and (pointer: coarse){
+  body.player-mode #cs-root.cs-embed > .cs-head{padding-right:calc(var(--toolbar-w, 190px) + 24px)}
+  body.player-mode #pa-screen .loot-summary{margin-right:calc(var(--toolbar-w, 190px) + 24px)}
+}
 body.toolbar-occluded .float-toolbar:hover,
 body.toolbar-occluded .float-toolbar:focus-within{opacity:1}
 .zoom-controls{transition:opacity .15s ease}

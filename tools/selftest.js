@@ -44253,6 +44253,29 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } catch(e){ ok('save req: round 788 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
         finally { const p = paPc(); if (p && p.sheet) p.sheet.saveMods = sm0; if (p) p.resources = res0; document.getElementById('pa-roll-req')?.remove(); if (rr0 == null) localStorage.removeItem('skt-rollreq-v1'); else localStorage.setItem('skt-rollreq-v1', rr0); }
       }
+    // -- Round 856: a player's sheet on a wide screen keeps clear of the floating bar (search, Live, settings). Its header's buttons ran to the right edge, under the bar: Print and Export couldn't be seen or clicked (Aaron's screenshot, Jerry's sheet at 1920 wide). The Loot tab's PP coin box was under it too. The bar's width is measured here now (--toolbar-w) and both keep that much room.
+    {
+      const tab0 = typeof paTab !== 'undefined' ? paTab : 'you', S0 = state.sharedPanels;
+      try {
+        const tb = document.getElementById('float-toolbar'), T = () => tb.getBoundingClientRect();
+        const shown = T().width > 0 && getComputedStyle(tb).display !== 'none';
+        if (shown){
+          ok('player, wide: the bar’s width is measured', parseInt(getComputedStyle(document.documentElement).getPropertyValue('--toolbar-w'), 10) === Math.ceil(T().width), [getComputedStyle(document.documentElement).getPropertyValue('--toolbar-w'), T().width]);
+          paTab = 'you'; paRender(); await sleep(500);
+          const under = el => { const r = el.getBoundingClientRect(), t = T(); return r.width > 0 && r.right > t.left && r.left < t.right && r.bottom > t.top && r.top < t.bottom; };
+          const hb = [...document.querySelectorAll('#cs-root .cs-head button')].filter(b => b.getBoundingClientRect().width);
+          ok('…the sheet’s header buttons (Print, Export) are clear of it', hb.length >= 3 && !hb.some(under) && hb.some(b => /Export/.test(b.textContent)), JSON.stringify(hb.filter(under).map(b => b.textContent.trim())));
+          // (a long row of buttons wraps within the room kept: the header's content box ends left of the bar)
+          const head = document.querySelector('#cs-root .cs-head'), hr = head.getBoundingClientRect(), hp = parseFloat(getComputedStyle(head).paddingRight);
+          ok('…the header keeps the bar’s width', hr.right - hp <= T().left, [hr.right, hp, T().left]);
+          state.sharedPanels = [].concat(S0 || [], ['loot']); paTab = 'loot'; paRender(); await sleep(500);
+          const coins = [...document.querySelectorAll('#pa-screen .loot-coin')];
+          const sum = document.querySelector('#pa-screen .loot-summary');
+          ok('…the Loot tab’s coins too (PP)', coins.length === 5 && !coins.some(under) && sum.getBoundingClientRect().right <= T().left, JSON.stringify(coins.filter(under).map(c => c.textContent.trim())) + ' ' + (sum && sum.getBoundingClientRect().right) + '/' + T().left);
+        } else ok('player: the bar is hidden here (a phone) — nothing to keep clear of', true);
+      } catch(e){ ok('toolbar room: round 856 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.sharedPanels = S0; try { paTab = tab0; paRender(); } catch(e){} await sleep(200); }
+    }
   }
 
   // ══════════════════════════════════════════════════════════ mobile / phone

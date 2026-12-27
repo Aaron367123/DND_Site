@@ -418,6 +418,14 @@ function paShowHandout(id, arriving){
 function paInitMore(){
   try { matchMedia(PA_PHONE_Q).addEventListener('change', () => paRender()); } catch(e){}
   const bar = document.getElementById('float-toolbar');
+  // The bar's width, for the sheet's header to keep clear of it (main.css,
+  // --toolbar-w): on a wide screen it sat over Print and Export. The DM's
+  // window manager measures it; nothing did here. 0 when it's hidden (a phone).
+  if (bar && typeof ResizeObserver === 'function' && !bar._paMeasured){
+    bar._paMeasured = true;
+    const pub = () => { const r = bar.getBoundingClientRect(); document.documentElement.style.setProperty('--toolbar-w', (r.width && r.height ? Math.ceil(r.width) : 0) + 'px'); };
+    new ResizeObserver(pub).observe(bar); pub();
+  }
   if (bar && !document.getElementById('pa-search-close')){
     const done = document.createElement('button');
     done.id = 'pa-search-close';
