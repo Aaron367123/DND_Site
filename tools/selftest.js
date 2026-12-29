@@ -38457,6 +38457,23 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         try { if (panelDefs.party._body) panelDefs.party._render(); } catch(e){}
       }
     }
+    // -- Round 857: Web deals no damage of its own. Its only roll is the burning webs' — "Any 5-foot Cube of webs exposed to fire burns away in 1 round, dealing 2d4 Fire damage to any creature that starts its turn in the fire" — and the sheet read it as Web's: Jerry's row said "DC 14 DEX · 2d4 fire", as if the save were against fire (it's against being Restrained), and a monster's Web dealt it on a failed save. That roll isn't the spell's now; every other spell's first roll is untouched.
+    if (!PLAYER){
+      try {
+        const R = await sktRulesLoad('2024'), R14 = await sktRulesLoad('2014');
+        const sp = (n, src) => sktRulesSpell(src === 'PHB' ? R14 : R, n);
+        const w24 = sp('Web', 'XPHB'), w14 = sp('Web', 'PHB');
+        ok('Web (2024 and 2014): no damage roll on the sheet', !!w24 && !!w14 && csSpellDamage(w24, 2) === '' && csSpellDamage(w14, 2) === '' && csSpellDamageType(w24) === '', [csSpellDamage(w24, 2), csSpellDamage(w14, 2)]);
+        ok('…and none for its save', csSpellDamageParts(w24, 2, true).length === 0 && csSpellDamageParts(w24, 2).length === 0, JSON.stringify(csSpellDamageParts(w24, 2, true)));
+        const bh = sp('Burning Hands', 'XPHB'), fs = sp('Fire Shield', 'XPHB'), hr = sp('Hellish Rebuke', 'XPHB'), ss = sp('Sapping Sting', 'PHB');
+        ok('others keep theirs: Burning Hands 3d6, Fire Shield 2d8, Hellish Rebuke 2d10, Sapping Sting 1d4', csSpellDamage(bh, 1) === '3d6' && csSpellDamage(fs, 4) === '2d8' && csSpellDamage(hr, 1) === '2d10' && (!ss || csSpellDamage(ss, 0) === '1d4'), [csSpellDamage(bh, 1), csSpellDamage(fs, 4), csSpellDamage(hr, 1), ss && csSpellDamage(ss, 0)]);
+        ok('the test: the burning-webs sentence, not another fire roll', sktIncidentalDmg(JSON.stringify(w24.entries), JSON.stringify(w24.entries).indexOf('{@damage')) && !sktIncidentalDmg(JSON.stringify(bh.entries), JSON.stringify(bh.entries).indexOf('{@damage')));
+        // A monster that casts Web: its row has no damage.
+        const rows = sktMonsterSpellRows({ challenge_rating: '3', special_abilities: [{ name: 'Spellcasting', desc: 'spell save DC 13\nAt will: Web, Burning Hands' }] }, R);
+        const wr = rows.find(r => r.spellName === 'Web'), br = rows.find(r => r.spellName === 'Burning Hands');
+        ok('a monster’s Web: the save, no damage (its Burning Hands still 3d6)', !!wr && !(wr.parts || []).some(p => p && p.dice) && !!br && (br.parts || []).some(p => p && /3d6/.test(String(p.dice || p.d || ''))), JSON.stringify([wr && wr.parts, br && br.parts]).slice(0, 200));
+      } catch(e){ ok('web: round 857 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

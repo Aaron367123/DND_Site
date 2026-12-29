@@ -2772,7 +2772,9 @@ function csDmgHtml(t){ return csE(t).replace(CS_DTYPES, m => '<span class="dt dt
 // that rolled it at a target.
 function csSpellDmgMatch(txt){
   const re = /\{@damage ([^}|]+)/g; let m;
-  while ((m = re.exec(txt))) if (!/^[^.]{0,30}?damage per level\b/i.test(txt.slice(m.index + m[0].length, m.index + m[0].length + 50))) return m;
+  // (nor Web's burning webs: sktIncidentalDmg)
+  while ((m = re.exec(txt))) if (!/^[^.]{0,30}?damage per level\b/i.test(txt.slice(m.index + m[0].length, m.index + m[0].length + 50))
+    && !(typeof sktIncidentalDmg === 'function' && sktIncidentalDmg(txt, m.index))) return m;
   return null;
 }
 function csSpellDamage(s, slot){
@@ -2837,6 +2839,7 @@ function csSpellDamageParts(s, slot, forSave){
   const raw = []; let m, end = -1;
   while ((m = re.exec(txt))){
     if (/^[^.]{0,30}?damage per level\b/i.test(txt.slice(m.index + m[0].length, m.index + m[0].length + 50))) continue;
+    if (typeof sktIncidentalDmg === 'function' && sktIncidentalDmg(txt, m.index)) continue;
     // (not one that comes later: Vitriolic Sphere's "another 5d4 … at the
     // end of its next turn", Melf's Acid Arrow's, Delayed Blast Fireball's
     // "the damage increases by 1d6 whenever")

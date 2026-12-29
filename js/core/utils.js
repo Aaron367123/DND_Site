@@ -2291,6 +2291,7 @@ function sktMonsterSpellRows(raw, R){
     const tags = [], reD = /\{@damage ([^}|]+)[^}]*\}/g;
     let dmm;
     while ((dmm = reD.exec(txt))){
+      if (sktIncidentalDmg(txt, dmm.index)) continue;
       if (tags.length && /\bor\b/i.test(txt.slice(tags[tags.length - 1].end, dmm.index)) && !/\band\b|\bplus\b/i.test(txt.slice(tags[tags.length - 1].end, dmm.index))) break;
       const end = dmm.index + dmm[0].length;
       const ty = new RegExp('^\\W*(' + SKT_DMG_TYPE_RE.source + ')\\b', 'i').exec(txt.slice(end, end + 30));
@@ -4091,6 +4092,16 @@ const SKT_SPELL_CONDS = {
   'Ray of Sickness': { cond: 'Poisoned', dur: { kind: 'end-next', src: true } },
   'Snare': { cond: 'Restrained' },
 };
+// A damage roll in a spell's text that isn't the spell's: Web's "Any 5-foot
+// cube of webs exposed to fire burns away … dealing 2d4 Fire damage to any
+// creature that starts its turn in the fire". It was Web's only roll, so the
+// sheet listed Web as "DC 14 DEX · 2d4 fire" — as if the save were against
+// fire damage (it's against being Restrained) — and a failed save dealt it.
+// `txt` is the spell's entries as JSON, `at` where the {@damage} starts.
+function sktIncidentalDmg(txt, at){
+  const t = String(txt || ''), a = Math.max(t.lastIndexOf('.', at), t.lastIndexOf('"', at)), z = t.indexOf('.', at);
+  return /\bexposed to fire\b[^.]*\bburns? away\b/i.test(t.slice(a + 1, z < 0 ? undefined : z));
+}
 function sktSpellSaveCond(s){
   if (!s || !(s.savingThrow || []).length || typeof sktSaveCondition !== 'function') return null;
   const plain = (s.entries || []).map(e => typeof e === 'string' ? e : JSON.stringify(e)).join(' ').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1');
