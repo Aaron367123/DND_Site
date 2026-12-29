@@ -2003,7 +2003,7 @@ registerPanel('turnview', {
   // gives ("as a 2nd-level spell"), else the spell's own. Or null.
   _freeCast(c, name){
     const p = this._partyOf(c), sh = (p && p.sheet) || {};
-    const daily = [].concat(((sh.speciesSpells || {}).daily) || [], ...((sh.featSpells || []).map(g => (g && g.daily) || [])));
+    const daily = [].concat((typeof sktSpeciesFreeDaily === 'function' && p ? sktSpeciesFreeDaily(p) : (sh.speciesSpells || {}).daily) || [], ...((sh.featSpells || []).map(g => (g && g.daily) || [])));
     if (!daily.includes(name) || (p.freeUsed || {})[name]) return null;
     const en = String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const re = new RegExp('\\b' + en + '\\b[^.]*?\\bas a (\\d)(?:st|nd|rd|th)[- ]level spell', 'i');

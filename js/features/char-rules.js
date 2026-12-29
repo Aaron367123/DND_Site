@@ -1751,6 +1751,35 @@ function sktSpellsMatching(R, filter, build){
     return true;
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
+// The spells a character's species lets them cast once per long rest without
+// a slot (a 2024 tiefling's Hellish Rebuke from 3rd level, Darkness from
+// 5th). A character built here carries them (sheet.speciesSpells.daily); one
+// brought in from a D&D Beyond PDF had none, so Jerry's Hellish Rebuke took a
+// slot every time and the sheet had no Free button. For those, read off the
+// species' rules data: of its lineages, the one whose spells are on the sheet
+// (a tiefling's Infernal: Hellish Rebuke and Darkness, not the Abyssal's Ray
+// of Sickness), up to the character's level. Needs the rules loaded; [] until.
+function sktSpeciesFreeDaily(pc){
+  const sh = (pc && pc.sheet) || {};
+  if (sh.speciesSpells) return sh.speciesSpells.daily || [];
+  if (!pc || pc.build || !pc.race || typeof _sktRulesReady === 'undefined') return [];
+  const R = _sktRulesReady[pc.rules === '2014' ? '2014' : '2024'];
+  if (!R || !Array.isArray(R.species)) return [];
+  const race = String(pc.race).toLowerCase();
+  const word = n => new RegExp('(^|[^a-z])' + String(n).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^a-z])').test(race);
+  const sp = R.species.filter(s => s && s.name && word(s.name)).sort((a, b) => b.name.length - a.name.length)[0];
+  if (!sp) return [];
+  // The species' own blocks (a 2024 lineage each), and a named subrace's (a 2014 drow's).
+  const blocks = [].concat(sp.additionalSpells || [], ...(sp.subraces || []).filter(s => s && s.additionalSpells && s.name && word(s.name)).map(s => s.additionalSpells));
+  const have = {}; (sh.spells || []).forEach(n => { have[String(n).toLowerCase()] = n; });
+  const L = +pc.level || 1;
+  let best = [];
+  blocks.forEach(b => {
+    const got = _sktGrantItems(b).filter(it => it.daily && it.fixed && (it.minLevel || 0) <= L).map(it => have[it.fixed.toLowerCase()]).filter(Boolean);
+    if (got.length > best.length) best = got;
+  });
+  return best;
+}
 // The note for a grant's free casts: once per long rest, or per short or long rest.
 function _sktFreeNote(g){
   const short = new Set(g.short || []), longs = (g.daily || []).filter(n => !short.has(n));

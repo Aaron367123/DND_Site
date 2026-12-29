@@ -38474,6 +38474,40 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('a monster’s Web: the save, no damage (its Burning Hands still 3d6)', !!wr && !(wr.parts || []).some(p => p && p.dice) && !!br && (br.parts || []).some(p => p && /3d6/.test(String(p.dice || p.d || ''))), JSON.stringify([wr && wr.parts, br && br.parts]).slice(0, 200));
       } catch(e){ ok('web: round 857 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
     }
+    // -- Round 858: an imported character's species spells are cast free once per long rest, as a built one's are. A character built here carries them (sheet.speciesSpells.daily); one brought in from a D&D Beyond PDF had none — Jerry, a 2024 tiefling wizard, spent a slot on every Hellish Rebuke and the sheet had no Free button. sktSpeciesFreeDaily reads them off the species' rules data: the lineage whose spells are on the sheet, up to the character's level. Built characters keep their own.
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party);
+      try {
+        await sktRulesLoad('2024'); await sktRulesLoad('2014');
+        const mk = (o) => Object.assign({ id: 'r858', name: 'R858 Jerry', cls: 'wizard', level: 6, race: 'Tiefling', rules: '2024', hp: 38, hpMax: 38, ac: 11,
+          abilities: { str: 8, dex: 13, con: 14, int: 16, wis: 14, cha: 11 }, hitDice: { current: 6, max: 6, dieType: 'd6' },
+          sheet: { spells: ['Fire Bolt', 'Thaumaturgy', 'Hellish Rebuke', 'Darkness', 'Web', 'Fireball'], spellSlots: { 1: { total: 4, expended: 0 }, 2: { total: 3, expended: 0 }, 3: { total: 3, expended: 0 } }, spellSaveDc: 14, spellAtkBonus: 6, profBonus: 3 } }, o);
+        ok('imported 2024 tiefling, 6th level: Hellish Rebuke and Darkness', JSON.stringify(sktSpeciesFreeDaily(mk())) === '["Hellish Rebuke","Darkness"]', JSON.stringify(sktSpeciesFreeDaily(mk())));
+        ok('…4th level: Hellish Rebuke only; 2nd: none', JSON.stringify(sktSpeciesFreeDaily(mk({ level: 4 }))) === '["Hellish Rebuke"]' && sktSpeciesFreeDaily(mk({ level: 2 })).length === 0);
+        const ab = mk({ sheet: Object.assign({}, mk().sheet, { spells: ['Poison Spray', 'Ray of Sickness', 'Hold Person', 'Darkness'] }) });
+        ok('…the lineage on the sheet: Abyssal’s Ray of Sickness and Hold Person (not its Darkness)', JSON.stringify(sktSpeciesFreeDaily(ab)) === '["Ray of Sickness","Hold Person"]', JSON.stringify(sktSpeciesFreeDaily(ab)));
+        ok('a 2014 tiefling: Hellish Rebuke and Darkness', JSON.stringify(sktSpeciesFreeDaily(mk({ rules: '2014' }))) === '["Hellish Rebuke","Darkness"]', JSON.stringify(sktSpeciesFreeDaily(mk({ rules: '2014' }))));
+        const elf = mk({ race: 'Elf', sheet: Object.assign({}, mk().sheet, { spells: ['Druidcraft', 'Longstrider', 'Pass without Trace'] }) });
+        ok('a 2024 elf (Wood Elf’s spells): Longstrider and Pass without Trace', JSON.stringify(sktSpeciesFreeDaily(elf)) === '["Longstrider","Pass without Trace"]', JSON.stringify(sktSpeciesFreeDaily(elf)));
+        ok('a human: none; a built character: its own list', sktSpeciesFreeDaily(mk({ race: 'Human' })).length === 0
+          && JSON.stringify(sktSpeciesFreeDaily(mk({ build: { level: 6 }, sheet: Object.assign({}, mk().sheet, { speciesSpells: { spells: ['Misty Step'], daily: ['Misty Step'] } }) }))) === '["Misty Step"]');
+        // On the sheet: Free on the two, and casting free spends no slot.
+        state.party = state.party.concat([mk()]); save();
+        openCharSheet('r858', {}); await sleep(400);
+        const tab = [...document.querySelectorAll('#cs-root [data-cs-tab]')].find(b => /^Spells$/.test(b.textContent.trim())); if (tab) tab.click(); await sleep(250);
+        const free = [...document.querySelectorAll('#cs-root [data-cs-cast$=":free"]')].map(b => b.dataset.csCast).sort();
+        ok('the sheet: Free on Hellish Rebuke and Darkness, nowhere else', JSON.stringify(free) === '["Darkness:free","Hellish Rebuke:free"]', JSON.stringify(free));
+        document.querySelector('#cs-root [data-cs-cast="Hellish Rebuke:free"]').click(); await sleep(250);
+        const me = state.party.find(p => p.id === 'r858');
+        ok('…cast free: used, no slot spent', (me.freeUsed || {})['Hellish Rebuke'] === 1 && me.sheet.spellSlots[1].expended === 0, JSON.stringify([me.freeUsed, me.sheet.spellSlots[1]]));
+        csClose(); await sleep(100);
+        // The Turn View's reaction: a free cast while there is one.
+        me.freeUsed = {};
+        const tv = panelDefs.turnview, fc = tv._freeCast({ isPC: true, id: 'r858', name: 'R858 Jerry' }, 'Hellish Rebuke');
+        ok('the Turn View offers the free cast too', !!fc && fc.lvl >= 1, JSON.stringify(fc));
+      } catch(e){ ok('species free casts: round 858 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { try { csClose(); } catch(e){} state.party = JSON.parse(p0); save(); try { panelDefs.party._body && panelDefs.party._render(); } catch(e){} }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

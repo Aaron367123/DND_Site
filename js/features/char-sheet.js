@@ -2961,7 +2961,8 @@ function csSpellsHtml(pc, opt){
   (sh.alwaysPrepared || []).forEach(n => { from[n] = 'Always prepared'; });
   (sh.featSpells || []).forEach(g => g.spells.forEach(n => { from[n] = g.feat; }));
   if (sh.speciesSpells) sh.speciesSpells.spells.forEach(n => { from[n] = 'Species'; });
-  const daily = new Set([].concat(...(sh.featSpells || []).map(g => g.daily || []), (sh.speciesSpells && sh.speciesSpells.daily) || []));
+  // (an imported character's species spells too: sktSpeciesFreeDaily)
+  const daily = new Set([].concat(...(sh.featSpells || []).map(g => g.daily || []), typeof sktSpeciesFreeDaily === 'function' ? sktSpeciesFreeDaily(pc) : (sh.speciesSpells && sh.speciesSpells.daily) || []));
   // Which of those come back on a short rest as well (Aberrant Dragonmark).
   const shortFree = new Set([].concat(...(sh.featSpells || []).map(g => g.short || []), (sh.speciesSpells && sh.speciesSpells.short) || []));
   const arcLv = {}; Object.keys(sh.arcanum || {}).forEach(lv => { arcLv[sh.arcanum[lv]] = lv; from[sh.arcanum[lv]] = 'Mystic Arcanum'; });
