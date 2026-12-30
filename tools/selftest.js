@@ -38640,6 +38640,43 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { const m = document.querySelector('#conf-cancel'); if (m) m.click(); state.party = JSON.parse(party0); state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; if (log0 == null) localStorage.removeItem('skt-gamelog-v1'); else localStorage.setItem('skt-gamelog-v1', log0);
         if (seen0 == null) localStorage.removeItem(SKT_FIGHT_SEEN); else localStorage.setItem(SKT_FIGHT_SEEN, seen0); save(); try { panelDefs.combat._render(); panelDefs.turnview._render(); } catch(e){} }
     }
+    // -- Round 863: a roll, a cast or a death save tapped twice by accident counts once. Namroc's Wisdom save went to the table five times inside a second; a double tap on Cast spent two slots.
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), d0 = window.sktD, own0 = localStorage.getItem(CS_OWN_DICE), now0 = Date.now;
+      try {
+        localStorage.setItem(CS_OWN_DICE, '0'); await sktRulesLoad('2024');
+        state.party = state.party.concat([{ id: 'r863', name: 'R863 Druid', cls: 'druid', level: 5, race: 'Human', rules: '2024', hp: 30, hpMax: 30, ac: 14, abilities: { str: 8, dex: 12, con: 12, int: 10, wis: 18, cha: 10 },
+          sheet: { saves: { str: -1, dex: 1, con: 1, int: 3, wis: 7, cha: 0 }, spells: ['Healing Word', 'Moonbeam'], spellSlots: { 1: { total: 4, expended: 0 }, 2: { total: 3, expended: 0 } }, spellSaveDc: 15, spellAtkBonus: 7, profBonus: 3 } }]); save();
+        openCharSheet('r863', {}); await sleep(400);
+        window.sktD = () => 9;
+        const P = () => state.party.find(p => p.id === 'r863'), Q = s => document.querySelector('#cs-root ' + s);
+        let t = now0(); Date.now = () => t;
+        // A person's tap, `ms` after the last one.
+        const tap = (s, ms) => { t += ms; csOnClick({ isTrusted: true, target: Q(s), shiftKey: false, altKey: false }); };
+        const n = () => CS.log.length;
+        tap('[data-cs-roll="save:wis"]', 5000); [250, 0, 250, 250].forEach(ms => tap('[data-cs-roll="save:wis"]', ms));
+        ok('a Wisdom save tapped five times in a second: one roll', n() === 1 && CS.log[0].label === 'Wisdom save', n());
+        tap('[data-cs-roll="save:wis"]', 600); ok('…and again after a pause: another', n() === 2, n());
+        tap('[data-cs-roll="save:dex"]', 100); ok('a different roll straight after: rolled', n() === 3 && /Dexterity/.test(CS.log[0].label), n());
+        tap('[data-cs-roll="save:wis"]', 100); ok('…and the first one after that', n() === 4, n());
+        const tab = [...document.querySelectorAll('#cs-root [data-cs-tab]')].find(b => b.textContent.trim() === 'Spells'); tab.click(); await sleep(200);
+        const cast = [...document.querySelectorAll('#cs-root [data-cs-cast^="Healing Word:"]')][0], cs = '[data-cs-cast="' + cast.dataset.csCast + '"]';
+        tap(cs, 5000); tap(cs, 200); await sleep(100);
+        ok('Cast tapped twice: one slot', P().sheet.spellSlots[1].expended === 1, JSON.stringify(P().sheet.spellSlots[1]));
+        // Death saves.
+        P().hp = 0; P().deathSaves = { success: 0, fail: 0 }; save(); csRender(); await sleep(120);
+        if (Q('[data-cs="death"]')){ tap('[data-cs="death"]', 5000); tap('[data-cs="death"]', 200); }
+        ok('a death save tapped twice: one save (a 9: a failure)', (P().deathSaves || {}).fail === 1, JSON.stringify(P().deathSaves));
+        P().hp = 30; P().exhaustion = 0; save(); csRender(); await sleep(120);
+        tap('[data-cs-exh="1"]', 5000); tap('[data-cs-exh="1"]', 100);
+        ok('a + is for tapping: exhaustion twice is 2', P().exhaustion === 2, P().exhaustion);
+        P().exhaustion = 0; csRender();
+        t += 5000; const k0 = n(); Q('[data-cs-roll="save:wis"]') || ([...document.querySelectorAll('#cs-root [data-cs-tab]')].find(b => /Abilities/.test(b.textContent)) || { click(){} }).click();
+        await sleep(150); Q('[data-cs-roll="save:wis"]').click(); Q('[data-cs-roll="save:wis"]').click();
+        ok('the app’s own presses aren’t held back', n() === Math.min(8, k0 + 2), [k0, n()]);
+      } catch(e){ ok('double taps: round 863 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { Date.now = now0; window.sktD = d0; try { csClose(); } catch(e){} if (own0 == null) localStorage.removeItem(CS_OWN_DICE); else localStorage.setItem(CS_OWN_DICE, own0); state.party = JSON.parse(p0); save(); try { panelDefs.party._body && panelDefs.party._render(); } catch(e){} }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

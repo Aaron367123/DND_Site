@@ -1916,6 +1916,21 @@ CS_TAB_RENDER.spells = pc => typeof csSpellsHtml === 'function' ? csSpellsHtml(p
 CS_TAB_RENDER.inventory = pc => typeof csInventoryHtml === 'function' ? csInventoryHtml(pc) : '';
 
 // ── Events ───────────────────────────────────────────────────────────────────
+// The same roll pressed twice by accident. Namroc's Wisdom save went to the
+// table five times inside a second (2026-12-27); a double tap on Cast spent
+// two slots, on a death save made two. The press repeated within half a
+// second does nothing, and nor do the ones that keep coming; a roll meant
+// again is after a pause. Rolls, casts and uses only: − and + are for tapping.
+const CS_TAP_ONCE = ['csRoll', 'csAtk', 'csDmg', 'csDmg2', 'csCratk', 'csCrdmg', 'csCrchk', 'csCrsav', 'csCrsk', 'csSpatk', 'csSpdmg', 'csSpheal', 'csCast', 'csUse', 'csSneak', 'csXdmg', 'csGraze', 'csCleave'];
+const CS_TAP_MS = 500;
+let csLastTap = null;   // { k, at }
+function csTapAgain(d, now){
+  const on = CS_TAP_ONCE.some(k => d[k] != null) || d.cs === 'death' || d.cs === 'smite';
+  if (!on){ csLastTap = null; return false; }
+  const k = JSON.stringify(Object.assign({}, d)), again = !!csLastTap && csLastTap.k === k && now - csLastTap.at < CS_TAP_MS;
+  csLastTap = { k, at: now };
+  return again;
+}
 function csOnClick(e){
   if (!CS) return;
   // The Export menu closes on a click anywhere else.
@@ -1924,6 +1939,8 @@ function csOnClick(e){
   if (CS.headMenu){ CS.headMenu = false; csRender(); }
   const t = e.target.closest('button, [data-cs-tab]'); if (!t) return;
   const d = t.dataset, pc = csPc(); if (!pc) return;
+  // (a person's presses: the app's own .click(), a type chosen then rolled, isn't one)
+  if (e.isTrusted && csTapAgain(d, Date.now())) return;
   if (d.cs === 'close') return csClose();
   if (d.cs === 'print'){ if (CS.exportOpen){ CS.exportOpen = false; csRender(); } return csPrint(pc); }
   if (d.cs === 'cards'){ if (CS.exportOpen || CS.headMenu){ CS.exportOpen = false; CS.headMenu = false; csRender(); } return csCardsPick(pc); }
