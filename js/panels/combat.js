@@ -785,6 +785,8 @@ registerPanel('combat',{
           ${inCombat?'<button class="btn icon-btn" data-act="roll-init" title="Roll initiative for every NPC (d20 + their bonus; PCs keep their own rolls)">'+ICO('i-dice')+'<span class="cc-word">Initiative</span></button>':''}
           ${inCombat?'<button class="btn icon-btn" data-act="sort-init" title="Sort by initiative — highest first, Dex breaks ties">⇅<span class="cc-word">Sort</span></button>':''}
         </div>
+        ${(() => { const old = document.body.classList.contains('player-mode') ? 0 : sktFightStale(); return old
+        ? `<div class="lair-banner fight-old" role="status"><span>Last played ${esc(sktFightDay(old))}</span><button class="btn small" data-act="end">End the fight</button></div>` : ''; })()}
       </div>
 
       ${(inCombat && this._lairDue) ? `<div class="lair-banner" role="status">🏰 <b>Lair action</b> — initiative 20: ${this._lairDue.names.map(esc).join(', ')}

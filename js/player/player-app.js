@@ -800,7 +800,15 @@ function paRenderTurn(){
     return `<span class="pa-pip${c.id === activeId ? ' cur' : ''}${(c.hp || 0) <= 0 ? ' down' : ''}${isMe ? ' me' : ''}${c.isPC ? ' pc' : ''}">`
       + `<b>${paEsc(c.name)}</b>${hp ? `<i>${paEsc(hp)}</i>` : ''}</span>`;
   }).join('');
-  el.classList.toggle('mine', mine);
+  // Another day's fight the DM hasn't ended: one quiet line, not the turn and
+  // everyone's HP across the top of the phone all week. Back at its next change.
+  const old = sktFightStale();
+  el.classList.toggle('mine', mine && !old);
+  if (old){
+    paTurnAlert(curAll, false, null); el._turnK = null;
+    el.innerHTML = `<div class="pa-turn-head"><span class="pa-until">Fight paused · last played ${paEsc(sktFightDay(old))}</span></div>`;
+    return;
+  }
   paTurnAlert(curAll, mine, until);   // (its id only: whose turn it is changes, so "you're up next" still comes)
   // The strip is rebuilt on every redraw, which put it back at the start: on
   // a fight of ten, whoever's turn it was sat off to the right. On a new turn
@@ -904,7 +912,7 @@ let paSheetStale = false;
 let paSheetSig = '';
 function paSheetSigOf(pc){
   const c = (state.combatants || []).find(x => x.id === pc.id);
-  return [JSON.stringify(pc), c ? JSON.stringify(c) : '', String(state.activeCombatantId), String(state.combatRound), JSON.stringify(state.settings || {}),
+  return [JSON.stringify(pc), c ? JSON.stringify(c) : '', String(state.activeCombatantId), String(sktFightStale()), String(state.combatRound), JSON.stringify(state.settings || {}),
           typeof _5eLoaded !== 'undefined' && _5eLoaded ? 1 : 0, CS && CS.R ? 1 : 0, CS && CS.gear ? 1 : 0, CS && CS.magic ? 1 : 0].join('\u0001');
 }
 function paRenderSheet(el){
@@ -1757,7 +1765,7 @@ function paMarkEcon(kind){
 // whole sheet, no bar.
 let paPlayPick = null;   // { mode, key }
 function paPlayKey(){ return String(state.activeCombatantId) + ':' + String(state.combatRound || 0); }
-function paInFight(){ return !!(paCombatant() && paShared().has('combat') && (state.combatants || []).length); }
+function paInFight(){ return !!(paCombatant() && paShared().has('combat') && (state.combatants || []).length && !sktFightStale()); }
 function paPlayMode(){
   if (!paInFight()) return 'table';
   if (paPlayPick && paPlayPick.key === paPlayKey()) return paPlayPick.mode;

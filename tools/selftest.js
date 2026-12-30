@@ -38601,6 +38601,45 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('save reminders: round 860 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = d0; try { csClose(); } catch(e){} if (own0 == null) localStorage.removeItem(CS_OWN_DICE); else localStorage.setItem(CS_OWN_DICE, own0); state.party = JSON.parse(p0); save(); try { panelDefs.party._body && panelDefs.party._render(); } catch(e){} }
     }
+    // -- Round 861: a fight nobody ended. The gray ooze's of 2026-12-27 was still up three days on (the ooze at 2 HP, so no "Every foe is down"). Eight hours without the round, the turn or a monster changing: the tracker and the Turn View say when it was last played, with End the fight.
+    if (!PLAYER){
+      const party0 = JSON.stringify(state.party), cb0 = JSON.stringify(state.combatants || []), act0 = state.activeCombatantId, rd0 = state.combatRound, seen0 = localStorage.getItem(SKT_FIGHT_SEEN), log0 = localStorage.getItem('skt-gamelog-v1');
+      const H = 3600 * 1000;
+      try {
+        state.party = [{ id: 'k861', name: 'K861 Kael', cls: 'ranger', level: 6, hp: 30, hpMax: 52, ac: 15, abilities: { str: 14, dex: 17, con: 15, int: 10, wis: 14, cha: 8 } }];
+        state.combatants = [{ id: 'k861', name: 'K861 Kael', isPC: true, hp: 30, hpMax: 52, ac: 15, initiative: 20 }, { id: 'o861', name: 'O861 Ooze', hp: 2, hpMax: 37, ac: 9, initiative: 0 }];
+        state.activeCombatantId = 'o861'; state.combatRound = 1; save(); openPanel('turnview'); openPanel('combat'); await sleep(200);
+        const TV = panelDefs.turnview, C = panelDefs.combat, line = () => TV._body.querySelector('.tv-turnline').textContent, ban = () => C._body.querySelector('.fight-old');
+        const age = h => { const r = JSON.parse(localStorage.getItem(SKT_FIGHT_SEEN)); r.at = Date.now() - h * H; localStorage.setItem(SKT_FIGHT_SEEN, JSON.stringify(r)); TV._render(); C._render(); return r.at; };
+        sktFightStale(); TV._render(); C._render(); await sleep(60);
+        ok('a fight just played: no word of it', !ban() && /^Next up/.test(line()), line());
+        age(7); ok('seven hours on (a long day’s break): still none', !ban() && /^Next up/.test(line()), line());
+        const at = age(70); await sleep(60);
+        ok('days on: both say when, with End the fight', !!ban() && ban().textContent.includes(sktFightDay(at)) && !!ban().querySelector('[data-act="end"]') && line().includes('Last played ' + sktFightDay(at)) && !!TV._body.querySelector('[data-tv="endfight"]'), line());
+        ok('…in the controls, which stay put as the list scrolls', !!ban().closest('.combat-controls'));
+        state.combatants[0].hp = 52; state.party[0].hp = 52; save(); C._render();
+        ok('a character resting between sessions doesn’t make it new', !!ban());
+        state.combatants[1].hp = 1; save(); C._render(); TV._render(); await sleep(60);
+        ok('the ooze hit: it’s being played, and the line goes', !ban() && /^Next up/.test(line()), line());
+        age(70); state.combatRound = 2; save(); C._render(); ok('…so does a new round', !ban());
+        age(70); state.activeCombatantId = 'k861'; save(); C._render(); ok('…or the next turn', !ban());
+        // End, from the tracker's line: asked, then gone.
+        age(70); let asked = 0; const sc0 = window.showConfirm; window.showConfirm = () => { asked++; return Promise.resolve(true); };
+        try { ban().querySelector('[data-act="end"]').click(); await sleep(250); } finally { window.showConfirm = sc0; }
+        ok('End the fight there: asked, and ended', asked === 1 && state.combatants.length === 0 && !ban(), JSON.stringify([asked, state.combatants.length]));
+        // The first time on a device: the table's last roll dates it. Not a fight started since.
+        const fight = () => { state.combatants = [{ id: 'o861', name: 'O861 Ooze', hp: 2, hpMax: 37, ac: 9, initiative: 0 }]; state.activeCombatantId = 'o861'; state.combatRound = 1; };
+        const T0 = Date.now() - 72 * H; localStorage.setItem('skt-gamelog-v1', JSON.stringify([{ id: 'g861', at: T0, who: 'x', text: 'y' }]));
+        fight(); localStorage.removeItem(SKT_FIGHT_SEEN);
+        ok('first seen here: dated by the last roll', sktFightStale() === T0, sktFightStale());
+        state.combatants = []; state.activeCombatantId = null; localStorage.removeItem(SKT_FIGHT_SEEN); const none = sktFightStale(); fight();
+        ok('…but a fight started since is new, however old that roll', none === 0 && sktFightStale() === 0, [none, sktFightStale()]);
+        state.activeCombatantId = null; sktFightStale();
+        ok('one not started yet is never old', sktFightStale(Date.now() + 100 * H) === 0);
+      } catch(e){ ok('old fight: round 861 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { const m = document.querySelector('#conf-cancel'); if (m) m.click(); state.party = JSON.parse(party0); state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; if (log0 == null) localStorage.removeItem('skt-gamelog-v1'); else localStorage.setItem('skt-gamelog-v1', log0);
+        if (seen0 == null) localStorage.removeItem(SKT_FIGHT_SEEN); else localStorage.setItem(SKT_FIGHT_SEEN, seen0); save(); try { panelDefs.combat._render(); panelDefs.turnview._render(); } catch(e){} }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
@@ -44419,6 +44458,24 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         } else ok('player: the bar is hidden here (a phone) — nothing to keep clear of', true);
       } catch(e){ ok('toolbar room: round 856 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.sharedPanels = S0; try { paTab = tab0; paRender(); } catch(e){} await sleep(200); }
+    }
+    // -- Round 862: a fight from another day on a player's phone: one quiet line, the sheet whole (Table, no Act/React bar), until it's played again.
+    {
+      const cb0 = JSON.stringify(state.combatants || []), act0 = state.activeCombatantId, rd0 = state.combatRound, S0 = state.sharedPanels, seen0 = localStorage.getItem(SKT_FIGHT_SEEN), tab0 = paTab;
+      try {
+        const pc = paPc(); state.sharedPanels = [].concat(S0 || [], ['combat']);
+        state.combatants = [{ id: pc.id, name: pc.name, isPC: true, hp: pc.hp, hpMax: pc.hpMax, ac: 14, initiative: 12 }, { id: 'o862', name: 'O862 Ooze', hp: 2, hpMax: 37, ac: 9, initiative: 0 }];
+        state.activeCombatantId = 'o862'; state.combatRound = 1; paTab = 'you'; sktFightStale(); paRender(); paRenderTurn(); await sleep(400);
+        const el = document.getElementById('pa-turn');
+        ok('player: a fight being played shows the turn and the order', /O862 Ooze's turn/.test(el.textContent) && el.querySelectorAll('.pa-pip').length === 2 && paPlayMode() === 'react', el.textContent.replace(/\s+/g, ' '));
+        const h1 = el.getBoundingClientRect().height, r = JSON.parse(localStorage.getItem(SKT_FIGHT_SEEN)); r.at -= 70 * 3600 * 1000; localStorage.setItem(SKT_FIGHT_SEEN, JSON.stringify(r));
+        paRender(); paRenderTurn(); await sleep(400);
+        ok('player: days later, one line', el.textContent.trim() === 'Fight paused · last played ' + sktFightDay(r.at) && el.getBoundingClientRect().height < h1, el.textContent.replace(/\s+/g, ' ') + ' ' + [h1, el.getBoundingClientRect().height]);
+        ok('player: …and the whole sheet, no Act/React bar', paPlayMode() === 'table' && !document.querySelector('#pa-screen .pa-play-bar'), paPlayMode());
+        state.combatants[1].hp = 1; paRender(); paRenderTurn(); await sleep(400);
+        ok('player: played again, the turn and the bar are back', el.querySelectorAll('.pa-pip').length === 2 && !!document.querySelector('#pa-screen .pa-play-bar'), el.textContent.replace(/\s+/g, ' '));
+      } catch(e){ ok('old fight: round 862 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; state.sharedPanels = S0; paTab = tab0; if (seen0 == null) localStorage.removeItem(SKT_FIGHT_SEEN); else localStorage.setItem(SKT_FIGHT_SEEN, seen0); try { paRender(); paRenderTurn(); } catch(e){} await sleep(200); }
     }
   }
 

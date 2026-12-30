@@ -4038,6 +4038,10 @@ registerPanel('turnview', {
     const foes = o.filter(x => this._sideOf(x) === 'foe');
     if (foes.length && foes.every(x => (x.hp || 0) <= 0) && !document.body.classList.contains('player-mode') && CT && typeof CT._askEndCombat === 'function')
       return `Every foe is down <button class="btn small primary tv-endfight" data-tv="endfight">End the fight</button>`;
+    // Another day's fight, never ended: the same one tap.
+    const old = document.body.classList.contains('player-mode') ? 0 : sktFightStale();
+    if (old && CT && typeof CT._askEndCombat === 'function')
+      return `Last played ${esc(sktFightDay(old))} <button class="btn small primary tv-endfight" data-tv="endfight">End the fight</button>`;
     return `Next up <b>${esc(n ? n.name : '—')}</b>`;
   },
   _renderLog(){

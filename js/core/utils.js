@@ -4069,6 +4069,34 @@ function sktTokenForCombatant(tokens, c){
 function sktMoveKey(){
   return (typeof state !== 'undefined' && state && state.activeCombatantId) ? (state.combatRound || 1) + ':' + state.activeCombatantId : null;
 }
+// A fight nobody ended. The gray ooze's of 2026-12-27 was still up three days
+// on — round 1, the ooze at 2 HP, its turn across the top of every player's
+// phone. When this device last saw the fight change (the round, the turn, a
+// monster's HP or conditions — not a character's, who rests and levels up
+// between sessions), kept here and not synced; the first time, from the
+// table's last roll, if the fight is older than this. Eight hours without a
+// change is another day's fight: that time, else 0.
+const SKT_FIGHT_SEEN = 'skt-fight-seen-v1', SKT_FIGHT_STALE = 8 * 3600 * 1000;
+function sktFightSig(){
+  if (typeof state === 'undefined' || !state || !state.activeCombatantId || !(state.combatants || []).length) return '';
+  return (state.combatRound || 1) + ':' + state.activeCombatantId + '|' + state.combatants.filter(c => c && !c.isPC).map(c => [c.id, c.hp, c.tempHp || 0, (c.conditions || []).length].join(':')).join(',');
+}
+function sktFightStale(now){
+  now = now || Date.now();
+  const sig = sktFightSig();
+  let rec = null; try { rec = JSON.parse(localStorage.getItem(SKT_FIGHT_SEEN) || 'null'); } catch(e){}
+  if (!rec || rec.sig !== sig){
+    let at = now;
+    if (!rec && sig){
+      const last = typeof sktLogEntries === 'function' ? sktLogEntries().reduce((m, e) => Math.max(m, +e.at || 0), 0) : 0;
+      if (last && last < now) at = last;
+    }
+    rec = { sig, at };
+    try { localStorage.setItem(SKT_FIGHT_SEEN, JSON.stringify(rec)); } catch(e){}
+  }
+  return sig && now - rec.at >= SKT_FIGHT_STALE ? rec.at : 0;
+}
+function sktFightDay(at){ return new Date(at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); }
 // What a spell's failed save inflicts (Hold Person's paralysis), for the
 // spell's duration when its text says "for the duration", held by the
 // caster's concentration when the spell is. Null for none. A monster's spell

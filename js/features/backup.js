@@ -39,6 +39,8 @@ const EXCLUDE = new Set([
   // here that actively corrupts data rather than just being noise. Same
   // reasoning that keeps it out of SKT_SYNC_KEYS (see realtime.js).
   'skt-me-v1',
+  // When this device last saw the fight change (utils.js sktFightStale).
+  'skt-fight-seen-v1',
   // One-shot UI flags. Harmless to carry, but they aren't campaign data and
   // restoring them re-suppresses onboarding on a fresh browser where the
   // user probably wants it.

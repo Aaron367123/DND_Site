@@ -5106,6 +5106,8 @@ body.player-app .panel-dock, body.player-app .zoom-controls, body.player-app .pv
 .lair-banner{display:flex; align-items:center; gap:10px; margin:6px 8px 0; padding:8px 12px;
   border:1px solid var(--accent); border-radius:var(--r-md); background:rgba(212,165,116,.12); font-size:var(--fs-sm)}
 .lair-banner .btn{margin-left:auto}
+/* (in the tracker's controls, which stay put: the list scrolls to whose turn it is) */
+.fight-old{margin:2px 0; padding:5px 8px; flex-wrap:wrap; gap:4px 10px}
 .condition-tag.timed{border-style:dashed}
 .cond-timer{font-style:normal; opacity:.8; margin-left:2px}
 .cond-save-stack{position:fixed; right:16px; bottom:72px; z-index:9600; display:flex; flex-direction:column; gap:8px; max-width:min(380px, calc(100vw - 32px))}

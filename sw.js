@@ -34,10 +34,10 @@
  */
 'use strict';
 
-const BUILD = 'c9f8f904d1';
+const BUILD = '65442556cf';
 const PRECACHE = [
   'skt-workspace.html',
-  'styles/main.css?v=0390862427',
+  'styles/main.css?v=96b36cc139',
   'styles/theme.css?v=39444122b8',
   'js/core/errors.js?v=67c70f2e1d',
   'js/core/data.js?v=183a16905e',
@@ -46,18 +46,18 @@ const PRECACHE = [
   'js/generated/token-index.js?v=2840810fc7',
   'js/generated/species-portraits.js?v=56581792b0',
   'js/core/campaign.js?v=171a617f55',
-  'js/core/utils.js?v=c477e6abd7',
+  'js/core/utils.js?v=d686b61f7c',
   'js/ui/dice-fx.js?v=2302444723',
   'js/core/state.js?v=26c63377b4',
   'js/core/undo.js?v=4f85ceee9b',
   'js/features/roll-requests.js?v=5a2836f072',
   'js/features/monster-picker.js?v=c742f66779',
   'js/core/window-manager.js?v=8aa752ea60',
-  'js/panels/combat.js?v=a01fc7ce44',
+  'js/panels/combat.js?v=c894b043f5',
   'js/panels/attacks.js?v=99097afcf2',
   'js/generated/reactions.js?v=0e74ab8786',
   'js/generated/rules.js?v=8efb8beae9',
-  'js/panels/turnview.js?v=0b0f4a1313',
+  'js/panels/turnview.js?v=f5f5cc15fd',
   'js/panels/party.js?v=aa73ed41f8',
   'js/panels/shop.js?v=280c149da9',
   'js/sync/notes-sync.js?v=7ee89969f6',
@@ -86,7 +86,7 @@ const PRECACHE = [
   'js/panels/world.js?v=3363ff2d50',
   'js/content/data-loader.js?v=1b129a7196',
   'js/content/search.js?v=d7cc26813b',
-  'js/features/backup.js?v=544e2b6d21',
+  'js/features/backup.js?v=9d40588b62',
   'js/ui/qr.js?v=b696ff33f3',
   'js/ui/settings.js?v=a5c1618a7e',
   'js/ui/campaign-ui.js?v=87872361dd',
@@ -100,7 +100,7 @@ const PRECACHE = [
   'js/features/char-print.js?v=3337f9c648',
   'js/features/char-builder.js?v=f475bcc93a',
   'js/features/pdf-import.js?v=95d9f5740f',
-  'js/player/player-app.js?v=5541e035b3',
+  'js/player/player-app.js?v=aba0e5f81d',
   'js/ui/player-view.js?v=2481f28c78',
   'js/sync/realtime.js?v=4ac30de81d',
   'js/sync/presence.js?v=50e9bead2e',
