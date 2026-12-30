@@ -38576,6 +38576,31 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('spell damage types: round 859 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = d0; try { csClose(); } catch(e){} if (own0 == null) localStorage.removeItem(CS_OWN_DICE); else localStorage.setItem(CS_OWN_DICE, own0); state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); save(); try { panelDefs.party._body && panelDefs.party._render(); } catch(e){} }
     }
+    // -- Round 860: a reminder like Fey Ancestry's ("advantage on saving throws to avoid or end the Charmed condition") goes on the saves that can charm, not on all six. In the 12-27 session it was on every Strength and Dexterity save too.
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), d0 = window.sktD, own0 = localStorage.getItem(CS_OWN_DICE);
+      try {
+        localStorage.setItem(CS_OWN_DICE, '0');
+        const mk = t => ({ sheet: { saveMods: [{ abs: ['all'], text: t, src: 'X' }] } }), on = t => ['str', 'dex', 'con', 'int', 'wis', 'cha'].filter(a => sktSaveModsFor(mk(t), a).length).join();
+        ok('charmed: Intelligence, Wisdom and Charisma saves', on('Advantage on saving throws to avoid or end the Charmed condition') === 'int,wis,cha', on('Advantage on saving throws to avoid or end the Charmed condition'));
+        ok('poisoned: Constitution and Dexterity; frightened: not Strength or Dexterity', on('Advantage on saving throws to avoid or end the Poisoned condition') === 'dex,con' && on('Advantage on saving throws against being frightened') === 'con,int,wis,cha');
+        ok('two conditions: either’s saves', on('Advantage on saving throws against being charmed or poisoned') === 'dex,con,int,wis,cha', on('Advantage on saving throws against being charmed or poisoned'));
+        ok('anything else stays on all six: stunned, spells, words it doesn’t know', ['Advantage on saving throws against being charmed or stunned', 'Advantage on saving throws against spells', 'Advantage on saving throws against traps'].every(t => on(t).split(',').length === 6));
+        ok('one that names its ability stays on that', sktSaveModsFor({ sheet: { saveMods: [{ abs: ['dex'], text: 'Advantage on Dexterity saves against effects you can see', src: 'Danger Sense' }] } }, 'dex').length === 1
+          && sktSaveModsFor({ sheet: { saveMods: [{ abs: ['str'], text: 'Advantage on Strength saves against being charmed', src: 'X' }] } }, 'str').length === 1 && sktSaveModsFor({}, 'wis').length === 0);
+        // On the sheet: the note, and the button for the second d20.
+        state.party = state.party.concat([{ id: 'r860', name: 'R860 Elf', cls: 'bard', level: 5, race: 'Elf', rules: '2024', hp: 30, hpMax: 30, ac: 14, abilities: { str: 8, dex: 16, con: 12, int: 10, wis: 12, cha: 18 },
+          sheet: { saves: { str: -1, dex: 6, con: 1, int: 0, wis: 1, cha: 7 }, saveMods: [{ abs: ['all'], text: 'Advantage on saving throws to avoid or end the Charmed condition', src: 'Fey Ancestry' }], profBonus: 3 } }]); save();
+        openCharSheet('r860', {}); await sleep(400);
+        window.sktD = () => 9;
+        const roll = async a => { document.querySelector('#cs-root [data-cs-roll="save:' + a + '"]').click(); await sleep(120); return [/Fey Ancestry/.test(CS.log[0].why || ''), !!document.querySelector('#cs-root [data-cs="saveadv"]')].join(); };
+        const s1 = await roll('str'), s2 = await roll('dex'), s3 = await roll('wis');
+        ok('a Strength or Dexterity save: no note, no button; a Wisdom save: both', s1 === 'false,false' && s2 === 'false,false' && s3 === 'true,true', JSON.stringify([s1, s2, s3]));
+        ok('the sheet still lists it under the saving throws', /Charmed condition.*Fey Ancestry/.test((document.querySelector('#cs-root .cs-savemods') || {}).textContent || ''));
+        ok('a save the DM asks for by name still matches on any ability', csSaveAdvFits(state.party.find(p => p.id === 'r860'), 'con', 'Charmed').some(x => x.fits));
+      } catch(e){ ok('save reminders: round 860 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = d0; try { csClose(); } catch(e){} if (own0 == null) localStorage.removeItem(CS_OWN_DICE); else localStorage.setItem(CS_OWN_DICE, own0); state.party = JSON.parse(p0); save(); try { panelDefs.party._body && panelDefs.party._render(); } catch(e){} }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

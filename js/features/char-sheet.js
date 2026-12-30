@@ -832,6 +832,23 @@ function csTakeRollNote(){ const n = CS.rollNote; CS.rollNote = null; return n |
 // for ('normal', 'adv', 'dis'); table, the number on a d20 rolled at the
 // table, which is kept as the roll (a 1 there is the player's to reroll for
 // Lucky).
+// The reminders worth giving on a save of this ability. A feature that names
+// no ability (Fey Ancestry: "to avoid or end the Charmed condition") said so
+// on all six: Strength and Dexterity saves too, all session. In the books'
+// monsters and spells no Strength save charms, frightens or poisons, and
+// charming is Wisdom or Charisma in 230 of 234; so the saves that can do it.
+// One about anything else (stunned, magic) stays on all. The sheet lists
+// every one, and a save the DM asks for is matched by its name (csSaveAdvFits).
+const SKT_COND_SAVES = { charm: ['wis', 'cha', 'int'], frighten: ['wis', 'cha', 'int', 'con'], poison: ['con', 'dex'] };
+function sktSaveModsFor(pc, ab){
+  return (((pc || {}).sheet || {}).saveMods || []).filter(m => {
+    if (!m || !Array.isArray(m.abs)) return false;
+    if (m.abs.includes(ab)) return true;
+    if (!m.abs.includes('all')) return false;
+    const w = String(m.text || '').toLowerCase().match(/charm|poison|frighten|paraly|petrif|stun|blind|deafen|prone|restrain|grappl|disease|exhaust|unconscious|sleep|magic|spell/g) || [];
+    return !w.length || w.some(x => !SKT_COND_SAVES[x] || SKT_COND_SAVES[x].includes(ab));
+  });
+}
 function sktRollD20For(pcNow, label, mod, kind, pick, table){
   pcNow = pcNow || {};
   const fromTable = table >= 1 && table <= 20;
@@ -855,7 +872,7 @@ function sktRollD20For(pcNow, label, mod, kind, pick, table){
   const extraSum = extra.reduce((s, x) => s + x.n, 0);
   const why = [extra.map(x => x.label + ' d' + x.die + ': ' + x.n).join(', '), fx.adv.length ? 'advantage: ' + fx.adv.join(', ') : '', fx.dis.length ? 'disadvantage: ' + fx.dis.join(', ') : '', fx.bonus ? 'exhaustion ' + fx.bonus : '', fx.autoFail ? fx.autoFail + ' — automatic failure' : '',
                fx._lucky ? 'Lucky: rerolled a 1' : '',
-               /^save:/.test(kind || '') ? ((pcNow.sheet || {}).saveMods || []).filter(m => m.abs.includes('all') || m.abs.includes(kind.slice(5))).map(m => 'check: ' + m.text.replace(/^Advantage on /, 'advantage on ') + ' (' + m.src + ')').join('; ') : '', fx._reliable ? 'Reliable Talent: ' + fx._reliable + ' counts as 10' : ''].filter(Boolean).join('; ');
+               /^save:/.test(kind || '') ? sktSaveModsFor(pcNow, kind.slice(5)).map(m => 'check: ' + m.text.replace(/^Advantage on /, 'advantage on ') + ' (' + m.src + ')').join('; ') : '', fx._reliable ? 'Reliable Talent: ' + fx._reliable + ' counts as 10' : ''].filter(Boolean).join('; ');
   const r = { kind: 'd20', label, mod: mod - fx.bonus, rolls: b == null ? [a] : [a, b], natural: nat, total: nat + mod + extraSum, mode, crit: nat === 20, fumble: nat === 1, why, autoFail: !!fx.autoFail, kindTag: kind || null };
   if (fromTable) r.table = true;
   return r;
@@ -963,7 +980,7 @@ function csSaveAdvFits(pc, ab, name){
 function csSaveAdv(pc, last){
   if (!last || last.kind !== 'd20' || last.mode !== 'normal' || last.natural == null || last.autoFail) return null;
   const m = /^save:(\w+)$/.exec(last.kindTag || ''); if (!m) return null;
-  return (((pc || {}).sheet || {}).saveMods || []).find(x => x && /^advantage\b/i.test(x.text || '') && (x.abs || []).some(a => a === 'all' || a === m[1])) || null;
+  return sktSaveModsFor(pc, m[1]).find(x => /^advantage\b/i.test(x.text || '')) || null;
 }
 function csRollD20(label, mod, ev, kind, after){
   let pick = ev && ev.shiftKey ? 'adv' : ev && ev.altKey ? 'dis' : CS.mode;
