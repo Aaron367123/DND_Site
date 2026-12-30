@@ -2940,7 +2940,7 @@ registerPanel('turnview', {
           mastery: typeof sktMasteryOf === 'function' ? sktMasteryOf(p, a) : (a.mastery || ''),
           masteryText: typeof sktMasteryText === 'function' && typeof sktMasteryOf === 'function' ? sktMasteryText(p, a, sktMasteryOf(p, a)) : '',
           bonus: parseInt(String(a.atkBonus || '').replace(/[^\d+-]/g, ''), 10) || 0,
-          dmgText: a.damage || '',
+          dmgText: typeof sktSpellTyped === 'function' ? sktSpellTyped(p, a, a.damage) : a.damage || '',
           // A magic weapon or a spell: past "nonmagical" resistance.
           magical: !!(a.magic || a.spell),
           // (its properties, where the sheet has them: Sneak Attack wants finesse or range)

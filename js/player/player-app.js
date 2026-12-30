@@ -1500,7 +1500,7 @@ function paSheetDetail(p){
 
   const atks = (Array.isArray(sh.attacks) ? sh.attacks : []).filter(a => a && a.name).map(a =>
     `<div class="pa-mate-atk"><b>${paEsc(a.name)}</b>
-      <span>${paEsc(a.atkBonus || '')}${a.atkBonus && a.damage ? ' · ' : ''}${paEsc(a.damage || '')}</span></div>`).join('');
+      <span>${paEsc(a.atkBonus || '')}${a.atkBonus && a.damage ? ' · ' : ''}${paEsc(typeof sktSpellTyped === 'function' ? sktSpellTyped(p, a, a.damage) : a.damage || '')}</span></div>`).join('');
 
   const spells = (Array.isArray(sh.spells) ? sh.spells : [])
     .map(s => `<span class="pa-chip">${paEsc(s)}</span>`).join('');

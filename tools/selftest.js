@@ -38508,6 +38508,74 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('species free casts: round 858 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { try { csClose(); } catch(e){} state.party = JSON.parse(p0); save(); try { panelDefs.party._body && panelDefs.party._render(); } catch(e){} }
     }
+    // -- Round 859: a spell whose damage type the caster chooses asks for it. Jerry's Chromatic Orb went to the DM as "11" with no type to check a resistance against; Sorcerous Burst was always saved as acid, and Dragon's Breath asked the DM for acid saves. And a spell attack's natural 20 doubles its damage dice, as a weapon's does.
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), d0 = window.sktD, own0 = localStorage.getItem(CS_OWN_DICE);
+      try {
+        const R = await sktRulesLoad('2024'), sp = n => sktRulesSpell(R, n);
+        ok('types: Chromatic Orb offers its six', csSpellTypes(sp('Chromatic Orb')).join() === 'acid,cold,fire,lightning,poison,thunder', csSpellTypes(sp('Chromatic Orb')).join());
+        ok('…Fireball, Flame Strike, Chaos Bolt, Web: none', ['Fireball', 'Flame Strike', 'Chaos Bolt', 'Web', 'Ice Storm'].every(n => !sp(n) || csSpellTypes(sp(n)).length === 0));
+        localStorage.setItem(CS_OWN_DICE, '0');
+        const pc = { id: 'r859', name: 'R859 Mage', cls: 'wizard', level: 6, race: 'Human', rules: '2024', hp: 38, hpMax: 38, ac: 11, abilities: { str: 8, dex: 13, con: 14, int: 16, wis: 14, cha: 11 }, hitDice: { current: 6, max: 6, dieType: 'd6' },
+          sheet: { spells: ['Sorcerous Burst', 'Chromatic Orb', 'Burning Hands', "Dragon's Breath", 'Scorching Ray'], attacks: [{ name: 'Sorcerous Burst', atkBonus: '+6', damage: '2d8 acid', spell: true }], spellSlots: { 1: { total: 4, expended: 0 }, 2: { total: 3, expended: 0 } }, spellSaveDc: 14, spellAtkBonus: 6, profBonus: 3 } };
+        state.party = state.party.concat([pc]); save();
+        openCharSheet('r859', {}); await sleep(400);
+        const Q = s => document.querySelector('#cs-root ' + s), P = () => state.party.find(p => p.id === 'r859');
+        const go = async n => { const t = [...document.querySelectorAll('#cs-root [data-cs-tab]')].find(b => b.textContent.trim() === n); if (t) t.click(); await sleep(250); };
+        await go('Spells');
+        window.sktD = n => n === 20 ? 12 : 3;
+        let n0 = CS.log.length;
+        Q('[data-cs-spdmg="Chromatic Orb"]').click(); await sleep(150);
+        ok('its damage pressed with no type chosen: asks, rolls nothing', document.querySelectorAll('#cs-root [data-cs-sptype^="Chromatic Orb:"]').length === 6 && CS.log.length === n0, CS.log.length - n0);
+        Q('[data-cs-sptype="Chromatic Orb:lightning"]').click(); await sleep(150);
+        let r = CS.log[0] || {};
+        ok('lightning chosen: that roll, as lightning, and the DM’s copy says so', CS.log.length === n0 + 1 && r.total === 9 && r.type === 'lightning' && ((P().rolls || [])[0] || {}).type === 'lightning', JSON.stringify([CS.log.length - n0, r, (P().rolls || [])[0]]));
+        ok('…three 3s: the card says it leaps, once at 1st level', /leaps to another target within 30 ft \(once a casting\)/.test(r.why || '') && /leaps/.test(csRollCard(r)), r.why);
+        ok('remembered: the button reads 3d8 lightning, with Type to change it', /3d8 lightning/i.test(Q('[data-cs-spdmg="Chromatic Orb"]').textContent) && !Q('[data-cs-sptype]') && !!Q('[data-cs-sptypeask="Chromatic Orb"]'));
+        n0 = CS.log.length;
+        Q('[data-cs-sptypeask="Chromatic Orb"]').click(); await sleep(120); Q('[data-cs-sptype="Chromatic Orb:cold"]').click(); await sleep(120);
+        ok('Type, then cold: changed, nothing rolled', CS.log.length === n0 && P().spType['Chromatic Orb'] === 'cold' && /cold/i.test(Q('[data-cs-spdmg="Chromatic Orb"]').textContent));
+        let k = 0; window.sktD = n => n === 20 ? 12 : (k++ % n) + 1;
+        Q('[data-cs-spdmg="Chromatic Orb"]').click(); await sleep(120);
+        ok('three different dice: no leap', CS.log[0].total === 6 && !CS.log[0].why, JSON.stringify(CS.log[0]));
+        // A natural 20 doubles the dice, for that spell, once.
+        window.sktD = n => n === 20 ? 20 : 3;
+        Q('[data-cs-spatkn="Chromatic Orb"]').click(); await sleep(120);
+        ok('the attack is named for its spell', CS.log[0].label === 'Chromatic Orb attack' && CS.log[0].crit === true, JSON.stringify(CS.log[0]));
+        Q('[data-cs-spdmg="Burning Hands"]').click(); await sleep(120);
+        ok('…a save spell between them isn’t doubled', CS.log[0].total === 9 && !CS.log[0].crit, JSON.stringify(CS.log[0]));
+        Q('[data-cs-spdmg="Chromatic Orb"]').click(); await sleep(120);
+        ok('…the Orb is: 6d8, a critical', CS.log[0].total === 18 && CS.log[0].crit === true, JSON.stringify(CS.log[0]));
+        Q('[data-cs-spdmg="Chromatic Orb"]').click(); await sleep(120);
+        ok('…and the next roll isn’t', CS.log[0].total === 9 && !CS.log[0].crit, JSON.stringify(CS.log[0]));
+        Q('[data-cs-spatkn="Chromatic Orb"]').click(); await sleep(120); Q('[data-cs-spdmg="Scorching Ray"]').click(); await sleep(120);
+        ok('…nor another spell’s', !CS.log[0].crit && /Scorching/.test(CS.log[0].label), JSON.stringify(CS.log[0]));
+        // Sorcerous Burst: its attack row, saved as acid.
+        const db = () => Q('[data-cs-dmg="0"]'); n0 = CS.log.length;
+        ok('Sorcerous Burst: no type until one is chosen', /2d8/.test(db().textContent) && !/acid/i.test(db().textContent), db().textContent);
+        db().click(); await sleep(150); Q('[data-cs-sptype="Sorcerous Burst:psychic"]').click(); await sleep(250);
+        ok('…psychic chosen: rolled once, as psychic', CS.log.length === Math.min(8, n0 + 1) && CS.log[0].type === 'psychic' && /Sorcerous Burst/.test(CS.log[0].label), JSON.stringify(CS.log[0]));
+        ok('…the DM’s Turn View has it psychic, a Fire Bolt untouched', sktSpellTyped(P(), P().sheet.attacks[0], '2d8 acid') === '2d8 psychic' && sktSpellTyped(P(), { name: 'Fire Bolt', spell: true }, '2d10 fire') === '2d10 fire'
+          && (panelDefs.turnview._attacksFor({ id: 'r859', isPC: true, name: 'R859 Mage' }) || []).some(a => /Sorcerous/.test(a.name) && /psychic/.test(a.dmgText || '')));
+        ok('…and so has its text copy', /Sorcerous Burst: \+6, 2d8 psychic/.test(csCharacterText(P())), (/Sorcerous Burst.*/.exec(csCharacterText(P())) || [''])[0]);
+        // The Actions table: the choices on a line under the row, not squeezed into its column.
+        P().spType = {}; await go('Actions'); csRender(); await sleep(150);
+        Q('[data-cs-spdmg="Chromatic Orb"]').click(); await sleep(200);
+        { const ty = Q('.cs-types'), row = ty && ty.closest('.cs-atk'), bt = Q('[data-cs-spdmg="Chromatic Orb"]');
+          ok('Actions: the types sit on one line under the row', !!row && ty.getBoundingClientRect().top >= bt.getBoundingClientRect().bottom && ty.getBoundingClientRect().height < 50, ty && JSON.stringify([ty.getBoundingClientRect().top, bt.getBoundingClientRect().bottom, ty.getBoundingClientRect().height])); }
+        // Typed dice: only a sum, so the card says when it leaps.
+        const t = { kind: 'dmg', label: 'x', total: 9, dice: 9, detail: '9 rolled at the table', type: 'cold', leap: 2 }; csLog(t);
+        ok('dice typed in: told when it leaps', /^If two of the d8s match.*up to 2 times/.test(t.why || ''), t.why);
+        csClose(); await sleep(80);
+        // Dragon's Breath's save, asked with no sheet open.
+        state.combatants = (state.combatants || []).concat([{ id: 'r859', name: 'R859 Mage', isPC: true, hp: 38, hpMax: 38 }]);
+        const q0 = csSaveRequest(P(), sp("Dragon's Breath"), 2);
+        P().spType = Object.assign({}, P().spType, { "Dragon's Breath": 'poison' });
+        const q1 = csSaveRequest(P(), sp("Dragon's Breath"), 2), q2 = csSaveRequest(P(), sp('Burning Hands'), 1);
+        ok('Dragon’s Breath’s save: no type until chosen, then the caster’s; Burning Hands fire', !!q0 && q0.type === '' && q1.type === 'poison' && q1.parts[0].type === 'poison' && q2.type === 'fire', JSON.stringify([q0 && q0.type, q1.type, q1.parts, q2.type]));
+      } catch(e){ ok('spell damage types: round 859 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = d0; try { csClose(); } catch(e){} if (own0 == null) localStorage.removeItem(CS_OWN_DICE); else localStorage.setItem(CS_OWN_DICE, own0); state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); save(); try { panelDefs.party._body && panelDefs.party._render(); } catch(e){} }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

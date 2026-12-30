@@ -5978,6 +5978,21 @@ body.player-mode .dm-only{display:none !important}
 #cb-root .cb-custombg { padding:8px 10px; border:1px solid var(--border); border-radius:8px; margin:8px 0; }
 .cs-conc { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 10px; border:1px solid var(--warning, #d9a441); border-radius:8px; }
 .cs-dmgs { display:inline-flex; gap:4px; flex-wrap:wrap; }
+/* A spell's damage type, asked (char-sheet.js csTypeUi). */
+.cs-types { display:inline-flex; gap:4px; flex-wrap:wrap; }
+.cs-types .btn { text-transform:capitalize; }
+@media (pointer: coarse){ .cs-types .btn { min-height:34px; } }
+/* In the Actions table: a line of their own under the row, not in its column. */
+.cs-atk .cs-dmgs:has(.cs-types) { display:contents; }
+.cs-atk .cs-types { order:9; grid-column:3 / -1; }
+@media (max-width: 760px){ .cs-atk .cs-types { grid-column:1 / -1; justify-content:flex-end; } }
+/* A narrow sheet: a spell's buttons go to a second line rather than wrap their
+   own words ("2d10 / fire"), and the types asked for take a line of their own. */
+@media (max-width: 760px){
+  .cs-spell-c { flex-wrap:wrap; justify-content:flex-end; }
+  .cs-spell-c .btn { white-space:nowrap; }
+  .cs-spell-c .cs-types { flex-basis:100%; justify-content:flex-end; }
+}
 .cs-heal { border-color:var(--success, #4caf50) !important; }
 .cs-add .cb-sel { width:auto; }
 .cs-add input[data-cs-customstat] { flex:0 1 160px; }

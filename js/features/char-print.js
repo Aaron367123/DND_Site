@@ -79,7 +79,7 @@ function csPrintSheet(pc){
   const atks = (sh.attacks || []).filter(a => a && a.name);
   h += '<div class="cp-block"><h3>Attacks &amp; Actions' + (sh.attacksPerAction > 1 ? ' <small>' + sh.attacksPerAction + ' attacks per Attack action</small>' : '') + '</h3>'
     + (atks.length ? '<table class="cp-tbl"><tr><th>Name</th><th>Hit / DC</th><th>Damage</th><th>Notes</th></tr>'
-      + atks.map(a => '<tr><td><b>' + csE(a.name) + '</b></td><td>' + csE(a.atkBonus || '') + '</td><td>' + csE(a.damage || '') + (a.versatile ? '<br><small>two hands ' + csE(a.versatile) + '</small>' : '') + '</td><td>'
+      + atks.map(a => '<tr><td><b>' + csE(a.name) + '</b></td><td>' + csE(a.atkBonus || '') + '</td><td>' + csE(sktSpellTyped(pc, a, a.damage)) + (a.versatile ? '<br><small>two hands ' + csE(a.versatile) + '</small>' : '') + '</td><td>'
         + csE([a.mastery ? 'Mastery: ' + a.mastery : '', a.range ? a.range + ' ft' : ''].filter(Boolean).join(' · ')) + '</td></tr>').join('') + '</table>' : '<div class="cp-dim">None.</div>');
   const acts = typeof sktShownActivations === 'function' ? sktShownActivations(sh.activations) : (sh.activations || []);
   if (acts.length) h += acts.map(a => '<div class="cp-act"><b>' + csE(a.name) + '</b> <small>' + csE([a.action, a.resource ? (a.amount || 1) + ' ' + a.resource : ''].filter(Boolean).join(' · ')) + '</small>'
@@ -188,7 +188,7 @@ function csCharacterText(pc){
   if (def.length) out.push(def.map(([l, v]) => l + ': ' + v.join(', ')).join(' · '));
   if (sh.languages) out.push('Languages: ' + sh.languages);
   const atks = (sh.attacks || []).filter(a => a && a.name);
-  if (atks.length){ out.push(''); out.push('Attacks'); atks.forEach(a => out.push('- ' + a.name + ': ' + (a.atkBonus || '') + (a.damage ? ', ' + a.damage : ''))); }
+  if (atks.length){ out.push(''); out.push('Attacks'); atks.forEach(a => out.push('- ' + a.name + ': ' + (a.atkBonus || '') + (a.damage ? ', ' + sktSpellTyped(pc, a, a.damage) : ''))); }
   const names = sh.spells || [];
   if (names.length){
     out.push(''); out.push('Spells' + (sh.spellSaveDc ? ' (save DC ' + sh.spellSaveDc + ', attack ' + sh.spellAtkBonus + ')' : ''));

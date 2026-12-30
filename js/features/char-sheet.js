@@ -1053,7 +1053,7 @@ function csCleaver(pc, a){
 }
 // A weapon's damage as it lands, the cleaver's die and type in it.
 function csAtkDmg(pc, a, expr){
-  const v = csCleaver(pc, a), s = String(expr || '');
+  const v = csCleaver(pc, a), s = sktSpellTyped(pc, a, expr);
   if (!v || !s) return s;
   const x = ((pc.sheet || {}).extraDamage || []).find(e => e && e.label === 'Elemental Cleaver');
   const die = (/^\d+d\d+/.exec(String((x || {}).dice || '')) || ['1d6'])[0];
@@ -1117,6 +1117,7 @@ function csActDmgType(pc, a){
 }
 function csRollDamage(label, expr, crit, opts, fin){
   const r = Object.assign({ kind: 'dmg', label }, sktDamageRoll(expr, crit, opts));
+  if (opts && opts.leap) r.leap = opts.leap;
   csLog(r, fin);
   return r;
 }
@@ -1265,6 +1266,13 @@ function csLog(r, fin){
     else if (r.label !== 'Bardic Inspiration' && r.type !== 'hit points' && csBardicFits(csPc(), r)){ r = csBardicRoll(r, h.die, h.n, h.from); CS.bardicHeld = null; }
   }
   delete r.redo;
+  // Chromatic Orb: two d8s alike and it leaps. Dice typed in are only a sum.
+  if (r.leap){
+    const rs = ((/\[([^\]]+)\]/.exec(r.detail || '') || [])[1] || '').split(/\s*,\s*/).filter(Boolean);
+    const to = 'leaps to another target within 30 ft (' + (r.leap > 1 ? 'up to ' + r.leap + ' times' : 'once') + ' a casting): roll a new attack and damage';
+    if (!rs.length) r.why = 'If two of the d8s match, it ' + to;
+    else if (new Set(rs).size < rs.length) r.why = 'Two dice match — it ' + to;
+  }
   r._at = Date.now();
   CS.log.unshift(r); CS.log = CS.log.slice(0, 8);
   // On the player's screen a result goes on the roll card above the tab bar.
@@ -1315,7 +1323,8 @@ function csRollCard(r){
   // A heal (Hand of Healing, Healing Light) is no damage: "Damage 5 hit
   // points", in red, said otherwise; a plain roll (Portent) is a roll.
   if (r.kind === 'dmg') return '<div class="pa-roll-in' + cls + '">' + die + '<span class="pa-roll-l">' + csE(r.label) + '</span><span class="pa-roll-dmg' + (typeof sktDmgKind === 'function' ? sktDmgKind(r) : '') + '">' + r.total
-    + '<i> ' + csE(r.type || '') + '</i></span><span class="pa-roll-d">' + csE(r.detail || '') + '</span></div>';
+    + '<i> ' + csE(r.type || '') + '</i></span><span class="pa-roll-d">' + csE(r.detail || '') + '</span>'
+    + (r.why ? '<span class="pa-roll-why">' + csE(r.why) + '</span>' : '') + '</div>';
   return '<div class="pa-roll-in' + cls + '">' + die + '<span class="pa-roll-l">' + csE(r.label) + '</span><span class="pa-roll-hit">' + (r.autoFail ? 'Fails' : r.total) + '</span>'
     + '<span class="pa-roll-d">d20 ' + csE((r.rolls || []).join(' / ')) + (r.mod ? ' ' + csSigned(r.mod) : '') + (r.bardic ? ' + Bardic ' + r.bardic : '') + (r.mode && r.mode !== 'normal' ? ' (' + (r.mode === 'adv' ? 'advantage' : 'disadvantage') + ')' : '') + '</span>'
     + (r.crit ? '<span class="pa-roll-tag">nat 20</span>' : r.fumble ? '<span class="pa-roll-tag">nat 1</span>' : '')
@@ -1442,14 +1451,14 @@ CS_TAB_RENDER.actions = pc => {
     + atks.map(a => { const i = a.i; return '<div class="cs-atk"><b>' + csE(sktAtkLabel(a)) + (a.n > 1 ? ' <span class="cs-atk-x">×' + a.n + '</span>' : '') + '</b>'
       + (/^[+-]?\d+$/.test(String(a.atkBonus || '').trim()) ? '<button class="btn small" data-cs-atk="' + i + '">' + csE(a.atkBonus) + '</button>' : '<span>' + csE(a.atkBonus || '') + '</span>')
       + (a.damage ? '<span class="cs-dmgs"><button class="btn small" data-cs-dmg="' + i + '">' + (csCleaveArmed(a) ? csDmgHtml(csCleaveDmg(pc, a, csAtkDmg(pc, a, a.damage))) + ' Cleave' : csDmgHtml(csAtkDmg(pc, a, a.damage))) + '</button>'
-        + (a.versatile ? '<button class="btn small" data-cs-dmg2="' + i + '" title="Two-handed">' + csDmgHtml(csAtkDmg(pc, a, a.versatile)) + ' <span class="cs-dmg2-w">two hands</span></button>' : '') + '</span>' : '<span></span>')
+        + (a.versatile ? '<button class="btn small" data-cs-dmg2="' + i + '" title="Two-handed">' + csDmgHtml(csAtkDmg(pc, a, a.versatile)) + ' <span class="cs-dmg2-w">two hands</span></button>' : '') + (a.spell ? csTypeUi(csSpell(a.name)) : '') + '</span>' : '<span></span>')
       + '<span class="cb-dim">' + csCleaveBtn(pc, a, i) + csGrazeBtn(pc, a, i) + csAtkNotes(pc, a) + '</span></div>'; }).join('') + '</div>'
     : '<div class="cb-dim">No attacks recorded.</div>';
   // Levelled spells that attack or call for a save, as D&D Beyond lists them.
   const spl = [...new Set(sh.spells || [])].map(n => csSpell(n)).filter(s => s && s.level > 0 && ((s.spellAttack || []).length || (s.savingThrow || []).length) && csSpellDamage(s, s.level));
   if (spl.length) h += '<h4>Spells</h4><div class="cs-atks">' + spl.map(s => '<div class="cs-atk"><b>' + csE(s.name) + ' <span class="cb-dim">' + CS_ORD[s.level] + '</span></b>'
-    + ((s.spellAttack || []).length ? '<button class="btn small" data-cs-spatk="1">' + csE(csAtkText(sh.spellAtkBonus)) + '</button>' : '<span>DC ' + (sh.spellSaveDc || '?') + ' ' + csE(String(s.savingThrow[0]).slice(0, 3).toUpperCase()) + '</span>')
-    + '<button class="btn small" data-cs-spdmg="' + csE(s.name) + '">' + csDmgHtml(csSpellDamageTyped(s, s.level)) + '</button><span class="cb-dim">' + csE(csSpellMeta(s)) + '</span></div>').join('') + '</div>';
+    + ((s.spellAttack || []).length ? '<button class="btn small" data-cs-spatk="1" data-cs-spatkn="' + csE(s.name) + '">' + csE(csAtkText(sh.spellAtkBonus)) + '</button>' : '<span>DC ' + (sh.spellSaveDc || '?') + ' ' + csE(String(s.savingThrow[0]).slice(0, 3).toUpperCase()) + '</span>')
+    + '<span class="cs-dmgs"><button class="btn small" data-cs-spdmg="' + csE(s.name) + '">' + csDmgHtml(csSpellDamageTyped(s, s.level)) + '</button>' + csTypeUi(s) + '</span><span class="cb-dim">' + csE(csSpellMeta(s)) + '</span></div>').join('') + '</div>';
   h += csExtraDamageHtml(pc) + '</div>';
   const acts = typeof sktShownActivations === 'function' ? sktShownActivations(sh.activations) : (sh.activations || []);
   // A 2024 Magic action is an action.
@@ -2112,6 +2121,7 @@ function csOnClick(e){
   }
   if (d.csDmg != null){
     const a = (pc.sheet.attacks || [])[+d.csDmg]; if (!a) return;
+    if (a.spell && !CS.readOnly){ const s = csSpell(a.name); if (s && csSpellTypes(s).length && !csSpellTypePick(s)){ CS.typeAsk = { n: s.name, atk: +d.csDmg }; return csRender(); } }
     const crit = !!(CS.lastAtkCrit && CS.lastAtkCrit.i === +d.csDmg && CS.lastAtkCrit.crit);
     const cl = CS.cleave && CS.cleave.i === +d.csDmg; CS.cleave = null;
     const ex = csAtkDmg(pc, a, a.damage);
@@ -2820,7 +2830,56 @@ function csSpellDamageType(s){
   const ty = (new RegExp('^[^a-z]*(' + SKT_DMG_TYPE_RE.source + ')\\b', 'i').exec(after) || [])[1];
   if (ty) return ty.toLowerCase();
   const inf = [].concat(s.damageInflict || []);
-  return inf.length === 1 ? String(inf[0]).toLowerCase() : '';
+  return inf.length === 1 ? String(inf[0]).toLowerCase() : csSpellTypePick(s);
+}
+// A spell whose damage type the caster chooses (Chromatic Orb: "Choose Acid,
+// Cold, Fire, Lightning, Poison, or Thunder"; Dragon's Breath, Sorcerous
+// Burst, Spirit Shroud): the types it offers, or [] when the book gives one.
+// Not Chaos Bolt, whose d8s say which. Jerry's Orb went to the DM as "11",
+// no type to resist (2026-12-27).
+function csSpellTypes(s){
+  if (!s || s.custom || s.name === 'Chaos Bolt') return [];
+  const txt = JSON.stringify(s.entries || []), m = csSpellDmgMatch(txt);
+  if (!m) return [];
+  if (new RegExp('^[^a-z]*(' + SKT_DMG_TYPE_RE.source + ')\\b', 'i').test(txt.slice(m.index + m[0].length).slice(0, 40))) return [];
+  if (s.name === 'Absorb Elements') return ['acid', 'cold', 'fire', 'lightning', 'thunder'];   // (the triggering damage's)
+  const inf = [...new Set([].concat(s.damageInflict || []).map(t => String(t).toLowerCase()))];
+  return inf.length > 1 ? inf.sort() : [];
+}
+// The type this character last chose for it (pc.spType), '' until they have.
+function csSpellTypePick(s, p){
+  const pc = p || (CS ? csPc() : null), v = pc && s && (pc.spType || {})[s.name];
+  return v && csSpellTypes(s).includes(v) ? v : '';
+}
+// An attack cantrip's damage in the chosen type: Sorcerous Burst's was saved
+// as "1d8 acid", the first on its list, whatever the sorcerer chose.
+function sktSpellTyped(pc, a, expr){
+  if (!a || !a.spell || a.name !== 'Sorcerous Burst') return String(expr || '');
+  const v = ((pc || {}).spType || {})[a.name] || '';
+  return String(expr || '').replace(/\s*[a-z]{3,}\s*$/i, '') + (v ? ' ' + v : '');
+}
+// Beside its damage button: the types while it's asking, else a button to change it.
+function csTypeUi(s){
+  const types = CS.readOnly ? [] : csSpellTypes(s); if (!types.length) return '';
+  const pick = csSpellTypePick(s);
+  if (CS.typeAsk && CS.typeAsk.n === s.name) return '<span class="cs-types" role="group" aria-label="' + csE(s.name) + ': the damage type">'
+    + types.map(t => '<button class="btn small' + (t === pick ? ' active' : '') + '" data-cs-sptype="' + csE(s.name + ':' + t) + '">' + csDmgHtml(t) + '</button>').join('') + '</span>';
+  return pick ? '<button class="btn small ghost" data-cs-sptypeask="' + csE(s.name) + '" title="Choose another damage type">Type ▾</button>' : '';
+}
+// A spell's damage rolled at a level: each of its rolls on its own line, each
+// with its type (Flame Strike's fire and its radiant), so each meets the
+// target's resistances. After a natural 20 on its attack, the dice doubled —
+// a weapon's were, a Chromatic Orb's or a Scorching Ray's never.
+function csRollSpellDmg(s, lvl){
+  const isAtk = (s.spellAttack || []).length > 0, k = CS.spCrit;
+  const crit = isAtk && !!k && (!k.n || k.n === s.name);
+  if (isAtk) CS.spCrit = null;
+  const parts = csSpellDamageParts(s, lvl), nm = s.name + (lvl > s.level ? ' (level ' + lvl + ')' : '') + (crit ? ' (crit)' : '');
+  // 2024 Chromatic Orb: "If you roll the same number on two or more of the
+  // d8s, the orb leaps to a different target".
+  const leaps = /same number on two or more/i.test(JSON.stringify(s.entries || []));
+  if (parts.length > 1) parts.forEach(x => csRollDamage(nm + (x.type ? ' — ' + x.type : ''), x.dice + (x.type ? ' ' + x.type : ''), crit));
+  else csRollDamage(nm, csSpellDamageTyped(s, lvl), crit, leaps ? { leap: lvl } : null);
 }
 // A spell's damage rolls at a slot level, each with its type: one, or the
 // ones dealt together — Flame Strike's "5d6 Fire damage and 5d6 Radiant
@@ -3016,12 +3075,12 @@ function csSpellsHtml(pc, opt){
       // crit carries to the damage beside it.
       const atk = s && (s.spellAttack || []).length
         ? (cantripAtk ? '<button class="btn small" data-cs-atk="' + (sh.attacks || []).indexOf(cantripAtk) + '">Attack ' + csE(csAtkText(cantripAtk.atkBonus)) + '</button>'
-                      : '<button class="btn small" data-cs-spatk="1">Attack ' + csE(csAtkText(sh.spellAtkBonus)) + '</button>') : '';
-      const dmg = l && csSpellDamage(s, l) ? '<button class="btn small" data-cs-spdmg="' + csE(n) + '" title="At the slot level chosen beside Cast">' + csDmgHtml(csSpellDamageTyped(s, at)) + '</button>' : '';
+                      : '<button class="btn small" data-cs-spatk="1" data-cs-spatkn="' + csE(s.name) + '">Attack ' + csE(csAtkText(sh.spellAtkBonus)) + '</button>') : '';
+      const dmg = l && csSpellDamage(s, l) ? '<button class="btn small" data-cs-spdmg="' + csE(n) + '" title="At the slot level chosen beside Cast">' + csDmgHtml(csSpellDamageTyped(s, at)) + '</button>' + csTypeUi(s) : '';
       const scMod = (parseInt(sh.spellAtkBonus, 10) || 0) - (sh.profBonus || 0);
       const heal = l && csSpellHeal(s, at, scMod) ? '<button class="btn small cs-heal" data-cs-spheal="' + csE(n) + '">Heal ' + csE(csSpellHeal(s, at, scMod)) + '</button>' : '';
       const info = [sv ? '<span class="cs-save">' + csE(sv) + '</span>' : '', atk, dmg, heal,
-                    cantripAtk ? '<button class="btn small" data-cs-dmg="' + (sh.attacks || []).indexOf(cantripAtk) + '">' + csDmgHtml(cantripAtk.damage) + '</button>' : ''].join('');
+                    cantripAtk ? '<button class="btn small" data-cs-dmg="' + (sh.attacks || []).indexOf(cantripAtk) + '">' + csDmgHtml(csAtkDmg(pc, cantripAtk, cantripAtk.damage)) + '</button>' + csTypeUi(s) : ''].join('');
       return '<div class="cs-spell"><button class="cs-spell-n" data-cs-open="sp:' + csE(n) + '"><b>' + csE(n) + '</b>' + tags
         + '<span class="cb-dim">' + csE(csSpellMeta(s)) + '</span>' + (from[n] ? '<span class="cs-from">' + csE(from[n]) + '</span>' : '') + '</button>'
         + '<span class="cs-spell-c">' + info + cast + '</span>'
@@ -3155,16 +3214,28 @@ function csSpellsClick(e, t, d, pc){
   if (d.csOpen){ CS.open[d.csOpen] = !CS.open[d.csOpen]; csRender(); return true; }   // spells, items and extras
   if (d.csSplv != null){ CS.spLv = d.csSplv; csRender(); return true; }
   if (d.csActf){ CS.actF = d.csActf; csRender(); return true; }
-  if (d.csSpatk){ csRollD20('Spell attack', d.csSpatkv != null ? +d.csSpatkv : (parseInt((pc.sheet || {}).spellAtkBonus, 10) || 0), e, 'attack:spell'); csRender(); return true; }
+  if (d.csSpatk){
+    const n = d.csSpatkn || ''; CS.spCrit = null;
+    csRollD20(n ? n + ' attack' : 'Spell attack', d.csSpatkv != null ? +d.csSpatkv : (parseInt((pc.sheet || {}).spellAtkBonus, 10) || 0), e, 'attack:spell', r => { CS.spCrit = r && r.crit ? { n } : null; });
+    csRender(); return true;
+  }
+  if (d.csSptypeask){ CS.typeAsk = { n: d.csSptypeask }; csRender(); return true; }
+  if (d.csSptype && !CS.readOnly){
+    const i = d.csSptype.lastIndexOf(':'), n = d.csSptype.slice(0, i), t = d.csSptype.slice(i + 1), ask = CS.typeAsk; CS.typeAsk = null;
+    csEdit(n + ': ' + t, p => { p.spType = Object.assign({}, p.spType, { [n]: t }); }, { quiet: true });
+    // (asked by pressing its damage: that roll, now)
+    if (ask && ask.lvl){ const s = csSpell(n); if (s) csRollSpellDmg(s, ask.lvl); }
+    csRender();
+    if (ask && ask.atk != null){ const b = document.querySelector('#cs-root [data-cs-dmg="' + ask.atk + '"]'); if (b) b.click(); }
+    return true;
+  }
   if (d.csSpdmg){
     const s = csSpell(d.csSpdmg); if (!s) return true;
     const sel = document.querySelector('#cs-root [data-cs-castlvl="' + CSS.escape(d.csSpdmg) + '"]');
     const lvl = +d.csIlvl > 0 ? +d.csIlvl : sel ? +sel.value : s.level;
-    // Each of its rolls on its own line, each with its type (Flame Strike's
-    // fire and its radiant), so each meets the target's resistances.
-    const parts = csSpellDamageParts(s, lvl), nm = s.name + (lvl > s.level ? ' (level ' + lvl + ')' : '');
-    if (parts.length > 1) parts.forEach(x => csRollDamage(nm + (x.type ? ' — ' + x.type : ''), x.dice + (x.type ? ' ' + x.type : ''), false));
-    else csRollDamage(nm, csSpellDamageTyped(s, lvl), false);
+    // The caster's choice of type first, if they haven't made it.
+    if (!CS.readOnly && csSpellTypes(s).length && !csSpellTypePick(s)){ CS.typeAsk = { n: s.name, lvl }; csRender(); return true; }
+    csRollSpellDmg(s, lvl);
     csRender(); return true;
   }
   if (d.csSpheal){
@@ -3324,10 +3395,14 @@ function csSaveRequest(p, s, lvl, opts){
   if (!(typeof state !== 'undefined' && (state.combatants || []).some(c => c && c.id === p.id))) return null;
   // The rolls its saves take, each with its type: both of Flame Strike's,
   // Ice Knife's burst rather than its shard.
-  const parts = csSpellDamageParts(s, lvl, true).filter(x => x.dice);
+  let parts = csSpellDamageParts(s, lvl, true).filter(x => x.dice);
+  // (a type the caster chooses: this caster's — the DM's Turn View asks too,
+  // with no sheet open or another's — and none rather than the list's first)
+  const chosen = csSpellTypes(s).length > 0;
+  if (chosen) parts = parts.map(x => Object.assign({}, x, { type: csSpellTypePick(s, p) }));
   const dice = parts.map(x => x.dice).join(' + ');
   return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level,
-    ab: String(ab).slice(0, 3).toUpperCase(), dc, dice, type: dice ? (parts[0].type || String([].concat(s.damageInflict || [])[0] || '')) : '', parts,
+    ab: String(ab).slice(0, 3).toUpperCase(), dc, dice, type: dice ? (parts[0].type || (chosen ? '' : String([].concat(s.damageInflict || [])[0] || ''))) : '', parts,
     half: /half as much damage/i.test(JSON.stringify(s.entries || [])), at: Date.now(),
     // The damage whatever the save: Heat Metal's ("takes 2d8 Fire damage when
     // you cast the spell", the save to drop it), Feeblemind's, Mental
@@ -3831,12 +3906,12 @@ function csItemSpellRow(pc, m, info, sp){
   // character who doesn't cast and an item that doesn't say: the save alone.
   const idc = /\bsave DC (?:of |is )?(\d+)/i.exec(info.text || ''), dc = scl != null ? CS_SCROLL_DC[scl] : idc ? +idc[1] : sh.spellSaveDc;
   const sv = s && (s.savingThrow || [])[0] ? String(s.savingThrow[0]).slice(0, 3).toUpperCase() + ' save' + (dc ? ' DC ' + dc : '') : '';
-  const atk = s && (s.spellAttack || []).length && scl != null ? '<button class="btn small" data-cs-spatk="1" data-cs-spatkv="' + CS_SCROLL_ATK[scl] + '">Attack +' + CS_SCROLL_ATK[scl] + '</button>'
-    : s && (s.spellAttack || []).length && sh.spellAtkBonus != null && sh.spellAtkBonus !== '' ? '<button class="btn small" data-cs-spatk="1">Attack ' + csE(csAtkText(sh.spellAtkBonus)) + '</button>' : '';
+  const atk = s && (s.spellAttack || []).length && scl != null ? '<button class="btn small" data-cs-spatk="1" data-cs-spatkn="' + csE(s.name) + '" data-cs-spatkv="' + CS_SCROLL_ATK[scl] + '">Attack +' + CS_SCROLL_ATK[scl] + '</button>'
+    : s && (s.spellAttack || []).length && sh.spellAtkBonus != null && sh.spellAtkBonus !== '' ? '<button class="btn small" data-cs-spatk="1" data-cs-spatkn="' + csE(s.name) + '">Attack ' + csE(csAtkText(sh.spellAtkBonus)) + '</button>' : '';
   // Its damage or healing to roll, as the spell list's own rows have — a
   // Wand of Magic Missiles' darts, a Staff of Healing's Cure Wounds had none.
   const lv = at, scMod = (parseInt(sh.spellAtkBonus, 10) || 0) - (sh.profBonus || 0);
-  const dmg = lv && typeof csSpellDamage === 'function' && csSpellDamage(s, lv) ? '<button class="btn small" data-cs-spdmg="' + csE(nm) + '" data-cs-ilvl="' + lv + '">' + csDmgHtml(csSpellDamageTyped(s, lv)) + '</button>' : '';
+  const dmg = lv && typeof csSpellDamage === 'function' && csSpellDamage(s, lv) ? '<button class="btn small" data-cs-spdmg="' + csE(nm) + '" data-cs-ilvl="' + lv + '">' + csDmgHtml(csSpellDamageTyped(s, lv)) + '</button>' + csTypeUi(s) : '';
   const heal = lv && typeof csSpellHeal === 'function' && csSpellHeal(s, lv, scMod) ? '<button class="btn small cs-heal" data-cs-spheal="' + csE(nm) + '" data-cs-ilvl="' + lv + '">Heal ' + csE(csSpellHeal(s, lv, scMod)) + '</button>' : '';
   const per = sp.per === 'will' ? 'at will' : sp.per === 'charges' ? cost + ' charge' + (cost > 1 ? 's' : '') + (sp.perLevel ? ', +1 a level higher' : '')
     : sp.per === 'day' ? sp.k + '/day' + (sp.each ? '' : ', shared') : sp.per === 'rest' ? sp.k + '/short rest' + (sp.each ? '' : ', shared')
