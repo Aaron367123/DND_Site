@@ -10271,6 +10271,26 @@ function sktReconcileTokens(tokens, combatants, cols, rows, cs, centre, opts){
       if (t.wsSize !== want){ if (t.sizeOwn == null) t.sizeOwn = t.size || 1; t.size = want; t.wsSize = want; renamed++; }
     } else if (t.sizeOwn != null){ t.size = t.sizeOwn; delete t.sizeOwn; delete t.wsSize; renamed++; }
   });
+  // A creature Polymorphed: the beast's space (against its own, whatever the
+  // grid) and its picture, and its own back when the spell ends.
+  tokens.forEach(t => {
+    if (!t || t.isPC || t.cid == null) return;
+    const c = list.find(o => o && o.id === t.cid); if (!c) return;
+    const key = c.poly ? c.poly.spell + ':' + c._slug : null;
+    if ((t.polyKey || null) === key) return;
+    if (t.polyKey){
+      if (t.size === t.polySize) t.size = t.polyWas.size;   // (resized by hand meanwhile: as set)
+      if (!t.picOwn){ if (t.polyWas.portrait) t.portrait = t.polyWas.portrait; else delete t.portrait; }
+      delete t.polyKey; delete t.polyWas; delete t.polySize;
+    }
+    if (key){
+      const cells = o => sktTokenCellsForSize(_sktCombatantSize(o)) || 1;
+      t.polyWas = { size: +t.size || 1, portrait: t.portrait || null }; t.polyKey = key;
+      t.size = t.polySize = t.polyWas.size * cells(c) / cells(Object.assign({}, c, { size: undefined, _slug: undefined, _source: undefined }, c.poly.was));
+      if (!t.picOwn && c.portrait) t.portrait = c.portrait;
+    }
+    renamed++;
+  });
 
   return { added, removed, renamed };
 }
@@ -10285,7 +10305,8 @@ function _sktRosterSig(){
     .map(c => sktNormName(c.name) + ((c.dead || (c.hp || 0) <= 0) ? '†' : '') + ((c.conditions || []).length ? '[' + c.conditions.join(',') + ']' : ''))
     .join('|')
     // (a character's Wild Shape resizes their token)
-    + (state.party || []).filter(p => p && p.wildshape && p.wildshape.name).map(p => '|ws:' + p.id + ':' + p.wildshape.name).join('');
+    + (state.party || []).filter(p => p && p.wildshape && p.wildshape.name).map(p => '|ws:' + p.id + ':' + p.wildshape.name).join('')
+    + state.combatants.filter(c => c.poly).map(c => '|poly:' + c.id + ':' + c._slug).join('');
 }
 let _sktLastRosterSig = null;
 

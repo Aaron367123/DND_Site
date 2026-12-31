@@ -731,6 +731,7 @@ registerPanel('turnview', {
     // transformed by Wild Shape … regain 1d8 hit points"), which a druid
     // could otherwise never press: it was hidden whenever it could be used.
     const inForm = !!this._wsOf(c);
+    if (inForm && this._wsOf(c).poly) return [];   // (a beast's statistics: none of the character's features)
     let acts = [];
     try { acts = (typeof sktActivationsOf === 'function' ? sktActivationsOf(p) : sktDeriveActivations((p.sheet && p.sheet.bio && p.sheet.bio.features) || '')) || []; }
     catch(e){ return []; }
@@ -2844,7 +2845,7 @@ registerPanel('turnview', {
     const p = this._partyOf(c);
     const entry = this._entryOf(c);
     const ws = this._wsOf(c);
-    const sub = ws ? `Wild Shape · ${ws.name}${ws.cr != null ? ' · CR ' + ws.cr : ''}`
+    const sub = ws ? `${sktFormWord(ws)} · ${ws.name}${ws.cr != null ? ' · CR ' + ws.cr : ''}`
               : p ? (typeof csClassLine === 'function' ? csClassLine(p) : [p.cls, p.subclass, p.level ? 'level ' + p.level : ''].filter(Boolean).join(' · '))
                   : (entry && entry.meta) || (c.isPC ? 'Player character' : 'No stat block');
     const conds = (c.conditions || []).map(x => `<span class="tv-cond">${esc(x)}</span>`).join('');
@@ -2907,7 +2908,7 @@ registerPanel('turnview', {
             ws ? `${ws.hp ?? '–'}<span class="tv-temp" title="${esc(p.name)}'s own hit points — the form drops back to these when the beast reaches 0">${p.hp ?? '–'} ${esc(String(p.cls || 'druid'))}</span>`
                : `${c.hp ?? '–'}${this._tempOf(c) > 0 ? `<span class="tv-temp" title="Temporary HP — absorbs damage first">+${this._tempOf(c)}</span>` : ''}`
           }</div></div>
-          <div class="tv-vital"><div class="l">AC</div><div class="v">${(ws && ws.ac != null ? ws.ac : c.ac) ?? '–'}</div></div>
+          <div class="tv-vital"><div class="l">AC</div><div class="v">${sktAcOf(c) ?? '–'}</div></div>
         </div>
       </div>
       ${conds ? `<div class="tv-conds">${conds}</div>` : ''}
@@ -3781,7 +3782,7 @@ registerPanel('turnview', {
       if (raw){ const sen = this._plain(raw.senses); if (sen) bits.push(['Senses', sen]); }
       if (ws.resistances && ws.resistances.length)  bits.push(['Resists', ws.resistances.join(', ')]);
       if (ws.immunities && ws.immunities.length)    bits.push(['Immune', ws.immunities.join(', ')]);
-      bits.push(['Wild Shape', `${p.name} has ${p.hp} HP of their own`]);
+      bits.push([sktFormWord(ws), `${p.name} has ${p.hp} HP of their own`]);
       if (p.concentration) bits.push(['Concentrating', p.concentration]);
       if (raw) this._rawList(raw, ['special_abilities', 'trait']).forEach(t => traits.push(t));
       (p.buffs || []).forEach(b => traits.push({ name: b.label || 'Buff', text: b.note || '' }));
@@ -3944,7 +3945,7 @@ registerPanel('turnview', {
         <span class="tv-tgt-row">
           <span class="tv-tgt-name"><span class="tv-tgt-nm" title="${esc(t.name)}">${esc(t.name)}</span>${r}</span>
           <span class="tv-tgt-hp">${t.hp}/${t.hpMax}</span>
-          <span class="tv-tgt-ac">${ICO('i-shield')}${t.ac ?? '–'}</span>
+          <span class="tv-tgt-ac">${ICO('i-shield')}${sktAcOf(t) ?? '–'}</span>
         </span>
         ${(tags => tags.length ? `<span class="tv-tgt-tags">${tags.map(esc).join(' · ')}</span>` : '')([
           // How far from whoever is acting, off the map: who's in reach at a glance.
@@ -4260,6 +4261,7 @@ registerPanel('turnview', {
       // floor keeps the proportion true whatever the zoom.
       const sz = Math.max(1, t.size || 1);
       if (sz > 1) n.style.setProperty('--tok', Math.max(12, cell * 0.9) * sz + 'px');
+      else n.style.removeProperty('--tok');   // (the same node when it was larger: a druid back from a Large form)
       n.title = label + (c ? ` — ${c.hp}/${c.hpMax}` : ' — not in the initiative order')
         + (+t.elev ? (t.elev > 0 ? ' · ' + t.elev + ' ft up' : ' · ' + (-t.elev) + ' ft down') : '');
       // The same face the battle map draws: the bestiary head-shot, the party
@@ -4450,7 +4452,7 @@ registerPanel('turnview', {
           .filter((v, i, a) => a.indexOf(v) === i).join(', '))}</span>` : '';
     return `<div class="tv-react"><span class="tv-react-l">Reaction?</span>${waiting}
       <span class="tv-react-note">${esc(o.target.name)} ${o.hit ? `takes ${esc(this._dmgWords(o))}` : 'was missed'}${
-        o.total == null ? '' : ` — ${o.total} vs AC ${(o.target.ac || 0) + (o.acBonus || 0)}${o.hitNote ? ' · ' + esc(o.hitNote) : ''}`}</span>
+        o.total == null ? '' : ` — ${o.total} vs AC ${(sktAcOf(o.target) || 0) + (o.acBonus || 0)}${o.hitNote ? ' · ' + esc(o.hitNote) : ''}`}</span>
       ${opts}
       <button class="btn primary" data-tv="react" data-who="" data-key="__none">${o.hit ? `Take ${o.dmg}` : 'Let it miss'}</button>
     </div>`;
@@ -4498,7 +4500,9 @@ registerPanel('turnview', {
       glog: this._tvLogGet(),
       round: state.combatRound, active: state.activeCombatantId,
       combat: this._order().map(c => ({
-        id:c.id, hp:c.hp, dead:c.dead, stable:c.stable, reactionUsed:c.reactionUsed, ac:c.ac, shieldAc:c.shieldAc,
+        id:c.id, hp:c.hp, tempHp:c.tempHp, dead:c.dead,
+        // (a Polymorph that ended with the hit: its stat block, name and all)
+        poly: c.poly ? JSON.parse(JSON.stringify(c.poly)) : undefined, ...Object.fromEntries(['name', '_slug', '_source', 'size', 'portrait', '_immune', '_resist', '_vulnerable', 'legendaryMax', 'legendaryUsed', 'lrMax', 'lrUsed'].map(k => [k, c[k]])), stable:c.stable, reactionUsed:c.reactionUsed, ac:c.ac, shieldAc:c.shieldAc,
         actionUsed:c.actionUsed, bonusUsed:c.bonusUsed, dodging:c.dodging, dashes:c.dashes || 0, pounce:c.pounce || null, tshift:c.tshift ? {...c.tshift} : null, freeMove:c.freeMove ? {...c.freeMove} : null, stood:c.stood || 0, aimed:c.aimed ? {...c.aimed} : null, readied:c.readied ? {...c.readied} : null,
         // (a Help used by the roll being undone, and a hiding creature's
         // cover blown by it, come back with it)
@@ -4609,7 +4613,7 @@ registerPanel('turnview', {
       ts: Date.now(),
       attacker: o.attacker, label: o.label,
       target: { id: o.target.id, name: o.target.name },
-      hit: !!o.hit, total: o.total, ac: o.target.ac, dmg: o.dmg, type: o.type || '', dmgText: this._dmgWords(o),
+      hit: !!o.hit, total: o.total, ac: sktAcOf(o.target), dmg: o.dmg, type: o.type || '', dmgText: this._dmgWords(o),
       offers: rows.map(({ who, r, ft }) => ({
         pcId: who.id, who: who.name, key: r.key, name: r.name,
         note: r.note || '', cost: this._costLabel(who, r) || '',
@@ -4672,7 +4676,7 @@ registerPanel('turnview', {
     const at = this._order().find(x => x.id === o.attackerId);
     if (at && at.isPC) return;
     const shared = typeof sktCanonShared === 'function' ? sktCanonShared(state.sharedPanels) : (state.sharedPanels || []);
-    const vs = o.total == null ? '' : o.total + ' vs AC ' + ((t.ac || 0) + (o.acBonus || 0));
+    const vs = o.total == null ? '' : o.total + ' vs AC ' + ((sktAcOf(t) || 0) + (o.acBonus || 0));
     const bits = res.miss ? ['missed', vs ? 'rolled ' + vs : '']
       : [o.save ? (o.failText != null ? (o.failText ? 'failed: ' + o.failText : 'saved') : 'save') : (o.crit ? 'critical hit' : 'hit') + (vs ? ', ' + vs : ''),
          res.types || '', res.before !== res.after ? res.before + ' → ' + res.after + ' HP' : ''];
@@ -4734,7 +4738,7 @@ registerPanel('turnview', {
     // A save has no attack roll, so there is no "18 vs AC 16" to show.
     const vs = o.total == null ? ''
       // (the AC it had to beat: cover and a Shield included)
-      : ` <strong>${o.total}</strong> <span class="dim">vs AC ${(t.ac || 0) + (o.acBonus || 0)}${o.hitNote ? ' · ' + esc(o.hitNote) : ''}</span>`;
+      : ` <strong>${o.total}</strong> <span class="dim">vs AC ${(sktAcOf(t) || 0) + (o.acBonus || 0)}${o.hitNote ? ' · ' + esc(o.hitNote) : ''}</span>`;
     this._pending = null;
     this._lastPcMiss = null;
     if (!o.hit){
@@ -5162,7 +5166,7 @@ registerPanel('turnview', {
         const sub = r.pb ? this._pb(r._lvl || (this._partyOf(who) || {}).level) : this._d(bd || r.die);
         o.total -= sub; desc = `${by}, −${sub}`;
       }
-      const ac = (o.target.ac || 0) + (o.acBonus || 0);
+      const ac = (sktAcOf(o.target) || 0) + (o.acBonus || 0);
       // A natural 1 misses whatever the total says — which a reroll can now
       // produce, so the rule has to be applied here and not only at roll time.
       o.hit = o.crit || (o.nat !== 1 && o.total >= ac);
@@ -5454,7 +5458,7 @@ registerPanel('turnview', {
     const hexc = this._hexCursed(c, t), hexOff = this._hexElsewhere(c, t);
     const critAt = Math.min(hexc ? 19 : 20, a.pc && !a.spell && !hexOff ? Math.min(20, +(((this._partyOf(c) || {}).sheet || {}).critRange) || 20) : 20);
     const natCrit = !autoHit && nat >= critAt;
-    const hit = autoHit || natCrit || (nat !== 1 && total >= (t.ac || 10) + cov.ac);
+    const hit = autoHit || natCrit || (nat !== 1 && total >= (sktAcOf(t) || 10) + cov.ac);
     if (this._coverNote(cov)) hitNote = (hitNote ? hitNote + ' · ' : '') + this._coverNote(cov);
     const crit = natCrit || (!autoHit && hit && cm.autoCrit);
     // What a hit does when it deals no damage (a roper's tendril grapples).
@@ -5899,7 +5903,7 @@ registerPanel('turnview', {
     const c = this._order().find(x => x.id === p.id);
     let verdict = '<span class="dim">pick the creature it was aimed at, on the right</span>';
     if (t && c && t.id !== c.id){
-      const cov = this._coverFor(c, t), ac = (t.ac || 10) + (cov.ac || 0);
+      const cov = this._coverFor(c, t), ac = (sktAcOf(t) || 10) + (cov.ac || 0);
       const hit = !cov.total && (r.crit || (!r.fumble && (+r.total || 0) >= ac));
       verdict = cov.total ? esc(t.name) + ' has total cover'
         : (hit ? '<span class="hit">' + (r.crit ? 'critical hit' : 'hits') + '</span>' : '<span class="miss">misses</span>') + ' ' + esc(t.name)
@@ -5953,6 +5957,7 @@ registerPanel('turnview', {
     const list = this._castReqs(); if (!list.length) return '';
     return list.map(({ p, r }) => `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> ${r.feature ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${r.cond && r.cond.cond ? ' — fails: ' + esc(String(r.cond.cond).toLowerCase()) : ''}${r.onSave ? ' <span class="dim">(a success: ' + esc(r.onSave) + ')</span>' : ''}</span>
         <button class="btn small primary" data-tv="castrun" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Run the saves</button>
+        ${r.spell === 'Polymorph' ? `<button class="btn small" data-tv="castpoly" data-p="${esc(p.id)}" data-id="${esc(r.id)}" title="An ally, or anyone who lets it happen">Willing: pick the form</button>` : ''}
         <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}" title="Not needed">Dismiss</button></div>`).join('');
   },
   _castReqAct(pid, rid, run){
@@ -5961,12 +5966,19 @@ registerPanel('turnview', {
     const drop = () => { const q = (state.party || []).find(x => x.id === pid); if (q && Array.isArray(q.castReq)) q.castReq = q.castReq.filter(x => x.id !== rid); save(); this._render(); };
     if (!run) return drop();
     const C = panelDefs.combat; if (!C || typeof C.openAreaSave !== 'function') return;
+    if (run === 'poly') return C.openPolymorph({ by: p.id, done: drop });
     // (each roll with its own type when the request says: Flame Strike's fire and radiant)
     const parts = Array.isArray(r.parts) && r.parts.length ? r.parts.map(x => ({ dice: String(x.dice).replace(/\s+/g, ''), type: x.type || r.type || '' }))
       : r.dice ? String(r.dice).split(/\s*\+\s*(?=\d*d\d)/).map(d => ({ dice: d.replace(/\s+/g, ''), type: r.type || '' })) : [];
-    C.openAreaSave({ name: p.name + ' · ' + r.spell, ab: r.ab, dc: r.dc, parts, half: r.half !== false, full: !!r.full, exclude: p.id, spell: true, cond: r.cond || null,
+    C.openAreaSave({ name: p.name + ' · ' + r.spell, ab: r.ab, dc: r.dc, parts, half: r.half !== false, full: !!r.full, exclude: p.id, spell: true, cond: r.cond || null, ongoing: r.ongoing || null,
       targets: this._armed && this._armed !== p.id ? [this._armed] : [], src: { id: p.id, name: p.name },
-      onApplied: () => { drop(); } });
+      onApplied: rolled => {
+        drop();
+        // A failed save against Polymorph: into what?
+        const hit = r.spell === 'Polymorph' && rolled ? (rolled.rows.find(x => !x.passed) || {}).id : null;
+        if (hit) setTimeout(() => C.openPolymorph({ by: p.id, target: hit }), 0);
+        else if (r.spell === 'Polymorph' && rolled && rolled.rows.length){ const q = (state.party || []).find(x => x.id === pid); if (q && q.concentration === 'Polymorph'){ q.concentration = null; save(); } }
+      } });
   },
   _renderReadied(c){
     const held = this._order().filter(x => x.readied && (!c || x.id !== c.id) && !x.reactionUsed && (x.hp || 0) > 0 && !this._incap(x));
@@ -6920,7 +6932,7 @@ registerPanel('turnview', {
   _pcMissOptions(m){
     const o = m.o, c = this._order().find(x => x.id === o.attackerId), t = this._order().find(x => x.id === o.target.id);
     const p = c ? this._partyOf(c) : null; if (!p || !t) return [];
-    const ac = (t.ac || 0) + (o.acBonus || 0), need = ac - o.total, ed = this._edOf(c), out = [];
+    const ac = (sktAcOf(t) || 0) + (o.acBonus || 0), need = ac - o.total, ed = this._edOf(c), out = [];
     if (p.bardicInspiration){
       const die = typeof p.bardicInspiration === 'string' ? p.bardicInspiration.replace(/^1?d/, 'd') : 'd6';
       const top = +die.slice(1) || 6;
@@ -6979,7 +6991,7 @@ registerPanel('turnview', {
     if (!m || m.turn !== this._turnKey()) return '';
     const opts = this._pcMissOptions(m); if (!opts.length) return '';
     const o = m.o, t = this._order().find(x => x.id === o.target.id);
-    const ac = ((t && t.ac) || 0) + (o.acBonus || 0);
+    const ac = (sktAcOf(t) || 0) + (o.acBonus || 0);
     return `<div class="tv-onhit tv-pcmiss"><span class="tv-onhit-l"><b>${esc(o.attacker)}</b> missed <b>${esc(t ? t.name : '')}</b> — ${o.total} vs AC ${ac}${o.nat === 1 ? ' (a natural 1)' : ''}. Still:</span>`
       + opts.map(x => `<button class="btn ${x.ok ? '' : 'tv-cant'}" data-tv="pcmiss" data-k="${x.key}" title="${esc(x.label + ': ' + x.why)}"${x.ok ? '' : ' disabled'}>${esc(x.label)} ${esc(x.dice)}</button>`).join('')
       + `<button class="tv-manual-x" data-tv="pcmissx" title="It misses" aria-label="Dismiss">✕</button></div>`;
@@ -7000,7 +7012,7 @@ registerPanel('turnview', {
       save(); panelDefs.combat?._render?.(); this._render();
       return;
     }
-    const ac = (t.ac || 0) + (o.acBonus || 0), was = o.total;
+    const ac = (sktAcOf(t) || 0) + (o.acBonus || 0), was = o.total;
     let desc;
     if (key === 'bi'){
       const n = this._d(+x.dice.slice(1) || 6);
@@ -8000,7 +8012,7 @@ registerPanel('turnview', {
     if (cov.total){ this._setResult(`<strong>${esc(t.name)}</strong> has total cover — it can&rsquo;t be targeted directly. <span class="dim">(Change it under the targets.)</span>`, true); this._render(); return; }
     this._resolve({ attackerId: c && c.id, attacker: c ? c.name : 'Someone', label: 'attack', target: t,
                     total: rolled ? raw : null, crit: false, magical, acBonus: cov.ac || 0, hitNote: rolled ? this._coverNote(cov) : '',
-                    hit: rolled ? raw >= (t.ac || 10) + (cov.ac || 0) : true, dmg, type, detail: '' });
+                    hit: rolled ? raw >= (sktAcOf(t) || 10) + (cov.ac || 0) : true, dmg, type, detail: '' });
   },
 
   _adjust(sign){
@@ -8384,6 +8396,7 @@ registerPanel('turnview', {
       else if (act === 'pcxx'){ this._lastPcHit = null; this._render(); }
       else if (act === 'standup'){ this._standUp(this._active()); }
       else if (act === 'dmgapply' || act === 'dmgdrop'){ this._dmgRollAct(el.dataset.p, el.dataset.id, act === 'dmgapply'); }
+      else if (act === 'castpoly'){ const pid = el.dataset.p; this._castReqAct(pid, el.dataset.id, 'poly'); }
       else if (act === 'castrun' || act === 'castdrop'){ this._castReqAct(el.dataset.p, el.dataset.id, act === 'castrun'); }
       else if (act === 'ogend'){ this._putOut(this._active(), el.dataset.k, el.dataset.how); }
       else if (act === 'selfdetach'){ this._selfDetach(this._active()); }

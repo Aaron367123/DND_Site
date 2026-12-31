@@ -38860,6 +38860,117 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 868 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.showModal = modal0; window.showToast = toast0; state.party = JSON.parse(p0); save(); await sleep(60); }
     }
+    // -- Round 869: Polymorph, from the cast to the change back — a monster that fails its save, an ally who is willing — and Vitriolic Sphere's half on a save. --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, d0 = window.sktD, conf0 = window.showConfirm;
+      const T = panelDefs.turnview, C = panelDefs.combat, P = panelDefs.party, $ = s => document.querySelector(s);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const pc = (id, cls, o) => Object.assign({ id, name: id === 'r869b' ? 'R869 Bard' : 'R869 Tank', cls, level: 7, race: 'Human', rules: '2024', hp: 40, hpMax: 60, ac: 16, tempHp: 0, init: 3, spd: 30, abilities: { str: 10, dex: 14, con: 14, int: 12, wis: 10, cha: 18 },
+          sheet: { saves: { str: 0, dex: 2, con: 2, int: 1, wis: 6, cha: 7 }, skills: { stealth: 5, persuasion: 9, arcana: 4 }, spells: ['Polymorph', 'Vitriolic Sphere'], spellSaveDc: 15, spellAtkBonus: 7, profBonus: 3, activations: [{ name: 'Combat Wild Shape', action: 'Bonus Action', desc: 'While you are transformed by Wild Shape, you can use a bonus action to regain hit points.' }], spellSlots: { 4: { total: 2, expended: 0 } } } }, o || {});
+        const setup = () => { state.party = [pc('r869b', 'bard'), pc('r869t', 'fighter')];
+          state.combatants = state.party.map((p, i) => ({ id: p.id, name: p.name, isPC: true, hp: p.hp, hpMax: p.hpMax, ac: p.ac, initiative: 20 - i, conditions: [] }));
+          const m = C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM'), { quiet: true }); m.name = 'R869 Ogre'; state.combatRound = 1; state.activeCombatantId = 'r869b'; save(); };
+        const B = () => state.party[0], K = () => state.party[1], O = () => state.combatants.find(c => !c.isPC), beast = n => [...document.querySelectorAll('#poly-list .poly-row')].filter(b => b.querySelector('.bestiary-pick-name').textContent === n)[0];
+        setup(); O()._immune = 'fire'; const ac0 = O().ac, slug0 = O()._slug, hp0 = O().hp;
+        const cast = () => { const s = sktRulesSpell(R, 'Polymorph'), q = csSaveRequest(B(), s, 4); B().concentration = 'Polymorph'; B().castReq = [q]; save(); return q; };
+        openPanel('turnview'); await sleep(200); cast(); T._render(); await sleep(80);
+        ok('a cast Polymorph: run the save, or a willing target', !!$('[data-tv="castrun"]') && !!$('[data-tv="castpoly"]'), !!$('[data-tv="castrun"]'));
+        // The ogre fails.
+        window.sktD = n => n === 20 ? 2 : 3; T._armed = O().id; $('[data-tv="castrun"]').click(); await sleep(80);
+        $('#area-save-back [data-as="roll"]').click(); await sleep(50); $('#area-save-back [data-as="apply"]').click(); await sleep(150);
+        ok('a failed save asks into what', !!$('#poly-back') && /R869 Ogre becomes/.test($('#poly-back').textContent) && /CR 2 or lower \(its CR\)/.test($('#poly-cap').textContent), $('#poly-cap') && $('#poly-cap').textContent);
+        const crs = [...document.querySelectorAll('#poly-list .bestiary-pick-meta')].map(x => /CR (\S+)/.exec(x.textContent)[1]);
+        ok('…beasts up to its CR, the strongest first', crs.length > 10 && crs[0] === '2' && !crs.some(x => +x > 2) && ![...document.querySelectorAll('#poly-list .bestiary-pick-name')].some(x => /swarm/i.test(x.textContent)), crs.slice(0, 5).join());
+        $('#poly-q').value = 'frog'; $('#poly-q').dispatchEvent(new Event('input')); await sleep(30);
+        // (the panel's map, which keeps a token's node: a Large one shrinks on it)
+        const mm = () => { T._mapCache = { live: false, tokens: [{ id: 'x', cid: O().id, label: O().name, x: 50, y: 50, size: 2 }], cs: 50, cols: 10, rows: 10, gridType: 'square', drawings: [], rotation: 0, gridOffsetX: 0, gridOffsetY: 0, ftPerCell: 5, diagRule: 'five' }; };
+        mm(); T._placeTokens(); const big = [...document.querySelectorAll('.tv-tok')].map(n => n.style.getPropertyValue('--tok')).join(); T._mapCache.tokens[0].size = 0.5; T._placeTokens();
+        const small = [...document.querySelectorAll('.tv-tok')].map(n => n.style.getPropertyValue('--tok')).join(); T._mapCache = null;
+        ok('the panel’s map: a creature that shrinks is drawn smaller', /px/.test(big) && !/px/.test(small), JSON.stringify([big, small]));
+        beast('Frog').click(); await sleep(150);
+        const f = C.statBlockFor(O());
+        ok('the ogre is a frog: its stat block, AC and hit points on top of its own', O().name === 'R869 Ogre (Frog)' && f && f.name === 'Frog' && O().ac === f.ac && O().tempHp === f.hp && O().hp === hp0 && !O()._immune && /Tiny/i.test(O().size), JSON.stringify([O().name, f && f.name, O().ac, O().tempHp, O().hp, O().size]));
+        ok('…it attacks as one', !T._attacksFor(O()).some(a => /Greatclub/.test(a.name)), T._attacksFor(O()).map(a => a.name).join());
+        const toks = [{ id: 'r869k', cid: O().id, label: 'R869 Ogre', x: 1, y: 1, isPC: false, size: 1.5, portrait: 'own.png' }], sy = () => sktReconcileTokens(toks, [O()], 20, 20, 50, { x: 1, y: 1 }, {});
+        sy(); ok('…its token takes the frog’s space and picture', toks[0].size === 1.5 / 2 * sktTokenCellsForSize('Tiny') && toks[0].portrait === O().portrait && toks[0].portrait !== 'own.png', JSON.stringify(toks[0]));
+        // A hit past the frog's hit points: the rest is the ogre's.
+        T._snapshot('R869 hit'); const tmp = O().tempHp; C._applyHpDelta(state.combatants.indexOf(O()), -(tmp + 4), null); save(); C._render(); await sleep(60);
+        ok('the form’s hit points gone: an ogre again, the rest off its own', O().name === 'R869 Ogre' && O()._slug === slug0 && O().ac === ac0 && O().hp === hp0 - 4 && O()._immune === 'fire' && !O().poly && !(O().tempHp > 0), JSON.stringify([O().name, O().ac, O().hp, O().tempHp]));
+        sy(); ok('…and its token its own again', toks[0].size === 1.5 && toks[0].portrait === 'own.png' && !toks[0].polyKey, JSON.stringify(toks[0]));
+        ok('…and the caster has nothing to concentrate on', !B().concentration, B().concentration);
+        sktUndo(); await sleep(120);
+        ok('…Undo makes it a frog again, hit points and all', O().name === 'R869 Ogre (Frog)' && O().tempHp === tmp && O().hp === hp0 && C.statBlockFor(O()).name === 'Frog' && B().concentration === 'Polymorph', JSON.stringify([O().name, O().tempHp, O().hp, B().concentration]));
+        B().concentration = null; save(); C._render(); await sleep(60);
+        ok('concentration lost: back at once', O().name === 'R869 Ogre' && O()._slug === slug0 && O().hp === hp0, O().name);
+        // Saved: nothing, and the concentration goes.
+        cast(); T._render(); await sleep(60); window.sktD = n => n === 20 ? 19 : 3; $('[data-tv="castrun"]').click(); await sleep(60); $('#area-save-back [data-as="roll"]').click(); await sleep(50); $('#area-save-back [data-as="apply"]').click(); await sleep(120);
+        ok('a save: no form to pick', !$('#poly-back') && !O().poly && !B().concentration, B().concentration);
+        // A willing ally, a level 7 fighter: a Giant Ape.
+        cast(); T._render(); await sleep(60); $('[data-tv="castpoly"]').click(); await sleep(80);
+        const sel = $('#poly-who'); sel.value = 'r869t'; sel.dispatchEvent(new Event('change')); await sleep(30);
+        ok('an ally: up to their level', /CR 7 or lower \(their level\)/.test($('#poly-cap').textContent), $('#poly-cap').textContent);
+        beast('Giant Ape').click(); await sleep(150);
+        const ape = _5eData.find(d => d.name === 'Giant Ape' && d._slug === K().wildshape.slug && d._source === K().wildshape.source), W = sktWildStats(K());
+        ok('the fighter is an ape: its hit points as temporary ones, his own kept', K().wildshape.name === 'Giant Ape' && K().tempHp === ape.hp && K().hp === 40 && !(B().castReq || []).length, JSON.stringify([K().tempHp, K().hp]));
+        ok('…its Intelligence and saves, not his', W.ab.int === ape._raw.intelligence && W.save('cha', 7) === Math.floor((ape._raw.charisma - 10) / 2) && W.skill('persuasion', 9) === Math.floor((ape._raw.charisma - 10) / 2) && W.init(3) === Math.floor((ape._raw.dexterity - 10) / 2), JSON.stringify([W.ab, W.save('cha', 7)]));
+        ok('…the panel fights as the ape, with none of his features', T._attacksFor(state.combatants[1]).some(a => /Fist/.test(a.name)) && (() => { K().build = {}; const inn = T._activationsFor(state.combatants[1]).length, w = K().wildshape; K().wildshape = Object.assign({}, w, { poly: undefined }); const ws = T._activationsFor(state.combatants[1]).length; K().wildshape = w; delete K().build; return !inn && ws === 1; })(), T._attacksFor(state.combatants[1]).map(a => a.name).join());
+        openPanel('party'); await sleep(200); P._render(); await sleep(60);
+        ok('…and his card says so', [...document.querySelectorAll('.form-pill.ws-on')].some(x => /Giant Ape/.test(x.textContent) && /R869 Bard/.test(x.title)));
+        await openCharSheet('r869t', {}); await sleep(250); const st = $('#cs-root').textContent;
+        ok('…his sheet too, with nothing to end it by himself', /Polymorph: Giant Ape/.test(st) && /Polymorphed: the Giant Ape’s/.test(st) && !$('#cs-root [data-cs="endwild"]'), st.slice(0, 200)); csClose(); await sleep(60);
+        C._applyPoly(O().id, _5eData.find(d => d.cat === 'monster' && d.name === 'Frog'), 'r869b');
+        ok('cast again on another: the first is himself again', !K().wildshape && !!O().poly, JSON.stringify([!!K().wildshape, !!O().poly]));
+        C._applyPoly('r869t', ape, 'r869b'); ok('…and back', !O().poly && O().name === 'R869 Ogre' && K().tempHp === ape.hp);
+        P._endWildShape(1); await sleep(60);
+        ok('ended from the card: himself, the temporary hit points gone', !K().wildshape && K().tempHp === 0 && K().hp === 40 && !B().concentration, JSON.stringify([K().tempHp, K().hp, B().concentration]));
+        // 2014: the beast's hit points, not on top.
+        B().rules = '2014'; C._applyPoly('r869t', ape, 'r869b'); await sleep(60);
+        ok('2014: the beast’s hit points instead of temporary ones', K().wildshape.hp === ape.hp && !K().wildshape.tempModel && !K().tempHp, JSON.stringify(K().wildshape)); B().concentration = null; save(); C._render();
+        ok('…back when the concentration ends', !K().wildshape && K().hp === 40);
+        // Vitriolic Sphere.
+        B().rules = '2024'; const v = csSaveRequest(B(), sktRulesSpell(R, 'Vitriolic Sphere'), 4);
+        ok('Vitriolic Sphere: half on a save, and 5d4 more at the end of the next turn', v.half === true && v.dice === '10d4' && v.ongoing && v.ongoing.at === 'end', JSON.stringify(v));
+        const oi = O().id; C._ongoing(O(), v.ongoing, { id: 'r869b', name: 'R869 Bard' }, 'Vitriolic Sphere'); C._condSaves = []; const dots = () => (C._condSaves || []).filter(q => q.cid === oi && q.dot && q.dot.ongoing === 'vitriol');
+        state.activeCombatantId = oi; C._grappleDots(O()); const s0 = dots().length; C._grappleDots(O(), 'end'); const s1 = dots().length;
+        ok('…at the end, not the start', s0 === 0 && s1 === 1, JSON.stringify([s0, s1]));
+        window.sktD = () => 2; T._d = window.sktD; const hv = O().hp; C._renderCondSaves(); await sleep(60);
+        const cd = [...document.querySelectorAll('.cond-save')].find(x => /Vitriolic Sphere/.test(x.textContent)); const go = cd && cd.querySelector('[data-csp="roll"]'); if (go) go.click(); await sleep(80);
+        ok('…rolled from its card, once', O().hp < hv && !(O().ongoing || {}).vitriol, JSON.stringify([cd && cd.textContent.replace(/\s+/g, ' ').slice(0, 160), hv, O().hp, O().ongoing]));
+      } catch(e){ ok('round 869 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = d0; window.showConfirm = conf0; ['poly-back', 'area-save-back'].forEach(i => { const e = document.getElementById(i); if (e) e.remove(); }); try { csClose(); } catch(e){} C._condSaves = []; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; T._armed = null; save(); C._render(); await sleep(100); }
+    }
+    // -- Round 870: an attack on a character in a beast's form is rolled against the beast's AC, as the card shows — it was against their own. --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, d0 = window.sktD, td0 = panelDefs.turnview._d;
+      const T = panelDefs.turnview, C = panelDefs.combat, P = panelDefs.party, $ = s => document.querySelector(s);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        state.party = [{ id: 'r870d', name: 'R870 Druid', cls: 'druid', level: 5, race: 'Elf', rules: '2024', hp: 40, hpMax: 40, ac: 19, tempHp: 0, init: 2, spd: 30, abilities: { str: 8, dex: 14, con: 14, int: 10, wis: 18, cha: 10 },
+          resources: [{ name: 'Wild Shape', current: 2, max: 2 }], sheet: { profBonus: 3, attacks: [{ name: 'Quarterstaff', atkBonus: '+2', damage: '1d6 bludgeoning' }], featureList: [], spells: [] } }];
+        state.combatants = [{ id: 'r870d', name: 'R870 Druid', isPC: true, hp: 40, hpMax: 40, ac: 19, initiative: 5, conditions: [] }];
+        const m = C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM'), { quiet: true }); m.name = 'R870 Ogre'; state.combatRound = 1; state.activeCombatantId = m.id; save();
+        const D = () => state.party[0], dc = () => state.combatants.find(c => c.isPC), wolf = _5eData.find(d => d.cat === 'monster' && d.name === 'Dire Wolf' && d._source === 'MM');
+        ok('no form: the AC on the card', sktAcOf(dc()) === 19, sktAcOf(dc()));
+        P._applyWildShape(0, wolf); const wa = D().wildshape.ac;
+        ok('a dire wolf’s AC, not the druid’s', wa < 19 && sktAcOf(dc()) === wa && sktAcOf(D()) === wa && dc().ac === 19, JSON.stringify([wa, sktAcOf(dc())]));
+        // The ogre's club at the wolf: a total between the two hits.
+        openPanel('turnview'); await sleep(200); T._armed = 'r870d'; T._render(); await sleep(60);
+        const atk = T._attacksFor(state.combatants.find(c => !c.isPC)).find(a => /Greatclub/.test(a.name)), bonus = parseInt(atk.toHit, 10), nat = wa - bonus;
+        ok('the target list has the wolf’s AC', [...document.querySelectorAll('.tv-tgt-ac')].some(x => x.textContent.trim() === String(wa)), [...document.querySelectorAll('.tv-tgt-ac')].map(x => x.textContent).join());
+        T._d = n => n === 20 ? nat : 1; window.sktD = T._d; const h0 = (D().tempHp || 0) + D().hp;
+        const og = state.combatants.find(c => !c.isPC); T._rollAttack(T._attacksFor(og).indexOf(T._attacksFor(og).find(a => /Greatclub/.test(a.name))), { attacker: og, target: dc(), mode: 0 }); await sleep(100);
+        ok('a total of the wolf’s AC hits', nat > 1 && nat < 20 && (D().tempHp || 0) + D().hp < h0, JSON.stringify([nat, bonus, h0, D().tempHp, D().hp]));
+        dc().shieldAc = 5; dc().buffs = [{ label: 'x', ac: 2 }]; ok('Shield and a buff count on the form', sktAcOf(dc()) === wa + 7, sktAcOf(dc())); dc().shieldAc = undefined; dc().buffs = undefined;
+        D().active = { Barkskin: true }; ok('Barkskin holds the form’s AC up', sktAcOf(dc()) === Math.max(wa, 17), sktAcOf(dc())); D().active = {};
+        await openCharSheet('r870d', {}); await sleep(250);
+        const bx = [...document.querySelectorAll('#cs-root .cs-box')].find(b => /^AC/.test(b.textContent)), own = $('#cs-root details.cs-own-atk');
+        ok('the sheet: the wolf’s AC and its Bite, the druid’s own weapons folded away', bx && bx.querySelector('b').textContent === String(wa) && /Bite/.test(($('#cs-root .cs-wild') || {}).textContent || '') && !!own && !own.open && /Quarterstaff/.test(own.textContent), JSON.stringify([bx && bx.textContent, !!own])); csClose();
+        P._endWildShape(0); ok('back: the druid’s own', sktAcOf(dc()) === 19 && sktAcOf(D()) === 19, sktAcOf(dc()));
+      } catch(e){ ok('round 870 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = d0; T._d = td0; try { csClose(); } catch(e){} state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; T._armed = null; save(); C._render(); await sleep(100); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

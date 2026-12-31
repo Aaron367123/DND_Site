@@ -1566,7 +1566,7 @@ function paPartyScreen(){
           <span class="pa-caret">${open ? '▾' : '▸'}</span>
           <span class="pa-mate-n">${paEsc(p.name)}${p.id === meId ? ' <i>you</i>' : ''}</span>
           <span class="pa-mate-hp">${hp}/${hpMax}</span>
-          <span class="pa-mate-ac">AC ${p.ac ?? '–'}</span>
+          <span class="pa-mate-ac">AC ${sktAcOf(p) ?? '–'}</span>
         </span>
         <span class="pa-hp-bar sm"><i style="width:${paBarW(c || p, pct)}%;background:${col}"></i>${paLostSeg(c || p)}</span>
         ${sub ? `<span class="pa-mate-sub">${paEsc(sub)}</span>` : ''}

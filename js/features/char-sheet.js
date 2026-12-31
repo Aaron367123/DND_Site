@@ -442,7 +442,7 @@ function csTop(pc){
   h += csRestHtml(pc);
   if (CS.conc && pc.concentration && !ro) h += '<div class="cs-conc">Concentration check: <b>CON save DC ' + CS.conc.dc + '</b> to keep ' + csE(CS.conc.spell)
     + ' <button class="btn primary" data-cs="concsave">Roll it</button><button class="btn" data-cs="concok" title="Made the save at the table">Kept it</button><button class="btn" data-cs="dropconc">Drop it</button></div>';
-  h += '<div class="cs-boxes">' + box('AC', pc.ac ?? '—', null, sh.acDetail || sh.acSource || '')
+  h += '<div class="cs-boxes">' + box('AC', sktAcOf(pc) ?? '—', null, csWildForm(pc) ? csWildForm(pc).name + '’s AC (your own is ' + (pc.ac ?? '—') + ')' : sh.acDetail || sh.acSource || '')
     + (CS.play ? '' : box('Initiative' + csAdvMark(pc, 'init'), csSigned(csInitOf(pc)), 'init'))
     + (() => { const W = typeof sktWildStats === 'function' ? sktWildStats(pc) : null, sp = W ? W.speeds : pc.speeds;   // (in Wild Shape, the beast's)
         const mode = sp && sp[pc.speedShow] != null ? pc.speedShow : 'walk';
@@ -459,7 +459,7 @@ function csTop(pc){
     + (CS.play && !(+pc.exhaustion > 0) ? '' : '<span class="cs-exh">' + (+pc.exhaustion > 0 ? '<button class="cs-chip-n" data-cs-condinfo="Exhaustion" aria-expanded="' + (CS.condOpen === 'Exhaustion') + '" title="What exhaustion does">Exhaustion</button> ' : 'Exhaustion ') + (ro ? '' : '<button class="btn small" data-cs-exh="-1" aria-label="Less exhaustion">−</button>') + '<b>' + (+pc.exhaustion || 0) + '</b>' + (ro ? '' : '<button class="btn small" data-cs-exh="1" aria-label="More exhaustion">+</button>') + '</span>')
     + (csEffectLine(pc) ? '<span class="cs-fx">' + csE(csEffectLine(pc)) + '</span>' : '')
     + (pc.rage ? '<span class="cs-chip conc">Raging' + (ro ? '' : '<button data-cs="endrage" aria-label="End the rage">×</button>') + '</span>' + (csHasCleaver(pc) && !(pc.wildshape && pc.wildshape.name) ? csCleaverSel(pc) : '') : '')
-    + (pc.wildshape && pc.wildshape.name ? '<span class="cs-chip conc">Wild Shape: ' + csE(pc.wildshape.name) + (pc.wildshape.tempModel ? '' : ' ' + (pc.wildshape.hp ?? '') + '/' + (pc.wildshape.hpMax ?? '') + ' HP') + (ro ? '' : '<button data-cs="endwild" aria-label="End Wild Shape">×</button>') + '</span>' : '')
+    + (pc.wildshape && pc.wildshape.name ? '<span class="cs-chip conc">' + sktFormWord(pc.wildshape) + ': ' + csE(pc.wildshape.name) + (pc.wildshape.tempModel ? '' : ' ' + (pc.wildshape.hp ?? '') + '/' + (pc.wildshape.hpMax ?? '') + ' HP') + (ro || pc.wildshape.poly ? '' : '<button data-cs="endwild" aria-label="End Wild Shape">×</button>') + '</span>' : '')
     + (pc.hitDice && pc.hitDice.max && !CS.play ? '<span class="cs-hd">Hit dice <b>' + Math.max(0, pc.hitDice.current ?? pc.hitDice.max) + '/' + pc.hitDice.max + '</b> ' + csE((pc.sheet && pc.sheet.hitDiceByClass) || pc.hitDice.dieType || '') + '</span>' : '')
     + (pc.concentration ? '<span class="cs-chip conc">Concentrating: ' + csE(pc.concentration) + (ro ? '' : '<button data-cs="dropconc" aria-label="Drop concentration">×</button>') + '</span>' : '')
     + '</div>';
@@ -661,7 +661,7 @@ function csSide(pc){
   // Modifier on top, or the score (Settings → Character sheet), as D&D Beyond offers.
   let scoreTop = false; try { scoreTop = localStorage.getItem('skt-ab-display-v1') === 'score'; } catch(e){}
   const wildAb = k => W && W.ab[k] !== own[k];
-  let h = (W ? '<div class="cs-wild-stats cb-dim">Wild Shape: the ' + csE(W.name) + '’s Strength, Dexterity and Constitution; your proficiencies, or its bonus where higher.</div>' : '')
+  let h = (W ? '<div class="cs-wild-stats cb-dim">' + (pc.wildshape.poly ? 'Polymorphed: the ' + csE(W.name) + '’s abilities, saves and skills, until ' + csE(pc.wildshape.poly.byName || 'the caster') + '’s concentration ends or its hit points are gone. No spells or speech.' : 'Wild Shape: the ' + csE(W.name) + '’s Strength, Dexterity and Constitution; your proficiencies, or its bonus where higher.') + '</div>' : '')
     + '<div class="cs-abs' + (scoreTop ? ' cs-abs-score' : '') + '">' + Object.keys(CS_AB).map(k => '<button class="cs-ab' + (wildAb(k) ? ' wild' : '') + '" data-cs-roll="ab:' + k + '" title="' + CS_AB[k] + ' check' + (wildAb(k) ? ' — the ' + csE(W.name) + '’s (yours ' + own[k] + ')' : why[k] ? ' — ' + csE(why[k]) : '') + '">'
     + '<span>' + k.toUpperCase() + '</span>' + (scoreTop ? '<b>' + (ab[k] ?? '—') + '</b><i>' + csSigned(csMod(ab[k])) + '</i>' : '<b>' + csSigned(csMod(ab[k])) + '</b><i>' + (ab[k] ?? '—') + '</i>') + '</button>').join('') + '</div>';
   h += '<h5>Saving throws</h5><div class="cs-list">' + Object.keys(CS_AB).map(k => '<button class="cs-row" data-cs-roll="save:' + k + '">'
@@ -1417,17 +1417,17 @@ function csHandsHtml(pc, mode){
 // a card like a hand's (the to-hit, the damage), and the way back. A druid in
 // the form attacks as the beast and casts no spells until Beast Spells (18th).
 function csWildForm(pc){ return pc && pc.wildshape && pc.wildshape.name ? pc.wildshape : null; }
-function csBeastSpells(pc){ return ((pc.sheet || {}).featureList || []).some(f => /^Beast Spells$/i.test(f.name)); }
+function csBeastSpells(pc){ return !(pc.wildshape && pc.wildshape.poly) && ((pc.sheet || {}).featureList || []).some(f => /^Beast Spells$/i.test(f.name)); }
 function csWildHtml(pc, ws, mode){
   const list = csCreatureAttacks(ws), ro = CS.readOnly;
-  const head = '<div class="cs-hand-h">' + csE(ws.name) + ' <span>Wild Shape' + (mode === 'react' ? ' · opportunity attack' : '') + '</span></div>';
+  const head = '<div class="cs-hand-h">' + csE(ws.name) + ' <span>' + sktFormWord(ws) + (mode === 'react' ? ' · opportunity attack' : '') + '</span></div>';
   const cards = list.map((a, k) => '<div class="cs-hand"><b class="cs-hand-n">' + csE(a.name) + '</b><div class="cs-hand-b">'
     + (a.toHit && a.toHit !== 'auto' ? '<button class="btn cs-hand-hit" data-cs-cratk="ws:' + k + '" data-cs-econ="' + (mode === 'react' ? 'reaction' : 'action') + '">' + csE(csAtkText(a.toHit)) + ' <span>to hit</span></button>' : '')
     + (a.save ? '<span class="cs-save">DC ' + csE(a.save.dc) + ' ' + csE(a.save.ability) + '</span>' : '')
     + ((a.parts || []).length ? '<button class="btn cs-hand-dmg" data-cs-crdmg="ws:' + k + '">' + csDmgHtml(a.parts.map(p => p.dice + (p.type ? ' ' + p.type : '')).join(' + ')) + '</button>' : '')
     + '</div></div>').join('');
   return '<div class="cs-wild">' + head + (cards ? '<div class="cs-hands' + (list.length > 1 ? ' two' : '') + '">' + cards + '</div>' : '<div class="cb-dim">No attacks in its stat block.</div>')
-    + (mode === 'act' && !ro ? '<button class="btn small cs-wild-end" data-cs="endwild">Return to your form</button>' : '') + '</div>';
+    + (mode === 'act' && !ro && !ws.poly ? '<button class="btn small cs-wild-end" data-cs="endwild">Return to your form</button>' : '') + '</div>';
 }
 
 // Act and React, a player's phone in a fight (player-app.js paPlayMode): the
@@ -1442,7 +1442,7 @@ function csPlayHtml(pc, mode){
   const spells = csSpellsHtml(pc, { time: mode === 'act' ? ['action', 'bonus'] : ['reaction'] });
   const sp = spells ? '<div class="cs-play-sp"><h4 class="cs-play-h">Spells' + (mode === 'act' ? '' : ' <span class="cb-dim">cast as a reaction</span>') + '</h4>' + spells + '</div>' : '';
   // In Wild Shape the beast's attacks, not the weapons; no spells before Beast Spells.
-  const ws = csWildForm(pc), wsp = ws && !csBeastSpells(pc) ? (spells ? '<div class="cs-wild-x cb-dim">No spells in Wild Shape.</div>' : '') : sp, wc = ws ? ' wild' : '';
+  const ws = csWildForm(pc), wsp = ws && !csBeastSpells(pc) ? (spells ? '<div class="cs-wild-x cb-dim">No spells in ' + (ws.poly ? 'a beast’s form' : 'Wild Shape') + '.</div>' : '') : sp, wc = ws ? ' wild' : '';
   if (mode === 'act') return '<div class="cs-play act' + wc + '">' + (ws ? csWildHtml(pc, ws, 'act') : csHandsHtml(pc, 'act')) + rows('act') + wsp + '</div>';
   const W = typeof sktWildStats === 'function' ? sktWildStats(pc) : null;
   const saveOf = k => { const v = sh.saves && sh.saves[k] != null ? sh.saves[k] : csMod(ab[k]) + ((sh.saveProf || []).includes(k) ? pb : 0); return W ? W.save(k, v) : v; };
@@ -1464,7 +1464,9 @@ CS_TAB_RENDER.actions = pc => {
     const same = atks.find(x => x.k === k);
     if (same) same.n++; else atks.push(Object.assign({}, a, { k, i, n: 1 }));
   });
-  let h = '<div class="cs-asec" data-k="attack"><h4>Attacks' + (sh.attacksPerAction > 1 ? ' <span class="cb-dim">' + sh.attacksPerAction + ' per Attack action</span>' : '') + '</h4>';
+  // In a beast's form, its attacks; your own weapons folded away under them.
+  const wf = CS.playF ? null : csWildForm(pc);
+  let h = (wf ? '<div class="cs-asec" data-k="attack">' + csWildHtml(pc, wf, 'act') + '</div>' : '') + '<div class="cs-asec" data-k="attack">' + (wf ? '<details class="cs-own-atk"><summary>Your own attacks, out of this form</summary>' : '') + '<h4>Attacks' + (sh.attacksPerAction > 1 ? ' <span class="cb-dim">' + sh.attacksPerAction + ' per Attack action</span>' : '') + '</h4>';
   h += atks.length ? '<div class="cs-atks"><div class="cs-atk cs-atk-h"><span>Name</span><span>Hit / DC</span><span>Damage</span><span>Notes</span></div>'
     + atks.map(a => { const i = a.i; return '<div class="cs-atk"><b>' + csE(sktAtkLabel(a)) + (a.n > 1 ? ' <span class="cs-atk-x">×' + a.n + '</span>' : '') + '</b>'
       + (/^[+-]?\d+$/.test(String(a.atkBonus || '').trim()) ? '<button class="btn small" data-cs-atk="' + i + '">' + csE(a.atkBonus) + '</button>' : '<span>' + csE(a.atkBonus || '') + '</span>')
@@ -1477,7 +1479,7 @@ CS_TAB_RENDER.actions = pc => {
   if (spl.length) h += '<h4>Spells</h4><div class="cs-atks">' + spl.map(s => '<div class="cs-atk"><b>' + csE(s.name) + ' <span class="cb-dim">' + CS_ORD[s.level] + '</span></b>'
     + ((s.spellAttack || []).length ? '<button class="btn small" data-cs-spatk="1" data-cs-spatkn="' + csE(s.name) + '">' + csE(csAtkText(sh.spellAtkBonus)) + '</button>' : '<span>DC ' + (sh.spellSaveDc || '?') + ' ' + csE(String(s.savingThrow[0]).slice(0, 3).toUpperCase()) + '</span>')
     + '<span class="cs-dmgs"><button class="btn small" data-cs-spdmg="' + csE(s.name) + '">' + csDmgHtml(csSpellDamageTyped(s, s.level)) + '</button>' + csTypeUi(s) + '</span><span class="cb-dim">' + csE(csSpellMeta(s)) + '</span></div>').join('') + '</div>';
-  h += csExtraDamageHtml(pc) + '</div>';
+  h += csExtraDamageHtml(pc) + (wf ? '</details>' : '') + '</div>';
   const acts = typeof sktShownActivations === 'function' ? sktShownActivations(sh.activations) : (sh.activations || []);
   // A 2024 Magic action is an action.
   const kind = a => a.action === 'Magic' ? 'Action' : (a.action || 'Action');
@@ -1913,7 +1915,7 @@ CS_TAB_RENDER.extras = pc => {
     // Wild Shape: take a form from the sheet (a use spent), as D&D Beyond's druid does.
     if (feats.has('Wild Shape') || /druid/i.test(pc.cls || '')){
       const ws = pc.wildshape && pc.wildshape.name ? pc.wildshape : null, use = (pc.resources || []).find(r => r.name === 'Wild Shape');
-      h += '<h5>Wild Shape</h5><div class="cs-add">' + (ws ? '<span>In the form of <b>' + csE(ws.name) + '</b> — ' + (ws.hp ?? 0) + ' / ' + (ws.hpMax ?? 0) + ' HP</span><button class="btn" data-cs="endwild">Return to your form</button>'
+      h += '<h5>Wild Shape</h5><div class="cs-add">' + (ws ? '<span>In the form of <b>' + csE(ws.name) + '</b>' + (ws.poly ? ' (Polymorph)' : '') + (ws.tempModel ? '' : ' — ' + (ws.hp ?? 0) + ' / ' + (ws.hpMax ?? 0) + ' HP') + '</span>' + (ws.poly ? '' : '<button class="btn" data-cs="endwild">Return to your form</button>')
         : '<button class="btn" data-cs="wildshape"' + (use && use.current <= 0 ? ' disabled title="No Wild Shape uses left"' : '') + '>🐺 Take a beast form</button>' + (use ? '<span class="cb-dim">' + use.current + ' of ' + use.max + ' uses left</span>' : '')) + '</div>';
     }
     const names = typeof _5eData !== 'undefined' && Array.isArray(_5eData) ? [...new Set(_5eData.filter(d => d.cat === 'monster').map(d => d.name))].sort() : [];
@@ -3453,7 +3455,10 @@ function csSaveRequest(p, s, lvl, opts){
   const dice = parts.map(x => x.dice).join(' + ');
   return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level,
     ab: String(ab).slice(0, 3).toUpperCase(), dc, dice, type: dice ? (parts[0].type || (chosen ? '' : String([].concat(s.damageInflict || [])[0] || ''))) : '', parts,
-    half: /half as much damage/i.test(JSON.stringify(s.entries || [])), at: Date.now(),
+    // ("half the initial damage only": Vitriolic Sphere; "takes half damage": Arms of Hadar)
+    half: /half as much damage|takes half (?:the initial )?damage/i.test(JSON.stringify(s.entries || [])), at: Date.now(),
+    // Vitriolic Sphere's 5d4 more, at the end of a creature's next turn.
+    ongoing: s.name === 'Vitriolic Sphere' ? { key: 'vitriol', label: 'covered in acid', parts: [{ avg: 12, dice: '5d4', type: 'acid' }], whose: 'target', at: 'end', left: 1, shot: true } : undefined,
     // The damage whatever the save: Heat Metal's ("takes 2d8 Fire damage when
     // you cast the spell", the save to drop it), Feeblemind's, Mental
     // Prison's (a success takes it too). It was none on a success.

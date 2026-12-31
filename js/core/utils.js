@@ -1374,11 +1374,27 @@ function sktFindMonster(slug, source){
 // stat block's bonus is higher (a wolf's Stealth +4), that one is used.
 // → null out of Wild Shape, else { name, ab, size, speeds, senses, save(k, own), skill(k, own),
 // init(own) }: own is the value the sheet would use, on the character's scores.
+// The AC an attack on `c` (a combatant, or a party member) is rolled against:
+// in a beast's form the beast's — every roll used the character's own while
+// the card showed the form's — with what is on them: Shield, a tracker buff,
+// Barkskin's floor.
+function sktAcOf(c){
+  if (!c) return undefined;
+  const p = typeof state !== 'undefined' && state ? (state.party || []).find(x => x && x.id === c.id) : null, ws = p && p.wildshape;
+  if (!ws || !ws.name || ws.ac == null) return c.ac;
+  const k = (state.combatants || []).find(x => x && x.isPC && x.id === c.id) || {};
+  const e = ((p.build && p.build.edition) || p.rules) === '2014' ? 16 : 17;
+  return Math.max(+ws.ac || 0, (p.active || {}).Barkskin ? e : 0) + (+k.shieldAc || 0) + sktBuffSum(p.id).ac;
+}
+function sktFormWord(ws){ return ws && ws.poly ? 'Polymorph' : 'Wild Shape'; }
 function sktWildStats(pc){
   const ws = pc && pc.wildshape; if (!ws || !ws.name) return null;
   const m = sktFindMonster(ws.slug, ws.source) || (typeof csMonster === 'function' ? csMonster(ws.name, ws.source) : null);
   const raw = m && (m._raw || m); if (!raw) return null;
-  const F = { str: 'strength', dex: 'dexterity', con: 'constitution' }, own = pc.abilities || {};
+  // Polymorph replaces every statistic: the beast's Intelligence, Wisdom and
+  // Charisma too, and its saves and skills, none of the character's own.
+  const poly = !!ws.poly;
+  const F = Object.assign({ str: 'strength', dex: 'dexterity', con: 'constitution' }, poly ? { int: 'intelligence', wis: 'wisdom', cha: 'charisma' } : {}), own = pc.abilities || {};
   const md = v => Math.floor(((+v || 10) - 10) / 2), ab = Object.assign({}, own), shift = {};
   for (const k in F){ const v = +raw[F[k]]; if (v){ ab[k] = v; shift[k] = md(v) - md(own[k]); } }
   const SK = { acrobatics: 'Acrobatics', animal_handling: 'Animal Handling', arcana: 'Arcana', athletics: 'Athletics', deception: 'Deception',
@@ -1386,6 +1402,8 @@ function sktWildStats(pc){
     perception: 'Perception', performance: 'Performance', persuasion: 'Persuasion', religion: 'Religion', sleight_of_hand: 'Sleight of Hand',
     stealth: 'Stealth', survival: 'Survival' };
   const SKAB = { acrobatics: 'dex', athletics: 'str', sleight_of_hand: 'dex', stealth: 'dex' };
+  const SKPOLY = Object.assign({ animal_handling: 'wis', arcana: 'int', deception: 'cha', history: 'int', insight: 'wis', intimidation: 'cha', investigation: 'int', medicine: 'wis',
+    nature: 'int', perception: 'wis', performance: 'cha', persuasion: 'cha', religion: 'int', survival: 'wis' }, SKAB);
   const block = n => { const x = (raw.proficiencies || []).find(q => q && q.proficiency && q.proficiency.name === n); return x ? +x.value || 0 : null; };
   const best = (v, n) => { const b = block(n); return b != null && b > v ? b : v; };
   const key = k => String(k).replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase();
@@ -1399,9 +1417,9 @@ function sktWildStats(pc){
   if (speeds.walk == null) speeds.walk = 0;
   return { name: ws.name, ab, size: size ? String(size) : '', speeds,
     senses: typeof sktParseSenses === 'function' ? sktParseSenses(raw.senses) : {},
-    save: (k, v) => best((+v || 0) + (shift[k] || 0), 'Saving Throw: ' + String(k).toUpperCase()),
-    skill: (k, v) => { k = key(k); return SK[k] ? best((+v || 0) + (shift[SKAB[k]] || 0), 'Skill: ' + SK[k]) : (+v || 0); },
-    init: v => (+v || 0) + (shift.dex || 0) };
+    save: (k, v) => poly ? (block('Saving Throw: ' + String(k).toUpperCase()) ?? md(ab[k])) : best((+v || 0) + (shift[k] || 0), 'Saving Throw: ' + String(k).toUpperCase()),
+    skill: (k, v) => { k = key(k); if (poly && SK[k]) return block('Skill: ' + SK[k]) ?? md(ab[SKPOLY[k]]); return SK[k] ? best((+v || 0) + (shift[SKAB[k]] || 0), 'Skill: ' + SK[k]) : (+v || 0); },
+    init: v => poly ? md(ab.dex) : (+v || 0) + (shift.dex || 0) };
 }
 
 // ─── Monster attack parsing ─────────────────────────────────────────────────

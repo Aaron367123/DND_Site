@@ -3413,6 +3413,15 @@ body.player-mode #campaign-btn{display:none !important}
 .bestiary-pick-left{display:flex;align-items:center;gap:6px;min-width:0;flex:1;overflow:hidden}
 .bestiary-pick-left .bestiary-pick-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bestiary-pick-row:last-child{border-bottom:none}
+.poly-modal{width:520px;max-width:94vw}
+.poly-modal input[type=search],.poly-who select{background:var(--panel-2);border:1px solid var(--border);color:var(--text);padding:8px 10px;border-radius:5px;font-size:var(--fs-md)}
+.poly-modal input[type=search]{width:100%;box-sizing:border-box;margin:8px 0}
+.poly-who{display:block;margin-bottom:4px}.poly-who select{margin-left:6px;max-width:70%}
+.poly-cap{font-size:var(--fs-sm)}
+.poly-modal .modal-actions{margin-top:12px}
+.cs-own-atk{margin-top:10px}.cs-own-atk>summary{cursor:pointer;color:var(--text-muted);font-size:var(--fs-sm);padding:6px 0}
+.poly-list{height:min(380px,50vh);overflow-y:auto;border:1px solid var(--border);border-radius:5px;background:var(--panel-2)}
+button.poly-row{width:100%;background:none;border-width:0 0 1px;color:var(--text);font:inherit;text-align:left;min-height:40px}
 .bestiary-pick-row:hover{background:var(--panel-3)}
 .bestiary-pick-name{color:var(--text);font-weight:500}
 .bestiary-pick-meta{color:var(--text-muted);font-size:var(--fs-xs);text-align:right}
@@ -5453,7 +5462,7 @@ select.cb-sel{padding-right:28px}
 .tv-econ-status { font-size:var(--fs-xs); color:var(--accent); border:1px solid var(--accent); border-radius:var(--r-pill); padding:1px 8px; }
 .tv-econ-move.over { color:var(--danger); font-weight:600; }
 .tv-readied { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 10px; margin-bottom:6px; border:1px solid var(--accent); border-radius:var(--r-sm); font-size:var(--fs-sm); }
-.tv-readied > span { flex:1; min-width:0; }
+.tv-readied > span { flex:1 1 190px; min-width:0; }
 .tv-cover { display:flex; align-items:center; gap:4px; flex-wrap:wrap; margin-top:8px; font-size:var(--fs-sm); }
 .tv-cover-l { color:var(--text-muted); margin-right:4px; }
 .tv-cover-why { color:var(--text-muted); font-size:var(--fs-xs); margin-left:4px; }

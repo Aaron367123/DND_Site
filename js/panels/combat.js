@@ -574,6 +574,124 @@ registerPanel('combat',{
     save();
     return true;
   },
+  // ─── Polymorph ───────────────────────────────────────────────────────────
+  // The target takes a beast's statistics and keeps its own hit points, with
+  // the beast's as temporary ones (2014: the beast's instead, a pool ahead of
+  // its own). A character's form is their wildshape record, marked `poly`; a
+  // monster's its combatant's stat block, with what it was kept in `poly.was`.
+  // It ends with the caster's concentration, or with those hit points gone.
+  POLY_KEEP: ['name', '_slug', '_source', 'ac', 'size', 'portrait', '_immune', '_resist', '_vulnerable', 'legendaryMax', 'legendaryUsed', 'lrMax', 'lrUsed', 'lairCapable', 'summon', 'tempHp'],
+  _polyCap(id){
+    const p = (state.party || []).find(x => x.id === id); if (p) return +p.level || 1;
+    const c = state.combatants.find(x => x.id === id); if (!c) return 0;
+    const cr = this._crNum(c.poly ? Object.assign({}, c, c.poly.was) : c); return cr == null ? 0 : cr;
+  },
+  // Beasts the target can become (no swarms), strongest first.
+  _polyForms(cap){
+    if (typeof _5eData === 'undefined' || !_5eLoaded) return null;
+    const hid = s => typeof window.SKT_IS_SOURCE_HIDDEN === 'function' && window.SKT_IS_SOURCE_HIDDEN('wildshape', s);
+    const n = d => { const m = /^(\d+)(?:\/(\d+))?$/.exec(String((d._raw || {}).challenge_rating ?? '').trim()); return m ? +m[1] / (+m[2] || 1) : NaN; };
+    return _5eData.filter(d => d.cat === 'monster' && /beast/i.test((d._raw || {}).type || '') && !/swarm/i.test(d.name + ' ' + ((d._raw || {}).type || '')) && !hid(d._source))
+      .map(d => ({ d, cr: n(d) })).filter(x => x.cr <= cap).sort((a, b) => b.cr - a.cr || a.d.name.localeCompare(b.d.name)).map(x => x.d);
+  },
+  // Who, and into what. o: { by, target?, done? }
+  openPolymorph(o){
+    const who = (state.party || []).find(p => p.id === o.by) || state.combatants.find(c => c.id === o.by); if (!who) return;
+    if (this._polyForms(0) == null){ showToast('5e bestiary still loading — try again in a moment'); return; }
+    document.getElementById('poly-back')?.remove();
+    const all = state.combatants.filter(c => c.isPC || (c.hp || 0) > 0).map(c => ({ id: c.id, name: c.name })).concat((state.party || []).filter(p => !p.foe && !state.combatants.some(c => c.id === p.id)).map(p => ({ id: p.id, name: p.name })));
+    let tid = o.target || (all.find(x => x.id !== o.by) || all[0] || {}).id;
+    const crTxt = v => v === 0.125 ? '1/8' : v === 0.25 ? '1/4' : v === 0.5 ? '1/2' : String(v);
+    const back = document.createElement('div'); back.className = 'modal-backdrop'; back.id = 'poly-back';
+    const name = () => (all.find(x => x.id === tid) || {}).name || '';
+    back.innerHTML = `<div class="modal poly-modal" role="dialog" aria-modal="true" aria-label="Polymorph">
+      <h3>Polymorph <span class="dim">— ${esc(who.name)}</span></h3>
+      ${o.target ? `<div class="poly-who"><b>${esc(name())}</b> becomes…</div>` : `<label class="poly-who">Who changes <select id="poly-who">${all.map(x => `<option value="${esc(x.id)}"${x.id === tid ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`}
+      <div class="dim poly-cap" id="poly-cap"></div>
+      <input type="search" id="poly-q" placeholder="Search beasts…" autocomplete="off">
+      <div id="poly-list" class="poly-list"></div>
+      <div class="modal-actions"><button class="btn" id="poly-x">Cancel</button></div></div>`;
+    document.body.appendChild(back);
+    const paint = () => {
+      const isPc = (state.party || []).some(p => p.id === tid), cap = this._polyCap(tid), q = back.querySelector('#poly-q').value.trim().toLowerCase();
+      back.querySelector('#poly-cap').textContent = 'Any beast of CR ' + crTxt(cap) + ' or lower (' + (isPc ? 'their level' : 'its CR') + ')';
+      const list = this._polyForms(cap).filter(d => !q || d.name.toLowerCase().includes(q));
+      back.querySelector('#poly-list').innerHTML = list.slice(0, 200).map(d => `<button class="bestiary-pick-row poly-row" data-slug="${esc(d._slug)}" data-src="${esc(d._source || '')}">
+        <span class="bestiary-pick-left"><span class="bestiary-pick-name">${esc(d.name)}</span> <span class="detail-source-badge">${esc(typeof _formatSource === 'function' ? _formatSource(d._source || '') : d._source || '')}</span></span>
+        <span class="bestiary-pick-meta">CR ${esc(String(d._raw.challenge_rating))} · HP ${esc(String(d.hp))} · AC ${esc(String(d.ac))}</span></button>`).join('') || '<div class="as-empty">No beast like that.</div>';
+    };
+    paint();
+    const close = () => { back.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    back.querySelector('#poly-q').addEventListener('input', paint);
+    back.querySelector('#poly-who')?.addEventListener('change', e => { tid = e.target.value; paint(); });
+    back.addEventListener('click', e => {
+      if (e.target === back || e.target.id === 'poly-x') return close();
+      const b = e.target.closest('.poly-row'); if (!b) return;
+      const d = this._polyForms(99).find(x => x._slug === b.dataset.slug && (x._source || '') === b.dataset.src); if (!d) return;
+      close();
+      const go = () => this._applyPoly(tid, d, o.by);
+      if (typeof sktUndoable === 'function') sktUndoable(name() + ' becomes a ' + d.name, go, { keys: ['skt-combat-v1', 'skt-party-v1', 'skt-battlemap-v1'] }); else go();
+      if (o.done) o.done();
+    });
+    setTimeout(() => back.querySelector('#poly-q').focus(), 30);
+  },
+  _applyPoly(tid, d, by){
+    const P = panelDefs.party, raw = d._raw || {}, caster = (state.party || []).find(p => p.id === by) || state.combatants.find(c => c.id === by);
+    if (!caster) return;
+    const r24 = !(P && typeof P._rulesOf === 'function' && (state.party || []).includes(caster)) || P._rulesOf(caster) === '2024';
+    this._polyOff(tid);   // (one form at a time)
+    // Cast again, the last one ends: the spell holds one target (a 2014 Twinned Spell, two).
+    if (r24 || !/twinned spell/i.test(JSON.stringify([caster.sheet || '', caster.build || '']))) (state.party || []).filter(p => p.wildshape && p.wildshape.poly && p.wildshape.poly.by === by)
+      .concat(state.combatants.filter(c => c.poly && c.poly.by === by)).forEach(x => this._polyOff(x.id));
+    const src = { by, byName: caster.name, spell: 'Polymorph' }, hp = Math.max(1, +d.hp || 1);
+    caster.concentration = 'Polymorph';
+    const pi = (state.party || []).findIndex(p => p.id === tid);
+    if (pi >= 0){
+      const p = state.party[pi], T = a => P._damageTypesFrom(a);
+      state.party[pi] = { ...p, wildshape: { name: d.name, slug: d._slug, source: d._source, hp: r24 ? 0 : hp, hpMax: r24 ? 0 : hp, ac: +d.ac || 10, resistances: T(raw.damage_resistances), immunities: T(raw.damage_immunities),
+        vulnerabilities: T(raw.damage_vulnerabilities), cr: raw.challenge_rating ?? null, poly: src, ...(r24 ? { tempModel: true } : {}) }, ...(r24 ? { tempHp: Math.max(hp, +p.tempHp || 0) } : {}) };
+    } else {
+      const i = state.combatants.findIndex(c => c.id === tid); if (i < 0) return;
+      const c = state.combatants[i], was = {}; this.POLY_KEEP.forEach(k => { if (c[k] !== undefined) was[k] = c[k]; });
+      const n = { ...c, poly: { ...src, was }, name: c.name + ' (' + d.name + ')', _slug: d._slug, _source: d._source, ac: +d.ac || 10, size: raw.size ? String(raw.size) : c.size, portrait: sktMonsterPortrait(d), tempHp: hp };
+      ['_immune', '_resist', '_vulnerable'].forEach(k => { if (d[k]) n[k] = d[k]; else delete n[k]; });
+      ['legendaryMax', 'legendaryUsed', 'lrMax', 'lrUsed', 'lairCapable', 'summon'].forEach(k => { delete n[k]; });
+      state.combatants[i] = n;
+    }
+    this._log((pi >= 0 ? state.party[pi].name : state.combatants.find(c => c.id === tid).poly.was.name) + ' becomes a ' + d.name + ' — ' + caster.name + '’s Polymorph, ' + hp + (r24 ? ' temporary' : '') + ' hit points');
+    save(); this._render(); P?._render?.();
+  },
+  // Themselves again. → the name, or '' when they weren't changed.
+  _polyOff(tid){
+    const p = (state.party || []).find(x => x.id === tid);
+    if (p){
+      if (!(p.wildshape && p.wildshape.poly)) return '';
+      if (p.wildshape.tempModel) p.tempHp = 0;   // ("These Temporary Hit Points vanish")
+      p.wildshape = null; return p.name;
+    }
+    const i = state.combatants.findIndex(c => c.id === tid), c = state.combatants[i]; if (!c || !c.poly) return '';
+    const n = { ...c }, was = c.poly.was || {}; this.POLY_KEEP.forEach(k => { if (k in was) n[k] = was[k]; else delete n[k]; });
+    delete n.poly; state.combatants[i] = n; return n.name;
+  },
+  _endPolymorphs(){
+    if (document.body.classList.contains('player-mode')) return false;
+    const conc = s => { const x = (state.party || []).find(p => p.id === s.by) || state.combatants.find(c => c.id === s.by); return !!x && x.concentration === s.spell; };
+    const all = (state.party || []).filter(p => p && p.wildshape && p.wildshape.poly).map(p => ({ id: p.id, s: p.wildshape.poly, out: !!p.wildshape.tempModel && !(+p.tempHp > 0) }))
+      .concat(state.combatants.filter(c => c && c.poly).map(c => ({ id: c.id, s: c.poly, out: !(+c.tempHp > 0) })));
+    const end = all.filter(x => x.out || !conc(x.s)); if (!end.length) return false;
+    end.forEach(x => {
+      const n = this._polyOff(x.id); if (!n) return;
+      const txt = n + ' is back in their own form — ' + (x.out ? 'the beast’s hit points are gone' : x.s.byName + '’s concentration on Polymorph ended');
+      this._log(txt); if (typeof showToast === 'function') showToast(txt, { alert: true });
+      // (nothing left to concentrate on)
+      const by = (state.party || []).find(p => p.id === x.s.by) || state.combatants.find(c => c.id === x.s.by);
+      if (by && by.concentration === x.s.spell && !all.some(y => y.s.by === x.s.by && !end.includes(y))) by.concentration = null;
+    });
+    save(); setTimeout(() => panelDefs.party?._render?.(), 0);
+    return true;
+  },
   // Its hit points, kept on the sheet while it fights — the sheet's Extras
   // and the tracker say the same number. → true when one changed.
   _syncExtras(){
@@ -660,7 +778,7 @@ registerPanel('combat',{
   _ongoing(t, og, src, name){
     if (!t || !og || !og.key || t.dead || (!t.isPC && (t.hp || 0) <= 0)) return t;
     t.ongoing = Object.assign({}, t.ongoing, { [og.key]: Object.assign(JSON.parse(JSON.stringify(og)), { name: name || og.label, byId: src ? src.id : null, by: src ? src.name : '', turns: 0 }) });
-    this._log(t.name + ' — ' + og.label + ': ' + og.parts.map(p => p.avg + ' ' + p.type).join(' + ') + ' at the start of each of its turns' + (og.left ? ', for 1 minute' : ''));
+    this._log(t.name + ' — ' + og.label + ': ' + og.parts.map(p => p.avg + ' ' + p.type).join(' + ') + ' at the ' + (og.shot ? 'end of its next turn' : 'start of each of its turns') + (og.left && !og.shot ? ', for 1 minute' : ''));
     return t;
   },
   // Latched on (sktAttachOf): the target carries what it takes on the
@@ -758,6 +876,7 @@ registerPanel('combat',{
     this._takeSummonRequests();
     this._endConcOnIncap();
     this._endSummons();
+    this._endPolymorphs();
     this._endConcConditions();
     // A save card answered elsewhere (a player's phone, the condition taken
     // off by hand) goes.
@@ -1065,7 +1184,7 @@ registerPanel('combat',{
     // syncCombatToParty copies AC back the other way, so writing the beast's
     // value into the shared field would overwrite the druid's real AC the
     // moment anything synced.
-    const wsForAc = isPC && partyMatch?.wildshape?.ac ? partyMatch.wildshape : null;
+    const wsForAc = isPC && partyMatch?.wildshape?.ac ? { name: partyMatch.wildshape.name, ac: sktAcOf(partyMatch) } : null;
     const acField = mode !== 'show'
       ? '<span class="card-stat-hidden">?</span>'
       : wsForAc
@@ -1118,7 +1237,7 @@ registerPanel('combat',{
       // Beast HP visible on the chip itself so the DM doesn't have to hover
       // to see how close the form is to dropping. Format: "🐺 Bear 22/34".
       const wsHpMax = wildshape.hpMax || wildshape.hp || 1;
-      chips.push(`<span class="status-pill wildshape-pill" title="Wild Shape as ${esc(wildshape.name)} — damage routes to the beast HP pool. When the beast hits 0 HP the form auto-drops. Toggle in the Party tracker.">${ICO('i-paw')} ${esc(wildshape.name)} <strong>${wildshape.hp}/${wsHpMax}</strong></span>`);
+      chips.push(`<span class="status-pill wildshape-pill" title="${sktFormWord(wildshape)} as ${esc(wildshape.name)} — ${wildshape.tempModel ? 'their own hit points, with temporary ones on top' : 'damage routes to the beast HP pool. When the beast hits 0 HP the form auto-drops'}.${wildshape.poly ? ' ' + esc(wildshape.poly.byName) + '’s spell: it ends with their concentration.' : ' Toggle in the Party tracker.'}">${ICO('i-paw')} ${esc(wildshape.name)}${wildshape.tempModel ? '' : ` <strong>${wildshape.hp}/${wsHpMax}</strong>`}</span>`);
     }
     if (conc){
       chips.push(`<span class="status-pill conc-pill" data-act="clear-conc" data-idx="${i}" title="Concentrating on ${esc(conc)} — click to drop">${ICO('i-conc')} ${esc(conc)} ×</span>`);
@@ -3790,12 +3909,13 @@ registerPanel('combat',{
     });
     // …and what burns or eats at it until put out (ongoing: on fire, Burning,
     // covered in acid), as its own turn starts; a minute's worth runs out.
-    if (!atEnd) (state.combatants || []).forEach(x => {
+    (state.combatants || []).forEach(x => {
       if (!x || !x.ongoing || x.dead || (!x.isPC && (x.hp || 0) <= 0)) return;
       Object.keys(x.ongoing).forEach(k => {
         const d = x.ongoing[k];
+        if ((d.at === 'end') !== atEnd) return;   // (a Vitriolic Sphere's 5d4, at the end of its next turn)
         if (d.whose === 'target' ? x.id !== c.id : d.byId !== c.id) return;
-        if (d.left){ d.turns = (d.turns || 0) + 1; if (d.turns > d.left){ this._endOngoing(x, k, 'a minute is up'); return; } }
+        if (d.left){ d.turns = (d.turns || 0) + 1; if (d.turns > d.left){ this._endOngoing(x, k, d.shot ? 'done' : 'a minute is up'); return; } }
         if (!(d.parts || []).length) return;
         this._condSaves = (this._condSaves || []).filter(q => !(q.cid === x.id && q.dot && q.dot.ongoing === k));
         this._condSaves.push({ k: (typeof uid === 'function' ? uid() : String(Date.now()) + x.id + k), cid: x.id, cond: '__dot', dot: Object.assign({}, d, { ongoing: k }) });
@@ -4009,6 +4129,7 @@ registerPanel('combat',{
         // (a stirge's: "after it drains 10 hit points of blood from the target", it lets go)
         const og = p.dot.ongoing && now.ongoing && now.ongoing[p.dot.ongoing];
         if (og && og.attach && og.cap){ og.drained = (og.drained || 0) + rs.reduce((n, r) => n + (+r.total || 0), 0); if (og.drained >= og.cap) this._endOngoing(now, p.dot.ongoing, 'drained ' + og.drained + ' hit points'); }
+        if (og && og.shot) this._endOngoing(now, p.dot.ongoing, '');
         const line = `${p.dot.name}: ${said.join(' + ')} · ${now.hp} HP`;
         this._log(`${c.name} — ${line}`);
         const T = panelDefs.turnview;
@@ -4453,7 +4574,7 @@ registerPanel('combat',{
     const modOf = score => score == null ? null : Math.floor((score - 10) / 2);
     const row = (label, val) => `<div class="pc-quickref-row"><span>${esc(label)}</span><span>${esc(val)}</span></div>`;
     let html = `<div class="pc-quickref-name">${esc(combatant.name)}${p && p.cls ? ' <span style="color:var(--text-dim);font-weight:400">'+esc(p.cls)+(p.level?' '+p.level:'')+'</span>' : ''}</div>`;
-    html += row('AC', combatant.ac ?? p?.ac ?? '?');
+    html += row('AC', sktAcOf(combatant) ?? p?.ac ?? '?');
     html += row('HP', `${combatant.hp ?? '?'} / ${combatant.hpMax ?? p?.hpMax ?? '?'}`);
     html += row('Speed', (p && p.spd) ? p.spd + ' ft' : '—');
     if (ab || Object.keys(saves).length){

@@ -1061,10 +1061,12 @@ registerPanel('party',{
     const cls = String(c.cls || c.sheet?.class || '').toLowerCase();
     const isBarb  = /\bbarbarian\b/.test(cls);
     const isDruid = /\bdruid\b/.test(cls);
-    if (!isBarb && !isDruid) return '';
+    const wildshape = c.wildshape || null, poly = wildshape && wildshape.poly;
+    if (!isBarb && !isDruid && !poly) return '';
     const raging = !!c.rage;
-    const wildshape = c.wildshape || null;
     const parts = [];
+    // Changed by a Polymorph, whatever their class: ✕ ends the spell on them.
+    if (poly) parts.push(`<button class="form-pill ws-on" data-act="ws-end" data-idx="${i}" title="Polymorphed into a ${esc(wildshape.name)} by ${esc(poly.byName || '')} — ends with their concentration, or when the form’s hit points are gone. Click to end it.">${ICO('i-paw')} ${esc(wildshape.name)} <span class="form-pill-x">×</span></button>`);
     if (isBarb){
       // Rage damage bonus by level (5e RAW: +2 to lv8, +3 to lv15, +4 at 16+).
       const lvl = this._classLevel(c, 'barbarian');
@@ -1081,7 +1083,7 @@ registerPanel('party',{
         parts.push(`<button class="form-pill rage-off${rr && (+rr.current || 0) <= 0 ? ' is-spent' : ''}" data-act="rage-on" data-idx="${i}" title="Enter rage${rr ? ' (' + (+rr.current || 0) + ' of ' + rr.max + ' left)' : ''} — Advantage on STR · ${rageDmg} damage · Resist B/P/S · ${this._rulesOf(c) === '2024' ? 'Up to 10 minutes' : 'Lasts 1 minute'}">${ICO('i-burst')} Rage</button>`);
       }
     }
-    if (isDruid){
+    if (isDruid && !poly){
       if (wildshape){
         parts.push(`<button class="form-pill ws-on" data-act="ws-end" data-idx="${i}" title="Wild Shape active as ${esc(wildshape.name)} — Druid stats hidden, beast HP routes damage first. Click to revert.">${ICO('i-paw')} ${esc(wildshape.name)} <span class="form-pill-x">×</span></button>`);
         parts.push(`<button class="form-pill ws-edit" data-act="ws-edit" data-idx="${i}" title="Edit the beast's HP, AC, speed, attacks">${ICO('i-pencil')}</button>`);
@@ -1157,7 +1159,7 @@ registerPanel('party',{
         <span class="ws-icon">${ICO('i-paw')}</span>
         <span class="ws-name">${esc(ws.name)}${ws.cr!=null?` <span class="ws-cr">CR ${esc(String(ws.cr))}</span>`:''}</span>
         <span class="ws-stats">
-          ${tempModel ? `<span title="2024 Wild Shape: you keep your own hit points, with the temporary ones it gave you on top (shown with your HP above)">♥ your own HP + temp</span>` : `<span title="Beast HP — damage from the strip drains here first">♥ ${ws.hp}/${ws.hpMax||ws.hp}</span>`}
+          ${tempModel ? `<span title="2024 ${sktFormWord(ws)}: you keep your own hit points, with the temporary ones it gave you on top (shown with your HP above)">♥ your own HP + temp</span>` : `<span title="Beast HP — damage from the strip drains here first">♥ ${ws.hp}/${ws.hpMax||ws.hp}</span>`}
           ${ws.ac!=null ? `<span title="Beast AC">⛨ ${ws.ac}</span>` : ''}
           ${speed ? `<span title="Beast speed">⇒ ${esc(speed)}</span>` : ''}
         </span>
@@ -1443,7 +1445,11 @@ registerPanel('party',{
   // beast was at 0 (rare on a manual ✕ click but handled cleanly).
   _endWildShape(i){
     const c = state.party[i]; if (!c || !c.wildshape) return;
-    state.party[i] = {...c, wildshape: null};
+    if (c.wildshape.poly && panelDefs.combat){
+      const by = c.wildshape.poly.by, w = state.party.find(p => p.id === by) || state.combatants.find(x => x.id === by);
+      panelDefs.combat._polyOff(c.id);
+      if (w && w.concentration === 'Polymorph' && !state.party.some(p => p.wildshape && p.wildshape.poly && p.wildshape.poly.by === by) && !state.combatants.some(x => x.poly && x.poly.by === by)) w.concentration = null;
+    } else state.party[i] = {...c, wildshape: null};
     save();
     this._render();
     panelDefs.combat?._render?.();
@@ -3406,8 +3412,11 @@ registerPanel('party',{
             }
           });
         }
+        // Concentrating on Polymorph (cast between fights, say): who, into what.
+        if (c.concentration === 'Polymorph' && panelDefs.combat && typeof panelDefs.combat.openPolymorph === 'function') items.push({
+          label: '🐾 Polymorph: who, into what…', onClick: () => { const r = resolve(); if (r) panelDefs.combat.openPolymorph({ by: r.c.id }); } });
         // Wild Shape (druid)
-        if (isDruid){
+        if (isDruid && !(c.wildshape && c.wildshape.poly)){
           items.push({
             label: c.wildshape ? '🐺 Revert wild shape' : '🐺 Wild shape…',
             onClick: () => {
