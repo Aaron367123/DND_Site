@@ -12595,7 +12595,7 @@
         P._grantLevel(); await sleep(150);
         const me = state.party[idx];
         ok('party: the level is offered from the party’s level up', !!asked && asked[0].options.some(o => o.value === '5') && asked[0].value === '5', JSON.stringify(asked && asked[0]));
-        ok('party: giving it marks who has it waiting, and levels nobody', me.levelTo === 5 && me.level === 4 && state.party.filter(c => !c.build).every(c => !c.levelTo));
+        ok('party: giving it marks who has it waiting, and levels nobody', me.levelTo === 5 && me.level === 4 && state.party.filter(c => !c.build && !c.cls).every(c => !c.levelTo));
         P._render(); await sleep(60);
         ok('party: the card says the level is ready', [...document.querySelectorAll('.char-lvlready')].some(e => /Level 5 ready/.test(e.textContent)));
         // On the sheet: the notice, with the button.
@@ -38677,6 +38677,112 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('double taps: round 863 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { Date.now = now0; window.sktD = d0; try { csClose(); } catch(e){} if (own0 == null) localStorage.removeItem(CS_OWN_DICE); else localStorage.setItem(CS_OWN_DICE, own0); state.party = JSON.parse(p0); save(); try { panelDefs.party._body && panelDefs.party._render(); } catch(e){} }
     }
+    // -- Round 864: what's on a character for now stays when their sheet is worked out again (a buff, a drained maximum, an AC typed on the tracker), and a level adds what Tough gives. --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), r0 = state.combatRound, a0 = state.activeCombatantId;
+      try {
+        const R = await sktRulesLoad('2024');
+        const b = { v: 1, edition: '2024', name: 'R864', species: 'Human', subspecies: '', cls: 'Fighter', subclass: '', level: 6, background: 'Criminal', abilities: { method: 'manual', base: { str: 15, dex: 14, con: 14, int: 10, wis: 10, cha: 8 }, assign: {} },
+          speciesAsi: {}, bgAsi: {}, skills: [], speciesSkills: [], bgSkills: [], expertise: [], languages: [], tools: [], asi: {}, originFeat: '', extraFeats: [], featChoices: {}, featureChoices: {}, optional: {}, masteries: [], speciesChoice: {}, cantrips: [], spells: [], spellbook: [], hp: { method: 'average', rolls: {} }, equipment: { cls: 'A', bg: 'A', picks: {} }, multi: [], items: [] };
+        const rec = sktComputeCharacter(b, R), ac = rec.ac, mx = rec.hpMax;
+        state.party = [Object.assign({}, rec, { id: 'r864', build: b })]; state.combatants = [{ id: 'r864', name: 'R864', isPC: true, hp: mx, hpMax: mx, ac, initiative: 10 }, { id: 'r864f', name: 'R864 Foe', hp: 9, hpMax: 9, ac: 12, initiative: 5 }];
+        state.combatRound = 1; state.activeCombatantId = 'r864'; save();
+        const P = () => state.party[0], K = () => state.combatants.find(x => x.id === 'r864'), C = panelDefs.combat, again = () => { state.party[0] = Object.assign({}, P(), sktComputeCharacter(P().build, R, P()), { id: 'r864' }); syncPartyToCombat(0); save(); };
+        const show = () => JSON.stringify([P().ac, P().hp, P().hpMax, K() && K().ac, K() && K().hpMax]);
+        const buff = bf => { state.combatants[0] = Object.assign({}, K(), { buffs: [bf] }); C._applyBuffDelta(0, bf, 1); save(); };
+        buff({ label: 'Ward', ac: 3, hp: 5, rounds: 1 }); again();
+        ok('a buff stays on when the sheet is worked out again', P().ac === ac + 3 && P().hpMax === mx + 5 && K().ac === ac + 3, show());
+        ok('…and the sheet says where the AC is from', /Ward \+3 = /.test((P().sheet || {}).acDetail || ''), (P().sheet || {}).acDetail);
+        C._startRound(2); save();
+        ok('…and it comes off once when it ends', P().ac === ac && P().hpMax === mx && P().hp === mx && K().ac === ac, show());
+        again(); ok('…for good', P().ac === ac && P().hpMax === mx, show());
+        // The fight ends, or they leave it, with the buff still on.
+        buff({ label: 'Ward', ac: 2, hp: 4, rounds: null }); C._removeCombatantAt(0); save();
+        ok('leaving the fight takes the buff off with its chip', P().ac === ac && P().hpMax === mx, show());
+        state.combatants.unshift({ id: 'r864', name: 'R864', isPC: true, hp: mx, hpMax: mx, ac, initiative: 10 }); state.activeCombatantId = 'r864'; save();
+        // A drained maximum.
+        state.party[0] = Object.assign({}, P(), { hpMax: mx - 10, hp: mx - 15, hpMaxNormal: mx, hpMaxNote: 'wraith' }); syncPartyToCombat(0); again();
+        ok('a drained maximum stays drained', P().hpMax === mx - 10 && P().hp === mx - 15 && P().hpMaxNormal === mx, show());
+        { const p = Object.assign({}, P(), { hpMax: mx, hp: mx }); delete p.hpMaxNormal; delete p.hpMaxNote; state.party[0] = p; syncPartyToCombat(0); }
+        // An AC typed on the tracker's card.
+        openPanel('combat'); await sleep(300); C._render(); await sleep(100);
+        const box = document.querySelector('input[data-cf="ac"][data-ci="0"]');
+        if (box){ box.value = ac - 3; box.dispatchEvent(new Event('change', { bubbles: true })); await sleep(80); }
+        again(); ok('an AC typed on the tracker stays', !!box && P().ac === ac - 3 && K().ac === ac - 3 && P().build.overrides.ac === -3, show() + !!box);
+        // Shield's +5 on the tracker is the spell's, not the sheet's.
+        state.combatants[0] = Object.assign({}, K(), { ac: ac - 3 + 5, shieldAc: 5 }); syncCombatToParty('r864');
+        ok('Shield’s +5 on the tracker isn’t written on the sheet', P().ac === ac - 3, show());
+        syncPartyToCombat(0); ok('…and stays on the tracker until it ends', K().ac === ac + 2, show());
+        state.combatants = []; save();
+        // Levels: a maximum entered by hand, with Tough.
+        const lv = async bb => { state.party[0] = Object.assign({}, sktComputeCharacter(bb, R), { id: 'r864', build: bb, hpMax: 60, hp: 60 }); save();
+          await openCharBuilder({ idx: 0, levelup: true }); for (let k = 0; k < 100 && !(CB && CB.R && !CB.loading); k++) await sleep(100); };
+        const con = Math.floor((sktBuildAbilities(b, R).con - 10) / 2), hand = Object.assign(JSON.parse(JSON.stringify(b)), { hp: { method: 'manual', manual: 60, rolls: {} } });
+        await lv(hand); ok('a level adds the die and Constitution', CB.build.hp.manual === 60 + 6 + con, CB.build.hp.manual);
+        // Tough taken at this level: 2 for every level, this one too.
+        cbSet(x => { x.extraFeats = ['Tough']; }); ok('Tough taken now counts for every level', CB.build.hp.manual === 60 + 6 + con + 14, CB.build.hp.manual);
+        cbSet(x => { x.extraFeats = []; }); cbClose(); await sleep(60);
+        const tough = Object.assign(JSON.parse(JSON.stringify(hand)), { extraFeats: ['Tough'] });
+        await lv(tough); ok('Tough held already adds its 2', CB.build.hp.manual === 60 + 6 + con + 2, CB.build.hp.manual);
+        CB.step = 'levels'; cbRender(); await sleep(100);
+        const t = (document.querySelector('.cb-hpup') || {}).textContent || '';
+        ok('…and the page says so', t.includes('Average +' + (8 + con)) && /Tough and the like/.test(t), t);
+        document.querySelector('[data-cb-hpup="rolled"]').click(); await sleep(80);
+        ok('…on a roll too', CB.build.hp.manual === 60 + CB.hpUp.roll + con + 2, JSON.stringify([CB.hpUp, CB.build.hp.manual]));
+        const m = document.querySelector('[data-cb-hpmanual]'); m.value = 71; m.dispatchEvent(new Event('change', { bubbles: true })); await sleep(80); cbSet(() => {});
+        ok('a maximum typed over it is kept', CB.build.hp.manual === 71, CB.build.hp.manual);
+        cbClose(); await sleep(60);
+      } catch(e){ ok('round 864 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { try { if (CB) cbClose(); } catch(e){} state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.combatRound = r0; state.activeCombatantId = a0; save(); await sleep(100); }
+    }
+    // -- Round 865: a wizard brought in from a PDF keeps the whole spellbook and the right lineage when rebuilt, and is told when the party's level is ready. --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), modal0 = window.showModal;
+      try {
+        const R = await sktRulesLoad('2024');
+        const book = ['Mage Armor', 'Magic Missile', 'Sleep', 'Detect Magic [R]', 'Thunderwave', 'Chromatic Orb', 'Burning Hands', 'Shield', 'Blur', 'Web', 'Scorching Ray', 'Shatter', 'Fireball', 'Fly', 'Lightning Bolt', 'Slow'];
+        const mk = o => Object.assign({ id: 'r865', name: 'R865 Wizard', cls: 'wizard', subclass: 'Evoker', level: 6, race: 'Tiefling', rules: '2024', background: 'Criminal', hp: 38, hpMax: 38, ac: 11, abilities: { str: 8, dex: 13, con: 14, int: 16, wis: 14, cha: 11 },
+          sheet: { classLevels: [{ cls: 'wizard', level: 6 }], skillProf: {}, profBonus: 3, spells: ['Mage Hand', 'Fire Bolt', 'Acid Splash', 'Blade Ward', 'Thaumaturgy'].concat(book.slice(0, 8), 'Hellish Rebuke', book.slice(8, 12), 'Darkness', book.slice(12)) } }, o);
+        const open = async o => { state.party = [mk(o)]; save(); await openCharBuilder({ idx: 0 }); for (let k = 0; k < 100 && !(CB && CB.R && !CB.loading); k++) await sleep(100); return CB.build; };
+        const eq = (a, z) => a.length === z.length && z.every(n => a.includes(n.replace(' [R]', '')));
+        let b = await open({});
+        ok('the lineage is the one whose spells are on the sheet', b.speciesChoice.lineage === 'Infernal', JSON.stringify(b.speciesChoice));
+        ok('the spellbook is every wizard spell the PDF lists', eq(b.spellbook, book), b.spellbook.join());
+        const lv = n => (sktRulesSpell(R, n) || {}).level;
+        ok('ten are prepared, from every level, all in the book', b.spells.length === 10 && b.spells.every(n => b.spellbook.includes(n)) && [1, 2, 3].every(l => b.spells.some(n => lv(n) === l)), b.spells.join());
+        ok('…not one the species gives', !b.spells.includes('Darkness') && !b.spellbook.includes('Darkness'), b.spells.join());
+        ok('its four cantrips stay', eq(b.cantrips, ['Mage Hand', 'Fire Bolt', 'Acid Splash', 'Blade Ward']), b.cantrips.join());
+        const todo = cbTodo().filter(t => t.step === 'spells').map(t => t.what).join(' | ');
+        ok('the Savant’s spells are left to pick, and nothing else about spells', todo === 'the spells from Evoker', todo);
+        ok('…from leveled spells: a spellbook holds no cantrips', sktFeatSpells(b, R).filter(g => g.cls === 'wizard').every(g => g.choices.length === 3 && g.choices.every(c => c.options.length && c.options.every(n => lv(n) > 0))));
+        const rec = sktComputeCharacter(b, R);
+        ok('nothing on the sheet is lost', mk({}).sheet.spells.every(n => rec.sheet.spells.concat(rec.sheet.spellbook).includes(n.replace(' [R]', ''))), rec.sheet.spells.join());
+        cbClose(); await sleep(60);
+        // More than the book holds: a Savant's own.
+        { const s = mk({}).sheet; s.spells = s.spells.concat('Ice Storm', 'Gust of Wind', 'Haste'); b = await open({ sheet: s });
+          const all = b.spellbook.concat(((b.featChoices.Evoker || {}).spells) || []);
+          ok('an evocation past what the book holds is the Savant’s', b.spellbook.length === 16 && ((b.featChoices.Evoker || {}).spells || []).includes('Gust of Wind'), JSON.stringify([b.spellbook.length, b.featChoices.Evoker])); cbClose(); await sleep(60); }
+        { const s = mk({}).sheet; s.spells = ['Mage Hand', 'Shield', 'Sleep', 'Hellish Rebuke', 'Darkness', 'Fireball']; b = await open({ sheet: s });
+          ok('a species’ spell isn’t prepared even with room to spare', eq(b.spells, ['Shield', 'Sleep', 'Fireball']), b.spells.join()); cbClose(); await sleep(60); }
+        b = await open({ race: 'Chthonic Tiefling' }); ok('a lineage the race names wins', b.speciesChoice.lineage === 'Chthonic', b.speciesChoice.lineage); cbClose(); await sleep(60);
+        // The DM levels the party.
+        state.party = [mk({ level: 6 }), { id: 'r865n', name: 'R865 Mule', hp: 5, hpMax: 5, ac: 10, level: 1 }]; save();
+        let asked = null; window.showModal = (t, f) => { asked = f; return Promise.resolve({ lvl: '7' }); };
+        ok('“Level up the party…” is there for an imported character', panelDefs.party.menuItems().some(m => /Level up the party/.test(m.label)));
+        panelDefs.party._grantLevel(); await sleep(150);
+        ok('…and gives it the level', !!asked && state.party[0].levelTo === 7 && state.party[0].level === 6 && !state.party[1].levelTo, JSON.stringify(state.party.map(p => p.levelTo)));
+        await openCharSheet('r865', {}); await sleep(300);
+        const note = document.querySelector('#cs-root .cs-lvlready');
+        ok('its sheet says how to take it, with the button', !!note && /Level 7 is ready.*PDF/.test(note.textContent) && !!note.querySelector('[data-cs="convert"]'), note && note.textContent);
+        note.querySelector('[data-cs="convert"]').click(); for (let k = 0; k < 100 && !(CB && CB.R && !CB.loading); k++) await sleep(100);
+        { const c0 = window.showConfirm; window.showConfirm = () => Promise.resolve(true); cbSave(); await sleep(300); window.showConfirm = c0; }
+        ok('rebuilt, the level is still waiting', !!state.party[0].build && state.party[0].level === 6 && state.party[0].levelTo === 7, JSON.stringify([!!state.party[0].build, state.party[0].level, state.party[0].levelTo]));
+        try { if (CB) cbClose(); } catch(e){} await openCharSheet('r865', {}); await sleep(300);
+        ok('…and Level up is offered', !!document.querySelector('#cs-root .cs-lvlready [data-cs="levelup"]'));
+        csClose(); await sleep(60);
+      } catch(e){ ok('round 865 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.showModal = modal0; try { if (CB) cbClose(); } catch(e){} state.party = JSON.parse(p0); save(); await sleep(100); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
@@ -44513,6 +44619,19 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('player: played again, the turn and the bar are back', el.querySelectorAll('.pa-pip').length === 2 && !!document.querySelector('#pa-screen .pa-play-bar'), el.textContent.replace(/\s+/g, ' '));
       } catch(e){ ok('old fight: round 862 ran to completion', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.combatants = JSON.parse(cb0); state.activeCombatantId = act0; state.combatRound = rd0; state.sharedPanels = S0; paTab = tab0; if (seen0 == null) localStorage.removeItem(SKT_FIGHT_SEEN); else localStorage.setItem(SKT_FIGHT_SEEN, seen0); try { paRender(); paRenderTurn(); } catch(e){} await sleep(200); }
+    }
+    // -- Round 866 (player): the party's level is told to a character brought in from a PDF too. --
+    if (PLAYER){
+      const i0 = paMyIdx(), p0 = JSON.stringify(state.party), t0 = window.showToast, key = 'skt-lvl-told-' + state.party[i0].id, k0 = localStorage.getItem(key);
+      try {
+        const said = []; window.showToast = (m, o) => { said.push([m, o]); };
+        const p = Object.assign({}, state.party[i0], { level: 6, levelTo: 7 }), b = p.build; delete p.build; state.party[i0] = p; localStorage.removeItem(key);
+        paLevelReadyNote(); paLevelReadyNote();
+        ok('an imported character’s player is told once, and where to look', said.length === 1 && /Level 7 is ready.*top of your sheet/.test(said[0][0]) && !said[0][1].action, JSON.stringify(said));
+        said.length = 0; localStorage.removeItem(key); state.party[i0] = Object.assign({}, p, { build: b || { level: 6 } }); paLevelReadyNote();
+        ok('a built one gets the Level up button', said.length === 1 && said[0][0] === 'Level 7 is ready' && said[0][1].action.label === 'Level up', JSON.stringify(said));
+      } catch(e){ ok('round 866 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.showToast = t0; state.party = JSON.parse(p0); if (k0 == null) localStorage.removeItem(key); else localStorage.setItem(key, k0); }
     }
   }
 

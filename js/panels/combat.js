@@ -99,6 +99,12 @@ registerPanel('combat',{
       // Mirror to the party slot BEFORE saving so localStorage (and the
       // resulting Firebase push) captures both halves in one consistent
       // write — see the matching comment in party.js.
+      // (an AC typed here is the build's custom bonus, as on the party card:
+      // on the sheet alone, the next switch turned undid it)
+      if (f === 'ac' && state.combatants[i]?.isPC){
+        const pi = _findPartyMemberForCombatant(state.combatants[i]);
+        if (pi >= 0) state.party[pi] = sktTypedStat(state.party[pi], state.party[pi], 'ac', val - (+state.combatants[i].shieldAc || 0));
+      }
       if((f==='hp'||f==='ac')&&state.combatants[i]?.isPC) syncCombatToParty(state.combatants[i].id);
       save();
       this._render();
@@ -2170,6 +2176,12 @@ registerPanel('combat',{
   // (or when they're taken out of it) is still poisoned on their sheet. They
   // were dropped with the combat slot.
   _returnConditions(c){
+    // Their buffs end with the fight: the AC and hit points come off with the
+    // chip that said so (they stayed on the sheet, with nothing to take them off).
+    if (c && c.isPC && (c.buffs || []).length){
+      const i = state.combatants.indexOf(c), list = c.buffs;
+      if (i >= 0){ state.combatants[i] = c = {...c, buffs: []}; let hit = false; list.forEach(bf => { if (this._applyBuffDelta(i, bf, -1)) hit = true; }); c = state.combatants[i]; if (hit) panelDefs.party?._render?.(); }
+    }
     if (!c || !c.isPC || !(c.conditions || []).length) return;
     const p = state.party.find(x => x.id === c.id); if (!p) return;
     p.conditions = [...new Set([...(p.conditions || []), ...c.conditions])];

@@ -369,6 +369,7 @@ function csHead(pc){
     // On a phone Level up is in the ⋯ menu, so the level being ready says so
     // where the player is looking, with the button.
     + (ready && !ro && pc.build && typeof openCharBuilder === 'function' ? '<div class="cs-lvlready" role="status"><span>Level ' + (lvl + 1) + ' is ready' + (granted ? '' : ' — enough experience') + '</span><button class="btn primary small" data-cs="levelup">⬆ Level up</button></div>' : '')
+    + (ready && !ro && !pc.build && !pc.foe && typeof openCharBuilder === 'function' ? '<div class="cs-lvlready" role="status"><span>Level ' + (lvl + 1) + ' is ready. This sheet came from a PDF: rebuild it once in the builder, check it, then level up here — or bring in a new PDF.</span><button class="btn primary small" data-cs="convert">Rebuild</button></div>' : '')
     + (!ready ? csTodoNote(pc, ro) : '');
 }
 // Choices the builder says are still open (a mastery not picked, species

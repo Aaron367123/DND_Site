@@ -4096,6 +4096,22 @@ function sktFightStale(now){
   }
   return sig && now - rec.at >= SKT_FIGHT_STALE ? rec.at : 0;
 }
+// What the tracker's buffs add to a character now: their AC and hit points
+// are on the sheet's numbers while they last (combat.js _applyBuffDelta).
+function sktBuffSum(id){
+  const c = id && typeof state !== 'undefined' && state ? (state.combatants || []).find(x => x && x.isPC && x.id === id) : null;
+  const b = c && Array.isArray(c.buffs) ? c.buffs.filter(Boolean) : [];
+  return { ac: b.reduce((t, x) => t + (+x.ac || 0), 0), hp: b.reduce((t, x) => t + (+x.hp || 0), 0), names: b.filter(x => +x.ac).map(x => (x.label || 'buff') + ' ' + (+x.ac > 0 ? '+' : '') + +x.ac) };
+}
+// A built character's AC, initiative or speed typed in: the build's custom
+// bonus, or the next working-out undoes it. `was` is the character before.
+function sktTypedStat(p, was, f, v){
+  if (!p || !was || !was.build) return p;
+  const key = f === 'spd' ? 'speed' : f, ov = Object.assign({}, was.build.overrides);
+  const base = (+was[f] || 0) - (+ov[key] || 0), delta = v - base;
+  if (delta) ov[key] = delta; else delete ov[key];
+  return Object.assign({}, p, { build: Object.assign({}, p.build, { overrides: ov }) });
+}
 function sktFightDay(at){ return new Date(at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); }
 // What a spell's failed save inflicts (Hold Person's paralysis), for the
 // spell's duration when its text says "for the duration", held by the

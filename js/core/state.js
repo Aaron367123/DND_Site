@@ -266,7 +266,7 @@ function migratePartyHpManual(){
   (state.party || []).forEach(p => {
     const hp = p && p.build && p.build.hp;
     if (!hp || hp.method !== 'manual' || typeof p.hpMaxNormal === 'number') return;
-    const max = +p.hpMax;
+    const max = +p.hpMax - (typeof sktBuffSum === 'function' ? sktBuffSum(p.id).hp : 0);   // (not a buff's, which ends)
     if (max > 0 && max !== +hp.manual) p.build.hp = Object.assign({}, hp, { manual: max });
   });
 }

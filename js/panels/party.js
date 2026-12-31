@@ -139,7 +139,7 @@ registerPanel('party',{
     if (state.party.some(c => c.build && c.build.advancement === 'xp')) items.push({ label:'Award XP…', icon:'i-star', run: () => this._awardXp() });
     // Milestone levelling: the DM says the party has levelled; each player
     // gets the Level up button on their own sheet.
-    if (state.party.some(c => c.build && !c.foe && (c.level || 1) < 20)) items.push({ label:'Level up the party…', icon:'i-up', run: () => this._grantLevel() });
+    if (state.party.some(c => (c.build || c.cls) && !c.foe && (c.level || 1) < 20)) items.push({ label:'Level up the party…', icon:'i-up', run: () => this._grantLevel() });
     // Heroes of Faerûn's Circle Magic, for the table that uses it: offered
     // once someone in the party could lead a Circle spell.
     const circleOn = typeof sktCircleMagicOn === 'function' && sktCircleMagicOn();
@@ -189,7 +189,8 @@ registerPanel('party',{
   // each character gets levelTo, their sheet says the level is ready with a
   // Level up button, and the player makes the level's choices themselves.
   _grantLevel(){
-    const who = state.party.filter(c => c.build && !c.foe && (c.level || 1) < 20);
+    // (one brought in from a PDF too: its sheet says how. It was left out without a word)
+    const who = state.party.filter(c => (c.build || c.cls) && !c.foe && (c.level || 1) < 20);
     if (!who.length) return;
     const top = Math.max(...who.map(c => c.level || 1)), low = Math.min(...who.map(c => c.level || 1));
     const opts = []; for (let n = low + 1; n <= Math.min(20, top + 1); n++) opts.push({ value: String(n), label: 'Level ' + n });
@@ -3079,12 +3080,7 @@ registerPanel('party',{
         // build: a number typed here that only reached the sheet was undone by
         // the next recompute (16 typed as 19 came back as 16). It's the
         // build's custom bonus now, as the sheet's Customize keeps one.
-        if (['ac', 'init', 'spd'].includes(f) && was && was.build){
-          const key = f === 'spd' ? 'speed' : f, ov = {...(was.build.overrides || {})};
-          const base = (+was[f] || 0) - (+ov[key] || 0), delta = v - base;
-          if (delta) ov[key] = delta; else delete ov[key];
-          state.party[i] = {...state.party[i], build: {...state.party[i].build, overrides: ov}};
-        }
+        if (['ac', 'init', 'spd'].includes(f)) state.party[i] = sktTypedStat(state.party[i], was, f, v);
         // Typing a max at or above the normal one (a level-up mid-drain, or a
         // fix) means the maximum IS that now — the reduction is over.
         if (f === 'hpMax' && typeof state.party[i].hpMaxNormal === 'number' && v >= state.party[i].hpMaxNormal){
@@ -3094,7 +3090,7 @@ registerPanel('party',{
         // that only reached the sheet was undone by the next recompute. It's
         // the maximum entered by hand now (levelling up adds to it).
         if (f === 'hpMax' && v > 0 && state.party[i].build && typeof state.party[i].hpMaxNormal !== 'number'){
-          const b2 = {...state.party[i].build, hp: {...(state.party[i].build.hp || { rolls: {} }), method: 'manual', manual: v}};
+          const b2 = {...state.party[i].build, hp: {...(state.party[i].build.hp || { rolls: {} }), method: 'manual', manual: Math.max(1, v - sktBuffSum(state.party[i].id).hp)}};
           state.party[i] = {...state.party[i], build: b2};
         }
         // Mirror to the combat slot BEFORE saving so localStorage (and the

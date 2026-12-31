@@ -1894,7 +1894,9 @@ function sktOptionalSpellGrants(build, R){
 // Magical Secrets. Its fixed spells are always prepared instead. Picks are
 // kept in featChoices under the subclass's name.
 function sktSubclassSpellGrants(build, R){
-  const onlyChoose = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object' && x.choose)
+  // (a Savant's spells go in the spellbook, which holds no cantrips)
+  const noCantrip = x => typeof x.choose === 'string' && /class=wizard/i.test(x.choose) && /level=0;/.test(x.choose) ? Object.assign({}, x, { choose: x.choose.replace('level=0;', 'level=') }) : x;
+  const onlyChoose = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object' && x.choose).map(noCantrip)
     : (v && typeof v === 'object') ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, onlyChoose(x)])) : v;
   return sktClassLevels(build, R).map(p => {
     const view = sktClassView(build, R, p), cls = sktRulesClass(R, view.cls), sub = sktRulesSubclass(cls, view.subclass);
@@ -2336,7 +2338,7 @@ function sktStatesSyncAll(opts){
       const rec = sktComputeCharacter(JSON.parse(JSON.stringify(p.build)), R, p);
       Object.assign(p, rec, { id: p.id, portrait: p.portrait });
       const ci = typeof _findCombatantForPartyMember === 'function' ? _findCombatantForPartyMember(p) : -1;
-      if (ci >= 0 && state.combatants[ci]) state.combatants[ci].ac = p.ac;
+      if (ci >= 0 && state.combatants[ci]) state.combatants[ci] = Object.assign({}, state.combatants[ci], { ac: (+p.ac || 0) + (+state.combatants[ci].shieldAc || 0) });
     });
   } finally { _sktStatesBusy = false; }
 }
@@ -3430,6 +3432,14 @@ function sktComputeCharacter(build, R, prior){
   ['walk', 'fly', 'swim', 'climb', 'burrow'].forEach(k => { const v = setNum((ov.speedSet || {})[k]); if (v != null){ if (v > 0) speeds[k] = v; else if (k !== 'walk') delete speeds[k]; } });
   speed = speeds.walk;
   const speedShow = speeds[ov.speedShow] ? ov.speedShow : 'walk';
+  // What's on the character for now stays through a working-out: the
+  // tracker's buffs (a +3 to AC was dropped by any switch on the sheet, then
+  // taken off again as it ended: 17, 20, 17, 14) and a drained maximum (45 of
+  // 55 went back to 55, with the 10 hit points).
+  const buff = typeof sktBuffSum === 'function' ? sktBuffSum(prior.id) : { ac: 0, hp: 0, names: [] };
+  ac += buff.ac; hpMax += buff.hp;
+  const drained = typeof prior.hpMaxNormal === 'number', hpNormal = hpMax;
+  if (drained) hpMax = Math.max(1, hpMax - Math.max(0, prior.hpMaxNormal - (+prior.hpMax || 0)));
   const hpWas = typeof prior.hp === 'number' && typeof prior.hpMax === 'number' ? prior.hp + (hpMax - prior.hpMax) : hpMax;
 
   return {
@@ -3437,7 +3447,7 @@ function sktComputeCharacter(build, R, prior){
     cls: cls ? cls.key : '', subclass: subName, level: L,
     race: speciesLabel, background: build.background || '',
     icon: build.icon || prior.icon || _SKT_CLASS_ICON[cls && cls.key] || '⚔',
-    hp: Math.max(0, Math.min(hpMax, hpWas)), hpMax, ac, init, spd: speed, pp: passive, speeds, speedShow,
+    hp: Math.max(0, Math.min(hpMax, hpWas)), hpMax, ...(drained ? { hpMaxNormal: hpNormal } : {}), ac, init, spd: speed, pp: passive, speeds, speedShow,
     // Starting gold from the kit (a class's gold option, a background's
     // pouch). Kept once the character exists — what they have spent since
     // is theirs, not the kit's.
@@ -3486,7 +3496,7 @@ function sktComputeCharacter(build, R, prior){
       equipment: gear.list.concat((build.items || []).map(m => m.name + ((m.qty || 1) > 1 ? ' ×' + m.qty : '') + (m.reqAttune ? (m.attuned ? ' (attuned)' : ' (not attuned)') : ''))),
       stealthDis: !!(armor && armor.stealth),
       acSource: best ? best.label + (shield ? ' + ' + (shield._name || 'Shield') : '') : '',
-      acDetail: acSet != null ? 'Set on the sheet: ' + ac : acParts.join(' + ') + (add('ac') ? ' + custom ' + add('ac') : '') + ' = ' + ac,
+      acDetail: (acSet != null ? 'Set on the sheet: ' + (ac - buff.ac) : acParts.join(' + ') + (add('ac') ? ' + custom ' + add('ac') : '')) + buff.names.map(n => ' + ' + n).join('') + (acSet != null && !buff.names.length ? '' : ' = ' + ac),
       hpDetail: hpSet != null && hpSet > 0 ? 'Set on the sheet: ' + hpMax : hpDetail + (add('hpMax') ? ' ' + (add('hpMax') > 0 ? '+' : '') + add('hpMax') + ' custom' : ''),
       senses: [ctx.senses.darkvision ? 'Darkvision ' + ctx.senses.darkvision + ' ft.' : '',
                ctx.senses.blindsight ? 'Blindsight ' + ctx.senses.blindsight + ' ft.' : '',

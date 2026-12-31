@@ -82,6 +82,23 @@ function cbImportEdition(pc){
   if (/PHB-2014|\bPHB\s*\d/.test(f)) return '2014';
   return (state.settings && state.settings.builderEdition) || '2024';
 }
+// Some of a list of spells, taken a level at a time from the highest, so that
+// the first few aren't all 1st level.
+function cbSpreadSpells(R, list, n){
+  const by = {}; list.forEach(x => { const l = (sktRulesSpell(R, x) || {}).level || 0; (by[l] = by[l] || []).push(x); });
+  const lvls = Object.keys(by).map(Number).sort((a, b) => b - a), got = new Set();
+  for (let i = 0; got.size < n && i < list.length; i++) lvls.forEach(l => { if (got.size < n && by[l][i]) got.add(by[l][i]); });
+  return list.filter(x => got.has(x));
+}
+function cbImportLineage(R, sp, pc, level){
+  const blocks = sp && R.edition === '2024' && Array.isArray(sp.additionalSpells) ? sp.additionalSpells.filter(x => x && x.name) : [];
+  if (blocks.length < 2) return '';
+  const race = String(pc.race || '').toLowerCase(), named = blocks.find(x => race.includes(String(x.name).toLowerCase()));
+  if (named) return named.name;
+  const have = new Set(((pc.sheet || {}).spells || []).map(n => (sktRulesSpell(R, n) || {}).name).filter(Boolean));
+  const hits = blocks.map(x => ({ n: x.name, k: _sktGrantItems(x).filter(it => it.fixed && (it.minLevel || 0) <= level && have.has((sktRulesSpell(R, it.fixed) || {}).name)).length })).sort((a, b) => b.k - a.k);
+  return hits[0].k > hits[1].k ? hits[0].n : '';
+}
 function cbFromImported(pc){
   const R = CB.R, b = CB.build, sh = pc.sheet || {}, notes = [];
   const lc = s => String(s || '').trim().toLowerCase();
@@ -206,6 +223,10 @@ function cbFromImported(pc){
     const ms = Object.keys(sktImportedMasteries(pc)).filter(n => R.items[n] && R.items[n].mastery);
     const mc = cbMasteryCount(); if (mc && ms.length) b.masteries = ms.slice(0, mc);
   }
+  // A 2024 lineage (a tiefling's legacy, an elf's): the one the race names, or
+  // the one whose spells are on the sheet. The quick build took the first:
+  // Jerry, with Hellish Rebuke and Darkness, came back Abyssal, without them.
+  { const lin = cbImportLineage(R, sp, pc, b.level + (b.multi || []).reduce((n, m) => n + (m.level || 0), 0)); if (lin) b.speciesChoice = Object.assign({}, b.speciesChoice, { lineage: lin }); }
   // Spells: the class's own; cantrips apart.
   const always = new Set(sktBuildAlwaysPrepared(b, R).map(lc));
   [...new Set(sh.spells || [])].forEach(n => {
@@ -213,6 +234,15 @@ function cbFromImported(pc){
     if (!sktSpellOnList(s, cls.name, b)) return;
     if (s.level === 0) b.cantrips.push(s.name); else b.spells.push(s.name);
   });
+  // Those the species gives (a tiefling's Darkness, a wizard spell too) last:
+  // they're the class's as well only where it has room, and never prepared.
+  const spSp = new Set((sktSpeciesSpellGrant(R, b) || {}).spells || []), last = l => l.filter(n => !spSp.has(n)).concat(l.filter(n => spSp.has(n)));
+  b.cantrips = last(b.cantrips); b.spells = last(b.spells);
+  // A wizard's list is the spellbook: every spell on it stays, up to what the
+  // book holds. What's prepared is chosen from it further down.
+  { const sc = sktBuildSpellcasting(b, R, sktBuildAbilities(b, R)), s0 = sc && ((sc.classes ? sc.classes[0].sc : sc) || {});
+    if (s0 && s0.spellbook) b.spellbook = b.spells.slice(0, s0.spellbook); }
+  const own = b.spells.filter(n => !spSp.has(n)); b.spells = own;
   // Gear: what it carries, the weapons it attacks with, the armour its AC is made of.
   const items = (pc.inventory || []).map(x => { const m = Object.assign({}, x); delete m.pdf; return m; });
   const has = n => items.some(m => lc(m.name) === lc(n) || lc(m.base) === lc(n));
@@ -234,7 +264,9 @@ function cbFromImported(pc){
     sktFeatSpells(b, R).forEach(g => {
       if (!g.feat || g.feat === '@species') return;
       const ch = b.featChoices[g.feat] = Object.assign({}, b.featChoices[g.feat]); ch.spells = (ch.spells || []).slice();
-      g.choices.forEach(c => mine.filter(n => c.options.includes(n) && !ch.spells.includes(n)).slice(0, Math.max(0, c.count - c.picked.length)).forEach(n => ch.spells.push(n)));
+      // (a wizard's Savant spells are in the book besides its own: only what the book had no room for)
+      const pool = g.cls === 'wizard' ? mine.filter(n => own.includes(n) && !(b.spellbook || []).includes(n)) : mine;
+      g.choices.forEach(c => pool.filter(n => c.options.includes(n) && !ch.spells.includes(n)).slice(0, Math.max(0, c.count - c.picked.length)).forEach(n => ch.spells.push(n)));
       if (!ch.spells.length) delete ch.spells;
       // Not the class's own as well.
       b.cantrips = b.cantrips.filter(n => !(ch.spells || []).includes(n)); b.spells = b.spells.filter(n => !(ch.spells || []).includes(n));
@@ -304,13 +336,15 @@ function cbFromImported(pc){
   // choice still open with the first option — languages (Abyssal), cantrips
   // and spells to the count, tools (Bagpipes) — which made up things the PDF
   // never had. Those stay open instead, for the player to pick.
-  const pdf = { languages: (b.languages || []).slice(), cantrips: (b.cantrips || []).slice(), spells: (b.spells || []).slice(), toolPicks: JSON.parse(JSON.stringify(b.toolPicks || {})),
+  const pdf = { languages: (b.languages || []).slice(), cantrips: (b.cantrips || []).slice(), spells: (b.spells || []).slice(), toolPicks: JSON.parse(JSON.stringify(b.toolPicks || {})), spellbook: (b.spellbook || []).slice(),
+                savant: sktFeatSpells(b, R).filter(g => g.cls === 'wizard').map(g => [g.feat, ((b.featChoices[g.feat] || {}).spells || []).slice()]),
                 // A feat's skill and tool picks (Skilled), as read above.
                 featPicks: Object.fromEntries(Object.entries(b.featChoices || {}).filter(([, v]) => v && (v.skills || v.tools)).map(([k, v]) => [k, { skills: (v.skills || []).slice(), tools: (v.tools || []).slice() }])) };
   // The rest, as for a new character.
   b.abilities.method = 'manual';
   cbQuickBuild();
-  b.languages = pdf.languages; b.cantrips = pdf.cantrips; b.spells = pdf.spells; b.toolPicks = pdf.toolPicks;
+  b.languages = pdf.languages; b.cantrips = pdf.cantrips; b.spells = pdf.spells; b.toolPicks = pdf.toolPicks; b.spellbook = pdf.spellbook;
+  pdf.savant.forEach(([k, v]) => { b.featChoices[k] = Object.assign({}, b.featChoices[k], { spells: v }); });
   Object.entries(pdf.featPicks).forEach(([k, v]) => { b.featChoices[k] = Object.assign({}, b.featChoices[k], v); });
   // Not named in the PDF: left for the player to pick (the sheet lists it
   // among the choices to make), not the first in the list.
@@ -319,13 +353,13 @@ function cbFromImported(pc){
   // Too many spells for the slots it has now (or a spell list the PDF mixed): keep what fits.
   // The PDF doesn't mark which are prepared, so the first it lists are kept: say so.
   { const sc0 = sktBuildSpellcasting(b, R, sktBuildAbilities(b, R)), s00 = sc0 && ((sc0.classes ? sc0.classes[0].sc : sc0) || {}), w0 = s00 && (s00.prepared || s00.known);
-    if (w0 && b.spells.length > w0) notes.push('The PDF lists ' + b.spells.length + ' ' + (cls ? cls.name.toLowerCase() : '') + ' spells, more than the ' + w0 + ' this character prepares, and doesn’t mark which: the first ' + w0 + ' it lists are kept — check them on the Spells step');
+    if (w0 && b.spells.length > w0) notes.push('The PDF lists ' + b.spells.length + ' ' + (cls ? cls.name.toLowerCase() : '') + ' spells, more than the ' + w0 + ' this character prepares, and doesn’t mark which: ' + w0 + ' of them, from every level, are ' + (s00.spellbook ? 'prepared, and all are in the spellbook' : 'kept') + ' — check them on the Spells step');
     if (s00 && s00.cantrips != null && b.cantrips.length > s00.cantrips) notes.push('The PDF lists more cantrips than ' + s00.cantrips + ': the first are kept — check them on the Spells step'); }
   const sc = sktBuildSpellcasting(b, R, sktBuildAbilities(b, R));
   if (sc){ const s0 = (sc.classes ? sc.classes[0].sc : sc) || {};
     if (s0.cantrips != null && b.cantrips.length > s0.cantrips) b.cantrips = b.cantrips.slice(0, s0.cantrips);
-    const w = s0.prepared || s0.known; if (w && b.spells.length > w) b.spells = b.spells.slice(0, w);
-    if (s0.spellbook && (b.spellbook || []).length < b.spells.length) b.spellbook = [...new Set((b.spellbook || []).concat(b.spells))]; }
+    const w = s0.prepared || s0.known; if (s0.spellbook) b.spells = b.spells.filter(n => b.spellbook.includes(n));
+    if (w && b.spells.length > w) b.spells = cbSpreadSpells(R, b.spells, w); }
   // Base scores worked backwards: final − every increase the builder adds.
   b.abilities.method = 'manual';
   SKT_ABS.forEach(k => { b.abilities.base[k] = 10; });
@@ -389,7 +423,17 @@ function cbLevelHd(){
 }
 function cbHpUpGain(how, roll){
   const con = Math.floor(((sktBuildAbilities(CB.build, CB.R) || {}).con - 10) / 2) || 0, hd = cbLevelHd();
-  return Math.max(1, (how === 'rolled' ? Math.max(1, Math.min(hd, +roll || 1)) : Math.floor(hd / 2) + 1) + con);
+  return Math.max(1, (how === 'rolled' ? Math.max(1, Math.min(hd, +roll || 1)) : Math.floor(hd / 2) + 1) + con) + cbHpUpExtra(Math.max(1, Math.floor(hd / 2) + 1 + con));
+}
+// What else the level brings: Tough's 2, Dwarven Toughness's 1, a feat taken
+// now (Tough: 2 for every level) or a Constitution modifier gone up, which
+// counts for each level already had. The average between the two levels, less
+// the die's. Ulrick, with Tough, was given 9 for level 7, not 11.
+function cbHpUpExtra(die){
+  const prior = CB.idx != null && typeof state !== 'undefined' ? state.party[CB.idx] : null;
+  if (!prior || !prior.build || !CB.R) return 0;
+  const avg = x => +sktComputeCharacter(Object.assign({}, x, { hp: { method: 'average', rolls: {} }, overrides: {} }), CB.R).hpMax || 0;
+  try { return avg(CB.build) - avg(prior.build) - die; } catch(e){ return 0; }
 }
 function cbLevelUpHp(){
   const b = CB.build;
@@ -398,13 +442,15 @@ function cbLevelUpHp(){
   // the build's copy then lags (Zindle's said 39 against the sheet's 53, so
   // levelling up took him down to 46).
   const prior = CB.idx != null && typeof state !== 'undefined' ? state.party[CB.idx] : null;
-  const base = prior && +prior.hpMax > 0 ? +prior.hpMax : +b.hp.manual;
+  // (the maximum itself: not lowered by a drain, nor raised by a buff)
+  const max = prior ? (typeof prior.hpMaxNormal === 'number' ? prior.hpMaxNormal : +prior.hpMax) - sktBuffSum(prior.id).hp : 0;
+  const base = max > 0 ? max : +b.hp.manual;
   CB.hpUp = { base: Math.floor(base), how: 'average', roll: null };
   b.hp = Object.assign({}, b.hp, { manual: CB.hpUp.base + cbHpUpGain('average') });
 }
 // After a different choice (average or a roll, or the level going to another class).
 function cbApplyHpUp(b){
-  if (!CB.hpUp) return;
+  if (!CB.hpUp || CB.hpUp.typed || !b.hp || b.hp.method !== 'manual') return;
   b.hp = Object.assign({}, b.hp, { manual: CB.hpUp.base + cbHpUpGain(CB.hpUp.how, CB.hpUp.roll) });
 }
 // The 2024 rules beside the 2014 ones, for the new spells.
@@ -1804,7 +1850,7 @@ CB_RENDER.levels = () => {
         // Rolled at the table: the die is a box to type into; 🎲 rolls it here instead.
         + (u.how === 'rolled' ? '<label class="cb-hproll">The d' + hd + ' rolled <input type="number" min="1" max="' + hd + '" data-cb-hpupdie value="' + (u.roll || '') + '" aria-label="What the d' + hd + ' rolled">'
           + '<button class="btn small" data-cb-hpup="rolled" title="Roll it here">🎲</button></label><span class="cb-dim">Rolled real dice? Type what came up.</span>' : '')
-        + '<span class="cb-dim">' + u.base + ' → ' + b.hp.manual + ' (the die, plus your Constitution modifier)</span></div>';
+        + '<span class="cb-dim">' + u.base + ' → ' + b.hp.manual + '' + (cbHpUpExtra(Math.max(1, Math.floor(hd / 2) + 1 + (Math.floor(((sktBuildAbilities(b, R) || {}).con - 10) / 2) || 0))) ? ' (the die, your Constitution modifier, and what else adds hit points: Tough and the like)' : ' (the die, plus your Constitution modifier)') + '</span></div>';
     }
     if (hm === 'manual') html += '<label class="cb-f">Hit point maximum<input type="number" min="1" data-cb-hpmanual value="' + (b.hp.manual || CB.rec.hpMax) + '"></label>';
     if (hm === 'rolled'){
@@ -2464,7 +2510,7 @@ CB_RENDER.review = () => {
 };
 
 // ── Events ───────────────────────────────────────────────────────────────────
-function cbSet(fn){ fn(CB.build); CB.scrollTop = (document.querySelector('#cb-root .cb-main') || {}).scrollTop; cbRender(); }
+function cbSet(fn){ fn(CB.build); if (CB.hpUp) cbApplyHpUp(CB.build); CB.scrollTop = (document.querySelector('#cb-root .cb-main') || {}).scrollTop; cbRender(); }
 function cbToggle(list, v, max){
   const i = list.indexOf(v);
   if (i >= 0){ list.splice(i, 1); return; }
@@ -2607,7 +2653,7 @@ function cbOnClick(e){
     const spent = SKT_ABS.reduce((s, x) => s + SKT_POINT_BUY[x === k ? v : b.abilities.base[x]], 0);
     if (spent <= 27) b.abilities.base[k] = v;
   });
-  if (d.cbHpup) return cbSet(b => { CB.hpUp.how = d.cbHpup; if (d.cbHpup === 'rolled') CB.hpUp.roll = sktD(cbLevelHd()); cbApplyHpUp(b); });
+  if (d.cbHpup) return cbSet(b => { CB.hpUp.how = d.cbHpup; CB.hpUp.typed = false; if (d.cbHpup === 'rolled') CB.hpUp.roll = sktD(cbLevelHd()); cbApplyHpUp(b); });
   if (d.cbHp) return cbSet(b => { b.hp = b.hp || { rolls: {} }; if (d.cbHp === 'manual' && !b.hp.manual) b.hp.manual = CB.rec.hpMax; b.hp.method = d.cbHp; b.hp.rolls = b.hp.rolls || {}; });
   if (d.cbHpdice) return cbSet(b => {
     // "wizard@2" rolls a wizard's die; a plain level the first class's.
@@ -2646,8 +2692,8 @@ function cbOnChange(e){
   if ('cbWith2024' in d){ cbSet(b => { if (t.checked) b.with2024 = true; else delete b.with2024; }); if (t.checked) cbLoad2024(); return; }
   if ('cbLegacy' in d) return cbSet(b => { b.legacy = t.checked; });
   if (d.cbSrccat && d.cbSrccat !== 'core') return cbSet(b => { b.sources = Object.assign(sktSources(b), { [d.cbSrccat]: t.checked }); delete b.allBooks; delete b.legacy; });
-  if ('cbHpmanual' in d) return cbSet(b => { b.hp = Object.assign({}, b.hp, { manual: Math.max(1, parseInt(v, 10) || 1) }); });
-  if ('cbHpupdie' in d && CB.hpUp) return cbSet(b => { CB.hpUp.how = 'rolled'; CB.hpUp.roll = Math.max(1, Math.min(cbLevelHd(), parseInt(v, 10) || 1)); cbApplyHpUp(b); });
+  if ('cbHpmanual' in d) return cbSet(b => { if (CB.hpUp) CB.hpUp.typed = true; b.hp = Object.assign({}, b.hp, { manual: Math.max(1, parseInt(v, 10) || 1) }); });
+  if ('cbHpupdie' in d && CB.hpUp) return cbSet(b => { CB.hpUp.how = 'rolled'; CB.hpUp.typed = false; CB.hpUp.roll = Math.max(1, Math.min(cbLevelHd(), parseInt(v, 10) || 1)); cbApplyHpUp(b); });
   if (d.cbCbg && d.cbCbg !== 'name') return cbSet(b => { b.customBg = Object.assign({}, b.customBg, { [d.cbCbg]: d.cbCbg === 'languages' ? +v : v });
     if (d.cbCbg === 'languages') b.customBg.tools = (b.customBg.tools || []).slice(0, 2 - (+v || 0)); });
   if (d.cbCbgskill) return cbSet(b => { b.customBg = Object.assign({}, b.customBg); b.customBg.skills = (b.customBg.skills || []).slice(); cbToggle(b.customBg.skills, d.cbCbgskill, 2); });
