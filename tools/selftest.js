@@ -9714,14 +9714,14 @@
         r = mk('Paladin', 'Watchers', 7);
         ok('passive: Aura of the Sentinel — initiative + proficiency bonus', r.init === md(r, 'dex') + r.sheet.profBonus, r.init + ' pb ' + r.sheet.profBonus);
         r = mk('Cleric', 'War', 8); r = pick('Blessed Strikes', 'Divine Strike');
-        ok('choice: Divine Strike — 1d8 on the Extra damage list', xd(r, 'Divine Strike').dice === '1d8 radiant', JSON.stringify(r.sheet.extraDamage));
+        ok('choice: Divine Strike — 1d8 on the Extra damage list', xd(r, 'Divine Strike').dice === '1d8' && JSON.stringify(xd(r, 'Divine Strike').types) === JSON.stringify(['necrotic', 'radiant']), JSON.stringify(r.sheet.extraDamage));
         r = mk('Cleric', 'War', 14); r = pick('Blessed Strikes', 'Divine Strike');
-        ok('choice: Divine Strike — 2d8 from 14th level', xd(r, 'Divine Strike').dice === '2d8 radiant');
+        ok('choice: Divine Strike — 2d8 from 14th level', xd(r, 'Divine Strike').dice === '2d8');
         r = pick('Blessed Strikes', 'Potent Spellcasting');
         const sf = (r.sheet.attacks || []).find(a => a.name === 'Sacred Flame');
         ok('choice: Potent Spellcasting — WIS on cantrip damage, and no Divine Strike', !!sf && sf.damage.startsWith('3d8' + sktSigned(md(r, 'wis'))) && !xd(r, 'Divine Strike').dice, sf && sf.damage);
         r = mk('Druid', 'Moon', 7); r = pick('Elemental Fury', 'Primal Strike');
-        ok('choice: Primal Strike — 1d8 on the Extra damage list', xd(r, 'Primal Strike').dice === '1d8 fire', JSON.stringify(r.sheet.extraDamage));
+        ok('choice: Primal Strike — 1d8 on the Extra damage list', xd(r, 'Primal Strike').dice === '1d8' && JSON.stringify(xd(r, 'Primal Strike').types) === JSON.stringify(['cold', 'fire', 'lightning', 'thunder']), JSON.stringify(r.sheet.extraDamage));
         r = mk('Wizard', 'Evoker', 10);
         ok('passive: Empowered Evocation — INT on evocation damage', (r.sheet.schoolDamage || {}).V === md(r, 'int'), JSON.stringify(r.sheet.schoolDamage));
         r = mk('Wizard', 'Evoker', 3);
@@ -38783,6 +38783,65 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         csClose(); await sleep(60);
       } catch(e){ ok('round 865 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.showModal = modal0; try { if (CB) cbClose(); } catch(e){} state.party = JSON.parse(p0); save(); await sleep(100); }
+    }
+    // -- Round 867: a feature's extra damage whose type is the player's to choose asks for it (Primal Strike was always fire, Divine Strike radiant), on the sheet and on a hit in Turn View; Frenzy's and Brutal Strike's is the weapon's. --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, d0 = window.sktD, own0 = localStorage.getItem(CS_OWN_DICE);
+      const T = panelDefs.turnview, C = panelDefs.combat;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        localStorage.setItem(CS_OWN_DICE, '0');
+        const R14 = await sktRulesLoad('2014'), R = await sktRulesLoad('2024'); window.sktD = n => (n === 20 ? 15 : 3);
+        const mk = (ed, cls, sub, level, fc) => { const b = Object.assign(sktBlankBuild(ed), { name: 'R867', cls, subclass: sub, level, featureChoices: fc || {}, items: [{ name: 'Mace', base: 'mace', qty: 1, equipped: true }], abilities: { method: 'manual', base: { str: 16, dex: 12, con: 14, int: 10, wis: 16, cha: 10 } } });
+          const pc = sktComputeCharacter(b, ed === '2014' ? R14 : R); pc.id = 'r867'; pc.name = 'R867'; pc.build = b; return pc; };
+        const druid = () => mk('2024', 'druid', 'Moon', 7, { 'Elemental Fury': 'Primal Strike' });
+        const P = () => state.party.find(p => p.id === 'r867'), Q = s => document.querySelector('#cs-root ' + s), QA = s => [...document.querySelectorAll('#cs-root ' + s)];
+        const ex = pc => (pc.sheet.extraDamage || []).find(x => /Strike$/.test(x.label)) || {};
+        // The sheet.
+        state.party = state.party.concat([druid()]); state.combatants = []; save();
+        openCharSheet('r867', {}); await sleep(400);
+        const at = QA('[data-cs-tab]').find(b => b.textContent.trim() === 'Actions'); if (at) at.click(); await sleep(200);
+        const btn = () => Q('[data-cs-xdmg^="Primal Strike|"]'), n = CS.log.length;
+        ok('Primal Strike: no type until one is chosen', !!btn() && btn().textContent.trim() === '1d8', btn() && btn().textContent);
+        btn().click(); await sleep(120);
+        const tys = QA('[data-cs-sptype^="Primal Strike:"]').map(b => b.textContent.trim());
+        ok('…pressed, it asks which of the four, and rolls nothing yet', tys.join() === 'cold,fire,lightning,thunder' && CS.log.length === n, JSON.stringify([tys, CS.log.length - n]));
+        Q('[data-cs-sptype="Primal Strike:cold"]').click(); await sleep(150);
+        ok('…then rolls it as chosen', CS.log.length === n + 1 && /Primal Strike/.test(CS.log[0].label) && /cold/.test(JSON.stringify(CS.log[0])) && P().spType['Primal Strike'] === 'cold', JSON.stringify(CS.log[0]));
+        ok('…and remembers it, with Type to change it', btn().textContent.trim() === '1d8 cold' && !!Q('[data-cs-sptypeask="Primal Strike"]'), btn().textContent);
+        btn().click(); await sleep(100); ok('…the next one rolls straight away', CS.log.length === n + 2, CS.log.length - n);
+        // A type the weapon gives.
+        csClose(); state.party[state.party.length - 1] = (() => { const x = druid(); x.sheet.extraDamage = [{ label: 'R867 Frenzy', dice: '2d6', weapon: true, note: '' }]; return x; })(); save();
+        openCharSheet('r867', {}); await sleep(300); { const t2 = QA('[data-cs-tab]').find(b => b.textContent.trim() === 'Actions'); if (t2) t2.click(); await sleep(150); }
+        const fz = () => Q('[data-cs-xdmg^="R867 Frenzy|"]').textContent.trim(), b4 = fz(), mi = P().sheet.attacks.findIndex(a => a.name === 'Mace');
+        Q('[data-cs-atk="' + mi + '"]').click(); await sleep(150);
+        ok('one of the weapon’s type: the weapon last attacked with', b4 === '2d6' && fz() === '2d6 bludgeoning', JSON.stringify([b4, fz()]));
+        csClose(); await sleep(60);
+        // Barbarians, and the 2014 domains' own words.
+        const raging = mk('2024', 'barbarian', 'Berserker', 9); raging.rage = true; const bx = sktComputeCharacter(raging.build, R, Object.assign({}, raging, { active: { Rage: true, 'Reckless Attack': true } })).sheet.extraDamage || [];
+        ok('Brutal Strike takes the weapon’s type', (bx.find(x => x.label === 'Brutal Strike') || {}).weapon === true, JSON.stringify(bx));
+        const nat = ex(mk('2014', 'cleric', 'Nature', 8)), war = ex(mk('2014', 'cleric', 'War', 8)), life = ex(mk('2014', 'cleric', 'Life', 8));
+        ok('a 2014 Nature cleric’s: cold, fire or lightning, theirs to pick', nat.dice === '1d8' && JSON.stringify(nat.types) === '["cold","fire","lightning"]', JSON.stringify(nat));
+        ok('…War’s: the weapon’s; Life’s: radiant, as written', war.dice === '1d8' && war.weapon === true && !war.types && life.dice === '1d8 radiant' && !life.types, JSON.stringify([war, life]));
+        // Turn View.
+        state.party = JSON.parse(p0).concat([druid()]); state.combatants = [{ id: 'r867', name: 'R867', isPC: true, hp: 50, hpMax: 50, ac: 15, initiative: 20, conditions: [] }];
+        const m = C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM')); m.hp = 200; m.hpMax = 200; m.ac = 1; m.name = 'R867 Ogre';
+        state.combatRound = 1; state.activeCombatantId = 'r867'; save(); openPanel('turnview'); await sleep(200);
+        const hit = async () => { const c = state.combatants.find(x => x.id === 'r867'), o = state.combatants.find(x => x.name === 'R867 Ogre'); c.onceTurn = {}; T._rollAttack(T._attacksFor(c).findIndex(a => a && a.name === 'Mace'), { attacker: c, target: o, mode: 1 }); await sleep(30); T._render(); await sleep(60); };
+        const off = () => [...document.querySelectorAll('.tv-pcx [data-tv="pcx"]')].map(b => b.textContent.trim()).filter(x => /Primal|Other type/.test(x)), hp = () => state.combatants.find(x => x.name === 'R867 Ogre').hp;
+        const press = async t => { const b = [...document.querySelectorAll('.tv-pcx [data-tv="pcx"]')].find(x => x.textContent.trim() === t); if (b) b.click(); await sleep(80); return !!b; };
+        await hit(); ok('Turn View, on a hit: each type to choose from', off().join() === 'Primal Strike 1d8 cold,Primal Strike 1d8 fire,Primal Strike 1d8 lightning,Primal Strike 1d8 thunder', off().join());
+        let h0 = hp(); await press('Primal Strike 1d8 thunder');
+        ok('…dealt as that type, once, and remembered', hp() === h0 - 3 && /3 thunder/.test(T._result.replace(/<[^>]+>/g, '')) && !off().length && P().spType['Primal Strike'] === 'thunder', JSON.stringify([h0 - hp(), T._result, off()]));
+        await hit(); ok('…next time that one, and the others behind a button', off().join() === 'Primal Strike 1d8 thunder,Other type', off().join());
+        h0 = hp(); await press('Other type'); ok('…which shows them, and deals nothing', off().length === 4 && hp() === h0, JSON.stringify([off(), h0 - hp()]));
+        await press('Primal Strike 1d8 fire'); ok('…and takes the new choice', P().spType['Primal Strike'] === 'fire' && hp() === h0 - 3, JSON.stringify([P().spType, h0 - hp()]));
+        // One on every hit (Chromatic Infusion): once on each.
+        P().sheet.extraDamage = [{ label: 'Primal Infusion', dice: '1d4', types: ['acid', 'cold'], note: 'the infused weapon’s hit' }]; save();
+        await hit(); const i0 = off().length; await press('Primal Infusion 1d4 acid'); const i1 = off().length; await hit();
+        ok('…one on every hit is added once to each', i0 === 2 && i1 === 0 && off().length === 2, JSON.stringify([i0, i1, off()]));
+      } catch(e){ ok('round 867 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { try { csClose(); } catch(e){} window.sktD = d0; if (own0 == null) localStorage.removeItem(CS_OWN_DICE); else localStorage.setItem(CS_OWN_DICE, own0); state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._lastPcHit = null; save(); await sleep(100); }
     }
     // -- Class features: represented, not just text ------------------------
     {

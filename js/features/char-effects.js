@@ -174,7 +174,7 @@
   def('2024:class:barbarian:Brutal Strike', ctx => {
     const d = ctx.level >= 17 ? '2d10' : '1d10';
     note(ctx, 'Brutal Strike: give up advantage from Reckless Attack on one attack to add ' + d + ' damage and a Brutal Strike effect' + (ctx.level >= 17 ? ' (two effects)' : '') + '.');
-    ctx.extraDamage.push({ label: 'Brutal Strike', dice: d, note: 'with Reckless Attack, give up advantage on one Strength attack; on a hit, the weapon’s damage type, and Forceful Blow or Hamstring Blow'
+    ctx.extraDamage.push({ label: 'Brutal Strike', dice: d, weapon: true, note: 'with Reckless Attack, give up advantage on one Strength attack; on a hit, the weapon’s damage type, and Forceful Blow or Hamstring Blow'
       + (ctx.level >= 13 ? ', Staggering Blow or Sundering Blow' : '') + (ctx.level >= 17 ? ' (two of them)' : '') });
   });
   def('2024:class:barbarian:Improved Brutal Strike', () => {});   // folded into Brutal Strike's text
@@ -226,7 +226,7 @@
     ],
     apply(ctx, v){
       if (v === 'Potent Spellcasting') ctx.cantripDamageBonus += ctx.mod.wis;
-      else ctx.extraDamage.push({ label: 'Divine Strike', dice: (ctx.level >= 14 ? '2d8' : '1d8') + ' radiant', note: 'once per turn, a weapon hit (radiant or necrotic)' });
+      else ctx.extraDamage.push({ label: 'Divine Strike', dice: ctx.level >= 14 ? '2d8' : '1d8', types: ['necrotic', 'radiant'], note: 'once per turn, a weapon hit (radiant or necrotic)' });
     },
   });
   def('2024:class:cleric:Improved Blessed Strikes', () => {});    // folded into Blessed Strikes
@@ -270,7 +270,7 @@
     ],
     apply(ctx, v){
       if (v === 'Potent Spellcasting') ctx.cantripDamageBonus += ctx.mod.wis;
-      else ctx.extraDamage.push({ label: 'Primal Strike', dice: (ctx.level >= 15 ? '2d8' : '1d8') + ' fire', note: 'once per turn, a weapon or beast-form hit (cold, fire, lightning or thunder)' });
+      else ctx.extraDamage.push({ label: 'Primal Strike', dice: ctx.level >= 15 ? '2d8' : '1d8', types: ['cold', 'fire', 'lightning', 'thunder'], note: 'once per turn, a weapon or beast-form hit (cold, fire, lightning or thunder)' });
     },
   });
   def('2024:class:druid:Improved Elemental Fury', () => {});      // folded into Elemental Fury
@@ -941,7 +941,7 @@
       desc: 'Touch a simple or martial weapon and infuse it with acid, cold, fire, lightning or poison: for 1 minute it deals an extra 1d4 of that type when it hits.' });
     act(ctx, { name: 'Reactive Resistance', action: 'Reaction', resource: 'Reactive Resistance', amount: 1, feature: 'Gift of the Chromatic Dragon',
       desc: 'When you take acid, cold, fire, lightning or poison damage: resistance to that instance of it.' });
-    ctx.extraDamage.push({ label: 'Chromatic Infusion', dice: '1d4', note: 'the infused weapon’s hit, in the type chosen' });
+    ctx.extraDamage.push({ label: 'Chromatic Infusion', dice: '1d4', types: ['acid', 'cold', 'fire', 'lightning', 'poison'], note: 'the infused weapon’s hit, in the type chosen' });
   });
   fn('Dwarven Fortitude', ctx => note(ctx, 'Dwarven Fortitude: when you Dodge, spend a Hit Die to heal (roll' + sktSigned(ctx.mod.con) + ').'));
   fn('Elven Accuracy', ctx => note(ctx, 'Elven Accuracy: with advantage on a Dexterity, Intelligence, Wisdom or Charisma attack, reroll one of the dice.'));
@@ -1072,7 +1072,7 @@
       if (v === 'Bear') DMG.filter(t => !['force', 'necrotic', 'psychic', 'radiant'].includes(t)).forEach(t => ctx.resist.add(t));
       ctx.rollAdv.push({ on: ['ab:str', 'save:str'], label: 'Rage' });
       if (has(ctx, 'Mindless Rage')) ['charmed', 'frightened'].forEach(c => ctx.immune.add(c));
-      if (has(ctx, 'Frenzy') && ctx.edition === '2024') ctx.extraDamage.push({ label: 'Frenzy', dice: ctx.rageDamage + 'd6', note: 'with Reckless Attack, the first target you hit each turn with a Strength attack' });
+      if (has(ctx, 'Frenzy') && ctx.edition === '2024') ctx.extraDamage.push({ label: 'Frenzy', dice: ctx.rageDamage + 'd6', weapon: true, note: 'with Reckless Attack, the first target you hit each turn with a Strength attack' });
       if (has(ctx, 'Divine Fury')) ctx.extraDamage.push({ label: 'Divine Fury', dice: '1d6+' + Math.floor(ctx.classLevel('barbarian') / 2) + ' radiant', note: 'the first creature you hit each turn while raging' });
     } });
   // A Rune Knight's Giant's Might: a minute Large, with advantage on Strength
@@ -1165,7 +1165,7 @@
     desc: (ctx, v) => v === 'Reduce' ? 'Half size: disadvantage on Strength checks and saves, 1d4 less damage with weapons.' : 'Larger: advantage on Strength checks and saves, +1d4 damage with weapons.',
     apply: (ctx, v) => {
       if (v === 'Reduce') ctx.rollDis.push({ on: ['ab:str', 'save:str'], label: 'Reduce' });
-      else { ctx.rollAdv.push({ on: ['ab:str', 'save:str'], label: 'Enlarge' }); ctx.extraDamage.push({ label: 'Enlarge', dice: '1d4', note: 'every hit with a weapon, enlarged' }); }
+      else { ctx.rollAdv.push({ on: ['ab:str', 'save:str'], label: 'Enlarge' }); ctx.extraDamage.push({ label: 'Enlarge', dice: '1d4', weapon: true, note: 'every hit with a weapon, enlarged' }); }
     } });
   st({ key: 'Longstrider', label: 'Longstrider', spell: 'Longstrider', others: true, desc: '+10 ft speed.', apply: ctx => { ctx.speedBonus += 10; } });
   st({ key: 'Stoneskin', label: 'Stoneskin', spell: 'Stoneskin', others: true, desc: ctx => 'Resistance to ' + (ctx.edition === '2014' ? 'nonmagical ' : '') + 'bludgeoning, piercing and slashing damage.',

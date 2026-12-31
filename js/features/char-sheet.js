@@ -1551,6 +1551,17 @@ function csCunningDc(pc){
 // with a slot), Hex and Hunter's Mark — rolled on their own, like D&D
 // Beyond's damage buttons.
 // The tracked uses an extra-damage row spends, by its name.
+// A feature's extra damage whose type is the player's to choose (Primal
+// Strike: cold, fire, lightning or thunder), for the same picker as a spell's.
+function csXdmgAs(x){ return x && x.types ? { name: x.label, xtypes: x.types } : null; }
+// …and its dice as rolled: the type chosen; one that takes the weapon's type
+// (Frenzy, Brutal Strike), that of the attack last rolled.
+function csXdmgDice(pc, x){
+  if (x.types){ const v = csSpellTypePick(csXdmgAs(x), pc); return x.dice + (v ? ' ' + v : ''); }
+  if (!x.weapon || !CS.lastAtkCrit) return x.dice;
+  const a = ((pc.sheet || {}).attacks || [])[CS.lastAtkCrit.i], m = a && !a.spell && new RegExp('\\b(' + SKT_DMG_TYPE_RE.source + ')\\b', 'i').exec(String(csAtkDmg(pc, a, a.damage)));
+  return x.dice + (m ? ' ' + m[1].toLowerCase() : '');
+}
 function csXdmgRes(pc, label){ const r = (pc.resources || []).find(y => y.name === label); return r && +r.max > 0 ? r : null; }
 function csExtraDamageHtml(pc){
   const sh = pc.sheet || {}, ro = CS.readOnly;
@@ -1583,7 +1594,7 @@ function csExtraDamageHtml(pc){
   (sh.extraDamage || []).filter(x => x.label !== 'Elemental Cleaver').forEach(x => { const r = csXdmgRes(pc, x.label), out = r && !(+r.current > 0);
     rows.push('<div class="cs-act"><div class="cs-act-h"><b>' + csE(x.label) + '</b><span class="cb-dim">' + csE(x.note || '') + '</span>'
     + (r ? '<span class="cs-xdmg-left' + (out ? ' out' : '') + '">' + (out ? 'no uses left' : (+r.current) + '/' + (+r.max) + ' left') + '</span>' : '')
-    + '<button class="btn small" data-cs-xdmg="' + csE(x.label + '|' + x.dice) + '"' + (out ? ' disabled title="No uses left: back on a ' + (r.recharge === 'short' ? 'short or long' : 'long') + ' rest"' : '') + '>' + csE(x.dice) + '</button></div></div>'); });
+    + '<button class="btn small" data-cs-xdmg="' + csE(x.label + '|' + csXdmgDice(pc, x)) + '"' + (out ? ' disabled title="No uses left: back on a ' + (r.recharge === 'short' ? 'short or long' : 'long') + ' rest"' : '') + '>' + csDmgHtml(csXdmgDice(pc, x)) + '</button>' + (x.types && !out ? csTypeUi(csXdmgAs(x)) : '') + '</div></div>'); });
   return rows.length ? '<h4>Extra damage</h4>' + rows.join('') : '';
 }
 function csActHtml(pc, a){
@@ -2114,6 +2125,8 @@ function csOnClick(e){
   }
   if (d.csXdmg){
     const [label, expr] = d.csXdmg.split('|');
+    { const x = ((pc.sheet || {}).extraDamage || []).find(y => y && y.label === label && y.types);
+      if (x && !CS.readOnly && !csSpellTypePick(csXdmgAs(x))){ CS.typeAsk = { n: label, xd: label }; return csRender(); } }
     const crit = !!(CS.lastAtkCrit && CS.lastAtkCrit.crit);
     const xr = csXdmgRes(pc, label);
     if (xr){ if (!(+xr.current > 0)) return; csEdit('Used ' + label, p => { const r = (p.resources || []).find(y => y.name === label); if (r) r.current = Math.max(0, (+r.current || 0) - 1); }); }
@@ -2873,6 +2886,7 @@ function csSpellDamageType(s){
 // Not Chaos Bolt, whose d8s say which. Jerry's Orb went to the DM as "11",
 // no type to resist (2026-12-27).
 function csSpellTypes(s){
+  if (s && s.xtypes) return s.xtypes;   // (a feature's extra damage: csXdmgAs)
   if (!s || s.custom || s.name === 'Chaos Bolt') return [];
   const txt = JSON.stringify(s.entries || []), m = csSpellDmgMatch(txt);
   if (!m) return [];
@@ -3261,6 +3275,7 @@ function csSpellsClick(e, t, d, pc){
     // (asked by pressing its damage: that roll, now)
     if (ask && ask.lvl){ const s = csSpell(n); if (s) csRollSpellDmg(s, ask.lvl); }
     csRender();
+    if (ask && ask.xd){ const b = [...document.querySelectorAll('#cs-root [data-cs-xdmg]')].find(q => q.dataset.csXdmg.startsWith(ask.xd + '|')); if (b) b.click(); }
     if (ask && ask.atk != null){ const b = document.querySelector('#cs-root [data-cs-dmg="' + ask.atk + '"]'); if (b) b.click(); }
     return true;
   }

@@ -6748,8 +6748,19 @@ registerPanel('turnview', {
       if (/during your rage|while (?:you(?:'|’)re |you are )?raging|while your rage/i.test(note) && !p.rage) return;
       const onceT = !!(x.once || pool || pick === 'planar' || /once (?:per|on each of your|each) turn|(?:first|once) [a-z ]*each turn|each turn/i.test(note));
       if (onceT && once(x.label)) return;
-      out.push({ key: 'x' + i, label: x.label, dice: x.dice, type: '', ok: true, once: onceT, res: pool ? pool.name : undefined, beast,
-        why: note + (pool ? ' (' + pool.current + ' left)' : '') });
+      const base = { label: x.label, dice: x.dice, type: '', ok: true, once: onceT, res: pool ? pool.name : undefined, beast,
+        why: note + (pool ? ' (' + pool.current + ' left)' : '') };
+      // A type the player chooses (Primal Strike's cold, fire, lightning or
+      // thunder): the one they last chose, and the others behind a button; all
+      // of them until there is one.
+      if (x.types){
+        if (h.used.some(k => k.startsWith('x' + i + ':'))) return;
+        const last = (p.spType || {})[x.label], known = x.types.includes(last), all = !known || h.xall === i;
+        (all ? x.types : [last]).forEach(ty => out.push(Object.assign({}, base, { key: 'x' + i + ':' + ty, type: ty, showType: true, pickT: ty })));
+        if (!all) out.push({ key: 'x' + i + ':?', label: 'Other type', dice: '', type: '', ok: true, xall: i, why: x.label + ' as another damage type' });
+        return;
+      }
+      out.push(Object.assign({ key: 'x' + i }, base));
     });
     // A Battle Master's maneuver: one a hit, a Superiority Die each.
     const sdie = (p.resources || []).find(r => r.name === 'Superiority Dice');
@@ -6876,7 +6887,7 @@ registerPanel('turnview', {
     const opts = this._pcExtraOptions(h); if (!opts.length) return '';
     const c = this._order().find(x => x.id === h.atkId), t = this._order().find(x => x.id === h.tgtId);
     return `<div class="tv-onhit tv-pcx"><span class="tv-onhit-l"><b>${esc(c.name)}</b> hit <b>${esc(t.name)}</b>${h.crit ? ' <span class="crit">(critical — the dice double)</span>' : ''} — add:</span>`
-      + opts.map(o => `<button class="btn ${o.ok ? '' : 'tv-cant'}" data-tv="pcx" data-k="${esc(o.key)}" title="${esc(o.label + ': ' + (o.dice || 'no dice') + (o.type && o.dice ? ' ' + o.type : '') + (o.why ? ' — ' + o.why : ''))}">${esc(o.label)} ${esc(o.dice)}${(o.picked || []).map(x => ' + ' + esc(x.name)).join('')}</button>`).join('')
+      + opts.map(o => `<button class="btn ${o.ok ? '' : 'tv-cant'}" data-tv="pcx" data-k="${esc(o.key)}" title="${esc(o.label + ': ' + (o.dice || 'no dice') + (o.type && o.dice ? ' ' + o.type : '') + (o.why ? ' — ' + o.why : ''))}">${esc(o.label)} ${esc(o.dice)}${o.showType ? ' ' + esc(o.type) : ''}${(o.picked || []).map(x => ' + ' + esc(x.name)).join('')}</button>`).join('')
       + `<button class="tv-manual-x" data-tv="pcxx" title="Nothing more" aria-label="Dismiss">✕</button>`
       + opts.filter(o => (o.cun || []).length).map(o => this._cunningChips(o)).join('') + '</div>';
   },
@@ -7114,7 +7125,9 @@ registerPanel('turnview', {
       this._rollAttack(ai, { attacker: c, target: t2, mode: 0, cleave: true, label: h.label + ' (Cleave)' });
       return;
     }
+    if (o.xall != null){ h.xall = o.xall; this._render(); return; }
     this._snapshot(`${c.name} · ${o.label} → ${t.name}`);
+    if (o.pickT && p) p.spType = Object.assign({}, p.spType, { [o.label]: o.pickT });
     if (o.sweep || (/^mv:/.test(key) && this.MANEUVERS[o.label] && this.MANEUVERS[o.label].sweep)){
       const t2 = this._order().find(x => x.id === o.sweep); if (!o.ok || !t2) return;
       const r2 = sktDamageRoll(o.dice, false), b2 = t2.hp;

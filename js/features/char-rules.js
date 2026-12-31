@@ -2130,7 +2130,13 @@ function sktPassiveFromText(text, name, ctx){
         if (lv && d && L >= lv) dice = d[1];
       });
       const when = s.length > 170 ? s.slice(0, 167).replace(/\s\S*$/, '') + '…' : s;
-      ctx.extraDamage.push({ label: name, dice: dice + (m[2] ? ' ' + m[2].toLowerCase() : ''), note: when,
+      // "an extra 1d8 cold, fire, or lightning damage (your choice)" (a 2014
+      // Nature cleric): theirs to pick, not the first named.
+      const T = 'acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder';
+      const lm = new RegExp('\\d+d\\d+ ((?:(?:' + T + '),? )+or (?:' + T + ')) damage', 'i').exec(s);
+      const types = lm ? lm[1].toLowerCase().match(new RegExp(T, 'g')).sort() : undefined;
+      ctx.extraDamage.push({ label: name, dice: dice + (m[2] && !types ? ' ' + m[2].toLowerCase() : ''), types, note: when,
+        weapon: /same type (?:dealt by|as) the weapon/i.test(t) || undefined,
         once: /only once per turn|once per turn|once on each of your turns/i.test(t) || undefined });
       did = true; break;
     }
