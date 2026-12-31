@@ -1170,6 +1170,11 @@
   st({ key: 'Longstrider', label: 'Longstrider', spell: 'Longstrider', others: true, desc: '+10 ft speed.', apply: ctx => { ctx.speedBonus += 10; } });
   st({ key: 'Stoneskin', label: 'Stoneskin', spell: 'Stoneskin', others: true, desc: ctx => 'Resistance to ' + (ctx.edition === '2014' ? 'nonmagical ' : '') + 'bludgeoning, piercing and slashing damage.',
     apply: ctx => ['bludgeoning', 'piercing', 'slashing'].forEach(t => ctx.resist.add(t)) });
+  st({ key: 'Fire Shield', label: 'Fire Shield', spell: 'Fire Shield', options: () => ['Warm', 'Chill'],
+    desc: (ctx, v) => v === 'Chill' ? 'Resistance to fire damage; a creature that hits you in melee from within 5 feet takes 2d8 cold.' : 'Resistance to cold damage; a creature that hits you in melee from within 5 feet takes 2d8 fire.',
+    apply: (ctx, v) => ctx.resist.add(v === 'Chill' ? 'fire' : 'cold') });
+  st({ key: 'Fount of Moonlight', label: 'Fount of Moonlight', spell: 'Fount of Moonlight', desc: 'Resistance to radiant damage, and +2d6 radiant on your melee hits.',
+    apply: ctx => { ctx.resist.add('radiant'); ctx.extraDamage.push({ label: 'Fount of Moonlight', dice: '2d6', type: 'radiant', note: 'every melee hit' }); } });
   st({ key: 'Shillelagh', label: 'Shillelagh', spell: 'Shillelagh',
     desc: 'A club or quarterstaff hits with your spellcasting ability and a bigger die.',
     // 2024: "you can deal Force damage or the weapon's normal damage type".

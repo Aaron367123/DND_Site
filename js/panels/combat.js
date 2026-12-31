@@ -508,9 +508,36 @@ registerPanel('combat',{
   },
   // A condition held by someone's concentration (a cult fanatic's Hold
   // Person) ends when they stop concentrating on that spell, or leave.
+  // Invisibility (2nd level) ends on a target that "makes an attack roll,
+  // deals damage, or casts a spell"; Greater Invisibility doesn't (its timer
+  // has no `breaks`). `x` is changed in place: a roll in progress holds it.
+  _breakInvis(x, why){
+    const t = x && (x.condTimers || {}).Invisible; if (!t || !t.breaks) return false;
+    const left = Object.assign({}, x.condTimers); delete left.Invisible;
+    x.conditions = (x.conditions || []).filter(k => k !== 'Invisible'); x.condTimers = Object.keys(left).length ? left : undefined;
+    this._log(x.name + ' — no longer Invisible (' + why + ')');
+    const cc = t.conc, by = cc && ((state.party || []).find(p => p.id === cc.id) || state.combatants.find(c => c.id === cc.id));
+    if (by && by.concentration === cc.spell && !state.combatants.some(c => ((((c.condTimers || {}).Invisible) || {}).conc || {}).id === cc.id)) by.concentration = null;
+    return true;
+  },
+  // …seen from what their player did on the sheet since: a spell cast, an
+  // attack or damage rolled.
+  _invisDeeds(x){
+    const t = x && (x.condTimers || {}).Invisible, p = t && t.breaks && x.isPC ? (state.party || []).find(q => q.id === x.id) : null; if (!p) return '';
+    if ((+p.lastCast || 0) !== (+t.cast0 || 0)) return 'cast a spell';
+    return (p.rolls || []).some(r => r && (r.kind === 'attack' || (r.kind === 'damage' && r.type !== 'hit points')) && (+r.at || 0) > (+t.roll0 || 0)) ? 'attacked' : '';
+  },
+  _applyInvis(tid, by, spell){
+    const i = state.combatants.findIndex(c => c.id === tid); if (i < 0) return;
+    const p = state.combatants[i].isPC ? (state.party || []).find(q => q.id === tid) : null, plain = spell === 'Invisibility';
+    this._setCondTimer(i, 'Invisible', Object.assign({ kind: 'rounds', left: plain ? 600 : 10, conc: { id: by, spell } },
+      plain ? { breaks: true, cast0: p ? +p.lastCast || 0 : 0, roll0: p ? Math.max(0, ...(p.rolls || []).map(r => +(r && r.at) || 0)) : 0 } : {}));
+    this._log(state.combatants[i].name + ' turns Invisible — ' + spell);
+  },
   _endConcConditions(){
     if (document.body.classList.contains('player-mode')) return false;
     let changed = false;
+    (state.combatants || []).forEach(x => { const why = this._invisDeeds(x); if (why && this._breakInvis(x, why)){ changed = true; if (typeof showToast === 'function') showToast(x.name + ' — no longer Invisible: ' + why); } });
     (state.combatants || []).forEach((x, i) => {
       const timers = x && x.condTimers; if (!timers) return;
       const ended = Object.keys(timers).filter(k => {
@@ -4029,7 +4056,7 @@ registerPanel('combat',{
           <button class="btn small" data-csp="their">Typed</button>
           <button class="btn small" data-csp="avg">${parts.reduce((n, x) => n + x.avg, 0)}</button>
           ${p.dot.save ? `<button class="btn small" data-csp="dotsave" title="Roll its DC ${p.dot.save.dc} ${esc(String(p.dot.save.ab).toUpperCase())} save: made, no damage; failed, the damage rolled">🎲 Save</button>` : ''}<button class="btn small" data-csp="fail"${p.dot.save ? ' title="It made the save (rolled at the table): no damage"' : ''}>${p.dot.save ? 'Saved' : 'Skip'}</button>
-          ${p.dot.ongoing ? `<button class="btn small" data-csp="end" title="${p.dot.attach ? 'Pulled off, or let go' : p.dot.key === 'covered' ? 'Scraped or washed off' : 'Put out: doused, or rolled out'} before it hurt — no damage, and it's over">${p.dot.attach ? 'Detached' : p.dot.key === 'covered' ? 'Scraped off' : 'Put out'}</button>` : ''}
+          ${p.dot.ongoing && !p.dot.shot ? `<button class="btn small" data-csp="end" title="${p.dot.attach ? 'Pulled off, or let go' : p.dot.key === 'covered' ? 'Scraped or washed off' : 'Put out: doused, or rolled out'} before it hurt — no damage, and it's over">${p.dot.attach ? 'Detached' : p.dot.key === 'covered' ? 'Scraped off' : 'Put out'}</button>` : ''}
         </div></div>`;
       }
       const bonus = this.saveBonus(c, p.ab);

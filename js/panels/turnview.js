@@ -1800,8 +1800,9 @@ registerPanel('turnview', {
       }
       if (pickSpell){
         if (pickSpell.slot) this._spend(who, pickSpell.slot);
+        if (p) p.lastCast = Date.now();
         // its saves, offered as a cast from the sheet offers them
-        const rq = p && csp && typeof csSaveRequest === 'function' ? csSaveRequest(p, csp, csp.level) : null;
+        const rq = p && csp && typeof csSaveRequest === 'function' ? csSaveRequest(p, csp, csp.level) || csWhoRequest(p, csp, csp.level) : null;
         if (rq) p.castReq = (p.castReq || []).slice(-2).concat([rq]);
       }
     }
@@ -4534,6 +4535,7 @@ registerPanel('turnview', {
         // a Rage, a feature's switch, a concentration: an undone Bladesong
         // takes its AC with it
         rage: !!p.rage, rageRounds: p.rageRounds, active: p.active ? {...p.active} : null, concentration: p.concentration || null,
+        castReq: p.castReq ? JSON.parse(JSON.stringify(p.castReq)) : null,
       })),
     };
   },
@@ -4559,6 +4561,8 @@ registerPanel('turnview', {
       if ('bardicInspiration' in s){ p.bardicInspiration = s.bardicInspiration; p.bardicFrom = s.bardicFrom; p.inspiration = s.inspiration; }
       if ('hitDice' in s && s.hitDice) p.hitDice = JSON.parse(JSON.stringify(s.hitDice));
       if ('active' in s){ p.rage = s.rage; p.rageRounds = s.rageRounds; p.active = s.active ? {...s.active} : null; p.concentration = s.concentration; }
+      // (a spell's card used up by what's undone, back; one that came since stays)
+      if (s.castReq) p.castReq = JSON.parse(JSON.stringify(s.castReq)).concat((p.castReq || []).filter(r => !s.castReq.some(q => q.id === r.id)));
     });
     state.combatRound = u.round;
     state.activeCombatantId = u.active;
@@ -4834,6 +4838,9 @@ registerPanel('turnview', {
   // a frost worm's Freezing Body, a balor's Fire Aura — 38 stat blocks).
   // The hitter took nothing.  → { name, ft, dice, type } or null
   _hitBackOf(t){
+    // A character's Fire Shield: 2d8 of the one it's made of.
+    const on = (t && t.isPC && (this._partyOf(t) || {}).active) || {}, fs = on['Fire Shield'];
+    if (fs) return { name: 'Fire Shield', ft: 5, dice: '2d8', type: on['Fire Shield:opt'] === 'Chill' ? 'cold' : 'fire' };
     const C = panelDefs.combat; if (!t || t.isPC || !C || typeof C.statBlockFor !== 'function') return null;
     const e = C.statBlockFor(t), raw = e && (e._raw || e);
     for (const x of [].concat((raw && raw.special_abilities) || [], (raw && raw.trait) || [])){
@@ -5443,6 +5450,7 @@ registerPanel('turnview', {
     if (rc && rc.out) hitNote = (hitNote ? hitNote + ' · ' : '') + '⚠ ' + rc.out;
     // Attacking gives a hidden creature away, hit or miss.
     if (c.hidden){ c.hidden = null; hitNote = (hitNote ? hitNote + ' · ' : '') + 'no longer hidden'; }
+    if (panelDefs.combat && panelDefs.combat._breakInvis(c, 'attacked')) hitNote = (hitNote ? hitNote + ' · ' : '') + 'no longer Invisible';
     const total = nat + bonus + exhBonus + extra.reduce((s, x) => s + x.n, 0);
     // "Any attack that hits a paralysed or unconscious creature is a
     // critical hit if the attacker is within 5 feet of it." It has to be a
@@ -5955,7 +5963,10 @@ registerPanel('turnview', {
   },
   _renderCastReqs(){
     const list = this._castReqs(); if (!list.length) return '';
-    return list.map(({ p, r }) => `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> ${r.feature ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${r.cond && r.cond.cond ? ' — fails: ' + esc(String(r.cond.cond).toLowerCase()) : ''}${r.onSave ? ' <span class="dim">(a success: ' + esc(r.onSave) + ')</span>' : ''}</span>
+    const first = c => { const n = String(c.name).split(' ')[0]; return this._order().filter(x => String(x.name).split(' ')[0] === n).length > 1 ? c.name : n; };
+    return list.map(({ p, r }) => r.who ? `<div class="tv-readied tv-castreq tv-castwho">📜 <span><strong>${esc(p.name)}</strong> cast <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — who turns invisible?${r.who > 1 ? ' <span class="dim">(' + (r.on || []).length + ' of ' + r.who + ')</span>' : ''}</span>
+        ${this._order().filter(x => this._sideOf(x) === 'party' && !(r.on || []).includes(x.id)).sort((a, b) => (b.id === p.id) - (a.id === p.id)).map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}
+        <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Dismiss</button></div>` : `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> ${r.feature ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${r.cond && r.cond.cond ? ' — fails: ' + esc(String(r.cond.cond).toLowerCase()) : ''}${r.onSave ? ' <span class="dim">(a success: ' + esc(r.onSave) + ')</span>' : ''}</span>
         <button class="btn small primary" data-tv="castrun" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Run the saves</button>
         ${r.spell === 'Polymorph' ? `<button class="btn small" data-tv="castpoly" data-p="${esc(p.id)}" data-id="${esc(r.id)}" title="An ally, or anyone who lets it happen">Willing: pick the form</button>` : ''}
         <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}" title="Not needed">Dismiss</button></div>`).join('');
@@ -5966,6 +5977,15 @@ registerPanel('turnview', {
     const drop = () => { const q = (state.party || []).find(x => x.id === pid); if (q && Array.isArray(q.castReq)) q.castReq = q.castReq.filter(x => x.id !== rid); save(); this._render(); };
     if (!run) return drop();
     const C = panelDefs.combat; if (!C || typeof C.openAreaSave !== 'function') return;
+    // Put on someone, no save: each one picked, up to what the slot gives.
+    if (String(run).indexOf('who:') === 0){
+      const tid = run.slice(4), t = this._order().find(x => x.id === tid); if (!t || (r.on || []).includes(tid)) return;
+      this._snapshot(`${p.name} · ${r.spell} → ${t.name}`);
+      C._applyInvis(tid, p.id, r.spell); r.on = (r.on || []).concat([tid]);
+      this._setResult(`<strong>${esc(t.name)}</strong> is <strong>Invisible</strong> <span class="dim">(${esc(r.spell)}: while ${esc(p.name)} concentrates${r.spell === 'Invisibility' ? ', or until they attack, deal damage or cast a spell' : ''})</span>.`, true);
+      if (r.on.length >= r.who) drop();
+      save(); C._render(); this._render(); return;
+    }
     if (run === 'poly') return C.openPolymorph({ by: p.id, done: drop });
     // (each roll with its own type when the request says: Flame Strike's fire and radiant)
     const parts = Array.isArray(r.parts) && r.parts.length ? r.parts.map(x => ({ dice: String(x.dice).replace(/\s+/g, ''), type: x.type || r.type || '' }))
@@ -8396,6 +8416,7 @@ registerPanel('turnview', {
       else if (act === 'pcxx'){ this._lastPcHit = null; this._render(); }
       else if (act === 'standup'){ this._standUp(this._active()); }
       else if (act === 'dmgapply' || act === 'dmgdrop'){ this._dmgRollAct(el.dataset.p, el.dataset.id, act === 'dmgapply'); }
+      else if (act === 'castwho'){ const pid = el.dataset.p; this._castReqAct(pid, el.dataset.id, 'who:' + el.dataset.t); }
       else if (act === 'castpoly'){ const pid = el.dataset.p; this._castReqAct(pid, el.dataset.id, 'poly'); }
       else if (act === 'castrun' || act === 'castdrop'){ this._castReqAct(el.dataset.p, el.dataset.id, act === 'castrun'); }
       else if (act === 'ogend'){ this._putOut(this._active(), el.dataset.k, el.dataset.how); }

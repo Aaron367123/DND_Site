@@ -2466,7 +2466,8 @@ function csOnClick(e){
       const r = (p.resources || []).find(x => x.name === a.resource);
       if (r) r.current = Math.max(0, (r.current || 0) - (a.amount || 1));
       if (a.castSpell) csCastEffects(p, a.castSpell);
-      if (svq) p.castReq = (p.castReq || []).slice(-2).concat([svq]);
+      const wq = svq || (a.castSpell ? csWhoRequest(p, csSpell(a.castSpell)) : null);
+      if (wq) p.castReq = (p.castReq || []).slice(-2).concat([wq]);
       if (CS.embed && typeof paMarkEcon === 'function' && typeof paActKind === 'function') paMarkEcon(paActKind(a.action));
     });
     // (Land's Aid's flowers: the 2d6 for one creature in the area, rolled for
@@ -3419,7 +3420,7 @@ function csSpellsClick(e, t, d, pc){
       if (s && s.concentration) p.concLvl = Object.assign({}, p.concLvl, { [name]: /^\d+$/.test(how) && +how > 0 ? +how : (s.level || 0) });
       // A spell its targets save against, cast in a fight: the DM's Turn
       // View offers the saves, filled in (csSaveRequest).
-      const rq = typeof csSaveRequest === 'function' ? csSaveRequest(p, s, /^\d+$/.test(how) && +how > 0 ? +how : (s && s.level)) : null;
+      const rqL = /^\d+$/.test(how) && +how > 0 ? +how : (s && s.level), rq = csSaveRequest(p, s, rqL) || csWhoRequest(p, s, rqL);
       if (rq) p.castReq = (p.castReq || []).slice(-2).concat([rq]);
       const t = s && [].concat(s.time || [])[0];
       if (CS.embed && t && how !== 'ritual' && typeof paMarkEcon === 'function' && typeof paActKind === 'function') paMarkEcon(paActKind(t.unit));
@@ -3440,7 +3441,7 @@ function csSpellsClick(e, t, d, pc){
 // the damage at the slot it was cast with (and its type), and whether a
 // success halves it. Only a levelled spell, cast by someone in the fight.
 function csSaveRequest(p, s, lvl, opts){
-  if (!p || !s || !(s.level > 0)) return null;
+  if (!p || !s || !(s.level > 0) || s.name === 'Fount of Moonlight') return null;   // (its save comes with a reaction, later)
   const ab = [].concat(s.savingThrow || [])[0]; if (!ab) return null;
   // (an item's own DC — a Wand of Fireballs' 15 — when it gives one)
   const dc = (opts && +opts.dc > 0) ? +opts.dc : parseInt((p.sheet || {}).spellSaveDc, 10); if (!(dc > 0)) return null;
@@ -3580,7 +3581,15 @@ function csRepeatOf(s){
   return { act: /bonus action/i.test(x) ? 'Bonus Action' : 'Action', dice: d ? d[1] : '', type: d ? d[2].toLowerCase() : '', text: x };
 }
 function csConcOnSpell(p, name){ return String((p && p.concentration) || '').split(' + ').includes(name); }
+// A spell put on someone at the table, no save: the DM's Turn View asks whom
+// (Invisibility; one more creature for each slot level above 2nd).
+function csWhoRequest(p, s, lvl){
+  if (!p || !s || !/^(Greater )?Invisibility$/.test(s.name)) return null;
+  if (!(typeof state !== 'undefined' && (state.combatants || []).some(c => c && c.id === p.id))) return null;
+  return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level, who: s.name === 'Invisibility' ? Math.max(1, (lvl || 2) - 1) : 1, on: [], at: Date.now() };
+}
 function csCastEffects(p, name){
+  p.lastCast = Date.now();
   const s = csSpell(name);
   if (s && s.concentration) p.concentration = csConcOn(p.concentration, name);
   const tg = ((p.sheet || {}).states || []).find(x => x.spell === name && !x.conc);

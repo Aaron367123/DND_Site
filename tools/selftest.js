@@ -38971,6 +38971,53 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 870 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = d0; T._d = td0; try { csClose(); } catch(e){} state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; T._armed = null; save(); C._render(); await sleep(100); }
     }
+    // -- Round 871: Invisibility and Greater Invisibility go on someone, and end as they should; Fire Shield resists and burns whoever hits it. --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, d0 = window.sktD, conf0 = window.showConfirm;
+      const T = panelDefs.turnview, C = panelDefs.combat, td0 = T._d, $ = s => document.querySelector(s);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024'); window.showConfirm = () => Promise.resolve(true);
+        const mk = (id, name) => ({ id, name, cls: 'wizard', level: 7, race: 'Human', rules: '2024', hp: 40, hpMax: 40, ac: 10, tempHp: 0, init: 1, spd: 30, abilities: { str: 10, dex: 12, con: 14, int: 18, wis: 10, cha: 10 },
+          sheet: { spells: ['Invisibility', 'Greater Invisibility', 'Fire Shield', 'Magic Missile'], spellSaveDc: 15, spellAtkBonus: 7, profBonus: 3, spellSlots: { 1: { total: 4, expended: 0 }, 2: { total: 3, expended: 0 }, 3: { total: 3, expended: 0 }, 4: { total: 2, expended: 0 } }, attacks: [{ name: 'Dagger', atkBonus: '+4', damage: '1d4+1 piercing' }] } });
+        state.party = [mk('r871w', 'R871 Wizard'), mk('r871f', 'R871 Friend')];
+        state.combatants = state.party.map((p, i) => ({ id: p.id, name: p.name, isPC: true, hp: 40, hpMax: 40, ac: 10, initiative: 20 - i, conditions: [] }));
+        C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM'), { quiet: true }); state.combatRound = 1; state.activeCombatantId = 'r871w'; save();
+        const W = () => state.party[0], cw = () => state.combatants.find(c => c.id === 'r871w'), cf = () => state.combatants.find(c => c.id === 'r871f'), O = () => state.combatants.find(c => !c.isPC), inv = c => (c.conditions || []).includes('Invisible');
+        // Cast from the sheet, as the player does.
+        const cast = async (n, l) => { await openCharSheet('r871w', {}); await sleep(200); const b = document.createElement('button'); b.dataset.csCast = n + ':' + l; $('#cs-root').appendChild(b); b.click(); await sleep(150); csClose(); await sleep(60); T._render(); await sleep(60); };
+        const pick = async id => { const b = $('[data-tv="castwho"][data-t="' + id + '"]'); if (b) b.click(); await sleep(80); return !!b; };
+        openPanel('turnview'); await sleep(200);
+        await cast('Invisibility', 2);
+        ok('Invisibility cast: the DM is asked who, allies only', !!$('.tv-castwho') && document.querySelectorAll('[data-tv="castwho"]').length === 2 && W().concentration === 'Invisibility', JSON.stringify([W().castReq, W().concentration]));
+        await pick('r871f'); C._render();
+        ok('…the friend is Invisible, the card gone', inv(cf()) && !inv(cw()) && !$('.tv-castwho'), JSON.stringify([cf().conditions, cf().condTimers]));
+        sktUndo(); await sleep(120); ok('…Undo: not, and asked again', !inv(cf()) && !!$('.tv-castwho'), JSON.stringify([cf().conditions, W().castReq])); await pick('r871f');
+        W().rolls = [{ id: 'a', kind: 'attack', at: Date.now() + 5, total: 12, label: 'Dagger', from: 'player' }]; C._render(); ok('…the caster’s own attack leaves the friend unseen', inv(cf()));
+        state.party[1].rolls = [{ id: 'h', kind: 'damage', type: 'hit points', at: Date.now() + 5, total: 5, label: 'Cure Wounds', from: 'player' }]; C._render(); ok('…healing doesn’t end it', inv(cf()));
+        state.party[1].rolls = [{ id: 'b', kind: 'attack', at: Date.now() + 9, total: 12, label: 'Dagger', from: 'player' }]; C._render();
+        ok('…the friend’s attack ends it, and the concentration', !inv(cf()) && !W().concentration, JSON.stringify([cf().conditions, W().concentration]));
+        // At level 3: two creatures; attacking from the panel, and casting.
+        await cast('Invisibility', 3); await pick('r871w'); ok('a level 3 slot: a second creature', !!$('.tv-castwho') && /1 of 2/.test($('.tv-castwho').textContent) && !$('[data-tv="castwho"][data-t="r871w"]'), ($('.tv-castwho') || {}).textContent); await pick('r871f');
+        ok('…both', inv(cw()) && inv(cf()) && !$('.tv-castwho'));
+        T._d = () => 10; window.sktD = T._d; const me = cw(); state.activeCombatantId = 'r871w'; T._rollAttack(0, { attacker: me, target: O(), mode: 0 }); await sleep(80); C._render();
+        ok('…attacking ends it on the wizard only', !inv(cw()) && inv(cf()) && W().concentration === 'Invisibility', JSON.stringify([cw().conditions, cf().conditions, W().concentration]));
+        W().concentration = null; C._render(); ok('…and the concentration ends the rest', !inv(cf()));
+        await cast('Invisibility', 2); await pick('r871w'); ok('on the caster', inv(cw())); await cast('Magic Missile', 1); C._render(); ok('…a spell cast ends it', !inv(cw()) && !W().concentration, JSON.stringify([cw().conditions, W().concentration]));
+        await cast('Greater Invisibility', 4); await pick('r871w'); W().rolls = [{ id: 'c', kind: 'attack', at: Date.now() + 9, total: 12, label: 'Dagger', from: 'player' }]; await cast('Magic Missile', 1); T._rollAttack(0, { attacker: cw(), target: O(), mode: 0 }); await sleep(60); C._render();
+        ok('Greater Invisibility lasts through attacks and spells', inv(cw()) && W().concentration === 'Greater Invisibility' && cw().condTimers.Invisible.left === 10, JSON.stringify([cw().conditions, cw().condTimers])); W().concentration = null; C._render();
+        // Fire Shield.
+        W().active = { 'Fire Shield': true, 'Fire Shield:opt': 'Chill' }; T._d = n => n === 20 ? 15 : 3; window.sktD = T._d; const h0 = O().hp, gc = T._attacksFor(O()).findIndex(a => /Greatclub/.test(a.name));
+        T._rollAttack(gc, { attacker: O(), target: cw(), mode: 0 }); await sleep(80); const cold = h0 - O().hp;
+        ok('a hit on Fire Shield: 2d8 back', cold === 6 && T._hitBackOf(cw()).type === 'cold', JSON.stringify([h0, O().hp])); W().active = { 'Fire Shield': true }; ok('…warm, fire', T._hitBackOf(cw()).type === 'fire'); W().active = {}; ok('…off, nothing', !T._hitBackOf(cw()));
+        const b = { edition: '2024', species: 'Human|XPHB', cls: 'Wizard', subclass: 'Evoker', level: 7, base: { str: 8, dex: 14, con: 14, int: 15, wis: 12, cha: 10 }, abilityMethod: 'standard', bonus: {}, background: 'Criminal|XPHB', skills: [], choices: {}, spells: ['Fire Shield', 'Fount of Moonlight'], sources: SKT_ALL_SOURCES };
+        const got = (a, c) => { const r = sktComputeCharacter(Object.assign(JSON.parse(JSON.stringify(b)), c || {}), R, { active: a, concentration: a['Fount of Moonlight'] ? 'Fount of Moonlight' : null }); return JSON.stringify([r.resistances, (r.sheet || {}).extraDamage]); };
+        const dr = { cls: 'Druid', subclass: 'Land', spells: ['Fount of Moonlight'] };
+        ok('built: warm resists cold, chill fire, Fount of Moonlight radiant', /cold/i.test(got({ 'Fire Shield': true })) && !/cold/i.test(got({})) && /fire/i.test(got({ 'Fire Shield': true, 'Fire Shield:opt': 'Chill' })) && /radiant/i.test(String(JSON.parse(got({ 'Fount of Moonlight': true }, dr))[0])) && /2d6/.test(got({ 'Fount of Moonlight': true }, dr)), got({ 'Fire Shield': true, 'Fire Shield:opt': 'Chill' }) + got({ 'Fount of Moonlight': true }, dr));
+        ok('Fount of Moonlight asks for no save as it’s cast', csSaveRequest(W(), sktRulesSpell(R, 'Fount of Moonlight'), 4) === null);
+      } catch(e){ ok('round 871 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = d0; T._d = td0; window.showConfirm = conf0; try { csClose(); } catch(e){} state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; T._armed = null; save(); C._render(); await sleep(100); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

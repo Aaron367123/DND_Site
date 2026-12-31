@@ -34,7 +34,7 @@
  */
 'use strict';
 
-const BUILD = 'be9fb4d2cb';
+const BUILD = '80c5c4e0c0';
 const PRECACHE = [
   'skt-workspace.html',
   'styles/main.css?v=c533cdc8da',
@@ -53,11 +53,11 @@ const PRECACHE = [
   'js/features/roll-requests.js?v=5a2836f072',
   'js/features/monster-picker.js?v=c742f66779',
   'js/core/window-manager.js?v=aab9d845f9',
-  'js/panels/combat.js?v=91bf26c73c',
+  'js/panels/combat.js?v=8d78f91241',
   'js/panels/attacks.js?v=99097afcf2',
   'js/generated/reactions.js?v=0e74ab8786',
   'js/generated/rules.js?v=8efb8beae9',
-  'js/panels/turnview.js?v=c6f30da26b',
+  'js/panels/turnview.js?v=1de9954cf9',
   'js/panels/party.js?v=aadfa60295',
   'js/panels/shop.js?v=280c149da9',
   'js/sync/notes-sync.js?v=7ee89969f6',
@@ -95,8 +95,8 @@ const PRECACHE = [
   'js/ui/workspaces.js?v=07664d648a',
   'js/ui/command-palette.js?v=fd1d3547c2',
   'js/features/char-rules.js?v=c2a21b9458',
-  'js/features/char-effects.js?v=963354de45',
-  'js/features/char-sheet.js?v=f8e91b3cb4',
+  'js/features/char-effects.js?v=10787872ff',
+  'js/features/char-sheet.js?v=5b105133a7',
   'js/features/char-print.js?v=3337f9c648',
   'js/features/char-builder.js?v=585b6e65b9',
   'js/features/pdf-import.js?v=95d9f5740f',
