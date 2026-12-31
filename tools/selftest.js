@@ -4248,7 +4248,7 @@
            !!ph && !!ph.querySelector('[data-act="party-add"]') && !!ph.querySelector('[data-act="party-rest"]') && !!ph.querySelector('[data-act="party-ask"]'));
         cm = null; ph.querySelector('[data-act="party-rest"]').click();
         ok('party: Rest offers a short rest and a long rest', !!cm && cm.length === 2 && /Short/.test(cm[0].label) && /Long/.test(cm[1].label));
-        ok('party: the ⋯ menu keeps the rest — Manage Party, Party Skills', JSON.stringify(P.menuItems().map(i => i.label)) === JSON.stringify(['Manage Party', 'Party Skills', 'Import a character…']));
+        ok('party: the ⋯ menu keeps the rest — Manage Party, Party Skills', JSON.stringify(P.menuItems().map(i => i.label)) === JSON.stringify(['Manage Party', 'Party Skills', 'Level up the party…', 'Import a character…']));
         closePanel('party');
 
         // #3 Every ⋯ menu: icons and checks, no emoji, window options last.
@@ -12552,7 +12552,8 @@
         await openCharBuilder({ edition: '2024' }); for (let k = 0; k < 100 && !(CB && CB.R); k++) await sleep(100);
         CB.welcome = null; cbSet(b => { b.name = 'R146'; b.cls = 'Monk'; b.level = 6; }); cbQuickBuild();
         const build = JSON.parse(JSON.stringify(CB.build)); build.hp = { method: 'manual', manual: 39, rolls: {} };
-        const con = Math.floor((sktBuildAbilities(build, CB.R).con - 10) / 2);
+        // (and the 2 a level its quick-built Tough gives)
+        const con = Math.floor((sktBuildAbilities(build, CB.R).con - 10) / 2) + (sktBuildFeatNames(build, CB.R).includes('Tough') ? 2 : 0);
         cbClose(); await sleep(60);
         state.party.push({ id: 'r146', name: 'R146', hp: 47, hpMax: 47, ac: 14, build }); save();
         const idx = state.party.length - 1;
