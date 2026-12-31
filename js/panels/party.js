@@ -193,8 +193,20 @@ registerPanel('party',{
     const who = state.party.filter(c => (c.build || c.cls) && !c.foe && (c.level || 1) < 20);
     if (!who.length) return;
     const top = Math.max(...who.map(c => c.level || 1)), low = Math.min(...who.map(c => c.level || 1));
-    const opts = []; for (let n = low + 1; n <= Math.min(20, top + 1); n++) opts.push({ value: String(n), label: 'Level ' + n });
-    showModal('Level up the party', [{ id: 'lvl', label: 'The party reaches', type: 'select', options: opts, value: String(Math.min(20, top + 1)) }], 'Level up').then(r => {
+    const opts = []; for (let n = low + 1; n <= Math.min(20, top + 1); n++){
+      // (who that gives more than one level: Namroc, a level behind the rest,
+      // was given two without a word)
+      const more = who.map(c => ({ c, k: n - (c.level || 1) })).filter(x => x.k > 1);
+      opts.push({ value: String(n), label: 'Level ' + n + (more.length ? ' (' + more.map(x => x.c.name.split(' ')[0] + ' gains ' + x.k).join(', ') + ')' : '') });
+    }
+    // Levels that differ: one each, keeping the gap, is the usual milestone.
+    const uneven = top > low; if (uneven) opts.unshift({ value: 'each', label: 'One level each' });
+    showModal('Level up the party', [{ id: 'lvl', label: uneven ? 'What they gain' : 'The party reaches', type: 'select', options: opts, value: uneven ? 'each' : String(Math.min(20, top + 1)) }], 'Level up').then(r => {
+      if (r && r.lvl === 'each'){
+        sktUndoable('A level for everyone in the party', () => { who.forEach(c => { c.levelTo = (c.level || 1) + 1; }); save(); this._render(); });
+        showToast('A level is ready for ' + who.map(c => c.name.split(' ')[0] + ' (' + c.levelTo + ')').join(', ') + ': each levels up from their sheet');
+        return;
+      }
       const n = parseInt(r && r.lvl, 10); if (!n) return;
       const gets = who.filter(c => (c.level || 1) < n);
       if (!gets.length) return;

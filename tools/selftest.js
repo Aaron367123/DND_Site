@@ -12595,7 +12595,7 @@
         let asked = null; window.showModal = (title, fields) => { asked = fields; return Promise.resolve({ lvl: '5' }); };
         P._grantLevel(); await sleep(150);
         const me = state.party[idx];
-        ok('party: the level is offered from the party’s level up', !!asked && asked[0].options.some(o => o.value === '5') && asked[0].value === '5', JSON.stringify(asked && asked[0]));
+        ok('party: the level is offered from the party’s level up', !!asked && asked[0].options.some(o => o.value === '5'), JSON.stringify(asked && asked[0]));
         ok('party: giving it marks who has it waiting, and levels nobody', me.levelTo === 5 && me.level === 4 && state.party.filter(c => !c.build && !c.cls).every(c => !c.levelTo));
         P._render(); await sleep(60);
         ok('party: the card says the level is ready', [...document.querySelectorAll('.char-lvlready')].some(e => /Level 5 ready/.test(e.textContent)));
@@ -38842,6 +38842,23 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('…one on every hit is added once to each', i0 === 2 && i1 === 0 && off().length === 2, JSON.stringify([i0, i1, off()]));
       } catch(e){ ok('round 867 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { try { csClose(); } catch(e){} window.sktD = d0; if (own0 == null) localStorage.removeItem(CS_OWN_DICE); else localStorage.setItem(CS_OWN_DICE, own0); state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._lastPcHit = null; save(); await sleep(100); }
+    }
+    // -- Round 868: "Level up the party" when the levels differ: one level each first, and a choice that gives someone two says so. --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), modal0 = window.showModal, toast0 = window.showToast;
+      try {
+        const mk = (n, level) => ({ id: 'r868' + n, name: n + ' Tester', cls: 'fighter', level, hp: 9, hpMax: 9, ac: 10 }), lv = () => state.party.map(p => p.levelTo || 0).join(), said = [];
+        let asked = null, pick = ''; window.showModal = (t, f) => { asked = f[0]; return Promise.resolve({ lvl: pick }); }; window.showToast = m => { said.push(m); };
+        state.party = [mk('Ann', 6), mk('Bea', 5), mk('Cal', 6)]; save();
+        pick = 'each'; panelDefs.party._grantLevel(); await sleep(120);
+        ok('levels that differ: one level each is offered first', asked.value === 'each' && asked.options[0].value === 'each', JSON.stringify(asked));
+        ok('…and gives each their next', lv() === '7,6,7' && /Ann \(7\), Bea \(6\), Cal \(7\)/.test(said.join()), lv() + ' ' + said.join());
+        ok('…a level that gives someone two says who', asked.options.map(o => o.label).join('|') === 'One level each|Level 6|Level 7 (Bea gains 2)', asked.options.map(o => o.label).join('|'));
+        state.party.forEach(p => { delete p.levelTo; }); pick = '7'; panelDefs.party._grantLevel(); await sleep(120); ok('…chosen, it does', lv() === '7,7,7', lv());
+        state.party = [mk('Ann', 6), mk('Cal', 6)]; save(); panelDefs.party._grantLevel(); await sleep(120);
+        ok('all one level: the next level, as before', asked.value === '7' && asked.options.map(o => o.label).join() === 'Level 7' && lv() === '7,7', JSON.stringify(asked));
+      } catch(e){ ok('round 868 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.showModal = modal0; window.showToast = toast0; state.party = JSON.parse(p0); save(); await sleep(60); }
     }
     // -- Class features: represented, not just text ------------------------
     {

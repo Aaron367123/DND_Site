@@ -34,7 +34,7 @@
  */
 'use strict';
 
-const BUILD = 'df2deddf6a';
+const BUILD = '44a1b92519';
 const PRECACHE = [
   'skt-workspace.html',
   'styles/main.css?v=96b36cc139',
@@ -58,7 +58,7 @@ const PRECACHE = [
   'js/generated/reactions.js?v=0e74ab8786',
   'js/generated/rules.js?v=8efb8beae9',
   'js/panels/turnview.js?v=9479992421',
-  'js/panels/party.js?v=338de069ab',
+  'js/panels/party.js?v=64bf06eb65',
   'js/panels/shop.js?v=280c149da9',
   'js/sync/notes-sync.js?v=7ee89969f6',
   'js/sync/dropbox-config.js?v=ccf8533d50',
