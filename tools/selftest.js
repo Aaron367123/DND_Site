@@ -39522,6 +39522,37 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 886 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { if (keep){ B._tokens = keep.t; B._drawings = keep.d; B._snapToGrid = keep.snap; B._tool = keep.tool; } B._pendArea = null; C._condSaves = cs0; state.settings = JSON.parse(s0); state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; C._zoneSeen = {}; C._zoneDone = {}; save(); B._saveMap(); B._render(); C._render(); C._renderCondSaves(); await sleep(100); }
     }
+    // -- Round 887: Revivify brings the dead back, Jump shows on whoever it's on, and a spell that asks nothing when it's cast says when it does --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, B = panelDefs.battlemap, C = panelDefs.combat, V = panelDefs.turnview; let keep = null; const cs0 = C._condSaves;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024'), R14 = await sktRulesLoad('2014'), lt = (n, r) => { const z = sktSpellZone(sktRulesSpell(r || R, n)); return z ? !!z.later : null; };
+        const now24 = ['Moonbeam', 'Cloudkill', 'Grease', 'Cloud of Daggers', "Evard's Black Tentacles", 'Insect Plague', 'Incendiary Cloud', 'Transmute Rock', 'Storm Sphere', 'Create Bonfire', 'Grave Ground', 'Distorted Distance'], later24 = ['Web', 'Sleet Storm', 'Stinking Cloud', 'Hunger of Hadar', 'Spirit Guardians'], now14 = ['Grease', 'Insect Plague', 'Incendiary Cloud'], later14 = ['Moonbeam', 'Cloudkill', 'Web', 'Sleet Storm', 'Stinking Cloud', 'Cloud of Daggers', 'Spirit Guardians'];
+        const bad = now24.filter(n => lt(n) !== false).concat(later24.filter(n => lt(n) !== true), now14.filter(n => lt(n, R14) !== false).map(n => '2014 ' + n), later14.filter(n => lt(n, R14) !== true).map(n => '2014 ' + n));
+        ok('which areas ask for a save the moment they’re cast, both editions', !bad.length, bad.join(', '));
+        ok('Fear’s cone is no area that stays', sktSpellZone(sktRulesSpell(R, 'Fear')) === null);
+        const b = { edition: '2024', species: 'Human', cls: 'Druid', subclass: 'Circle of the Moon', level: 9, abilities: { method: 'manual', base: { str: 8, dex: 14, con: 14, int: 10, wis: 17, cha: 10 } }, background: 'Sage|XPHB', skills: [], choices: {}, spells: ['Web', 'Moonbeam', 'Revivify', 'Jump'], sources: SKT_ALL_SOURCES }, W = 'r887w', F = 'r887f', G = 'r887g';
+        state.party = [Object.assign({ tempHp: 0 }, sktComputeCharacter(b, R, { id: W }), { id: W, name: 'Wren R887', rules: '2024', hp: 60, hpMax: 60 }), { id: F, name: 'Fenn R887', hp: 0, hpMax: 40, ac: 12, dead: true }, { id: G, name: 'Gale R887', hp: 30, hpMax: 40, ac: 12 }];
+        state.combatants = state.party.map((p, i) => ({ id: p.id, name: p.name, isPC: true, hp: p.hp, hpMax: p.hpMax, ac: 12, initiative: 20 - i, conditions: [], ...(p.dead ? { dead: true } : {}) }));
+        state.combatRound = 1; state.activeCombatantId = W; C._condSaves = []; openPanel('combat'); openPanel('turnview'); openPanel('battlemap'); await sleep(250); save();
+        const P = () => state.party[0], c = id => state.combatants.find(x => x.id === id), sp = n => sktRulesSpell(R, n), html = () => { const d = document.createElement('div'); d.innerHTML = V._renderCastReqs(); return d; }, who = d => [...d.querySelectorAll('[data-tv="castwho"]')].map(x => x.dataset.t).join();
+        const ask = (n, l) => { const rq = csWhoRequest(P(), sp(n), l); P().castReq = rq ? [rq] : []; return rq; };
+        let rq = ask('Revivify', 3), d = html(); ok('Revivify: who comes back, only the dead offered', rq && /who comes back\?/.test(d.textContent) && who(d) === F, d.textContent);
+        V._castReqAct(W, rq.id, 'who:' + F); await sleep(60); ok('…back with 1 hit point, in the fight and on the sheet', c(F).hp === 1 && !c(F).dead && state.party[1].hp === 1 && !state.party[1].dead && !(P().castReq || []).length, JSON.stringify([c(F).hp, c(F).dead, state.party[1].hp, state.party[1].dead, P().castReq]));
+        C._applyOn(G, 'Revivify', 3, W); ok('…nothing for the living', c(G).hp === 30);
+        ask('Revivify', 3); d = html(); ok('…nobody dead: it says so', !who(d) && /none of the party is dead/.test(d.textContent), d.textContent);
+        rq = ask('Jump', 3); ok('Jump from a 3rd-level slot: the 2024 spell takes more creatures', rq && rq.who === (((sp('Jump').higher || []).length) ? 3 : 1), rq && rq.who);
+        V._castReqAct(W, rq.id, 'who:' + G); await sleep(60); const tm = (c(G).condTimers || {}).Leaping; ok('…on Gale: leaping, for a minute', c(G).conditions.includes('Leaping') && tm && tm.left === 10 && !tm.conc, JSON.stringify(c(G).condTimers));
+        // Web: nothing on the cast; laid, its card is done. Moonbeam's stays for its first saves.
+        keep = { t: B._tokens, d: B._drawings, tool: B._tool }; B._tokens = []; B._drawings = []; const cs = B._csScreen();
+        const lay = async n => { B._drawings = []; B._spellAreaStart(csAreaFor(P(), sp(n), sp(n).level), W); B._areaPointerDown(6 * cs, 6 * cs, 100, 100, false); await sleep(20); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 100, clientY: 100 })); await sleep(450); };
+        const sv = n => { P().castReq = [Object.assign(csSaveRequest(P(), sp(n), sp(n).level))]; return html().textContent.replace(/\s+/g, ' '); };
+        const w1 = sv('Web'); await lay('Web'); const n1 = (P().castReq || []).length; ok('Web: the card says when it asks, and goes once it’s on the map', /\(walking in, or starting a turn there\)/.test(w1) && n1 === 0, n1 + ' ' + w1);
+        const w2 = sv('Moonbeam'); await lay('Moonbeam'); ok('…Moonbeam’s stays: it asks at once', !/walking in/.test(w2) && (P().castReq || []).length === 1, w2);
+      } catch(e){ ok('round 887 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { if (keep){ B._tokens = keep.t; B._drawings = keep.d; B._tool = keep.tool; } B._pendArea = null; C._condSaves = cs0; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; C._zoneSeen = {}; C._zoneDone = {}; save(); B._saveMap(); B._render(); C._render(); C._renderCondSaves(); V._render(); await sleep(300); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

@@ -4236,6 +4236,7 @@ const SKT_SPELL_STATES = {
   Unhindered: { good: true, line: 'difficult terrain costs nothing extra · magic can’t slow, paralyze or restrain it · 5 feet of movement escapes a grapple or bonds' },
   Enlarged: { good: true, line: 'one size larger · advantage on Strength checks and saves · 1d4 more damage with weapons and Unarmed Strikes' },
   Reduced: { line: 'one size smaller · disadvantage on Strength checks and saves · 1d4 less damage with weapons and Unarmed Strikes (never below 1)' },
+  Leaping: { good: true, line: 'once on each of its turns, a jump of up to 30 feet for 10 feet of its movement (2014 rules: its jumps go three times as far)' },
   Flying: { good: true, line: 'a Fly Speed of 60 feet, and it can hover · it falls if this ends in the air' },
 };
 // The area a spell covers, for the map: { shape, ft (radius or length), w, h,
@@ -4275,12 +4276,15 @@ function sktSpellArea(s){
 // creature's turn; enter: it walks in; moves: the area comes to it; foes: the
 // other side only }, read from its text. Null for one that acts once.
 function sktSpellZone(s){
-  if (!s || !sktSpellArea(s) || /^(Aura of Life|Healing Spirit|Conjure Celestial)$/.test(s.name)) return null;
+  if (!s || !sktSpellArea(s) || /^(Aura of Life|Healing Spirit|Conjure Celestial|Fear|Control Water|Control Winds)$/.test(s.name)) return null;
   const t = JSON.stringify(s.entries || []).replace(/\{@\w+ ([^|}]+)[^}]*\}/g, '$1').replace(/\s*\[Area of Effect\]/gi, '');
   const z = { start: /starts its turn (?:there|in)\b|within the cloud at the start of its turn/i.test(t), end: /ends its turn (?:there|in)\b/i.test(t) };
   if (!z.start && !z.end) return null;
   z.enter = /\b(?:enters|moves into)\b/i.test(t);
   z.moves = /\b(?:enters|moves into) (?:its|a creature's|the) space/i.test(t);
+  // Nothing when it's cast (Web: whoever walks in, or starts a turn there), or
+  // at once too ("When the Cylinder appears, each creature in it …").
+  z.later = !/\bappears,? [^.]*\b(?:each|any)\b|when (?:it|the [a-z ]+) appears?\b|(?:space|on the ground) when you cast|each creature (?:standing |you can see )?in (?:that area|the (?:sphere|line))\b/i.test(t);
   z.foes = s.name === 'Spirit Guardians' || /you can force (?:that|the) creature/i.test(t);
   return z;
 }

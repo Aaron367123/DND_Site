@@ -535,13 +535,20 @@ registerPanel('combat',{
     if (spell === 'Protection from Poison' && (state.combatants[i].conditions || []).some(x => /^poisoned$/i.test(x))) this._removeCond(i, state.combatants[i].conditions.find(x => /^poisoned$/i.test(x)));
     const c = state.combatants[i], pi = c.isPC ? state.party.findIndex(q => q.id === tid) : -1, p = state.party[pi];
     // (the ones kept as a condition: SKT_SPELL_STATES. In rounds; held by the caster's concentration where it is one)
-    const as = { 'Fly': ['Flying', 100, 1], 'Haste': ['Hasted', 10, 1], 'Stoneskin': ['Stoneskin', 600, 1], 'Heroism': ['Heroic', 10, 1], 'Mirror Image': ['Mirrored', 10], 'Freedom of Movement': ['Unhindered', 600], 'Enlarge/Reduce': [opt === 'Reduce' ? 'Reduced' : 'Enlarged', 10, 1] }[spell];
+    const as = { 'Fly': ['Flying', 100, 1], 'Haste': ['Hasted', 10, 1], 'Stoneskin': ['Stoneskin', 600, 1], 'Heroism': ['Heroic', 10, 1], 'Mirror Image': ['Mirrored', 10], 'Freedom of Movement': ['Unhindered', 600], 'Jump': ['Leaping', 10], 'Enlarge/Reduce': [opt === 'Reduce' ? 'Reduced' : 'Enlarged', 10, 1] }[spell];
     if (as){
       const bp = state.party.find(q => q.id === by), ab = bp && spell === 'Heroism' ? (bp.abilities || {})[csSpellAbility(bp)] : null;
       if (spell === 'Heroism' && (c.conditions || []).includes('Frightened')) this._removeCond(i, 'Frightened');
       this._setCondTimer(i, as[0], Object.assign({ kind: 'rounds', left: as[1] }, as[2] ? { conc: { id: by, spell } } : {}, ab != null ? { mod: Math.floor((ab - 10) / 2) } : {}));
       if (spell === 'Mirror Image') state.combatants[i].images = 3;
       this._log(c.name + ' — ' + spell); return SKT_SPELL_STATES[as[0]].line;
+    }
+    // (dead within the last minute: back with 1 hit point)
+    if (spell === 'Revivify'){
+      if (!c.dead) return '';
+      const nh = state.combatants[i]; nh.hp = 0; this._applyHpDelta(i, 1, null);
+      if (p){ const q = state.party[pi]; if (!(q.hp > 0)) q.hp = 1; ['dead', 'deathSaves', 'stable'].forEach(k => delete q[k]); }
+      this._log(c.name + ' — Revivify: alive, with 1 hit point'); return 'alive, 1 hit point';
     }
     const hp = spell === 'Aid' ? 5 * Math.max(1, (+lvl || 2) - 1) : 0;
     if (p && p.build){ sktStateOn(p, spell, lvl); sktStatesSyncAll(); syncPartyToCombat(pi); }
@@ -4027,6 +4034,8 @@ registerPanel('combat',{
       if (!a.zone.enter) return;
       const ids = B._areaTargets(a), o = a.shape === 'aura' ? (B._tokens || []).find(t => t.id === a.tok) : a, at = o ? Math.round(o.x) + ',' + Math.round(o.y) : '', was = this._zoneSeen[a.id];
       now[a.id] = { ids, at };
+      // (its saves come by themselves from here on: the cast's card is done)
+      if (!was && a.zone.later && sktRuleOn('zones')){ const p = (state.party || []).find(x => x && x.id === a.cast); if (p && (p.castReq || []).some(r => r.spell === a.spell)){ p.castReq = p.castReq.filter(r => r.spell !== a.spell); save(); panelDefs.turnview?._render?.(); } }
       if (!was || (was.at !== at && !a.zone.moves)) return;
       this._zoneHit(a, ids.filter(id => !was.ids.includes(id)), 'enter', sktMoveKey());
     });
