@@ -3696,6 +3696,26 @@ registerPanel('combat',{
     this._log(c.name + ' loses concentration — ' + was + ' ends (' + why + ')');
     if (typeof showToast === 'function') showToast('🌀 ' + was + ' ends — ' + c.name + ' lost concentration', { alert: true });
   },
+  // The spells at work that a concentration holds up: on a creature, over an
+  // area of the map, or on the caster alone. { k, label, spell, by, lvl, … }
+  _spellsOn(){
+    const all = state.combatants || [], out = [], name = id => (all.find(x => x.id === id) || {}).name || '', B = panelDefs.battlemap;
+    const lvl = (id, spell) => { const p = (state.party || []).find(x => x.id === id), s = typeof csSpell === 'function' ? csSpell(spell) : null; return +((p && p.concLvl || {})[spell]) || +(s && s.level) || 0; };
+    const add = (o, id, spell) => out.push(Object.assign(o, { spell, byId: id, by: name(id), lvl: lvl(id, spell) }));
+    all.forEach(x => Object.keys(x.condTimers || {}).forEach(c => { const q = x.condTimers[c] && x.condTimers[c].conc; if (q && q.spell && (x.conditions || []).includes(c)) add({ k: 'c:' + x.id + ':' + c, cid: x.id, cond: c, label: q.spell + ' on ' + x.name }, q.id, q.spell); }));
+    ((B && B._body && B._drawings) || []).forEach(t => { if (t && t.k === 'tpl' && t.spell && t.conc && t.cast) add({ k: 'a:' + t.id, area: t.id, label: t.spell + ', the area' }, t.cast, t.spell); });
+    all.forEach(x => { const p = x.isPC ? (state.party || []).find(q => q.id === x.id) : null, on = p ? p.concentration : x.concentration;
+      if (on && !out.some(o => o.byId === x.id && o.spell === on)) add({ k: 's:' + x.id, label: on + ', ' + x.name + '’s' }, x.id, on); });
+    return out;
+  },
+  _dispel(o){
+    const i = o.cond ? state.combatants.findIndex(x => x.id === o.cid) : -1, B = panelDefs.battlemap; if (i >= 0) this._removeCond(i, o.cond);
+    if (o.area && B && B._drawings){ B._drawings = B._drawings.filter(t => !(t && t.id === o.area)); B._saveMap(); B._renderAreas(); }
+    this._log(o.label + ' — ended by Dispel Magic');
+    // (the last of it gone, nothing is left to concentrate on)
+    const by = state.combatants.find(x => x.id === o.byId), p = by && by.isPC ? (state.party || []).find(x => x.id === by.id) : null;
+    if (by && (p ? p.concentration : by.concentration) === o.spell && (!(o.cond || o.area) || !this._spellsOn().some(x => (x.cond || x.area) && x.byId === o.byId && x.spell === o.spell))) this._loseConc(by, 'Dispel Magic');
+  },
   _inflictCond(c, x, dc, ability, src){
     if (!c || !x || !x.cond) return '';
     // Swallowed (a 2024 behir's, purple worm's): _swallow — whatever held it

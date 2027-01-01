@@ -6025,7 +6025,7 @@ registerPanel('turnview', {
   _renderCastReqs(){
     const list = this._castReqs(); if (!list.length) return '';
     const first = c => { const n = String(c.name).split(' ')[0]; return this._order().filter(x => String(x.name).split(' ')[0] === n).length > 1 ? c.name : n; };
-    return list.map(({ p, r }) => r.who ? `<div class="tv-readied tv-castreq tv-castwho">📜 <span><strong>${esc(p.name)}</strong> cast <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${r.self ? 'put the duplicates up' : /Invisibility$/.test(r.spell) ? 'who turns invisible' : r.gone ? 'who comes back' : 'on whom'}${r.self ? ':' : '?'}${r.who > 1 ? ' <span class="dim">(' + (r.on || []).length + ' of ' + r.who + ')</span>' : ''}</span>
+    return list.map(({ p, r }) => r.dispel ? this._renderDispel(p, r) : r.who ? `<div class="tv-readied tv-castreq tv-castwho">📜 <span><strong>${esc(p.name)}</strong> cast <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${r.self ? 'put the duplicates up' : /Invisibility$/.test(r.spell) ? 'who turns invisible' : r.gone ? 'who comes back' : 'on whom'}${r.self ? ':' : '?'}${r.who > 1 ? ' <span class="dim">(' + (r.on || []).length + ' of ' + r.who + ')</span>' : ''}</span>
         ${this._order().filter(x => this._sideOf(x) === 'party' && !(r.on || []).includes(x.id) && (!r.self || x.id === p.id) && (!r.gone || x.dead)).sort((a, b) => (b.id === p.id) - (a.id === p.id)).map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}${r.gone && !this._order().some(x => x.dead && this._sideOf(x) === 'party') ? '<span class="dim">none of the party is dead</span>' : ''}
         <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Dismiss</button></div>` : `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> ${r.feature ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${r.cond && r.cond.cond ? ' — fails: ' + esc(String(r.cond.cond).toLowerCase()) : ''}${r.area && r.area.zone && r.area.zone.later ? ' <span class="dim">(' + [r.area.zone.enter ? 'walking in' : '', r.area.zone.start ? 'starting a turn there' : r.area.zone.end ? 'ending a turn there' : ''].filter(Boolean).join(', or ') + ')</span>' : ''}${r.onSave ? ' <span class="dim">(a success: ' + esc(r.onSave) + ')</span>' : ''}</span>
         ${r.grow ? `<span class="tv-advbar" role="group" aria-label="Enlarge or reduce">${['Enlarge', 'Reduce'].map(o => `<button class="btn small${r.grow === o ? ' primary' : ''}" data-tv="castgrow" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-o="${o}" aria-pressed="${r.grow === o}">${o}</button>`).join('')}</span><span class="dim">Willing:</span>${this._order().filter(x => this._sideOf(x) === 'party').map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}` : ''}
@@ -6036,6 +6036,14 @@ registerPanel('turnview', {
   },
   // The area laid on the map for a cast.
   _castAreaLaid(p, r){ const B = panelDefs.battlemap; return ((B && B._drawings) || []).filter(t => t && t.k === 'tpl' && t.cast === p.id && t.spell === r.spell).pop() || null; },
+  // Dispel Magic: the spells at work that somebody has to keep up, each ended
+  // by its button; one of a higher level than the slot says the check first.
+  _renderDispel(p, r){
+    const on = panelDefs.combat._spellsOn(), lv = +r.lvl || 3;
+    return `<div class="tv-readied tv-castreq tv-castwho">📜 <span><strong>${esc(p.name)}</strong> cast <strong>Dispel Magic</strong> (level ${lv}) — ${on.length ? 'which ends?' : 'no spell here to end but what you keep track of yourselves'}</span>
+        ${on.map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.k)}" title="${esc(x.by + '’s ' + x.spell + (x.lvl > lv ? ': above level ' + lv + ', so a spellcasting ability check, DC ' + (10 + x.lvl) + ', or it stays' : ': ends at once'))}">${esc(x.label)}${x.lvl > lv ? ' <span class="dim">(DC ' + (10 + x.lvl) + ' check)</span>' : ''}</button>`).join('')}
+        <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}">${(r.on || []).length ? 'Done' : 'Dismiss'}</button></div>`;
+  },
   _castReqAct(pid, rid, run){
     const p = (state.party || []).find(x => x.id === pid); if (!p || !Array.isArray(p.castReq)) return;
     const r = p.castReq.find(x => x.id === rid); if (!r) return;
@@ -6044,6 +6052,15 @@ registerPanel('turnview', {
     if (run === 'Enlarge' || run === 'Reduce'){ r.grow = run; save(); return this._render(); }
     const C = panelDefs.combat; if (!C || typeof C.openAreaSave !== 'function') return;
     // Put on someone, no save: each one picked, up to what the slot gives.
+    if (String(run).indexOf('who:') === 0 && r.dispel){
+      const x = C._spellsOn().find(y => y.k === run.slice(4)); if (!x) return this._render();
+      this._snapshot(`${p.name} · Dispel Magic → ${x.label}`);
+      C._dispel(x); r.on = (r.on || []).concat([x.k]);
+      this._setResult(`<strong>${esc(x.label)}</strong> ends <span class="dim">(Dispel Magic)</span>`, true);
+      // (a creature can have more than one on it: the card stays while any is left)
+      if (!C._spellsOn().length) drop();
+      save(); C._render(); this._render(); return;
+    }
     if (String(run).indexOf('who:') === 0){
       const tid = run.slice(4), t = this._order().find(x => x.id === tid); if (!t || (r.on || []).includes(tid)) return;
       this._snapshot(`${p.name} · ${r.spell} → ${t.name}`);

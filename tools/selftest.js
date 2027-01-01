@@ -39617,6 +39617,33 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 889 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { if (keep){ B._tokens = keep.t; B._drawings = keep.d; B._snapToGrid = keep.snap; B._tool = keep.tool; } B._pendArea = null; C._condSaves = cs0; state.settings = JSON.parse(s0); state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; C._zoneSeen = {}; C._zoneDone = {}; C._zoneWalked = {}; save(); B._saveMap(); B._render(); C._render(); C._renderCondSaves(); await sleep(300); }
     }
+    // -- Round 890: Dispel Magic: the spells at work on its card, each ended by its button --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, B = panelDefs.battlemap, C = panelDefs.combat, V = panelDefs.turnview; let keep = null; const cs0 = C._condSaves;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024'), sp = n => sktRulesSpell(R, n), W = 'r890w', F = 'r890f';
+        const b = { edition: '2024', species: 'Human', cls: 'Druid', subclass: 'Circle of the Moon', level: 9, abilities: { method: 'manual', base: { str: 8, dex: 14, con: 14, int: 10, wis: 17, cha: 10 } }, background: 'Sage|XPHB', skills: [], choices: {}, spells: ['Dispel Magic', 'Web'], sources: SKT_ALL_SOURCES };
+        state.party = [Object.assign({ tempHp: 0 }, sktComputeCharacter(b, R, { id: W }), { id: W, name: 'Wren R890', rules: '2024', hp: 60, hpMax: 60 }), { id: F, name: 'Fenn R890', hp: 40, hpMax: 40, ac: 12, concentration: 'Hold Monster', concLvl: { 'Hold Monster': 6 } }];
+        state.combatants = state.party.map((p, i) => ({ id: p.id, name: p.name, isPC: true, hp: p.hp, hpMax: p.hpMax, ac: 12, initiative: 20 - i, conditions: [] })); ['Mage R890', 'Ogre R890'].forEach((n, i) => { C.addMonster({ name: n, hp: 200, ac: 10 }, { quiet: true }); state.combatants.find(c => c.name === n).initiative = 10 - i; });
+        const c = n => state.combatants.find(x => x.name === n + ' R890'), at = n => state.combatants.indexOf(c(n)), P = () => state.party[0]; state.combatRound = 1; state.activeCombatantId = W; C._condSaves = []; openPanel('combat'); openPanel('turnview'); openPanel('battlemap'); await sleep(250); keep = { t: B._tokens, d: B._drawings }; B._tokens = []; B._drawings = [];
+        c('Mage').concentration = 'Ensnaring Strike'; const held = (n, k, id, spell) => C._setCondTimer(at(n), k, { kind: 'rounds', left: 10, conc: { id, spell } }); held('Wren', 'Restrained', c('Mage').id, 'Ensnaring Strike'); held('Fenn', 'Restrained', c('Mage').id, 'Ensnaring Strike'); held('Ogre', 'Paralyzed', F, 'Hold Monster'); save();
+        const ask = l => { const rq = csWhoRequest(P(), sp('Dispel Magic'), l); P().castReq = [rq]; return rq; }, card = () => { const d = document.createElement('div'); d.innerHTML = V._renderCastReqs(); return d; }, btn = d => [...d.querySelectorAll('[data-tv="castwho"]')].map(x => x.textContent.trim());
+        let rq = ask(3), d = card(); ok('the card lists the spells at work, the strong one with its check', rq.dispel && btn(d).join('|') === 'Ensnaring Strike on Wren R890|Ensnaring Strike on Fenn R890|Hold Monster on Ogre R890 (DC 16 check)' && /which ends\?/.test(d.textContent), btn(d).join('|'));
+        const key = n => C._spellsOn().find(x => x.label.indexOf(n) >= 0).k; V._castReqAct(W, rq.id, 'who:' + key('on Wren')); await sleep(60);
+        ok('…ended on Wren alone: Fenn’s and the mage’s concentration stay', !c('Wren').conditions.length && c('Fenn').conditions.join() === 'Restrained' && c('Mage').concentration === 'Ensnaring Strike' && P().castReq.length === 1, JSON.stringify([c('Wren').conditions, c('Fenn').conditions, c('Mage').concentration]));
+        V._castReqAct(W, rq.id, 'who:' + key('on Fenn')); await sleep(60); ok('…on the last one too: the mage has nothing left to concentrate on', !c('Fenn').conditions.length && !c('Mage').concentration && c('Ogre').conditions.length === 1, String(c('Mage').concentration));
+        rq = ask(6); ok('…from a 6th-level slot, the strong one needs no check', btn(card()).join() === 'Hold Monster on Ogre R890', btn(card()).join());
+        V._castReqAct(W, rq.id, 'who:' + key('on Ogre')); await sleep(60); ok('…a character’s: ended on their sheet, and the card goes with the last', !state.party[1].concentration && !c('Ogre').conditions.length && !(P().castReq || []).length, JSON.stringify(P().castReq));
+        // A spell on its caster alone, and one on the map.
+        state.party[1].concentration = 'Blur'; c('Mage').concentration = 'Web'; B._drawings = [{ k: 'tpl', id: 'tpl_r890', shape: 'cube', ft: 20, x: 300, y: 300, ang: 0, c: '#999', spell: 'Web', cast: c('Mage').id, conc: true }]; B._saveMap(); save(); rq = ask(3);
+        ok('…one on the map, one on its caster', btn(card()).join('|') === 'Web, the area|Blur, Fenn R890’s', btn(card()).join('|'));
+        V._castReqAct(W, rq.id, 'who:' + key('Web')); await sleep(60); ok('…the area goes, and its concentration', !B._areas().length && !c('Mage').concentration && state.party[1].concentration === 'Blur', JSON.stringify(B._areas()));
+        V._castReqAct(W, rq.id, 'who:' + key('Blur')); await sleep(60); ok('…and Blur', !state.party[1].concentration);
+        ask(3); ok('…nothing at work: it says so', /no spell here to end/.test(card().textContent) && !btn(card()).length, card().textContent);
+      } catch(e){ ok('round 890 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { if (keep){ B._tokens = keep.t; B._drawings = keep.d; } C._condSaves = cs0; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); B._saveMap(); B._render(); C._render(); V._render(); await sleep(300); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
