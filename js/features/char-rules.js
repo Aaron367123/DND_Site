@@ -1969,7 +1969,7 @@ function _sktStates(ctx, prior){
     const conc = !!(sp && (sp.duration || []).some(d => d && d.concentration)) && !byPotion && !cast && !s.plain;
     const on = byPotion || (s.key === 'Rage' ? !!prior.rage
       // (not when the DM's card put it on someone: it's on them, not on whoever concentrates)
-      : conc ? prior.concentration === s.spell && prior.concWho !== s.spell : !!(prior.active || {})[s.key]);
+      : conc ? String(prior.concentration || '').split(' + ').includes(s.spell) && prior.concWho !== s.spell : !!(prior.active || {})[s.key]);
     const opts = s.options ? s.options(ctx) : [];
     const value = opts.includes((prior.active || {})[s.key + ':opt']) ? prior.active[s.key + ':opt'] : (opts[0] || '');
     out.push({ s, on, conc, value });

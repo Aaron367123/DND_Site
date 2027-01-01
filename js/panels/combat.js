@@ -517,7 +517,7 @@ registerPanel('combat',{
     x.conditions = (x.conditions || []).filter(k => k !== 'Invisible'); x.condTimers = Object.keys(left).length ? left : undefined;
     this._log(x.name + ' — no longer Invisible (' + why + ')');
     const cc = t.conc, by = cc && ((state.party || []).find(p => p.id === cc.id) || state.combatants.find(c => c.id === cc.id));
-    if (by && by.concentration === cc.spell && !state.combatants.some(c => ((((c.condTimers || {}).Invisible) || {}).conc || {}).id === cc.id)) by.concentration = null;
+    if (by && sktConcOn(by.concentration, cc.spell) && !state.combatants.some(c => ((((c.condTimers || {}).Invisible) || {}).conc || {}).id === cc.id)) by.concentration = sktConcLess(by.concentration, cc.spell);
     return true;
   },
   // …seen from what their player did on the sheet since: a spell cast, an
@@ -551,14 +551,17 @@ registerPanel('combat',{
       this._log(c.name + ' — Revivify: alive, with 1 hit point'); return 'alive, 1 hit point';
     }
     const hp = spell === 'Aid' ? 5 * Math.max(1, (+lvl || 2) - 1) : 0;
-    if (p && p.build){ sktStateOn(p, spell, lvl); sktStatesSyncAll(); syncPartyToCombat(pi); }
+    const caster = (state.party || []).find(q => q.id === by), held = caster && sktConcOn(caster.concentration, spell) ? by : null;
+    // (their own, and one their concentration is the switch for: on again)
+    if (p && held === tid && ((p.sheet || {}).states || []).some(x => x.key === spell && x.conc)){ delete p.concWho; sktStatesSyncAll(); syncPartyToCombat(pi); }
+    else if (p && p.build){ sktStateOn(p, spell, lvl, opt, held); sktStatesSyncAll(); syncPartyToCombat(pi); }
     else if (!(c.buffs || []).some(b => b && b.label === spell)){
-      const bf = { label: spell, ac: 0, hp, rounds: null };
+      const bf = { label: spell, ac: spell === 'Shield of Faith' ? 2 : 0, hp, rounds: null, ...(opt ? { note: opt } : {}), ...(held ? { by: held } : {}) };
       state.combatants[i] = {...c, buffs: (c.buffs || []).concat([bf])};
       this._applyBuffDelta(i, bf, +1);
     }
     this._log(c.name + ' — ' + spell);
-    return hp ? '+' + hp + ' hit points, and maximum' : '';
+    return hp ? '+' + hp + ' hit points, and maximum' : opt || '';
   },
   _applyInvis(tid, by, spell){
     const i = state.combatants.findIndex(c => c.id === tid); if (i < 0) return;
@@ -578,7 +581,7 @@ registerPanel('combat',{
         const by = state.combatants.find(y => y.id === cc.id);
         const p = by && by.isPC ? (state.party || []).find(y => y.id === by.id) : null;
         const on = by ? (by.isPC ? p && p.concentration : by.concentration) : null;
-        return on !== cc.spell;   // (dropping to 0 HP ends the concentration itself)
+        return !sktConcOn(on, cc.spell);   // (dropping to 0 HP ends the concentration itself)
       });
       if (!ended.length) return;
       const left = Object.assign({}, timers); ended.forEach(k => delete left[k]);
@@ -589,7 +592,26 @@ registerPanel('combat',{
       if (x.isPC) setTimeout(() => panelDefs.party?._render?.(), 0);
       changed = true;
     });
+    if (this._endHeld((by, spell) => { const q = (state.party || []).find(y => y.id === by); return !q || !sktConcOn(q.concentration, spell); })) changed = true;
     if (changed) save();
+    return changed;
+  },
+  // What a cast's card put on someone as a switch of the sheet, or a chip
+  // (Bless, Enhance Ability), taken off where over(caster's id, spell).
+  _endHeld(over){
+    let changed = false;
+    const off = (who, k) => { changed = true; this._log(who.name + ' — ' + k + ' ends (concentration ended)'); if (typeof showToast === 'function') showToast(who.name + ': ' + k + ' ended — its caster stopped concentrating'); };
+    let sync = false;
+    (state.party || []).forEach(p => Object.keys((p && p.activeBy) || {}).forEach(k => {
+      if (!over(p.activeBy[k], k)) return;
+      const on = !!(p.active || {})[k], a = Object.assign({}, p.active), b = Object.assign({}, p.activeBy); delete a[k]; delete a[k + ':opt']; delete b[k];
+      p.active = a; if (Object.keys(b).length) p.activeBy = b; else delete p.activeBy;
+      if (on){ off(p, k); sync = true; } changed = true;
+    }));
+    if (sync){ sktStatesSyncAll(); (state.party || []).forEach((p, i) => syncPartyToCombat(i)); setTimeout(() => panelDefs.party?._render?.(), 0); }
+    (state.combatants || []).forEach((x, i) => ((x && x.buffs) || []).filter(b => b && b.by && over(b.by, b.label)).forEach(b => {
+      state.combatants[i] = { ...state.combatants[i], buffs: state.combatants[i].buffs.filter(y => y !== b) }; this._applyBuffDelta(i, b, -1); off(x, b.label);
+    }));
     return changed;
   },
   // Ending the fight, asked first: the ⏹ End button, and Turn View's
@@ -623,7 +645,7 @@ registerPanel('combat',{
     const gone = (state.combatants || []).filter(c => {
       const s = c && c.summonedBy; if (!s || !s.conc) return false;
       const p = (state.party || []).find(x => x.id === s.id);
-      return !p || p.concentration !== s.spell || !state.combatants.some(x => x.id === s.id);
+      return !p || !sktConcOn(p.concentration, s.spell) || !state.combatants.some(x => x.id === s.id);
     });
     if (!gone.length) return false;
     gone.forEach(c => {
@@ -738,7 +760,7 @@ registerPanel('combat',{
   },
   _endPolymorphs(){
     if (document.body.classList.contains('player-mode')) return false;
-    const conc = s => { const x = (state.party || []).find(p => p.id === s.by) || state.combatants.find(c => c.id === s.by); return !!x && x.concentration === s.spell; };
+    const conc = s => { const x = (state.party || []).find(p => p.id === s.by) || state.combatants.find(c => c.id === s.by); return !!x && sktConcOn(x.concentration, s.spell); };
     const all = (state.party || []).filter(p => p && p.wildshape && p.wildshape.poly).map(p => ({ id: p.id, s: p.wildshape.poly, out: !!p.wildshape.tempModel && !(+p.tempHp > 0) }))
       .concat(state.combatants.filter(c => c && c.poly).map(c => ({ id: c.id, s: c.poly, out: !(+c.tempHp > 0) })));
     const end = all.filter(x => x.out || !conc(x.s)); if (!end.length) return false;
@@ -748,7 +770,7 @@ registerPanel('combat',{
       this._log(txt); if (typeof showToast === 'function') showToast(txt, { alert: true });
       // (nothing left to concentrate on)
       const by = (state.party || []).find(p => p.id === x.s.by) || state.combatants.find(c => c.id === x.s.by);
-      if (by && by.concentration === x.s.spell && !all.some(y => y.s.by === x.s.by && !end.includes(y))) by.concentration = null;
+      if (by && sktConcOn(by.concentration, x.s.spell) && !all.some(y => y.s.by === x.s.by && !end.includes(y))) by.concentration = sktConcLess(by.concentration, x.s.spell);
     });
     save(); setTimeout(() => panelDefs.party?._render?.(), 0);
     return true;
@@ -3705,7 +3727,7 @@ registerPanel('combat',{
     all.forEach(x => Object.keys(x.condTimers || {}).forEach(c => { const q = x.condTimers[c] && x.condTimers[c].conc; if (q && q.spell && (x.conditions || []).includes(c)) add({ k: 'c:' + x.id + ':' + c, cid: x.id, cond: c, label: q.spell + ' on ' + x.name }, q.id, q.spell); }));
     ((B && B._body && B._drawings) || []).forEach(t => { if (t && t.k === 'tpl' && t.spell && t.conc && t.cast) add({ k: 'a:' + t.id, area: t.id, label: t.spell + ', the area' }, t.cast, t.spell); });
     all.forEach(x => { const p = x.isPC ? (state.party || []).find(q => q.id === x.id) : null, on = p ? p.concentration : x.concentration;
-      if (on && !out.some(o => o.byId === x.id && o.spell === on)) add({ k: 's:' + x.id, label: on + ', ' + x.name + '’s' }, x.id, on); });
+      String(on || '').split(' + ').filter(Boolean).forEach(s => { if (!out.some(o => o.byId === x.id && o.spell === s)) add({ k: 's:' + x.id + ':' + s, label: s + ', ' + x.name + '’s' }, x.id, s); }); });
     return out;
   },
   _dispel(o){
@@ -3714,7 +3736,8 @@ registerPanel('combat',{
     this._log(o.label + ' — ended by Dispel Magic');
     // (the last of it gone, nothing is left to concentrate on)
     const by = state.combatants.find(x => x.id === o.byId), p = by && by.isPC ? (state.party || []).find(x => x.id === by.id) : null;
-    if (by && (p ? p.concentration : by.concentration) === o.spell && (!(o.cond || o.area) || !this._spellsOn().some(x => (x.cond || x.area) && x.byId === o.byId && x.spell === o.spell))) this._loseConc(by, 'Dispel Magic');
+    const all = p ? p.concentration : by && by.concentration;
+    if (by && sktConcOn(all, o.spell) && (!(o.cond || o.area) || !this._spellsOn().some(x => (x.cond || x.area) && x.byId === o.byId && x.spell === o.spell))){ const left = sktConcLess(all, o.spell); this._loseConc(by, 'Dispel Magic'); if (left) (p || state.combatants.find(x => x.id === by.id)).concentration = left; }
   },
   _inflictCond(c, x, dc, ability, src){
     if (!c || !x || !x.cond) return '';
@@ -4024,20 +4047,35 @@ registerPanel('combat',{
   // it was last asked, on one card that grows as it goes (and shrinks as it
   // takes a step back).
   _zoneWalk(zs){
-    const key = sktMoveKey(), B = panelDefs.battlemap, c = (state.combatants || []).find(x => x && x.id === state.activeCombatantId), t = c && sktTokenForCombatant(B._tokens || [], c);
-    zs.forEach(a => {
-      if (!a.zone.walk) return;
-      const first = !this._zoneWalked[a.id], W = this._zoneWalked[a.id] = this._zoneWalked[a.id] || {}; if (!key || !t || c.dead || !sktRuleOn('zones')) return;
-      const id = a.id + '|' + c.id + '|' + key, ft = t.mv && t.mv.k === key && t.mv.sp ? +t.mv.sp[a.id] || 0 : 0;
-      if (first){ W[id] = ft; return; }   // (this screen just opened: what it asked before, nobody knows)
-      const had = (this._condSaves || []).find(p => p.dot && p.dot.walk === id), from = had ? had.dot.from : W[id] || 0;
-      if (ft === (W[id] || 0) || (!had && ft < from)) return;
-      W[id] = ft; if (had) this._condSaves = this._condSaves.filter(p => p !== had);
-      const n = Math.floor((ft - from) / 5), by = state.combatants.find(x => x.id === a.cast);
-      if (n > 0) this._condSaves = (this._condSaves || []).concat([{ k: typeof uid === 'function' ? uid() : String(Date.now()) + Math.random(), cid: c.id, cond: '__dot', dot: { zone: a.id, walk: id, from, name: a.spell, label: 'walk', ft: ft - from, by: by ? by.name : '', byId: a.cast,
-        parts: (a.zone.dmg || []).map(y => { const m = /^(\d+)d(\d+)/.exec(y.dice) || [0, 2, 4]; return { dice: m[1] * n + 'd' + m[2], type: y.type, avg: Math.floor(m[1] * n * (+m[2] + 1) / 2) }; }) } }]);
-      setTimeout(() => this._renderCondSaves(), 0);
+    const key = sktMoveKey(), B = panelDefs.battlemap, act = (state.combatants || []).find(x => x && x.id === state.activeCombatantId), t = act && sktTokenForCombatant(B._tokens || [], act);
+    zs.filter(a => a.zone.walk).forEach(a => {
+      const first = !this._zoneWalked[a.id], W = this._zoneWalked[a.id] = this._zoneWalked[a.id] || {}; if (!key || !t || !sktRuleOn('zones')) return;
+      // (itself, and whoever it drags through by a grapple)
+      const sp = (t.mv && t.mv.k === key && t.mv.sp) || {}, pre = a.id + '|', end = '|' + key;
+      const who = new Set([act.id].concat(Object.keys(sp).filter(k => k.indexOf(a.id + '~') === 0).map(k => k.slice(a.id.length + 1)),
+        (this._condSaves || []).filter(p => p.dot && p.dot.walk && p.dot.walk.indexOf(pre) === 0 && p.dot.walk.endsWith(end)).map(p => p.cid)));
+      who.forEach(cid => {
+        const c = state.combatants.find(x => x.id === cid); if (!c || c.dead) return;
+        const id = pre + cid + end, ft = +sp[cid === act.id ? a.id : a.id + '~' + cid] || 0;
+        if (first){ W[id] = ft; return; }   // (this screen just opened: what it asked before, nobody knows)
+        const had = (this._condSaves || []).find(p => p.dot && p.dot.walk === id), from = had ? had.dot.from : W[id] || 0;
+        if (ft === (W[id] || 0) || (!had && ft < from)) return;
+        W[id] = ft; if (had) this._condSaves = this._condSaves.filter(p => p !== had);
+        this._zoneThorns(a, c, ft - from, cid === act.id ? 'moves' : 'is dragged', { walk: id, from });
+      });
     });
+  },
+  // Pushed through it (a Push, a Shove, Thunderous Smite): { area's id: feet }.
+  _zonePushed(t, feet){
+    if (!feet || document.body.classList.contains('player-mode') || !sktRuleOn('zones')) return;
+    const B = panelDefs.battlemap, c = (state.combatants || []).find(x => x && sktTokenForCombatant(B._tokens, x) === t); if (!c || c.dead) return;
+    this._zones().forEach(a => { if (feet[a.id]) this._zoneThorns(a, c, feet[a.id], 'is pushed', {}); });
+  },
+  _zoneThorns(a, c, ft, does, o){
+    const n = Math.floor(ft / 5), by = state.combatants.find(x => x.id === a.cast);
+    if (n > 0) this._condSaves = (this._condSaves || []).concat([{ k: typeof uid === 'function' ? uid() : String(Date.now()) + Math.random(), cid: c.id, cond: '__dot', dot: { ...o, zone: a.id, does, name: a.spell, label: 'walk', ft, by: by ? by.name : '', byId: a.cast,
+      parts: (a.zone.dmg || []).map(y => { const m = /^(\d+)d(\d+)/.exec(y.dice) || [0, 2, 4]; return { dice: m[1] * n + 'd' + m[2], type: y.type, avg: Math.floor(m[1] * n * (+m[2] + 1) / 2) }; }) } }]);
+    setTimeout(() => this._renderCondSaves(), 0);
   },
   _zoneArea(id){ const B = panelDefs.battlemap; return !!(B && (B._drawings || []).some(t => t && t.id === id)); },
   _zoneWho(p){ return (p.zone.ids || []).map(id => state.combatants.find(x => x.id === id)).filter(x => x && !x.dead && (x.isPC || (x.hp || 0) > 0)); },
@@ -4245,7 +4283,7 @@ registerPanel('combat',{
       if (p.dot){
         const parts = p.dot.parts || [];
         return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="${esc(p.dot.name)}">
-        <div class="cond-save-what">${p.dot.cond || p.dot.ongoing || p.dot.zone ? '' : '⛓ '}<b>${esc(c.name)}</b> — ${p.dot.zone ? (p.dot.label === 'walk' ? 'moves ' + p.dot.ft + ' ft through ' : p.dot.label === 'start' ? 'starts its turn in ' : p.dot.label === 'end' ? 'ends its turn in ' : 'is now in ') + esc(p.dot.name) : p.dot.ongoing ? esc(p.dot.name) + (p.dot.name === p.dot.label ? '' : ' (' + esc(p.dot.label) + ')') : p.dot.cond ? esc(p.dot.name) + ' (' + esc(p.dot.label || p.dot.cond.toLowerCase()) + ')' : 'held by ' + esc(p.dot.name)}: <b>${parts.map(x => x.avg + (String(x.dice) === String(x.avg) ? '' : ' (' + esc(x.dice) + ')') + ' ' + esc(x.type || 'hit points lost')).join(' + ')}</b>${p.dot.save ? ' unless it makes a DC ' + p.dot.save.dc + ' ' + esc(String(p.dot.save.ab).toUpperCase()) + ' save' : ''}</div>
+        <div class="cond-save-what">${p.dot.cond || p.dot.ongoing || p.dot.zone ? '' : '⛓ '}<b>${esc(c.name)}</b> — ${p.dot.zone ? (p.dot.label === 'walk' ? p.dot.does + ' ' + p.dot.ft + ' ft through ' : p.dot.label === 'start' ? 'starts its turn in ' : p.dot.label === 'end' ? 'ends its turn in ' : 'is now in ') + esc(p.dot.name) : p.dot.ongoing ? esc(p.dot.name) + (p.dot.name === p.dot.label ? '' : ' (' + esc(p.dot.label) + ')') : p.dot.cond ? esc(p.dot.name) + ' (' + esc(p.dot.label || p.dot.cond.toLowerCase()) + ')' : 'held by ' + esc(p.dot.name)}: <b>${parts.map(x => x.avg + (String(x.dice) === String(x.avg) ? '' : ' (' + esc(x.dice) + ')') + ' ' + esc(x.type || 'hit points lost')).join(' + ')}</b>${p.dot.save ? ' unless it makes a DC ' + p.dot.save.dc + ' ' + esc(String(p.dot.save.ab).toUpperCase()) + ' save' : ''}</div>
         <div class="cond-save-btns">
           <button class="btn small primary" data-csp="roll">🎲 Roll</button>
           ${parts.map((x, j) => `<input type="number" class="cs-their" data-part="${j}" min="0" placeholder="${esc(x.dice)}" aria-label="The table's roll, ${esc(x.type)}" style="width:5.5em">`).join('')}

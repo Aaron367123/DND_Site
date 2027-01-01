@@ -3607,6 +3607,7 @@ function csConcOnSpell(p, name){ return String((p && p.concentration) || '').spl
 const CS_CURES = { 'Lesser Restoration': ['blinded', 'deafened', 'paralyzed', 'poisoned'], 'Greater Restoration': ['charmed', 'petrified', 'cursed', 'exhausted'], 'Remove Curse': ['cursed'] };
 const CS_WHO = { 'Invisibility': m => 1 + m, 'Greater Invisibility': () => 1, 'Aid': () => 3, 'Protection from Poison': () => 1, 'Barkskin': () => 1, 'Longstrider': m => 1 + m, 'Fly': m => 1 + m,
   'Haste': () => 1, 'Stoneskin': () => 1, 'Heroism': m => 1 + m, 'Freedom of Movement': m => 1 + m, 'Mirror Image': () => 1, 'Death Ward': () => 1,
+  'Enhance Ability': m => 1 + m, 'Protection from Energy': () => 1, 'Bless': m => 3 + m, 'Shield of Faith': () => 1,
   'Revivify': () => 1, 'Dispel Magic': () => 1, 'Lesser Restoration': () => 1, 'Greater Restoration': () => 1, 'Remove Curse': () => 1, 'Jump': (m, s) => 1 + ((s.higher || []).length ? m : 0) };
 // A cast's area, and what it asks of whoever is in it later (a Moonbeam's
 // save as their turn ends), kept with it on the map.
@@ -3640,9 +3641,9 @@ function csLayArea(id, a){
 function csWhoRequest(p, s, lvl){
   const more = Math.max(0, (lvl || (s || {}).level || 0) - ((s || {}).level || 0));
   const n = !s ? 0 : CS_WHO[s.name] ? CS_WHO[s.name](more, s) : 0;
-  if (!p || !n || (s.concentration && !/Invisibility$|^(Fly|Haste|Stoneskin|Heroism)$/.test(s.name))) return null;
+  if (!p || !n || (s.concentration && !/Invisibility$|^(Fly|Haste|Stoneskin|Heroism|Enhance Ability|Protection from Energy|Bless|Shield of Faith|Barkskin)$/.test(s.name))) return null;
   if (!(typeof state !== 'undefined' && (state.combatants || []).some(c => c && c.id === p.id))) return null;
-  return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level, who: n, on: [], at: Date.now(), ...(s.name === 'Mirror Image' ? { self: true } : {}), ...(s.name === 'Revivify' ? { gone: true } : {}), ...(s.name === 'Dispel Magic' ? { dispel: true } : {}), ...(CS_CURES[s.name] ? { cure: CS_CURES[s.name] } : {}) };
+  return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level, who: n, on: [], at: Date.now(), ...(s.name === 'Mirror Image' ? { self: true } : {}), ...(s.name === 'Enhance Ability' ? { opts: ['Strength', 'Dexterity'].concat((p.rules || (p.build || {}).edition) === '2014' ? ['Constitution'] : [], ['Intelligence', 'Wisdom', 'Charisma']), opt: 'Strength' } : s.name === 'Protection from Energy' ? { opts: ['Acid', 'Cold', 'Fire', 'Lightning', 'Thunder'], opt: 'Acid' } : {}), ...(s.name === 'Revivify' ? { gone: true } : {}), ...(s.name === 'Dispel Magic' ? { dispel: true } : {}), ...(CS_CURES[s.name] ? { cure: CS_CURES[s.name] } : {}) };
 }
 function csCastEffects(p, name, lvl){
   p.lastCast = Date.now();

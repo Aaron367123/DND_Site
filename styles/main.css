@@ -5474,6 +5474,8 @@ button.tv-cover-why { background:none; border:none; font:inherit; font-size:var(
 .tv-advbar .btn { border-radius:0; margin-left:-1px; padding:3px 12px; }
 .tv-advbar .btn:first-child { border-radius:var(--r-sm) 0 0 var(--r-sm); margin-left:0; }
 .tv-advbar .btn:last-child { border-radius:0 var(--r-sm) var(--r-sm) 0; }
+/* Which ability or damage type (Enhance Ability): a row of its own, then whom. */
+.tv-castreq > .tv-castopts { flex:1 1 100%; flex-wrap:wrap; row-gap:4px; }
 .tv-manual-open { align-self:flex-start; background:none; border:none; color:var(--text-muted); font:inherit; font-size:var(--fs-sm); cursor:pointer; padding:4px 2px; }
 .tv-manual-open:hover { color:var(--accent); }
 .tv-manual-x { background:none; border:none; color:var(--text-dim); cursor:pointer; margin-left:auto; font-size:var(--fs-sm); }

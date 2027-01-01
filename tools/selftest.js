@@ -39680,6 +39680,61 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         }
       } catch(e){ ok('round 892 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
     }
+    // -- Round 893: Spike Growth hurts whoever is dragged or pushed through it too, not only who walks --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, s0 = JSON.stringify(state.settings || {}), B = panelDefs.battlemap, C = panelDefs.combat; let keep = null; const cs0 = C._condSaves;
+      try {
+        state.party = [{ id: 'r893w', name: 'Wren R893', hp: 60, hpMax: 60, ac: 12 }]; state.combatants = [{ id: 'r893w', name: 'Wren R893', isPC: true, hp: 60, hpMax: 60, ac: 12, initiative: 20, conditions: [] }];
+        ['Ogre R893', 'Goblin R893'].forEach((n, i) => { C.addMonster({ name: n, hp: 200, ac: 10 }, { quiet: true }); state.combatants.find(c => c.name === n).initiative = 10 - i; }); const o = () => state.combatants.find(c => c.name === 'Ogre R893'), g = () => state.combatants.find(c => c.name === 'Goblin R893');
+        g().conditions = ['Grappled']; g().grappledBy = { id: o().id, name: 'Ogre R893' }; state.combatRound = 1; state.activeCombatantId = o().id; C._condSaves = []; openPanel('combat'); openPanel('battlemap'); await sleep(250); keep = { t: B._tokens, d: B._drawings, snap: B._snapToGrid }; B._snapToGrid = false;
+        const cs = B._csScreen(), per = B._ftPerCell || 5, X = 14 * cs, Y = 10 * cs, half = B._tokenUnitScreen(); B._tokens = [{ id: 'to', cid: o().id, label: 'O', x: X - 6 * cs, y: Y, size: 1 }, { id: 'tg', cid: g().id, label: 'G', x: X - 7 * cs, y: Y, size: 1 }];
+        const ft = 3 * per; B._drawings = [{ k: 'tpl', id: 'tpl_r893', shape: 'circle', ft, x: X, y: Y, ang: 0, c: '#9a7', spell: 'Spike Growth', cast: 'r893w', conc: false, rough: 'all', zone: { walk: true, dmg: [{ dice: '2d4', type: 'piercing' }] } }]; save(); B._saveMap(); B._render(); await sleep(450);
+        const T = id => B._tokens.find(t => t.id === id), cards = () => (C._condSaves || []).filter(p => p.dot && p.dot.walk !== undefined || p.dot && p.dot.label === 'walk'), of = c => cards().filter(p => p.cid === c.id), txt = () => { const e = document.createElement('div'); e.innerHTML = C._condSaveCards(); return e.textContent.replace(/\s+/g, ' ').trim(); };
+        const walk = async n => { const t = T('to'), f = { x: t.x, y: t.y }; t.x += n * cs; B._noteTurnMove(t, f); B._saveMap(); await sleep(450); };
+        await walk(5); const a1 = of(o())[0], b1 = of(g())[0]; ok('the ogre walks in with the goblin in its grip: a card each, the goblin a square behind', a1 && b1 && a1.dot.ft - b1.dot.ft === per && /Ogre R893 — moves \d+ ft through Spike Growth/.test(txt()) && /Goblin R893 — is dragged \d+ ft through Spike Growth/.test(txt()), txt());
+        await walk(1); ok('…further: both grow, still a card each', cards().length === 2 && of(g())[0].dot.ft === b1.dot.ft + per && of(g())[0].dot.parts[0].dice === (b1.dot.ft + per) / 5 * 2 + 'd4', txt());
+        sktMoveBack(B._tokens, T('to')); B._saveMap(); await sleep(450); ok('…a step back: both less', of(g())[0].dot.ft === b1.dot.ft && of(o())[0].dot.ft === a1.dot.ft, txt());
+        sktMoveBack(B._tokens, T('to')); B._saveMap(); await sleep(450); ok('…all the way back: neither', !cards().length, txt());
+        T('tg').elev = 20; await walk(5); ok('…held up in the air: only the one on the ground', of(o()).length === 1 && !of(g()).length, txt()); delete T('tg').elev;
+        // Pushed
+        C._condSaves = []; g().grappledBy = undefined; g().conditions = []; state.combatRound = 2; state.activeCombatantId = 'r893w'; T('to').x = X; T('to').y = Y + 9 * cs; T('tg').x = X - 5 * cs; T('tg').y = Y; await sleep(50);
+        B.pushToken('tg', { x: X - 6 * cs, y: Y }, 4 * per); await sleep(50); const pf = of(g())[0]; ok('the goblin pushed into it: 2d4 for each 5 feet inside', cards().length === 1 && pf.dot.ft >= per && pf.dot.ft < 4 * per && pf.dot.parts[0].dice === pf.dot.ft / 5 * 2 + 'd4' && /Goblin R893 — is pushed \d+ ft through Spike Growth/.test(txt()), txt());
+        const h0 = g().hp; C._answerCondSave(pf.k, 'avg'); await sleep(50); ok('…taken', g().hp === h0 - pf.dot.ft && !cards().length, h0 - g().hp);
+        T('tg').x = X - 9 * cs; B.pushToken('tg', { x: X - 8 * cs, y: Y }, 2 * per); await sleep(50); ok('…pushed somewhere else: nothing', !cards().length, txt());
+        const again = async () => { C._condSaves = []; const t = T('tg'); t.x = X - 5 * cs; t.y = Y; B.pushToken('tg', { x: X - 6 * cs, y: Y }, 4 * per); await sleep(50); return cards().length; };
+        sktSetRule('zones', false); const off = await again(); sktSetRule('zones', true); const on = await again(); ok('…the table rule off: nothing; on again, asked', off === 0 && on === 1, [off, on, T('tg').x / cs, T('tg').y / cs, X / cs].join());
+      } catch(e){ ok('round 893 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.settings = JSON.parse(s0); if (keep){ B._tokens = keep.t; B._drawings = keep.d; B._snapToGrid = keep.snap; } C._condSaves = cs0; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; C._zoneSeen = {}; C._zoneDone = {}; C._zoneWalked = {}; save(); B._saveMap(); B._render(); C._render(); C._renderCondSaves(); await sleep(300); }
+    }
+    // -- Round 894: Enhance Ability, Protection from Energy, Bless, Shield of Faith: put on whom from the DM's card, and off by themselves when the concentration ends --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, s0 = JSON.stringify(state.settings || {}), C = panelDefs.combat, V = panelDefs.turnview;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024'), W = 'r894w', F = 'r894f', N = 'r894n', mk = (id, name, spells) => Object.assign({ tempHp: 0 }, sktComputeCharacter(Object.assign(sktBlankBuild('2024'), { name, cls: 'Cleric', level: 7, species: 'Human', background: 'Sage|XPHB', spells, sources: SKT_ALL_SOURCES, abilities: { method: 'manual', base: { str: 10, dex: 12, con: 14, int: 10, wis: 16, cha: 8 } } }), R, { id }), { id, name, rules: '2024', hp: 50, hpMax: 50 });
+        state.party = [mk(W, 'Wren R894', ['Enhance Ability', 'Protection from Energy', 'Bless', 'Shield of Faith']), mk(F, 'Fenn R894', []), { id: N, name: 'Nell R894', hp: 30, hpMax: 30, ac: 12 }];
+        state.combatants = state.party.map((p, i) => ({ id: p.id, name: p.name, isPC: true, hp: p.hp, hpMax: p.hpMax, ac: p.ac, initiative: 20 - i, conditions: [] })); state.combatRound = 1; state.activeCombatantId = W; openPanel('combat'); openPanel('turnview'); save(); sktStatesSyncAll(); await sleep(250);
+        const P = id => state.party.find(p => p.id === id), K = id => state.combatants.find(c => c.id === id), on = (id, k) => { const s = ((P(id).sheet || {}).states || []).find(x => x.key === k); return !!(s && s.on); };
+        const cast = (n, l) => { const p = P(W), rq = csWhoRequest(p, sktRulesSpell(R, n), l); csCastEffects(p, n, l); p.concentration = csConcOn(p.concentration, n); p.concWho = n;   // (as with the sheet open)
+          p.castReq = rq ? [rq] : []; save(); return rq; }, card = () => { const d = document.createElement('div'); d.innerHTML = V._renderCastReqs(); return d; }, pick = async (rq, id) => { V._castReqAct(W, rq.id, 'who:' + id); await sleep(80); }, stop = async () => { P(W).concentration = null; C._endConcConditions(); await sleep(120); };
+        let rq = cast('Enhance Ability', 3); const opts = [...card().querySelectorAll('[data-tv="castgrow"]')].map(x => x.textContent); ok('Enhance Ability on a 3rd-level slot: which ability, on two', opts.join() === 'Strength,Dexterity,Intelligence,Wisdom,Charisma' && rq.who === 2 && /on whom\?/.test(card().textContent), opts.join() + ' ' + rq.who);
+        V._castReqAct(W, rq.id, 'Dexterity'); await pick(rq, F); const adv = () => csRollEffects(P(F), 'abcheck:dex').adv.join(); ok('…Dexterity, on Fenn: advantage on those checks, the card waits for the second', /Enhance Ability/.test(adv()) && on(F, 'Enhance Ability') && !on(W, 'Enhance Ability') && P(W).castReq.length === 1, adv());
+        await stop(); ok('…concentration over: off by itself', !/Enhance/.test(adv()) && !on(F, 'Enhance Ability') && !P(F).activeBy, adv());
+        // Bless: three, its caster too, and someone from a PDF
+        rq = cast('Bless', 1); const w0 = on(W, 'Bless'); await pick(rq, F); await pick(rq, W); await pick(rq, N); ok('Bless: on the three picked, its caster among them only once picked', rq.who === 3 && !w0 && on(F, 'Bless') && on(W, 'Bless') && (K(N).buffs || []).some(b => b.label === 'Bless') && !(P(W).castReq || []).length, JSON.stringify([w0, on(F, 'Bless'), on(W, 'Bless'), K(N).buffs]));
+        await stop(); ok('…over: off all three', !on(F, 'Bless') && !on(W, 'Bless') && !(K(N).buffs || []).length, JSON.stringify(K(N).buffs));
+        // Shield of Faith, moved by casting it again
+        const f0 = P(F).ac; rq = cast('Shield of Faith', 1); await pick(rq, F); const f1 = P(F).ac, k1 = K(F).ac; rq = cast('Shield of Faith', 1); await pick(rq, N); ok('Shield of Faith: +2 AC; cast again on another, it leaves the first', f1 === f0 + 2 && k1 === f0 + 2 && P(F).ac === f0 && K(N).ac === 14, [f0, f1, k1, P(F).ac, K(N).ac].join()); await stop(); ok('…and the other’s goes with the concentration', K(N).ac === 12 && P(N).ac === 12, [K(N).ac, P(N).ac].join());
+        // One a player switched on by hand is theirs to switch off.
+        P(F).active = { 'Protection from Energy': true, 'Protection from Energy:opt': 'Fire' }; save(); await stop(); ok('…one switched on by hand stays', !!P(F).active['Protection from Energy']); P(F).active = null;
+        rq = cast('Protection from Energy', 3); V._castReqAct(W, rq.id, 'Cold'); await pick(rq, F); ok('Protection from Energy: the type picked', (P(F).resistances || []).includes('cold') && !(P(F).resistances || []).includes('acid'), String(P(F).resistances));
+        // Two at once, at a table that allows it: each ends on its own.
+        sktSetRule('concOne', false); await stop(); rq = cast('Bless', 1); await pick(rq, F); rq = cast('Shield of Faith', 1); await pick(rq, F); const both = P(W).concentration; C._endConcConditions(); C._setCondTimer(state.combatants.findIndex(c => c.id === N), 'Restrained', { kind: 'rounds', left: 10, conc: { id: W, spell: 'Bless' } }); C._endConcConditions(); await sleep(80); const two = [on(F, 'Bless'), on(F, 'Shield of Faith'), K(N).conditions.length, [0, 30000].map(ms => sktAreaOver({ k: 'tpl', id: 'r894t', cast: W, spell: 'Bless', conc: true }, Date.now() + ms))[1]].join();
+        ok('two kept up at once (that table rule off): neither ends the other', both === 'Bless + Shield of Faith' && two === 'true,true,1,false', both + ' ' + two);
+        const x = C._spellsOn().find(y => y.spell === 'Shield of Faith'); C._dispel(x); C._endConcConditions(); await sleep(80); ok('…one dispelled: it goes, the other stays', P(W).concentration === 'Bless' && on(F, 'Bless') && !on(F, 'Shield of Faith') && K(N).conditions.length === 1, String(P(W).concentration)); sktSetRule('concOne', true);
+      } catch(e){ ok('round 894 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.settings = JSON.parse(s0); state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); C._render(); V._render(); await sleep(150); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

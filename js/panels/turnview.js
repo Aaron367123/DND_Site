@@ -6026,6 +6026,7 @@ registerPanel('turnview', {
     const list = this._castReqs(); if (!list.length) return '';
     const first = c => { const n = String(c.name).split(' ')[0]; return this._order().filter(x => String(x.name).split(' ')[0] === n).length > 1 ? c.name : n; };
     return list.map(({ p, r }) => r.dispel ? this._renderDispel(p, r) : r.cure ? this._renderCure(p, r) : r.who ? `<div class="tv-readied tv-castreq tv-castwho">📜 <span><strong>${esc(p.name)}</strong> cast <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${r.self ? 'put the duplicates up' : /Invisibility$/.test(r.spell) ? 'who turns invisible' : r.gone ? 'who comes back' : 'on whom'}${r.self ? ':' : '?'}${r.who > 1 ? ' <span class="dim">(' + (r.on || []).length + ' of ' + r.who + ')</span>' : ''}</span>
+        ${r.opts ? `<span class="tv-advbar tv-castopts" role="group" aria-label="${esc(r.spell)}: which">${r.opts.map(o => `<button class="btn small${r.opt === o ? ' primary' : ''}" data-tv="castgrow" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-o="${esc(o)}" aria-pressed="${r.opt === o}">${esc(o)}</button>`).join('')}</span>` : ''}
         ${this._order().filter(x => this._sideOf(x) === 'party' && !(r.on || []).includes(x.id) && (!r.self || x.id === p.id) && (!r.gone || x.dead)).sort((a, b) => (b.id === p.id) - (a.id === p.id)).map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}${r.gone && !this._order().some(x => x.dead && this._sideOf(x) === 'party') ? '<span class="dim">none of the party is dead</span>' : ''}
         <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Dismiss</button></div>` : `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> ${r.feature ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${r.cond && r.cond.cond ? ' — fails: ' + esc(String(r.cond.cond).toLowerCase()) : ''}${r.area && r.area.zone && r.area.zone.later ? ' <span class="dim">(' + [r.area.zone.enter ? 'walking in' : '', r.area.zone.start ? 'starting a turn there' : r.area.zone.end ? 'ending a turn there' : ''].filter(Boolean).join(', or ') + ')</span>' : ''}${r.onSave ? ' <span class="dim">(a success: ' + esc(r.onSave) + ')</span>' : ''}</span>
         ${r.grow ? `<span class="tv-advbar" role="group" aria-label="Enlarge or reduce">${['Enlarge', 'Reduce'].map(o => `<button class="btn small${r.grow === o ? ' primary' : ''}" data-tv="castgrow" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-o="${o}" aria-pressed="${r.grow === o}">${o}</button>`).join('')}</span><span class="dim">Willing:</span>${this._order().filter(x => this._sideOf(x) === 'party').map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}` : ''}
@@ -6060,6 +6061,7 @@ registerPanel('turnview', {
     const r = p.castReq.find(x => x.id === rid); if (!r) return;
     const drop = () => { const q = (state.party || []).find(x => x.id === pid); if (q && Array.isArray(q.castReq)) q.castReq = q.castReq.filter(x => x.id !== rid); save(); this._render(); };
     if (!run) return drop();
+    if ((r.opts || []).includes(run)){ r.opt = run; save(); return this._render(); }
     if (run === 'Enlarge' || run === 'Reduce'){ r.grow = run; save(); return this._render(); }
     const C = panelDefs.combat; if (!C || typeof C.openAreaSave !== 'function') return;
     // Put on someone, no save: each one picked, up to what the slot gives.
@@ -6083,9 +6085,11 @@ registerPanel('turnview', {
     if (String(run).indexOf('who:') === 0){
       const tid = run.slice(4), t = this._order().find(x => x.id === tid); if (!t || (r.on || []).includes(tid)) return;
       this._snapshot(`${p.name} · ${r.spell} → ${t.name}`);
+      // (cast again: off whoever had the last one)
+      if (!(r.on || []).length) C._endHeld((by, spell) => by === p.id && spell === r.spell);
       r.on = (r.on || []).concat([tid]);
       if (!/Invisibility$/.test(r.spell)){
-        const what = C._applyOn(tid, r.spell, r.lvl, p.id, r.grow);
+        const what = C._applyOn(tid, r.spell, r.lvl, p.id, r.opt || r.grow);
         this._setResult(r.gone ? `<strong>${esc(t.name)}</strong> is alive again, with 1 hit point <span class='dim'>(Revivify)</span>` : `<strong>${esc(t.name)}</strong> has <strong>${esc(r.spell)}</strong>${what ? ' <span class="dim">(' + esc(what) + ')</span>' : ''}`, true);
         if (r.on.length >= (r.who || 1)) drop();
         save(); C._render(); panelDefs.party?._render?.(); this._render(); return;
@@ -8873,7 +8877,7 @@ registerPanel('turnview', {
           : (this._map().gridType === 'hex' ? 0 : sktGridDiag((tok.x - d.from.x) / cs, (tok.y - d.from.y) / cs));
         // Difficult terrain is the battle map's: what it adds on the way.
         const rough = B && B._body && typeof B._terrainExtra === 'function' ? B._terrainExtra(tok, d.from.x, d.from.y, tok.x, tok.y) : 0;
-        sktNoteMove(this._map().tokens, tok, ft, dg, rough, B && B._body && typeof B._thornFeet === 'function' ? B._thornFeet(tok, B._walkPts(d.from.x, d.from.y, tok.x, tok.y)) : null);
+        sktNoteMove(this._map().tokens, tok, ft, dg, rough, B && B._body && typeof B._thornsWith === 'function' ? B._thornsWith(tok, B._walkPts(d.from.x, d.from.y, tok.x, tok.y), held) : null);
       }
       if (B && B._body){
         const live = (B._tokens || []).find(x => x && x.id === tok.id);

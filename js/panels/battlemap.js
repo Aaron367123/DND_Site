@@ -4354,7 +4354,7 @@ registerPanel('battlemap',{
   _noteTurnMove(t, from, path){
     if (!from || (t.x === from.x && t.y === from.y)) return;
     if (typeof sktMoveBackMark === 'function') sktMoveBackMark(this._tokens, t, from.x, from.y);
-    if (typeof sktDragHeld === 'function') sktDragHeld(this._tokens, t, t.x - from.x, t.y - from.y);
+    const held = typeof sktDragHeld === 'function' ? sktDragHeld(this._tokens, t, t.x - from.x, t.y - from.y) : [];
     // A held creature moved out of its grappler's reach is free.
     if (!document.body.classList.contains('player-mode') && panelDefs.combat?._releaseGrapples?.()){ panelDefs.combat._render?.(); panelDefs.turnview?._render?.(); }
     if (typeof sktNoteMove !== 'function') return;
@@ -4363,10 +4363,10 @@ registerPanel('battlemap',{
     if (path && path.cells){
       this._pathTo(path, t, t.x, t.y);
       const pc = this._pathCost(t, path, prev);
-      if (pc.ft > 0 && sktNoteMove(this._tokens, t, pc.ft, pc.dg, pc.rough, this._thornFeet(t, pc.pts))) panelDefs.turnview?._syncMoved?.();
+      if (pc.ft > 0 && sktNoteMove(this._tokens, t, pc.ft, pc.dg, pc.rough, this._thornsWith(t, pc.pts, held))) panelDefs.turnview?._syncMoved?.();
       return;
     }
-    if (sktNoteMove(this._tokens, t, this._feetBetweenPts(from.x, from.y, t.x, t.y, prev), this._diagBetweenPts(from.x, from.y, t.x, t.y), this._terrainExtra(t, from.x, from.y, t.x, t.y), this._thornFeet(t, this._walkPts(from.x, from.y, t.x, t.y)))) panelDefs.turnview?._syncMoved?.();
+    if (sktNoteMove(this._tokens, t, this._feetBetweenPts(from.x, from.y, t.x, t.y, prev), this._diagBetweenPts(from.x, from.y, t.x, t.y), this._terrainExtra(t, from.x, from.y, t.x, t.y), this._thornsWith(t, this._walkPts(from.x, from.y, t.x, t.y), held))) panelDefs.turnview?._syncMoved?.();
   },
   // The measuring line: dashed, from (x0,y0) to (x1,y1) in stage pixels, the
   // distance on a pill at the far end. Sized in screen pixels, so it reads
@@ -4573,6 +4573,7 @@ registerPanel('battlemap',{
     const land = this._landing(t, Math.max(half, Math.min(W - half, nx)), Math.max(half, Math.min(H - half, ny)), { x: ox, y: oy }, false);
     t.x = land.x; t.y = land.y;
     this._saveMap(); this._renderTokens();
+    if (t.x !== ox || t.y !== oy) panelDefs.combat?._zonePushed?.(t, this._thornFeet(t, this._walkPts(ox, oy, t.x, t.y)));
     return Math.round(Math.max(Math.abs(t.x - ox), Math.abs(t.y - oy)) / cs) * per;
   },
   _landing(t, x, y, from, stack){
@@ -4817,6 +4818,16 @@ registerPanel('battlemap',{
     list.forEach(a => pts.slice(1).forEach(([x, y]) => {
       for (let i = 0; i < s * s; i++){ const px = x + (i % s - (s - 1) / 2) * u, py = y + (Math.floor(i / s) - (s - 1) / 2) * u; if (this._inArea(a, px, py, 0) && this._areaReaches(a, px, py, S)){ out[a.id] = (out[a.id] || 0) + per; break; } }
     }));
+    return Object.keys(out).length ? out : null;
+  },
+  // …its own, and under "area~creature" those of whoever it drags along,
+  // beside it all the way.
+  _thornsWith(tok, pts, held){
+    const out = this._thornFeet(tok, pts) || {}, z = pts[pts.length - 1];
+    (held || []).forEach(o => {
+      const c = (state.combatants || []).find(x => x && sktTokenForCombatant(this._tokens, x) === o), f = c && this._thornFeet(o, pts.map(p => [p[0] + o.x - z[0], p[1] + o.y - z[1]]));
+      Object.keys(f || {}).forEach(k => { out[k + '~' + c.id] = f[k]; });
+    });
     return Object.keys(out).length ? out : null;
   },
   _terrainExtra(tok, x0, y0, x1, y1, one){

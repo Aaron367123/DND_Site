@@ -4135,8 +4135,10 @@ function sktFightStale(now){
 // are on the sheet's numbers while they last (combat.js _applyBuffDelta).
 // A spell's switch turned on for a character: Aid's with what its slot gives,
 // Protection from Poison with the poison gone.
-function sktStateOn(p, key, lvl){
-  p.active = Object.assign({}, p.active, { [key]: true }, key === 'Aid' ? { 'Aid:opt': '+' + 5 * Math.max(1, (+lvl || 2) - 1) } : {});
+// (`by`: whose concentration keeps it up — it comes off when that ends, _endConcConditions)
+function sktStateOn(p, key, lvl, opt, by){
+  if (by) p.activeBy = Object.assign({}, p.activeBy, { [key]: by });
+  p.active = Object.assign({}, p.active, { [key]: true }, opt ? { [key + ':opt']: opt } : {}, key === 'Aid' ? { 'Aid:opt': '+' + 5 * Math.max(1, (+lvl || 2) - 1) } : {});
   if (key === 'Protection from Poison' && Array.isArray(p.conditions)) p.conditions = p.conditions.filter(x => String(x).toLowerCase() !== 'poisoned');
 }
 // Death Ward on them (the sheet's switch, or the tracker's chip on a monster
@@ -4302,6 +4304,11 @@ function sktSpellZone(s){
 // concentration did is given 20 seconds, or the phone that had just cast it
 // saw it go.
 const _sktAreaSeen = {};
+// Concentrating on this spell? With "One concentration spell at a time" off,
+// two are kept as "Bless + Web": read whole, neither was being kept up, and
+// both ended. …and what's left of it without that one (null for nothing).
+function sktConcOn(conc, spell){ return !!spell && String(conc || '').split(' + ').includes(spell); }
+function sktConcLess(conc, spell){ return String(conc || '').split(' + ').filter(x => x && x !== spell).join(' + ') || null; }
 function sktAreaOver(t, now){
   if (!t || t.k !== 'tpl' || !t.cast) return false;
   const seen = _sktAreaSeen[t.id] || (_sktAreaSeen[t.id] = { at: now, on: false });
@@ -4313,7 +4320,7 @@ function sktAreaOver(t, now){
   }
   if (t.turn) return !!state.activeCombatantId && t.turn !== (+state.combatRound || 1) + '|' + state.activeCombatantId;
   if (!t.conc) return false;
-  const p = (state.party || []).find(x => x && x.id === t.cast), on = !!p && p.concentration === t.spell;
+  const p = (state.party || []).find(x => x && x.id === t.cast), on = !!p && sktConcOn(p.concentration, t.spell);
   if (on){ seen.on = true; return false; }
   if (p && !seen.on && now - seen.at <= 20000) sktSweepSoon(20500);   // (looked at again once its time is up)
   return !!p && (seen.on || now - seen.at > 20000);
