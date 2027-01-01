@@ -4122,10 +4122,20 @@ function sktFightStale(now){
 }
 // What the tracker's buffs add to a character now: their AC and hit points
 // are on the sheet's numbers while they last (combat.js _applyBuffDelta).
+// A spell's switch turned on for a character: Aid's with what its slot gives,
+// Protection from Poison with the poison gone.
+function sktStateOn(p, key, lvl){
+  p.active = Object.assign({}, p.active, { [key]: true }, key === 'Aid' ? { 'Aid:opt': '+' + 5 * Math.max(1, (+lvl || 2) - 1) } : {});
+  if (key === 'Protection from Poison' && Array.isArray(p.conditions)) p.conditions = p.conditions.filter(x => String(x).toLowerCase() !== 'poisoned');
+}
+// Aid's switch on a character's sheet: how many hit points it is giving.
+function sktAidNow(p){ const a = (p || {}).active || {}; return a.Aid ? Math.max(5, parseInt(a['Aid:opt'], 10) || 5) : 0; }
 function sktBuffSum(id){
   const c = id && typeof state !== 'undefined' && state ? (state.combatants || []).find(x => x && x.isPC && x.id === id) : null;
   const b = c && Array.isArray(c.buffs) ? c.buffs.filter(Boolean) : [];
-  return { ac: b.reduce((t, x) => t + (+x.ac || 0), 0), hp: b.reduce((t, x) => t + (+x.hp || 0), 0), names: b.filter(x => +x.ac).map(x => (x.label || 'buff') + ' ' + (+x.ac > 0 ? '+' : '') + +x.ac) };
+  // (and the Aid already in their hit points, by their sheet's switch)
+  const p = id && typeof state !== 'undefined' && state ? (state.party || []).find(x => x && x.id === id) : null, aid = +(((p || {}).sheet || {}).aidHp) || 0;
+  return { aid, ac: b.reduce((t, x) => t + (+x.ac || 0), 0), hp: aid + b.reduce((t, x) => t + (+x.hp || 0), 0), names: b.filter(x => +x.ac).map(x => (x.label || 'buff') + ' ' + (+x.ac > 0 ? '+' : '') + +x.ac) };
 }
 // A built character's AC, initiative or speed typed in: the build's custom
 // bonus, or the next working-out undoes it. `was` is the character before.

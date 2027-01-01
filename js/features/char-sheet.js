@@ -3420,7 +3420,7 @@ function csSpellsClick(e, t, d, pc){
         if (CS.embed && typeof paMarkEcon === 'function' && typeof paActKind === 'function') paMarkEcon(paActKind(rep.act === 'Bonus Action' ? 'bonus' : 'action'));
         return;
       }
-      csCastEffects(p, name);
+      csCastEffects(p, name, /^\d+$/.test(how) && +how > 0 ? +how : 0);
       if (s && s.concentration) p.concLvl = Object.assign({}, p.concLvl, { [name]: /^\d+$/.test(how) && +how > 0 ? +how : (s.level || 0) });
       // A spell its targets save against, cast in a fight: the DM's Turn
       // View offers the saves, filled in (csSaveRequest).
@@ -3590,17 +3590,22 @@ function csRepeatOf(s){
 function csConcOnSpell(p, name){ return String((p && p.concentration) || '').split(' + ').includes(name); }
 // A spell put on someone at the table, no save: the DM's Turn View asks whom
 // (Invisibility; one more creature for each slot level above 2nd).
+// Who a spell can be put on, by how many slot levels above its own: in a
+// fight the DM's Turn View asks. (Barkskin on a friend went on the druid.)
+const CS_WHO = { 'Invisibility': m => 1 + m, 'Greater Invisibility': () => 1, 'Aid': () => 3, 'Protection from Poison': () => 1, 'Barkskin': () => 1, 'Longstrider': m => 1 + m };
 function csWhoRequest(p, s, lvl){
-  if (!p || !s || !/^(Greater )?Invisibility$/.test(s.name)) return null;
+  const more = Math.max(0, (lvl || (s || {}).level || 0) - ((s || {}).level || 0));
+  const n = !s ? 0 : CS_WHO[s.name] ? CS_WHO[s.name](more) : 0;
+  if (!p || !n || (s.concentration && !/Invisibility$/.test(s.name))) return null;
   if (!(typeof state !== 'undefined' && (state.combatants || []).some(c => c && c.id === p.id))) return null;
-  return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level, who: s.name === 'Invisibility' ? Math.max(1, (lvl || 2) - 1) : 1, on: [], at: Date.now() };
+  return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level, who: n, on: [], at: Date.now() };
 }
-function csCastEffects(p, name){
+function csCastEffects(p, name, lvl){
   p.lastCast = Date.now();
   const s = csSpell(name);
   if (s && s.concentration) p.concentration = csConcOn(p.concentration, name);
   const tg = ((p.sheet || {}).states || []).find(x => x.spell === name && !x.conc);
-  if (tg) p.active = Object.assign({}, p.active, { [tg.key]: true });
+  if (tg && !csWhoRequest(p, s, lvl)) sktStateOn(p, tg.key, lvl);
 }
 // ── Inventory ────────────────────────────────────────────────────────────────
 // Everything carried, with quantities, weight against what the character can

@@ -32,7 +32,16 @@
   const SHARD = null, ROUND = { on: false };
   const ok    = (n, c, d) => R.push({ n, pass: !!c, d: c ? '' : (d || ''), r: ROUND.on });
   const eqJ   = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  // A pause, and then the frame that was due in it: with four browsers at work
+  // a frame can come later than the pause it belonged to, and what is drawn
+  // once a frame hadn't been. (100 ms at most: a page that draws none.)
+  const sleep = ms => new Promise(r => setTimeout(() => {
+    let went = false; const go = () => { if (!went){ went = true; setTimeout(r, 0); } };
+    requestAnimationFrame(go); setTimeout(go, 100);
+  }, ms));
+  // For what has no set time (something read from a file, a picture): asked
+  // for until it is there, and the check then says whether it ever was.
+  const until = async (fn, ms) => { const end = Date.now() + (ms || 8000); for (;;){ let v = null; try { v = fn(); } catch(e){} if (v || Date.now() > end) return v; await sleep(50); } };
   const errs  = [];
   window.addEventListener('error', e => errs.push(e.message));
   window.addEventListener('unhandledrejection', e => errs.push('reject: ' + e.reason));
@@ -15864,9 +15873,12 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         if (typeof sktUndo === 'function'){ sktUndo(); await sleep(40);
           ok('extra damage: undo gives the HP back and the Sneak Attack with it', get(ogreId).hp === hp0 && !(get('r225r').onceTurn || {})['Sneak Attack'], JSON.stringify([get(ogreId).hp, hp0, get('r225r').onceTurn])); }
         get('r225r').onceTurn = undefined;
-        // Straight, no ally beside: offered, but marked as not met.
+        // Straight, no ally beside: offered, but marked as not met. (No tokens:
+        // the map's own placing can stand the ally there.)
+        const map225 = T._map; T._map = () => Object.assign({}, map225.call(T), { tokens: [] });
         T._rollAttack(atk('r225r', 'Shortsword'), { attacker: get('r225r'), target: get(ogreId), mode: 0 }); await sleep(20);
         const sa = T._pcExtraOptions(T._lastPcHit).find(o => o.key === 'sa');
+        T._map = map225;
         ok('extra damage: a straight roll with no ally beside — offered, but marked as not met', !!sa && sa.ok === false && /needs advantage/.test(sa.why), JSON.stringify(sa));
         // A critical doubles it.
         window.sktD = n => (n === 20 ? 20 : 3);
@@ -21189,9 +21201,9 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: cx + 2 * cs * z, clientY: cy })); await sleep(80);
           B._tool = 'area'; B._render(); await sleep(60); }
         // Its own creature, if the spell says so
-        B._areaMenu(au, 100, 100); await sleep(60);
-        const it = [...document.querySelectorAll('.ctx-menu .ctx-menu-item')].find(x => /Count r361 Cleric in it/.test(x.textContent));
-        ok('its menu: count the creature itself in it', !!it);
+        B._areaMenu(au, 100, 100);
+        const it = await until(() => [...document.querySelectorAll('.ctx-menu .ctx-menu-item')].find(x => /Count r361 Cleric in it/.test(x.textContent)), 2000);
+        ok('its menu: count the creature itself in it', !!it, [...document.querySelectorAll('.ctx-menu .ctx-menu-item')].map(x => x.textContent).join(' | ') + ' self ' + au.self);
         if (it) it.click(); await sleep(60);
         document.querySelectorAll('.ctx-menu').forEach(e => e.remove());
         ok('…and then the creature is in it', B._tokensInArea(au).some(t => t.id === 'r361c'));
@@ -35799,7 +35811,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const rdy = _sktRulesReady['2024'], cch = _sktRulesCache['2024'];
         try {
           delete _sktRulesReady['2024']; delete _sktRulesCache['2024']; panelDefs.party._todoLoad = {};
-          panelDefs.party._render(); await sleep(50);
+          panelDefs.party._render();   // (read at once: the rules can be in by the next frame)
           const before = panelDefs.party._body.querySelectorAll('.char-todo').length;
           for (let i = 0; i < 60 && !_sktRulesReady['2024']; i++) await sleep(100);
           await sleep(300);
@@ -39069,6 +39081,54 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('Enfeebled: disadvantage on Strength saves', (() => { const n = window.sktD; let k = 0; window.sktD = x => x === 20 ? (k++ ? 2 : 18) : 1; O().conditions = ['Enfeebled']; const r = C.rollSave(O(), 'str', 10); window.sktD = n; return r.nat === 2; })());
       } catch(e){ ok('round 872 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = d0; T._d = td0; try { csClose(); } catch(e){} const as = document.getElementById('area-save-back'); if (as) as.remove(); C._condSaves = []; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; T._armed = null; save(); C._render(); await sleep(100); }
+    }
+    // -- Round 873: Aid, Protection from Poison, Barkskin and Longstrider go on whoever was touched, Aid's hit points with them; Blur and Blade Ward count against whoever attacks. --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, d0 = window.sktD, conf0 = window.showConfirm;
+      const T = panelDefs.turnview, C = panelDefs.combat, td0 = T._d, $ = s => document.querySelector(s);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024'); window.showConfirm = () => Promise.resolve(true);
+        const b = { edition: '2024', species: 'Human|XPHB', cls: 'Druid', subclass: 'Land', level: 7, base: { str: 8, dex: 14, con: 14, int: 10, wis: 15, cha: 12 }, abilityMethod: 'standard', bonus: {}, background: 'Criminal|XPHB', skills: [], choices: {},
+          spells: ['Aid', 'Protection from Poison', 'Barkskin', 'Longstrider', 'Cure Wounds'], sources: SKT_ALL_SOURCES };
+        const mk = (id, name, x) => Object.assign({ tempHp: 0 }, sktComputeCharacter(Object.assign(JSON.parse(JSON.stringify(b)), { name }, x || {}), R, { id }), { id, name, rules: '2024' });
+        state.party = [mk('r873r', 'R873 Druid'), mk('r873f', 'R873 Friend', { cls: 'Fighter', subclass: 'Champion', spells: [], hp: { method: 'manual', manual: 50, rolls: {} } }),
+          { id: 'r873p', name: 'R873 Paper', cls: 'wizard', level: 7, race: 'Human', rules: '2024', hp: 30, hpMax: 38, ac: 11, tempHp: 0, init: 1, spd: 30, abilities: { str: 10, dex: 12, con: 14, int: 18, wis: 10, cha: 10 }, sheet: { spells: ['Blur', 'Blade Ward'], attacks: [] } }];
+        state.combatants = state.party.map((p, i) => ({ id: p.id, name: p.name, isPC: true, hp: p.hp, hpMax: p.hpMax, ac: p.ac, initiative: 20 - i, conditions: [] }));
+        C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM'), { quiet: true }); state.combatRound = 1; state.activeCombatantId = 'r873r'; save();
+        const P = id => state.party.find(p => p.id === id), K = id => state.combatants.find(c => c.id === id), O = () => state.combatants.find(c => !c.isPC), st = (id, k) => !!((P(id).sheet.states || []).find(s => s.key === k) || {}).on;
+        const cast = async (n, l) => { await openCharSheet('r873r', {}); await sleep(200); const x = document.createElement('button'); x.dataset.csCast = n + ':' + l; $('#cs-root').appendChild(x); x.click(); await sleep(150); csClose(); await sleep(60); T._render(); await sleep(60); };
+        const pick = async id => { const x = $('[data-tv="castwho"][data-t="' + id + '"]'); if (x) x.click(); await sleep(100); return !!x; };
+        openPanel('turnview'); await sleep(200);
+        const fh = P('r873f').hp, fm = P('r873f').hpMax, rm = P('r873r').hpMax;
+        await cast('Aid', 3);
+        ok('Aid cast in a fight: the DM is asked on whom, three of them, and it isn’t on the caster yet', /on whom/.test(($('.tv-castwho') || {}).textContent) && /0 of 3/.test($('.tv-castwho').textContent) && P('r873r').hpMax === rm && !st('r873r', 'Aid'), JSON.stringify([P('r873r').castReq, P('r873r').active, P('r873r').hpMax]));
+        await pick('r873f');
+        ok('…from a level 3 slot, 10 more hit points and maximum, over ones entered by hand', fm === 50 && P('r873f').hpMax === 60 && P('r873f').hp === fh + 10 && K('r873f').hpMax === 60 && K('r873f').hp === fh + 10 && st('r873f', 'Aid'), JSON.stringify([fh, fm, P('r873f').hp, P('r873f').hpMax, K('r873f').hp]));
+        sktUndo(); await sleep(150); ok('…Undo takes it back, and asks again', P('r873f').hpMax === 50 && P('r873f').hp === fh && K('r873f').hpMax === 50 && !st('r873f', 'Aid') && !!$('[data-tv="castwho"][data-t="r873f"]'), JSON.stringify([P('r873f').hp, P('r873f').hpMax, K('r873f').hpMax, P('r873f').active]));
+        await pick('r873f'); await pick('r873p');
+        ok('…a character from a PDF too', P('r873p').hpMax === 48 && P('r873p').hp === 40 && K('r873p').hpMax === 48, JSON.stringify([P('r873p').hp, P('r873p').hpMax]));
+        sktUndo(); await sleep(150); ok('…and Undo for them', P('r873p').hpMax === 38 && P('r873p').hp === 30 && !(K('r873p').buffs || []).length, JSON.stringify([P('r873p').hpMax, K('r873p').buffs])); await pick('r873p');
+        await pick('r873r'); ok('…the third, and the card is gone', P('r873r').hpMax === rm + 10 && !$('.tv-castwho'));
+        migratePartyHpManual(); ok('the hit points entered by hand stay 50', P('r873f').build.hp.manual === 50, P('r873f').build.hp.manual);
+        P('r873f').hp = 4; K('r873f').hp = 4; P('r873f').active = { Aid: false }; sktStatesSyncAll(); ok('Aid over at 4 hit points: still 4, of 50', P('r873f').hp === 4 && P('r873f').hpMax === 50 && K('r873f').hpMax === 50, JSON.stringify([P('r873f').hp, P('r873f').hpMax]));
+        P('r873f').active = { Aid: true }; sktStatesSyncAll(); ok('…on again with no slot named: 5', P('r873f').hpMax === 55 && P('r873f').hp === 9, JSON.stringify([P('r873f').hp, P('r873f').hpMax]));
+        // The others.
+        P('r873f').conditions = ['Poisoned']; K('r873f').conditions = ['Poisoned']; await cast('Protection from Poison', 2); await pick('r873f');
+        ok('Protection from Poison: the poison gone, resistance, and its save noted', !K('r873f').conditions.length && !(P('r873f').conditions || []).length && /poison/i.test(String(P('r873f').resistances)) && sktSaveModsFor(P('r873f'), 'con').some(m => /poisoned/.test(m.text)), JSON.stringify([K('r873f').conditions, P('r873f').resistances, P('r873f').sheet.saveMods]));
+        await cast('Barkskin', 2); await pick('r873f'); ok('Barkskin on the friend, not the caster', P('r873f').ac === 17 && K('r873f').ac === 17 && !st('r873r', 'Barkskin') && st('r873f', 'Barkskin'), JSON.stringify([P('r873f').ac, P('r873r').active]));
+        await cast('Longstrider', 2); ok('Longstrider with a level 2 slot: two', /0 of 2/.test(($('.tv-castwho') || {}).textContent)); T._castReqAct('r873r', P('r873r').castReq[0].id);
+        // Out of a fight there is nobody to ask: the caster's own switch.
+        const k0 = state.combatants; state.combatants = []; P('r873r').active = null; save(); await cast('Aid', 3); ok('with no fight on, the caster’s own switch', st('r873r', 'Aid') && !(P('r873r').castReq || []).length && P('r873r').hpMax === rm + 10, JSON.stringify([P('r873r').active, P('r873r').hpMax])); state.combatants = k0;
+        // Blur and Blade Ward, on a character with no switches.
+        const gc = () => T._attacksFor(O()).findIndex(a => /Greatclub/.test(a.name)), W = P('r873p'); state.activeCombatantId = O().id; K('r873p').hp = W.hp = 30;
+        W.concentration = 'Blur'; ok('Blur: disadvantage on attacks against them', T._condMods(O(), K('r873p')).dis.includes('target blurred') && !T._condMods(O(), K('r873f')).dis.includes('target blurred'), JSON.stringify(T._condMods(O(), K('r873p')).dis));
+        const su = T._seesUnseen; T._seesUnseen = () => true; ok('…not from one with blindsight or truesight', !T._condMods(O(), K('r873p')).dis.includes('target blurred')); T._seesUnseen = su;
+        W.concentration = 'Blade Ward'; T._d = n => n === 20 ? 7 : 3; window.sktD = T._d; const h1 = K('r873p').hp; T._rollAttack(gc(), { attacker: O(), target: K('r873p'), mode: 0 }); await sleep(80);
+        ok('Blade Ward: a d4 off the attack, and a 13 misses AC 11 by it', /Blade Ward −3/.test(T._body.textContent) && / 10 /.test(T._body.textContent.replace(/\s+/g, ' ')) && K('r873p').hp === h1, JSON.stringify([h1, K('r873p').hp, (T._body.querySelector('.tv-result') || T._body).textContent.slice(0, 200)]));
+        W.concentration = null; T._rollAttack(gc(), { attacker: O(), target: K('r873p'), mode: 0 }); await sleep(80); ok('…without it, a hit', K('r873p').hp < h1, K('r873p').hp);
+      } catch(e){ ok('round 873 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = d0; T._d = td0; window.showConfirm = conf0; try { csClose(); } catch(e){} state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; T._armed = null; save(); C._render(); await sleep(100); }
     }
     // -- Class features: represented, not just text ------------------------
     {
@@ -44359,8 +44419,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const me = paMe().pcId;
         ok('deck who: on a phone, the one drawing is the player', (host.querySelector('[data-deck-who]') || {}).value === me, (host.querySelector('[data-deck-who]') || {}).value);
         window.sktD = () => 1;
-        host.querySelector('[data-deck-draw]').click(); await sleep(300);
-        const e = JSON.parse(localStorage.getItem('skt-gamelog-v1') || '[]').pop();
+        host.querySelector('[data-deck-draw]').click();
+        const e = await until(() => JSON.parse(localStorage.getItem('skt-gamelog-v1') || '[]').pop());
         ok('…their draw is in the game log as theirs', !!e && e.pcId === me && e.from === 'player' && /^Drew /.test(e.label), JSON.stringify(e));
       } catch(e){ ok('deck who: round 761 ran to completion', false, e.message); }
       finally {

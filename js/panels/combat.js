@@ -527,6 +527,23 @@ registerPanel('combat',{
     if ((+p.lastCast || 0) !== (+t.cast0 || 0)) return 'cast a spell';
     return (p.rolls || []).some(r => r && (r.kind === 'attack' || (r.kind === 'damage' && r.type !== 'hit points')) && (+r.at || 0) > (+t.roll0 || 0)) ? 'attacked' : '';
   },
+  // A spell with a switch, put on someone by the DM's card: a sheet's switch
+  // where there is one, a chip in the tracker (with Aid's hit points) where
+  // there isn't — a character from a PDF, a creature on their side.
+  _applyOn(tid, spell, lvl){
+    const i = state.combatants.findIndex(c => c.id === tid); if (i < 0) return '';
+    if (spell === 'Protection from Poison' && (state.combatants[i].conditions || []).some(x => /^poisoned$/i.test(x))) this._removeCond(i, state.combatants[i].conditions.find(x => /^poisoned$/i.test(x)));
+    const c = state.combatants[i], pi = c.isPC ? state.party.findIndex(q => q.id === tid) : -1, p = state.party[pi];
+    const hp = spell === 'Aid' ? 5 * Math.max(1, (+lvl || 2) - 1) : 0;
+    if (p && p.build){ sktStateOn(p, spell, lvl); sktStatesSyncAll(); syncPartyToCombat(pi); }
+    else if (!(c.buffs || []).some(b => b && b.label === spell)){
+      const bf = { label: spell, ac: 0, hp, rounds: null };
+      state.combatants[i] = {...c, buffs: (c.buffs || []).concat([bf])};
+      this._applyBuffDelta(i, bf, +1);
+    }
+    this._log(c.name + ' — ' + spell);
+    return hp ? '+' + hp + ' hit points, and maximum' : '';
+  },
   _applyInvis(tid, by, spell){
     const i = state.combatants.findIndex(c => c.id === tid); if (i < 0) return;
     const p = state.combatants[i].isPC ? (state.party || []).find(q => q.id === tid) : null, plain = spell === 'Invisibility';

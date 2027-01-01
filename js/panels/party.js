@@ -2159,8 +2159,8 @@ registerPanel('party',{
     // rest cleared it — and the long rest's own comment claims "rage and
     // wild shape end at any rest", which was true of one of the two rests.
     c.rage = false; c.rageRounds = null;
-    // The sheet's toggles: an hour is past all but Mage Armor's eight.
-    if (c.active) c.active = c.active['Mage Armor'] ? { 'Mage Armor': true } : null;
+    // The sheet's toggles: an hour is past all but Mage Armor's and Aid's eight.
+    if (c.active){ const a = {}; ['Mage Armor', 'Aid', 'Aid:opt'].forEach(k => { if (c.active[k]) a[k] = c.active[k]; }); c.active = Object.keys(a).length ? a : null; }
     if (c.wildshape) c.wildshape = null;
     // What comes back on a short rest. A character from the builder says so
     // on each pool: recharge 'short' refills it (Action Surge, Focus Points,

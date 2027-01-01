@@ -2331,6 +2331,7 @@ registerPanel('turnview', {
     // see it anyway: blindsight or truesight that reaches.
     if (cr && this._invisNow(attacker) && !this._seesUnseen(target, attacker)) adv.push('invisible');
     if (cr && this._invisNow(target) && !this._seesUnseen(attacker, target)) dis.push('target invisible');
+    if (target && (tp || target).concentration === 'Blur' && !this._seesUnseen(attacker, target)) dis.push('target blurred');
     // 2024 Grappled: "disadvantage on attack rolls against any target other
     // than the grappler" — known when the grapple came from a hit here, and
     // over when the grappler is gone or can't act.
@@ -4536,6 +4537,8 @@ registerPanel('turnview', {
         // (a Life Drain's lowered maximum, and a condition's timer)
         hpMax:c.hpMax, hpMaxNormal:c.hpMaxNormal, hpMaxNote:c.hpMaxNote,
         confused: c.confused ? {...c.confused} : undefined,
+        // (the chips too: Aid's hit points went and its chip stayed, to take them off twice)
+        buffs: c.buffs ? JSON.parse(JSON.stringify(c.buffs)) : undefined,
         condTimers: c.condTimers ? JSON.parse(JSON.stringify(c.condTimers)) : undefined,
         ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, mocked:c.mocked ? {...c.mocked} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, outlined:c.outlined ? {...c.outlined} : undefined, dispOff:c.dispOff ? {...c.dispOff} : undefined, dispAtk:c.dispAtk || undefined, averse:c.averse ? {...c.averse} : undefined, reckless:c.reckless ? {...c.reckless} : undefined, auraDone:c.auraDone ? {...c.auraDone} : undefined, charged:c.charged ? {...c.charged} : undefined, advNext:c.advNext ? {...c.advNext} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
         deathSaves: c.deathSaves ? {...c.deathSaves} : c.deathSaves,
@@ -5470,7 +5473,10 @@ registerPanel('turnview', {
     const bonus = a.pc ? a.bonus : (parseInt(String(a.toHit || '').replace(/[^\d+-]/g, ''), 10) || 0);
     // Dice a state adds to the roll (Bless's d4).
     const extra = (pcSheet.rollDice || []).filter(x => (x.on || []).some(k => atkTags.includes(k))).map(x => ({ label: x.label, n: this._d(x.die) }));
-    if (extra.length) hitNote = (hitNote ? hitNote + ' · ' : '') + extra.map(x => x.label + ' +' + x.n).join(', ');
+    // Blade Ward (2024), on the target: "the attacker subtracts 1d4".
+    const wardP = t.isPC ? this._partyOf(t) || t : t;
+    if (wardP.concentration === 'Blade Ward' && this._edOf(t) !== '2014') extra.push({ label: 'Blade Ward', n: -this._d(4) });
+    if (extra.length) hitNote = (hitNote ? hitNote + ' · ' : '') + extra.map(x => x.label + (x.n < 0 ? ' −' + -x.n : ' +' + x.n)).join(', ');
     if (exhBonus) hitNote = (hitNote ? hitNote + ' · ' : '') + 'exhaustion ' + exhBonus;
     if (rc && rc.out) hitNote = (hitNote ? hitNote + ' · ' : '') + '⚠ ' + rc.out;
     // Attacking gives a hidden creature away, hit or miss.
@@ -5989,7 +5995,7 @@ registerPanel('turnview', {
   _renderCastReqs(){
     const list = this._castReqs(); if (!list.length) return '';
     const first = c => { const n = String(c.name).split(' ')[0]; return this._order().filter(x => String(x.name).split(' ')[0] === n).length > 1 ? c.name : n; };
-    return list.map(({ p, r }) => r.who ? `<div class="tv-readied tv-castreq tv-castwho">📜 <span><strong>${esc(p.name)}</strong> cast <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — who turns invisible?${r.who > 1 ? ' <span class="dim">(' + (r.on || []).length + ' of ' + r.who + ')</span>' : ''}</span>
+    return list.map(({ p, r }) => r.who ? `<div class="tv-readied tv-castreq tv-castwho">📜 <span><strong>${esc(p.name)}</strong> cast <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${/Invisibility$/.test(r.spell) ? 'who turns invisible' : 'on whom'}?${r.who > 1 ? ' <span class="dim">(' + (r.on || []).length + ' of ' + r.who + ')</span>' : ''}</span>
         ${this._order().filter(x => this._sideOf(x) === 'party' && !(r.on || []).includes(x.id)).sort((a, b) => (b.id === p.id) - (a.id === p.id)).map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}
         <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Dismiss</button></div>` : `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> ${r.feature ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${r.cond && r.cond.cond ? ' — fails: ' + esc(String(r.cond.cond).toLowerCase()) : ''}${r.onSave ? ' <span class="dim">(a success: ' + esc(r.onSave) + ')</span>' : ''}</span>
         <button class="btn small primary" data-tv="castrun" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Run the saves</button>
@@ -6006,7 +6012,14 @@ registerPanel('turnview', {
     if (String(run).indexOf('who:') === 0){
       const tid = run.slice(4), t = this._order().find(x => x.id === tid); if (!t || (r.on || []).includes(tid)) return;
       this._snapshot(`${p.name} · ${r.spell} → ${t.name}`);
-      C._applyInvis(tid, p.id, r.spell); r.on = (r.on || []).concat([tid]);
+      r.on = (r.on || []).concat([tid]);
+      if (!/Invisibility$/.test(r.spell)){
+        const what = C._applyOn(tid, r.spell, r.lvl);
+        this._setResult(`<strong>${esc(t.name)}</strong> has <strong>${esc(r.spell)}</strong>${what ? ' <span class="dim">(' + esc(what) + ')</span>' : ''}`, true);
+        if (r.on.length >= r.who) drop();
+        save(); C._render(); panelDefs.party?._render?.(); this._render(); return;
+      }
+      C._applyInvis(tid, p.id, r.spell);
       this._setResult(`<strong>${esc(t.name)}</strong> is <strong>Invisible</strong> <span class="dim">(${esc(r.spell)}: while ${esc(p.name)} concentrates${r.spell === 'Invisibility' ? ', or until they attack, deal damage or cast a spell' : ''})</span>.`, true);
       if (r.on.length >= r.who) drop();
       save(); C._render(); this._render(); return;

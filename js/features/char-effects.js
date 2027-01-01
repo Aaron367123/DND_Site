@@ -1167,6 +1167,20 @@
       if (v === 'Reduce') ctx.rollDis.push({ on: ['ab:str', 'save:str'], label: 'Reduce' });
       else { ctx.rollAdv.push({ on: ['ab:str', 'save:str'], label: 'Enlarge' }); ctx.extraDamage.push({ label: 'Enlarge', dice: '1d4', weapon: true, note: 'every hit with a weapon, enlarged' }); }
     } });
+  // Aid: "hit point maximum and current hit points increase by 5", 5 more for
+  // each slot level above 2nd. The number itself goes on with the other
+  // things that are on a character for now (sktAidNow, where hit points are
+  // worked out), so it holds over hit points entered by hand.
+  st({ key: 'Aid', label: 'Aid', spell: 'Aid', others: true, options: () => [5, 10, 15, 20, 25, 30, 35, 40].map(n => '+' + n),
+    desc: (ctx, v) => (v || '+5') + ' hit points and maximum hit points, for 8 hours.', apply: () => {} });
+  st({ key: 'Protection from Poison', label: 'Protection from Poison', spell: 'Protection from Poison', others: true, desc: 'Resistance to poison damage, and advantage on saves against being poisoned.',
+    apply: ctx => { ctx.resist.add('poison'); ctx.saveMods.push({ abs: ['all'], text: 'Advantage on saving throws against being poisoned', src: 'Protection from Poison' }); } });
+  // Blur, and Blade Ward (2024): read by the attack roll itself, from what
+  // the target concentrates on, so a character from a PDF has them too.
+  st({ key: 'Blur', label: 'Blur', spell: 'Blur', desc: 'Attack rolls against you have disadvantage, unless the attacker has blindsight or truesight.', apply: () => {} });
+  st({ key: 'Blade Ward', label: 'Blade Ward', spell: 'Blade Ward', edition: '2024', desc: 'An attacker takes 1d4 off its attack roll against you.', apply: () => {} });
+  st({ key: 'Blade Ward', label: 'Blade Ward', spell: 'Blade Ward', edition: '2014', desc: 'Resistance to bludgeoning, piercing and slashing from weapons until the end of your next turn: switch it off then.',
+    apply: ctx => ['bludgeoning', 'piercing', 'slashing'].forEach(t => ctx.resist.add(t)) });
   st({ key: 'Longstrider', label: 'Longstrider', spell: 'Longstrider', others: true, desc: '+10 ft speed.', apply: ctx => { ctx.speedBonus += 10; } });
   st({ key: 'Stoneskin', label: 'Stoneskin', spell: 'Stoneskin', others: true, desc: ctx => 'Resistance to ' + (ctx.edition === '2014' ? 'nonmagical ' : '') + 'bludgeoning, piercing and slashing damage.',
     apply: ctx => ['bludgeoning', 'piercing', 'slashing'].forEach(t => ctx.resist.add(t)) });

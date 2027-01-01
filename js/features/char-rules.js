@@ -2341,10 +2341,12 @@ function sktStatesSyncAll(opts){
       const ed = (p.build.edition || p.rules) === '2014' ? '2014' : '2024';
       const R = _sktRulesReady[ed];
       if (!R){ if (!_sktRulesCache[ed]) sktRulesLoad(ed).then(() => quiet ? (sktStatesSyncAll({ quiet: true }), _sktStatesRedraw()) : typeof save === 'function' && save(), () => {}); return; }
-      const rec = sktComputeCharacter(JSON.parse(JSON.stringify(p.build)), R, p);
+      const aid0 = +p.sheet.aidHp || 0, rec = sktComputeCharacter(JSON.parse(JSON.stringify(p.build)), R, p);
       Object.assign(p, rec, { id: p.id, portrait: p.portrait });
+      // (their hit points too when Aid came or went, and only then: in a fight
+      // the tracker's are the ones that count)
       const ci = typeof _findCombatantForPartyMember === 'function' ? _findCombatantForPartyMember(p) : -1;
-      if (ci >= 0 && state.combatants[ci]) state.combatants[ci] = Object.assign({}, state.combatants[ci], { ac: (+p.ac || 0) + (+state.combatants[ci].shieldAc || 0) });
+      if (ci >= 0 && state.combatants[ci]) state.combatants[ci] = Object.assign({}, state.combatants[ci], { ac: (+p.ac || 0) + (+state.combatants[ci].shieldAc || 0) }, (+p.sheet.aidHp || 0) !== aid0 ? { hp: p.hp, hpMax: p.hpMax } : {});
     });
   } finally { _sktStatesBusy = false; }
 }
@@ -3442,11 +3444,15 @@ function sktComputeCharacter(build, R, prior){
   // tracker's buffs (a +3 to AC was dropped by any switch on the sheet, then
   // taken off again as it ended: 17, 20, 17, 14) and a drained maximum (45 of
   // 55 went back to 55, with the 10 hit points).
-  const buff = typeof sktBuffSum === 'function' ? sktBuffSum(prior.id) : { ac: 0, hp: 0, names: [] };
-  ac += buff.ac; hpMax += buff.hp;
+  const buff = typeof sktBuffSum === 'function' ? sktBuffSum(prior.id) : { ac: 0, hp: 0, aid: 0, names: [] };
+  const aidWas = +((prior.sheet || {}).aidHp) || 0, aid = typeof sktAidNow === 'function' ? sktAidNow(prior) : 0;
+  ac += buff.ac; hpMax += buff.hp - (buff.aid || 0) + aid;
+  if (aid) hpDetail += ' · Aid +' + aid;
   const drained = typeof prior.hpMaxNormal === 'number', hpNormal = hpMax;
   if (drained) hpMax = Math.max(1, hpMax - Math.max(0, prior.hpMaxNormal - (+prior.hpMax || 0)));
-  const hpWas = typeof prior.hp === 'number' && typeof prior.hpMax === 'number' ? prior.hp + (hpMax - prior.hpMax) : hpMax;
+  const hpWas = typeof prior.hp === 'number' && typeof prior.hpMax === 'number'
+    // (Aid ending takes the maximum down, and only what's above it with it)
+    ? prior.hp + (hpMax - prior.hpMax) + Math.max(0, aidWas - aid) : hpMax;
 
   return {
     name: build.name || 'New Character',
@@ -3482,7 +3488,7 @@ function sktComputeCharacter(build, R, prior){
       states: states.map(x => ({ key: x.s.key, label: x.s.label, on: x.on, conc: x.conc, spell: x.s.spell || '', resource: x.s.resource || '',
         desc: typeof x.s.desc === 'function' ? x.s.desc(ctx, x.value) : (x.s.desc || ''), options: x.s.options && x.s.options(ctx).length ? x.s.options(ctx) : null, value: x.value })),
       schoolDamage: Object.keys(ctx.schoolDamage).length ? ctx.schoolDamage : undefined,
-      stateSig: sktStateSig(prior), dmgReduce: dmgReduce || undefined, saveMods: ctx.saveMods, rollAdv: ctx.rollAdv, rollDis: ctx.rollDis, rollDice: ctx.rollDice, extraDamage: ctx.extraDamage, concBonus: ctx.concBonus,
+      aidHp: aid || undefined, stateSig: sktStateSig(prior), dmgReduce: dmgReduce || undefined, saveMods: ctx.saveMods, rollAdv: ctx.rollAdv, rollDis: ctx.rollDis, rollDice: ctx.rollDice, extraDamage: ctx.extraDamage, concBonus: ctx.concBonus,
       // A half-orc's Savage Attacks adds a weapon die on a melee crit, as does Brutal Critical.
       critExtraDice: (ctx.critExtraDice || 0) + (features.some(f => f.from === 'species' && f.name === 'Savage Attacks') ? 1 : 0),
       greatWeaponFighting: !!ctx.gwf,
