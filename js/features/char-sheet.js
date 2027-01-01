@@ -559,6 +559,7 @@ const CS_COND_SHORT = {
   Prone: 'crawl, or half your speed to stand · your attacks at disadvantage · melee on you at advantage, ranged at disadvantage',
   Restrained: 'speed 0 · your attacks and DEX saves at disadvantage, attacks on you at advantage',
   Stunned: ['can’t act, react or move · fails STR and DEX saves · attacks on you at advantage', 'can’t act or react · fails STR and DEX saves · attacks on you at advantage'],
+  Slowed: SKT_SPELL_STATES.Slowed.line, Confused: SKT_SPELL_STATES.Confused.line, Enfeebled: SKT_SPELL_STATES.Enfeebled.line, Haunted: SKT_SPELL_STATES.Haunted.line,
   Unconscious: 'can’t act, react or move · prone · fails STR and DEX saves · attacks on you at advantage, a hit from 5 ft is a crit',
 };
 function csCondLines(pc){
@@ -800,6 +801,9 @@ function csRollEffects(pc, kind){
   if (cr && has('frightened') && (isAtk || isCheck)) dis.push('frightened');
   if (cr) ['blinded', 'prone', 'restrained'].forEach(c => { if (has(c) && isAtk) dis.push(c); });
   if (cr && has('restrained') && save === 'dex') dis.push('restrained');
+  const slow = cr && has('slowed') && save === 'dex'; if (slow) bonus -= 2;
+  if (cr && has('haunted') && (isAtk || isCheck)) dis.push('haunted');
+  if (cr && has('enfeebled') && (save === 'str' || kind === 'abcheck:str' || skill === 'athletics')) dis.push('enfeebled');
   // (a hit's "Disadvantage on Intelligence saving throws until…": a psychic gray ooze's)
   if (save && typeof sktSaveDisOf === 'function'){ const sd = sktSaveDisOf(_csConditions(pc), save); if (sd){ const co = (state.combatants || []).find(x => x.id === pc.id), tm = co && (co.condTimers || {})[sd]; dis.push(tm && tm.byName ? tm.byName + '’s hit' : sd); } }
   if (cr && has('invisible') && isAtk) adv.push('invisible');
@@ -816,7 +820,7 @@ function csRollEffects(pc, kind){
   ((pc.sheet || {}).rollAdv || []).forEach(x => { if ((x.on || []).some(t => tags.includes(t))) adv.push(x.label); });
   // …and what puts one at disadvantage (Reduce).
   ((pc.sheet || {}).rollDis || []).forEach(x => { if ((x.on || []).some(t => tags.includes(t))) dis.push(x.label); });
-  return { adv: [...new Set(adv)], dis: [...new Set(dis)], bonus, autoFail };
+  return { slow, adv: [...new Set(adv)], dis: [...new Set(dis)], bonus, autoFail };
 }
 // Advantage or Disadvantage picked in the roll bar is for the next d20 roll:
 // it went back to Normal by hand only, and Kael rolled Acrobatics, Arcana,
@@ -871,7 +875,7 @@ function sktRollD20For(pcNow, label, mod, kind, pick, table){
   const tags = csRollTags(kind);
   const extra = ((pcNow.sheet || {}).rollDice || []).filter(x => (x.on || []).some(t => tags.includes(t))).map(x => ({ label: x.label, die: x.die, n: csD(x.die) }));
   const extraSum = extra.reduce((s, x) => s + x.n, 0);
-  const why = [extra.map(x => x.label + ' d' + x.die + ': ' + x.n).join(', '), fx.adv.length ? 'advantage: ' + fx.adv.join(', ') : '', fx.dis.length ? 'disadvantage: ' + fx.dis.join(', ') : '', fx.bonus ? 'exhaustion ' + fx.bonus : '', fx.autoFail ? fx.autoFail + ' — automatic failure' : '',
+  const why = [extra.map(x => x.label + ' d' + x.die + ': ' + x.n).join(', '), fx.adv.length ? 'advantage: ' + fx.adv.join(', ') : '', fx.dis.length ? 'disadvantage: ' + fx.dis.join(', ') : '', fx.bonus ? (fx.slow ? (fx.bonus + 2 ? 'exhaustion ' + (fx.bonus + 2) + ', ' : '') + 'slowed −2' : 'exhaustion ' + fx.bonus) : '', fx.autoFail ? fx.autoFail + ' — automatic failure' : '',
                fx._lucky ? 'Lucky: rerolled a 1' : '',
                /^save:/.test(kind || '') ? sktSaveModsFor(pcNow, kind.slice(5)).map(m => 'check: ' + m.text.replace(/^Advantage on /, 'advantage on ') + ' (' + m.src + ')').join('; ') : '', fx._reliable ? 'Reliable Talent: ' + fx._reliable + ' counts as 10' : ''].filter(Boolean).join('; ');
   const r = { kind: 'd20', label, mod: mod - fx.bonus, rolls: b == null ? [a] : [a, b], natural: nat, total: nat + mod + extraSum, mode, crit: nat === 20, fumble: nat === 1, why, autoFail: !!fx.autoFail, kindTag: kind || null };
@@ -3453,6 +3457,9 @@ function csSaveRequest(p, s, lvl, opts){
   // with no sheet open or another's — and none rather than the list's first)
   const chosen = csSpellTypes(s).length > 0;
   if (chosen) parts = parts.map(x => Object.assign({}, x, { type: csSpellTypePick(s, p) }));
+  const cond = typeof sktSpellSaveCond === 'function' ? sktSpellSaveCond(s) : null;
+  // Phantasmal Killer: its dice, at this level, on each failed repeat too (2014: only then).
+  if (cond && cond.failDmg){ cond.failDmg = parts.length ? { name: s.name, parts: parts.map(x => ({ dice: x.dice, type: x.type || 'psychic' })) } : null; if (cond.later) parts = []; }
   const dice = parts.map(x => x.dice).join(' + ');
   return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level,
     ab: String(ab).slice(0, 3).toUpperCase(), dc, dice, type: dice ? (parts[0].type || (chosen ? '' : String([].concat(s.damageInflict || [])[0] || ''))) : '', parts,
@@ -3466,7 +3473,7 @@ function csSaveRequest(p, s, lvl, opts){
     full: !!dice && csSaveFull(s),
     // what a failed save inflicts (Hold Person: paralyzed, a save at the end
     // of each turn, held by concentration)
-    cond: typeof sktSpellSaveCond === 'function' ? sktSpellSaveCond(s) : null };
+    cond };
 }
 // The saves a feature's use asks for (a Breath Weapon's Dexterity save and
 // its damage, Land's Aid's Constitution save), read as the DM's Turn View

@@ -2301,6 +2301,7 @@ registerPanel('turnview', {
     // Applied, because the thing you are swinging at usually IS the source,
     // and labelled, because sometimes it is not.
     if (cr && this._hasCond(attacker, "frightened")) dis.push("frightened (if the source is in sight)");
+    if (cr && this._hasCond(attacker, 'haunted')) dis.push('haunted');
     if (cr) this._COND_TARGET_ADV.forEach(n => {
       if (this._hasCond(target, n)) adv.push("target " + n);
     });
@@ -2497,7 +2498,30 @@ registerPanel('turnview', {
   // 2014 surprise: no move, action or reaction until its first turn ends
   // (2024's is only initiative at disadvantage).
   _surprisedNow(c){ return !!(c && c.surprised) && this._edOf(c) === '2014' && sktRuleOn('surprise'); },
-  _incapNote(c){
+  // What a spell has done to it that is no condition in the book, for its
+  // turn (SKT_SPELL_STATES); a confused creature's d10, rolled here or typed.
+  _stateNote(c){
+    const on = Object.keys(SKT_SPELL_STATES).filter(n => sktInState(c, n)); if (!on.length) return '';
+    return on.map(n => {
+      let more = n === 'Slowed' && c.id === state.activeCombatantId && !!c.actionUsed !== !!c.bonusUsed ? ' <b>' + (c.actionUsed ? 'Its action is used: no Bonus Action.' : 'Its Bonus Action is used: no action.') + '</b>' : '';
+      if (n === 'Confused' && c.id === state.activeCombatantId){
+        const r = c.confused && c.confused.k === this._turnKey() ? c.confused : null;
+        more = r ? ' <b>This turn, a ' + r.n + ': ' + esc(sktConfusionRow(r.n)) + (r.dir ? ' (' + esc(r.dir) + ')' : '') + '.</b>'
+          : ` <span class="tv-confroll"><button class="btn small primary" data-tv="confroll" data-id="${esc(c.id)}">Roll the d10</button><input type="number" min="1" max="10" placeholder="d10" aria-label="The d10 rolled at the table"><button class="btn small" data-tv="confset" data-id="${esc(c.id)}">Typed</button></span>`;
+      }
+      return `<div class="tv-incap tv-state" role="note">⚠ <b>${esc(n)}</b> — ${esc(SKT_SPELL_STATES[n].line)}.${more}</div>`;
+    }).join('');
+  },
+  _confRoll(id, typed){
+    const c = this._order().find(x => x.id === id); if (!c) return;
+    const n = typed != null ? Math.floor(+typed) : this._d(10); if (!(n >= 1 && n <= 10)) return;
+    this._snapshot(c.name + ' · Confusion');
+    c.confused = { k: this._turnKey(), n, dir: n === 1 ? ['north', 'east', 'south', 'west'][this._d(4) - 1] : '' };
+    const line = `<strong>${esc(c.name)}</strong> — Confused, a ${n}: ${esc(sktConfusionRow(n))}${c.confused.dir ? ' (' + c.confused.dir + ')' : ''}`;
+    this._log.unshift(line); this._setResult(line + '.', true); save(); this._render();
+  },
+  _incapNote(c){ return this._stateNote(c) + this._incapNote0(c); },
+  _incapNote0(c){
     if (!this._incap(c) && this._surprisedNow(c))
       return `<div class="tv-incap" role="note">⚠ Surprised — ${esc(c.name)} can’t move or take an action this turn, or a reaction until it ends</div>`;
     return this._incap(c)
@@ -4511,6 +4535,7 @@ registerPanel('turnview', {
         conditions:(c.conditions || []).slice(), grappledBy:c.grappledBy ? {...c.grappledBy} : null, condDots:c.condDots ? JSON.parse(JSON.stringify(c.condDots)) : undefined, swallowedBy:c.swallowedBy ? JSON.parse(JSON.stringify(c.swallowedBy)) : null, ongoing:c.ongoing ? JSON.parse(JSON.stringify(c.ongoing)) : undefined, insideHit:c.insideHit ? {...c.insideHit} : undefined,
         // (a Life Drain's lowered maximum, and a condition's timer)
         hpMax:c.hpMax, hpMaxNormal:c.hpMaxNormal, hpMaxNote:c.hpMaxNote,
+        confused: c.confused ? {...c.confused} : undefined,
         condTimers: c.condTimers ? JSON.parse(JSON.stringify(c.condTimers)) : undefined,
         ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, mocked:c.mocked ? {...c.mocked} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, outlined:c.outlined ? {...c.outlined} : undefined, dispOff:c.dispOff ? {...c.dispOff} : undefined, dispAtk:c.dispAtk || undefined, averse:c.averse ? {...c.averse} : undefined, reckless:c.reckless ? {...c.reckless} : undefined, auraDone:c.auraDone ? {...c.auraDone} : undefined, charged:c.charged ? {...c.charged} : undefined, advNext:c.advNext ? {...c.advNext} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
         deathSaves: c.deathSaves ? {...c.deathSaves} : c.deathSaves,
@@ -6144,7 +6169,7 @@ registerPanel('turnview', {
     if (total == null){
       // Poisoned, frightened, exhausted, loud armour: what the rules add to the check.
       const fx = p && typeof csRollEffects === 'function' ? csRollEffects(p, 'check:stealth')
-        : { adv: [], dis: ['poisoned', 'frightened'].filter(n => this._hasCond(c, n)), bonus: 0 };
+        : { adv: [], dis: ['poisoned', 'frightened', 'haunted'].filter(n => this._hasCond(c, n)), bonus: 0 };
       const mode = fx.adv.length && !fx.dis.length ? 1 : fx.dis.length && !fx.adv.length ? -1 : 0;
       const a = sktD20Lucky(c, n => this._d(n)), b = mode ? sktD20Lucky(c, n => this._d(n)) : null;
       const rolled = b == null ? a : mode > 0 ? Math.max(a, b) : Math.min(a, b), nat = this._reliable(c, 'stealth', rolled);
@@ -7308,7 +7333,7 @@ registerPanel('turnview', {
     const sg = n => (n < 0 ? '−' : '+') + Math.abs(n);
     const ex = !p && typeof sktMonsterExh === 'function' ? sktMonsterExh(c, 'check') : { bonus: 0, dis: false };
     const fx = p && typeof csRollEffects === 'function' ? csRollEffects(p, 'check:' + skill)
-      : { adv: [], dis: ['poisoned', 'frightened'].filter(n => this._hasCond(c, n)).concat(ex.dis ? ['exhaustion'] : [], (av => av ? [av.name] : [])(((state.combatants || []).find(x => x.id === c.id) || c).averse), (ls => ls && ls.checks && this._inBrightLight(c) ? ['light sensitivity'] : [])(this._lightSensitive(c)), state.combatSunlight && (this._sunHyper(c) || {}).dis ? ['sunlight'] : []), bonus: ex.bonus };
+      : { adv: [], dis: ['poisoned', 'frightened', 'haunted'].concat(skill === 'athletics' ? ['enfeebled'] : []).filter(n => this._hasCond(c, n)).concat(ex.dis ? ['exhaustion'] : [], (av => av ? [av.name] : [])(((state.combatants || []).find(x => x.id === c.id) || c).averse), (ls => ls && ls.checks && this._inBrightLight(c) ? ['light sensitivity'] : [])(this._lightSensitive(c)), state.combatSunlight && (this._sunHyper(c) || {}).dis ? ['sunlight'] : []), bonus: ex.bonus };
     const mode = fx.adv.length && !fx.dis.length ? 1 : fx.dis.length && !fx.adv.length ? -1 : 0;
     const a = sktD20Lucky(c, n => this._d(n)), b = mode ? sktD20Lucky(c, n => this._d(n)) : null;
     const rolled = b == null ? a : mode > 0 ? Math.max(a, b) : Math.min(a, b), nat = this._reliable(c, skill, rolled);
@@ -8416,6 +8441,8 @@ registerPanel('turnview', {
       else if (act === 'pcxx'){ this._lastPcHit = null; this._render(); }
       else if (act === 'standup'){ this._standUp(this._active()); }
       else if (act === 'dmgapply' || act === 'dmgdrop'){ this._dmgRollAct(el.dataset.p, el.dataset.id, act === 'dmgapply'); }
+      else if (act === 'confroll') this._confRoll(el.dataset.id);
+      else if (act === 'confset'){ const inp = el.parentNode.querySelector('input'); if (inp && inp.value) this._confRoll(el.dataset.id, inp.value); else if (inp) inp.focus(); }
       else if (act === 'castwho'){ const pid = el.dataset.p; this._castReqAct(pid, el.dataset.id, 'who:' + el.dataset.t); }
       else if (act === 'castpoly'){ const pid = el.dataset.p; this._castReqAct(pid, el.dataset.id, 'poly'); }
       else if (act === 'castrun' || act === 'castdrop'){ this._castReqAct(el.dataset.p, el.dataset.id, act === 'castrun'); }

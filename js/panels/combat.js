@@ -721,6 +721,16 @@ registerPanel('combat',{
   },
   // Its hit points, kept on the sheet while it fights — the sheet's Extras
   // and the tracker say the same number. → true when one changed.
+  // Slowed or Confused by a spell: no reactions, whoever's turn has come round
+  // since. The one it had left comes back when the spell lets go.
+  _syncNoReact(){
+    if (document.body.classList.contains('player-mode')) return;
+    state.combatants.forEach(c => {
+      const on = Object.keys(SKT_SPELL_STATES).some(n => SKT_SPELL_STATES[n].noRx && sktInState(c, n));
+      if (on){ if (!c.noRx) c.noRx = c.reactionUsed ? 'used' : 'held'; else if (!c.reactionUsed) c.noRx = 'held'; c.reactionUsed = true; }
+      else if (c.noRx){ if (c.noRx === 'held') c.reactionUsed = false; c.noRx = undefined; }
+    });
+  },
   _syncExtras(){
     if (document.body.classList.contains('player-mode')) return false;
     let changed = false;
@@ -905,6 +915,7 @@ registerPanel('combat',{
     this._endSummons();
     this._endPolymorphs();
     this._endConcConditions();
+    this._syncNoReact();
     // A save card answered elsewhere (a player's phone, the condition taken
     // off by hand) goes.
     if ((this._condSaves || []).some(p => !this._condSaveLive(p))) setTimeout(() => this._renderCondSaves(), 0);
@@ -3190,6 +3201,7 @@ registerPanel('combat',{
         if (ab === 'dex' && has('restrained')) dis.push('restrained');
       }
       { const sd = typeof sktSaveDisOf === 'function' ? sktSaveDisOf(c && c.conditions, ab) : ''; if (sd){ const tm = (c.condTimers || {})[sd]; dis.push(tm && tm.byName ? tm.byName + '’s hit' : sd); } }
+      if (sktRuleOn('condRolls')){ if (ab === 'dex' && has('slowed')) extra -= 2; if (ab === 'str' && has('enfeebled')) dis.push('enfeebled'); }
       if (opts && opts.spell && this._hasTrait(c, /^Magic Resistance\b/i)) adv.push('Magic Resistance');
       // Against Turn Undead (opts.turn): Turn Resistance's advantage, Turn
       // Immunity's nothing — its own, or a death knight's or a ghast's nearby.
@@ -3223,7 +3235,7 @@ registerPanel('combat',{
     const sd = sdice.reduce((s, x) => s + x.n, 0);
     const aura = this._auraOfProtection(c);
     const total = nat + bonus + extra + cov + sd + (aura ? aura.n : 0) + concB;
-    const why = [adv.length ? 'advantage: ' + adv.join(', ') : '', dis.length ? 'disadvantage: ' + dis.join(', ') : '', extra ? 'exhaustion ' + extra : '',
+    const why = [adv.length ? 'advantage: ' + adv.join(', ') : '', dis.length ? 'disadvantage: ' + dis.join(', ') : '', extra ? (ab === 'dex' && sktRuleOn('condRolls') && has('slowed') ? (extra + 2 ? 'exhaustion ' + (extra + 2) + ', ' : '') + 'slowed −2' : 'exhaustion ' + extra) : '',
       aura ? aura.label : '', concB ? 'concentration ' + (concB > 0 ? '+' : '') + concB : '', luck.join(', ')].filter(Boolean).join('; ');
     return { total, nat, passed: total >= dc, auto: '',
       detail: 'd20 ' + (b == null ? a : a + '/' + b) + (bonus ? (bonus > 0 ? ' + ' : ' − ') + Math.abs(bonus) : '') + (extra ? ' ' + extra : '') + (cov ? ' + ' + cov + ' (' + (cov >= 5 ? '¾' : '½') + ' cover)' : '') + sdice.map(x => ' + ' + x.n + ' ' + x.label).join('') + (why ? ' (' + why + ')' : '') };
@@ -3626,7 +3638,7 @@ registerPanel('combat',{
     // (and what damage does to it: ends it — Hypnotic Pattern — or asks a new
     // save — Tasha's Hideous Laughter)
     const onDmg = Object.assign({}, x.endsOnDamage ? { endsOnDamage: true } : {}, x.saveOnDamage && dc ? { dmgSave: { ab, dc } } : {});
-    const timer = (dur || x.repeat || conc.conc || Object.keys(onDmg).length) ? Object.assign({}, dur || {}, x.repeat && dc ? { save: { ab, dc } } : {}, conc, onDmg) : null;
+    const timer = (dur || x.repeat || conc.conc || Object.keys(onDmg).length || x.failDmg) ? Object.assign({}, dur || {}, x.repeat && dc ? { save: { ab, dc } } : {}, x.failDmg && x.failDmg.parts ? { failDmg: x.failDmg } : {}, conc, onDmg) : null;
     if (timer) this._setCondTimer(i, x.cond, timer);
     else state.combatants[i] = { ...c, conditions: [...(c.conditions || []), x.cond] };
     // A second condition that comes with it (the pattern's, the laughter's
@@ -3998,6 +4010,7 @@ registerPanel('combat',{
     const c = this._condSaveWho(p); if (!c) return false;
     if (p.heal) return !c.dead;
     if (p.regurg) return !c.dead && (c.hp || 0) > 0 && (state.combatants || []).some(o => o && o.swallowedBy && o.swallowedBy.id === c.id && !o.swallowedBy.dead && !o.swallowedBy.verb);
+    if (p.dot && p.dot.free) return !c.dead && (c.conditions || []).includes(p.dot.cond);
     if (p.dot && p.dot.ongoing) return !c.dead && !!(c.ongoing && c.ongoing[p.dot.ongoing]);
     if (p.dot && p.dot.cond) return !c.dead && (c.conditions || []).some(k => String(k).toLowerCase() === p.dot.cond.toLowerCase()) && !!(c.condDots && c.condDots[p.dot.cond]);
     if (p.dot) return !c.dead && (c.conditions || []).some(k => /^grappled$/i.test(String(k))) && !!c.grappledBy && c.grappledBy.id === p.dot.byId;
@@ -4221,6 +4234,9 @@ registerPanel('combat',{
       this._log(`${c.name} — ${p.cond}: save ${passed ? 'passed' : 'failed'}`);
     }
     this._condSaves = this._condSaves.filter(x => x.k !== k);
+    // Phantasmal Killer: "On a failed save, it takes the Psychic damage again."
+    const fd = !passed && c && ((c.condTimers || {})[p.cond] || {}).failDmg;
+    if (fd) this._condSaves.push({ k: k + 'd', cid: c.id, cond: '__dot', dot: { free: true, cond: p.cond, name: fd.name, label: 'failed the save', parts: fd.parts.map(x => { const m = /^(\d+)d(\d+)/.exec(x.dice) || [0, 1, 1]; return { dice: x.dice, type: x.type, avg: Math.floor(+m[1] * (+m[2] + 1) / 2) }; }) } });
     if (passed && c){
       const linked = Object.keys(c.condTimers || {}).filter(k => (c.condTimers[k] || {}).with === p.cond);
       let tm = this._withoutTimer(c, p.cond); linked.forEach(k => { if (tm){ tm = Object.assign({}, tm); delete tm[k]; if (!Object.keys(tm).length) tm = undefined; } });

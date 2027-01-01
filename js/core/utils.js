@@ -1381,10 +1381,13 @@ function sktFindMonster(slug, source){
 function sktAcOf(c){
   if (!c) return undefined;
   const p = typeof state !== 'undefined' && state ? (state.party || []).find(x => x && x.id === c.id) : null, ws = p && p.wildshape;
-  if (!ws || !ws.name || ws.ac == null) return c.ac;
-  const k = (state.combatants || []).find(x => x && x.isPC && x.id === c.id) || {};
+  if (!ws || !ws.name || ws.ac == null){
+    const co = typeof state !== 'undefined' && state ? (state.combatants || []).find(x => x && x.id === c.id) : null;   // (Slow: −2)
+    return sktInState(co || c, 'Slowed') && typeof c.ac === 'number' ? c.ac - 2 : c.ac;
+  }
+  const k = (state.combatants || []).find(x => x && x.isPC && x.id === c.id) || {}, sl = sktInState(k, 'Slowed') ? 2 : 0;
   const e = ((p.build && p.build.edition) || p.rules) === '2014' ? 16 : 17;
-  return Math.max(+ws.ac || 0, (p.active || {}).Barkskin ? e : 0) + (+k.shieldAc || 0) + sktBuffSum(p.id).ac;
+  return Math.max(+ws.ac || 0, (p.active || {}).Barkskin ? e : 0) + (+k.shieldAc || 0) + sktBuffSum(p.id).ac - sl;
 }
 function sktFormWord(ws){ return ws && ws.poly ? 'Polymorph' : 'Wild Shape'; }
 function sktWildStats(pc){
@@ -2318,6 +2321,7 @@ function sktMonsterSpellRows(raw, R){
     const dms = tags.map(x => x.d).slice(0, types.length);
     tags.forEach((x, i) => { if (x.type) types[i] = x.type; });
     const cond = sktSpellSaveCond(s);
+    if (cond && cond.failDmg) cond.failDmg = { name: s.name, parts: dms.map((d, i) => ({ dice: d, type: types[i] || 'psychic' })) };
     // A Bonus Action spell (Healing Word, Spiritual Weapon) spends the Bonus
     // Action, not the Action.
     const bonusAction = (((s.time || [])[0]) || {}).unit === 'bonus';
@@ -3432,9 +3436,11 @@ function sktSpeedNow(pc, mode){
   // Slow (a weapon mastery): 10 ft less until the start of the attacker's next turn.
   // (a monster's hit can take 5 or 10: a berserker's javelin, a frost giant's bow)
   const slow = cOn && co && co.slowed ? (+co.slowed.ft || 10) : 0;
-  if (!exh) return { ft: Math.max(0, base - slow), base, why: slow ? 'Slowed' : '' };
-  const ft = Math.max(0, (ed === '2024' ? Math.max(0, base - 5 * exh) : exh >= 5 ? 0 : exh >= 2 ? Math.floor(base / 2) : base) - slow);
-  return { ft, base, why: ft !== base ? (slow ? 'Exhaustion, slowed' : 'Exhaustion') : '' };
+  // (the spell: "Speed is halved", after everything else)
+  const half = cOn && conds.includes('slowed') ? 2 : 1;
+  if (!exh) return { ft: Math.floor(Math.max(0, base - slow) / half), base, why: slow || half > 1 ? 'Slowed' : '' };
+  const ft = Math.floor(Math.max(0, (ed === '2024' ? Math.max(0, base - 5 * exh) : exh >= 5 ? 0 : exh >= 2 ? Math.floor(base / 2) : base) - slow) / half);
+  return { ft, base, why: ft !== base ? (slow || half > 1 ? 'Exhaustion, slowed' : 'Exhaustion') : '' };
 }
 function sktResLabel(pc, name){
   const n = String(name == null ? '' : name);
@@ -4153,7 +4159,25 @@ const SKT_SPELL_CONDS = {
   // (2014) "poisoned until the end of your next turn"
   'Ray of Sickness': { cond: 'Poisoned', dur: { kind: 'end-next', src: true } },
   'Snare': { cond: 'Restrained' },
+  // What a spell does that is no condition in the book, kept as one (its
+  // chip, its save each turn, its end with the concentration): SKT_SPELL_STATES.
+  'Slow': { cond: 'Slowed', repeat: true },
+  'Confusion': { cond: 'Confused', repeat: true },
+  'Ray of Enfeeblement': { cond: 'Enfeebled', repeat: true },
+  'Phantasmal Killer': { cond: 'Haunted', repeat: true, failDmg: true },
 };
+// Those: what each means, said on the creature's turn; `noRx`, no reactions.
+const SKT_SPELL_STATES = {
+  Slowed: { noRx: true, line: 'half Speed, −2 to AC and Dexterity saves, no reactions · an action or a Bonus Action, not both · one attack with the Attack action · a spell with gestures can fail (1 in 4)' },
+  Confused: { noRx: true, line: 'no reactions or Bonus Actions · a d10 at the start of each turn says what it does' },
+  Enfeebled: { line: 'disadvantage on Strength attacks, checks and saves · 1d8 off each of its damage rolls' },
+  Haunted: { line: 'disadvantage on attacks and ability checks · the psychic damage again on each failed save' },
+};
+function sktInState(c, n){ n = String(n).toLowerCase(); return !!c && (c.conditions || []).some(x => String(x).toLowerCase() === n); }
+// Confusion's d10 (2024's direction is a d4; 2014's a d8, any way at all).
+function sktConfusionRow(n){
+  return n === 1 ? 'no action: it uses all its movement to go one way' : n <= 6 ? 'it doesn’t move or take an action' : n <= 8 ? 'it doesn’t move, and makes one melee attack against a random creature in reach (none there: nothing)' : 'it does as it likes';
+}
 // A damage roll in a spell's text that isn't the spell's: Web's "Any 5-foot
 // cube of webs exposed to fire burns away … dealing 2d4 Fire damage to any
 // creature that starts its turn in the fire". It was Web's only roll, so the
@@ -4170,6 +4194,8 @@ function sktSpellSaveCond(s){
   // (from the sentence with the save: Web's comes after four about the webs)
   const at = plain.search(/saving throw/i);
   const fixed = SKT_SPELL_CONDS[s.name];
+  // (2014's leaves its target Frightened, and hurts only from the first failed repeat)
+  if (fixed && s.name === 'Phantasmal Killer' && /\bbecomes frightened\b/i.test(plain)) return { cond: 'Frightened', repeat: true, failDmg: true, later: true, dur: { kind: 'rounds', left: 10 }, concSpell: s.name };
   const cond = fixed ? Object.assign({}, fixed) : sktSaveCondition(plain, at < 0 ? 0 : plain.lastIndexOf('.', at) + 1);
   // Sleep (2024): "The spell ends on a target if it takes damage".
   if (cond && !fixed && /\bends (?:on|for) (?:a|an affected|the) (?:target|creature) if it takes (?:any )?damage\b/i.test(plain)) cond.endsOnDamage = true;

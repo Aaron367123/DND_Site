@@ -3413,6 +3413,7 @@ body.player-mode #campaign-btn{display:none !important}
 .bestiary-pick-left{display:flex;align-items:center;gap:6px;min-width:0;flex:1;overflow:hidden}
 .bestiary-pick-left .bestiary-pick-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bestiary-pick-row:last-child{border-bottom:none}
+.tv-state{line-height:1.45;margin-bottom:6px}.tv-confroll{display:inline-flex;gap:6px;align-items:center;margin-left:4px;vertical-align:middle}.tv-confroll input{width:5em}
 .poly-modal{width:520px;max-width:94vw}
 .poly-modal input[type=search],.poly-who select{background:var(--panel-2);border:1px solid var(--border);color:var(--text);padding:8px 10px;border-radius:5px;font-size:var(--fs-md)}
 .poly-modal input[type=search]{width:100%;box-sizing:border-box;margin:8px 0}

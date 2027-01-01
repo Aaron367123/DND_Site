@@ -10,15 +10,16 @@
 // player view, phone — and aggregates. Exits non-zero if anything failed, so
 // it is usable as a pre-push gate.
 'use strict';
-const { spawnSync } = require('child_process');
+const { spawnSync, spawn } = require('child_process');
 const fs   = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const args = process.argv.slice(2);
-let only = null, state = null;
+let only = null, state = null, parts = 3;
 for (let i = 0; i < args.length; i++){
   if (args[i] === '--mode') only = args[++i];
+  else if (args[i] === '--parts') parts = Math.max(1, parseInt(args[++i], 10) || 1);
   else if (args[i] === '--help' || args[i] === '-h'){
     console.log('usage: node tools/selftest-run.js [BACKUP.json|--live] [--mode dm|player|mobile|phone]');
     console.log('  default: tools/fixture.json (frozen bench — build with make-fixture.js)');
@@ -65,6 +66,37 @@ console.log('state: ' + path.relative(ROOT, state));
   }
 }
 
+// ── The DM battery in parts ──────────────────────────────────────────
+// 6,900 of the 8,400 checks are the DM's, one round after another, and took 19
+// of the 27 minutes a push waits. The rounds stand on their own (each puts back
+// what it changes), so they are dealt out in contiguous stretches of about
+// equal length, judged by the pauses in them. What comes before and between the
+// rounds runs in every part, and is counted once: part 1's. A round whose block
+// can't be told apart stays in every part, so nothing is ever left out.
+function partOf(src, k, n){
+  const L = src.replace(/\r\n/g, '\n').split('\n'), blocks = [];
+  for (let i = 0; i < L.length; i++){
+    if (!/^    \/\/ -- Round \d+/.test(L[i])) continue;
+    let j = i + 1; while (j < L.length && (/^\s*\/\//.test(L[j]) || !L[j].trim())) j++;
+    if (!/^    (if \(.*\))?\{$/.test(L[j])) continue;
+    let e = j + 1; while (e < L.length && !/^    \}/.test(L[e])) e++;
+    if (L[e] !== '    }') continue;
+    let cost = 60; for (let q = j; q < e; q++) for (const m of L[q].matchAll(/sleep\((\d+)\)/g)) cost += +m[1];
+    if (/^    if \(PLAYER\b/.test(L[j])) cost = 0;
+    blocks.push({ j, e, cost }); i = e;
+  }
+  const total = blocks.reduce((s, b) => s + b.cost, 0); let run = 0;
+  blocks.forEach(b => {
+    const mine = Math.min(n - 1, Math.floor(run / total * n)) === k; run += b.cost;
+    const m = /^    if (\(.*\))\{$/.exec(L[b.j]);
+    L[b.j] = '    if (' + (mine ? 'true' : 'false') + (m ? ' && ' + m[1] : '') + '){ ROUND.on = true;';
+    L[b.e] = '    } ROUND.on = false;';
+  });
+  const out = L.join('\n').replace('const SHARD = null,', 'const SHARD = { k: ' + k + ', n: ' + n + ' },');
+  if (!out.includes('const SHARD = { k: ' + k) || blocks.length < 500) throw new Error('selftest.js can no longer be split — run with --parts 1');
+  return out;
+}
+
 const MODES = [
   // DM mode waits for the bestiary: the damage checks resolve a real Deva and
   // Werewolf out of _5eData, and without it they would quietly skip.
@@ -76,7 +108,9 @@ const MODES = [
   // this existed nothing tested the phone player layout: a turn bar squeezed
   // to one word per line shipped without a single check noticing.
   { name: 'phone',  extra: ['--player', '--preset', 'mobile'] },
-].filter(m => !only || m.name === only);
+].filter(m => !only || m.name === only).flatMap(m => m.name !== 'dm' || parts < 2 ? [m]
+  : Array.from({ length: parts }, (_, k) => Object.assign({}, m, { name: 'dm ' + (k + 1) + '/' + parts, part: k })));
+const AT_ONCE = 4;   // browsers side by side: half the cores, or the pauses in the checks stop meaning anything
 
 // ── Static server ────────────────────────────────────────────────────────────
 // shot.js loads http://localhost:8765/..., so something must be serving the
@@ -119,18 +153,32 @@ process.on('exit', stopServer);
 let totalPass = 0, totalFail = 0;
 const failedModes = [];
 
+function runMode(m){
+  return new Promise(done => {
+    const os = require('os'), id = m.name.replace(/\W+/g, '-');
+    let file = path.join(ROOT, 'tools', 'selftest.js'), tmp = null;
+    if (m.part != null){ tmp = path.join(os.tmpdir(), 'selftest-' + process.pid + '-' + id + '.js'); fs.writeFileSync(tmp, partOf(fs.readFileSync(file, 'utf8'), m.part, parts)); file = tmp; }
+    const p = spawn(process.execPath, [
+      path.join(ROOT, 'tools', 'shot.js'),
+      '--state', state,
+      '--out', path.join(os.tmpdir(), 'selftest-' + id + '.png'),
+      '--wait', '5000',
+      '--eval-file', file,
+      ...m.extra,
+    ], { cwd: ROOT });
+    let out = ''; p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8');
+    p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d);
+    p.on('close', status => { if (tmp) try { fs.unlinkSync(tmp); } catch(e){} done({ status, out }); });
+  });
+}
+
+(async () => {
+const results = {}, queue = MODES.slice();
+await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (queue.length){ const m = queue.shift(); results[m.name] = await runMode(m); } }));
+
 for (const m of MODES){
   process.stdout.write('\n=== ' + m.name + ' '.repeat(Math.max(0, 8 - m.name.length)) + '===\n');
-  const r = spawnSync(process.execPath, [
-    path.join(ROOT, 'tools', 'shot.js'),
-    '--state', state,
-    '--out', path.join(require('os').tmpdir(), 'selftest-' + m.name + '.png'),
-    '--wait', '5000',
-    '--eval-file', path.join(ROOT, 'tools', 'selftest.js'),
-    ...m.extra,
-  ], { cwd: ROOT, encoding: 'utf8' });
-
-  const out = (r.stdout || '') + (r.stderr || '');
+  const r = results[m.name], out = r.out;
   if (r.status !== 0 && !/\[eval\]/.test(out)){
     console.log(out.trim().split('\n').slice(-8).join('\n'));
     console.log('  -> shot.js failed to run this mode');
@@ -164,9 +212,10 @@ console.log('\n' + '-'.repeat(46));
 // ran. The exit code was right; the line a human reads was not.
 const broke = failedModes.filter(n => !/:/.test(n));
 console.log(totalFail === 0 && !failedModes.length
-  ? 'ALL ' + totalPass + ' checks passed across ' + MODES.length + ' mode(s)'
+  ? 'ALL ' + totalPass + ' checks passed across ' + new Set(MODES.map(m => m.name.split(' ')[0])).size + ' mode(s)'
   : totalFail
     ? totalFail + ' FAILED, ' + totalPass + ' passed  (' + failedModes.join(', ') + ')'
     : totalPass + ' passed, but ' + broke.length + ' mode(s) never ran  ('
       + failedModes.join(', ') + ')');
 process.exit(totalFail === 0 && failedModes.length === 0 ? 0 : 1);
+})();

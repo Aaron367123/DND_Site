@@ -26,7 +26,11 @@
   }
 
   const R = [], t0 = Date.now();
-  const ok    = (n, c, d) => R.push({ n, pass: !!c, d: c ? '' : (d || '') });
+  // The runner can hand the DM battery out in parts (selftest-run.js): SHARD
+  // is then { k, n }, and `ROUND.on` says a check belongs to one of the rounds
+  // dealt out rather than to what every part runs.
+  const SHARD = null, ROUND = { on: false };
+  const ok    = (n, c, d) => R.push({ n, pass: !!c, d: c ? '' : (d || ''), r: ROUND.on });
   const eqJ   = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const errs  = [];
@@ -39018,6 +39022,54 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 871 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = d0; T._d = td0; window.showConfirm = conf0; try { csClose(); } catch(e){} state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; T._armed = null; save(); C._render(); await sleep(100); }
     }
+    // -- Round 872: Slow, Confusion and Phantasmal Killer do what they say to whoever fails the save, each turn, until it saves or the concentration ends. --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, d0 = window.sktD;
+      const T = panelDefs.turnview, C = panelDefs.combat, td0 = T._d, $ = s => document.querySelector(s);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024'), R14 = await sktRulesLoad('2014');
+        const mk = (id, name) => ({ id, name, cls: 'wizard', level: 7, race: 'Human', rules: '2024', hp: 40, hpMax: 40, ac: 15, tempHp: 0, init: 1, spd: 30, abilities: { str: 10, dex: 12, con: 14, int: 18, wis: 10, cha: 10 },
+          sheet: { saves: { str: 0, dex: 1, con: 2, int: 4, wis: 0, cha: 0 }, spells: ['Slow'], spellSaveDc: 15, spellAtkBonus: 7, profBonus: 3, attacks: [] } });
+        state.party = [mk('r872w', 'R872 Wizard'), mk('r872f', 'R872 Friend')];
+        state.combatants = state.party.map((p, i) => ({ id: p.id, name: p.name, isPC: true, hp: 40, hpMax: 40, ac: 15, initiative: 20 - i, conditions: [] }));
+        C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM'), { quiet: true }); state.combatRound = 1; state.activeCombatantId = 'r872w'; save();
+        const W = () => state.party[0], O = () => state.combatants.find(c => !c.isPC), F = () => state.combatants.find(c => c.id === 'r872f'), tm = n => (O().condTimers || {})[n] || {};
+        const dice = v => { window.sktD = n => n === 20 ? v : 3; T._d = window.sktD; };
+        // Cast at the ogre from the DM's card; `v`, its d20.
+        const hit = async (name, lvl, v, rules) => { W().concentration = name; W().castReq = [csSaveRequest(W(), sktRulesSpell(rules || R, name), lvl)]; save(); T._armed = O().id; T._render(); await sleep(50); dice(v); $('[data-tv="castrun"]').click(); await sleep(60); $('#area-save-back [data-as="roll"]').click(); await sleep(40); $('#area-save-back [data-as="apply"]').click(); await sleep(80); C._render(); };
+        openPanel('turnview'); await sleep(200);
+        const ac = O().ac, dex = C.rollSave(O(), 'dex', 15), tok = { cid: O().id }, B = panelDefs.battlemap, sp = B._tokenSpeed(tok);
+        await hit('Slow', 3, 2);
+        ok('Slow: a failed save slows it, with a save each turn, while the wizard concentrates', O().conditions.includes('Slowed') && tm('Slowed').save && tm('Slowed').save.dc === 15 && (tm('Slowed').conc || {}).spell === 'Slow', JSON.stringify([O().conditions, tm('Slowed')]));
+        ok('…2 less AC, and on Dexterity saves', sktAcOf(O()) === ac - 2 && C.rollSave(O(), 'dex', 15).total === C.rollSave(O(), 'con', 15).total - C.saveBonus(O(), 'con') + C.saveBonus(O(), 'dex') - 2, JSON.stringify([sktAcOf(O()), ac, C.rollSave(O(), 'dex', 15)]));
+        ok('…half its Speed, and no reaction', sp > 0 && B._tokenSpeed(tok) === Math.floor(sp / 2) && O().reactionUsed === true, JSON.stringify([sp, B._tokenSpeed(tok), O().reactionUsed]));
+        state.activeCombatantId = O().id; O().reactionUsed = false; O().actionUsed = true; C._render(); T._render(); await sleep(50); const nt = ($('.tv-state') || {}).textContent || '';
+        ok('…still none after its turn starts, and its turn says so', O().reactionUsed === true && /Slowed/.test(nt) && /no Bonus Action/.test(nt), nt); O().actionUsed = false;
+        const ans = async (v) => { C._condSaves = []; C._queueCondSave(O(), Object.keys(O().condTimers)[0], O().condTimers[Object.keys(O().condTimers)[0]].save); await sleep(30); dice(v); C._answerCondSave(C._condSaves[0].k, 'roll'); await sleep(40); C._render(); };
+        await ans(20); ok('…a save made ends it, the reaction back', !O().conditions.includes('Slowed') && !O().reactionUsed && sktAcOf(O()) === ac && B._tokenSpeed(tok) === sp, JSON.stringify([O().conditions, O().reactionUsed]));
+        // A character, slowed.
+        const fs = sktSpeedNow(state.party[1]).ft; F().conditions = ['Slowed']; C._render();
+        ok('a character slowed: half Speed, AC and Dexterity saves 2 less', sktSpeedNow(state.party[1]).ft === fs / 2 && sktAcOf(F()) === 13 && csRollEffects(state.party[1], 'save:dex').bonus === -2 && !csRollEffects(state.party[1], 'save:wis').bonus, JSON.stringify([sktSpeedNow(state.party[1]), sktAcOf(F())]));
+        await openCharSheet('r872f', {}); await sleep(200); ok('…their sheet says it', /Slowed/.test($('#cs-root').textContent) && /one attack with the Attack action/.test($('#cs-root').textContent)); csClose(); F().conditions = []; C._render();
+        ok('…and the save’s breakdown calls it slowed, not exhaustion', (() => { F().conditions = ['Slowed']; const f = C.rollSave(F(), 'dex', 15).detail; F().conditions = []; O().conditions = ['Slowed']; const g = C.rollSave(O(), 'dex', 15).detail; O().conditions = []; return /slowed −2/.test(f) && /slowed −2/.test(g) && !/exhaustion/.test(f + g); })()); C._render();
+        // Confusion.
+        await hit('Confusion', 4, 2); T._render(); await sleep(50);
+        ok('Confusion: no reactions, and a d10 to roll on its turn', O().conditions.includes('Confused') && O().reactionUsed && !!$('[data-tv="confroll"]'), JSON.stringify(O().conditions));
+        T._d = n => n === 10 ? 1 : 3; $('[data-tv="confroll"]').click(); await sleep(60); ok('…a 1: all its movement, one way', /a 1: no action/.test($('.tv-state').textContent) && /south/.test($('.tv-state').textContent) && !$('[data-tv="confroll"]'), $('.tv-state').textContent);
+        state.combatRound = 2; T._render(); await sleep(50); const inp = $('.tv-confroll input'); inp.value = '8'; $('[data-tv="confset"]').click(); await sleep(60); ok('…the next turn asks again; a typed 8, a random melee attack', /an? 8: /.test($('.tv-state').textContent) && /random creature/.test($('.tv-state').textContent), $('.tv-state').textContent);
+        W().concentration = null; C._render(); ok('…it ends with the concentration', !O().conditions.includes('Confused') && !O().reactionUsed);
+        // Phantasmal Killer.
+        O().hp = O().hpMax = 200; await hit('Phantasmal Killer', 5, 2); const h1 = O().hp;
+        ok('Phantasmal Killer: 5d10 with a level 5 slot, and disadvantage on its attacks', h1 === 185 && O().conditions.includes('Haunted') && T._condMods(O(), F()).dis.includes('haunted'), JSON.stringify([h1, O().conditions, T._condMods(O(), F()).dis]));
+        await ans(2); const cd = (C._condSaves || []).find(q => q.dot); ok('…a failed repeat: the damage again, to roll', !!cd && cd.dot.parts[0].dice === '5d10' && cd.dot.parts[0].avg === 27, JSON.stringify(cd)); C._answerCondSave(cd.k, 'roll'); await sleep(40); ok('…dealt', O().hp === h1 - 15 && O().conditions.includes('Haunted'), O().hp);
+        await ans(20); ok('…a save: over, no damage', O().hp === h1 - 15 && !O().conditions.includes('Haunted') && !(C._condSaves || []).length, JSON.stringify([O().hp, O().conditions]));
+        await hit('Phantasmal Killer', 4, 2, R14); ok('2014’s: frightened, and no damage until a failed repeat', O().hp === h1 - 15 && O().conditions.includes('Frightened'), JSON.stringify([O().hp, O().conditions]));
+        await ans(2); ok('…then 4d10', ((C._condSaves || []).find(q => q.dot) || { dot: { parts: [{}] } }).dot.parts[0].dice === '4d10', JSON.stringify(C._condSaves));
+        ok('Enfeebled: disadvantage on Strength saves', (() => { const n = window.sktD; let k = 0; window.sktD = x => x === 20 ? (k++ ? 2 : 18) : 1; O().conditions = ['Enfeebled']; const r = C.rollSave(O(), 'str', 10); window.sktD = n; return r.nat === 2; })());
+      } catch(e){ ok('round 872 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = d0; T._d = td0; try { csClose(); } catch(e){} const as = document.getElementById('area-save-back'); if (as) as.remove(); C._condSaves = []; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; T._armed = null; save(); C._render(); await sleep(100); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
@@ -45118,6 +45170,8 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
 
   restore();
 
+  // (what every part runs, counted in the first only — a failure in any)
+  if (SHARD && SHARD.k) R.splice(0, R.length, ...R.filter(r => r.r || !r.pass));
   const fails = R.filter(r => !r.pass);
   return [
     ...R.map(r => (r.pass ? 'pass  ' : 'FAIL  ') + r.n + (r.d ? '  -- ' + r.d : '')),

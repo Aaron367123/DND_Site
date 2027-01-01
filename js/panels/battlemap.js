@@ -4203,6 +4203,7 @@ registerPanel('battlemap',{
     const ex = typeof sktMonsterExh === 'function' ? sktMonsterExh(c, 'speed') : { lvl: 0 };
     let sp = Math.max(0, v - (cOn && c && c.slowed ? (+c.slowed.ft || 10) : 0));
     if (ex.lvl){ sp = ed === '2014' ? (ex.lvl >= 5 ? 0 : ex.lvl >= 2 ? Math.floor(sp / 2) : sp) : Math.max(0, sp - 5 * ex.lvl); }
+    if (cOn && conds.includes('slowed')) sp = Math.floor(sp / 2);   // (the spell)
     return sp;
   },
   // On its own turn, a creature's move this turn and how far it may go: its
