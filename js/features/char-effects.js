@@ -1185,6 +1185,16 @@
   st({ key: 'Longstrider', label: 'Longstrider', spell: 'Longstrider', others: true, desc: '+10 ft speed.', apply: ctx => { ctx.speedBonus += 10; } });
   st({ key: 'Stoneskin', label: 'Stoneskin', spell: 'Stoneskin', others: true, desc: ctx => 'Resistance to ' + (ctx.edition === '2014' ? 'nonmagical ' : '') + 'bludgeoning, piercing and slashing damage.',
     apply: ctx => ['bludgeoning', 'piercing', 'slashing'].forEach(t => ctx.resist.add(t)) });
+  // Protection from Energy, Enhance Ability: usually put on someone else, so
+  // plain switches for the caster too, as Guidance's is.
+  st({ key: 'Protection from Energy', label: 'Protection from Energy', spell: 'Protection from Energy', others: true, plain: true, options: () => ['Acid', 'Cold', 'Fire', 'Lightning', 'Thunder'],
+    desc: (ctx, v) => 'Resistance to ' + String(v || 'acid').toLowerCase() + ' damage.', apply: (ctx, v) => ctx.resist.add(String(v || 'acid').toLowerCase()) });
+  st({ key: 'Enhance Ability', label: 'Enhance Ability', spell: 'Enhance Ability', others: true, plain: true,
+    options: ctx => ['Strength', 'Dexterity'].concat(ctx.edition === '2014' ? ['Constitution'] : [], ['Intelligence', 'Wisdom', 'Charisma']),
+    desc: (ctx, v) => 'Advantage on ' + (v || 'Strength') + ' checks.', apply: (ctx, v) => ctx.rollAdv.push({ on: ['ab:' + String(v || 'str').slice(0, 3).toLowerCase()], label: 'Enhance Ability' }) });
+  st({ key: 'Warding Bond', label: 'Warding Bond', spell: 'Warding Bond', others: true, plain: true, desc: '+1 AC and saving throws, and resistance to all damage, within 60 feet of its caster, who takes the same damage each time.',
+    apply: ctx => { ctx.acBonus.push({ label: 'Warding Bond', value: 1 }); ctx.saveBonusAll += 1;
+      ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'].forEach(t => ctx.resist.add(t)); } });
   st({ key: 'Fire Shield', label: 'Fire Shield', spell: 'Fire Shield', options: () => ['Warm', 'Chill'],
     desc: (ctx, v) => v === 'Chill' ? 'Resistance to fire damage; a creature that hits you in melee from within 5 feet takes 2d8 cold.' : 'Resistance to cold damage; a creature that hits you in melee from within 5 feet takes 2d8 fire.',
     apply: (ctx, v) => ctx.resist.add(v === 'Chill' ? 'fire' : 'cold') });

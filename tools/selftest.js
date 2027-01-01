@@ -39664,6 +39664,22 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 891 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); C._render(); V._render(); await sleep(100); }
     }
+    // -- Round 892: Protection from Energy, Enhance Ability and Warding Bond have their switch on the sheet --
+    if (!PLAYER){
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const S3 = ['Protection from Energy', 'Enhance Ability', 'Warding Bond'];
+        for (const ed of ['2024', '2014']){
+          const R = await sktRulesLoad(ed), mk = active => sktComputeCharacter(Object.assign(sktBlankBuild(ed), { name: 'r892', cls: 'Cleric', level: 5, spells: S3, abilities: { method: 'manual', base: { str: 10, dex: 12, con: 14, int: 10, wis: 16, cha: 8 } } }), R, { active }), sts = p => (p.sheet.states || []);
+          const p = mk({}), res = q => String(q.resist || q.resistances || '').toLowerCase() + '|' + JSON.stringify(Object.keys(q).concat(Object.keys(q.sheet)).filter(k => /resist/i.test(k))), sv = q => { const t = q.sheet.saves || q.saves || {}; return JSON.stringify(t); };
+          ok(ed + ': offered to whoever has the spells, and off', S3.every(k => { const s = sts(p).find(x => x.key === k); return s && !s.on; }), sts(p).map(x => x.key).join());
+          const f = mk({ 'Protection from Energy': true, 'Protection from Energy:opt': 'Fire' }); ok('…fire picked: resistance to fire, not cold', /fire/.test(res(f)) && !/cold/.test(res(f)) && !/fire/.test(res(p)), res(f));
+          const e = mk({ 'Enhance Ability': true, 'Enhance Ability:opt': 'Dexterity' }), adv = (q, k) => csRollEffects(q, k).adv.join(); ok('…Dexterity picked: advantage on its checks, Stealth too, not its saves nor Wisdom’s', /Enhance Ability/.test(adv(e, 'abcheck:dex')) && /Enhance Ability/.test(adv(e, 'check:stealth')) && !/Enhance/.test(adv(e, 'save:dex') + adv(e, 'check:perception')), [adv(e, 'abcheck:dex'), adv(e, 'check:stealth'), adv(e, 'save:dex'), adv(e, 'check:perception')].join('|'));
+          ok('…Constitution in 2014 only', (sts(p).find(x => x.key === 'Enhance Ability').options || []).includes('Constitution') === (ed === '2014'));
+          const w = mk({ 'Warding Bond': true }); ok('…Warding Bond: +1 AC, +1 on saves, resistance to everything', w.ac === p.ac + 1 && sv(w) !== sv(p) && ['fire', 'psychic', 'slashing'].every(t => res(w).includes(t)), [p.ac, w.ac, sv(p), sv(w)].join(' '));
+        }
+      } catch(e){ ok('round 892 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
