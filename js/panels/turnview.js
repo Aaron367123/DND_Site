@@ -6025,7 +6025,7 @@ registerPanel('turnview', {
   _renderCastReqs(){
     const list = this._castReqs(); if (!list.length) return '';
     const first = c => { const n = String(c.name).split(' ')[0]; return this._order().filter(x => String(x.name).split(' ')[0] === n).length > 1 ? c.name : n; };
-    return list.map(({ p, r }) => r.dispel ? this._renderDispel(p, r) : r.who ? `<div class="tv-readied tv-castreq tv-castwho">📜 <span><strong>${esc(p.name)}</strong> cast <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${r.self ? 'put the duplicates up' : /Invisibility$/.test(r.spell) ? 'who turns invisible' : r.gone ? 'who comes back' : 'on whom'}${r.self ? ':' : '?'}${r.who > 1 ? ' <span class="dim">(' + (r.on || []).length + ' of ' + r.who + ')</span>' : ''}</span>
+    return list.map(({ p, r }) => r.dispel ? this._renderDispel(p, r) : r.cure ? this._renderCure(p, r) : r.who ? `<div class="tv-readied tv-castreq tv-castwho">📜 <span><strong>${esc(p.name)}</strong> cast <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${r.self ? 'put the duplicates up' : /Invisibility$/.test(r.spell) ? 'who turns invisible' : r.gone ? 'who comes back' : 'on whom'}${r.self ? ':' : '?'}${r.who > 1 ? ' <span class="dim">(' + (r.on || []).length + ' of ' + r.who + ')</span>' : ''}</span>
         ${this._order().filter(x => this._sideOf(x) === 'party' && !(r.on || []).includes(x.id) && (!r.self || x.id === p.id) && (!r.gone || x.dead)).sort((a, b) => (b.id === p.id) - (a.id === p.id)).map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}${r.gone && !this._order().some(x => x.dead && this._sideOf(x) === 'party') ? '<span class="dim">none of the party is dead</span>' : ''}
         <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Dismiss</button></div>` : `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> ${r.feature ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${r.cond && r.cond.cond ? ' — fails: ' + esc(String(r.cond.cond).toLowerCase()) : ''}${r.area && r.area.zone && r.area.zone.later ? ' <span class="dim">(' + [r.area.zone.enter ? 'walking in' : '', r.area.zone.start ? 'starting a turn there' : r.area.zone.end ? 'ending a turn there' : ''].filter(Boolean).join(', or ') + ')</span>' : ''}${r.onSave ? ' <span class="dim">(a success: ' + esc(r.onSave) + ')</span>' : ''}</span>
         ${r.grow ? `<span class="tv-advbar" role="group" aria-label="Enlarge or reduce">${['Enlarge', 'Reduce'].map(o => `<button class="btn small${r.grow === o ? ' primary' : ''}" data-tv="castgrow" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-o="${o}" aria-pressed="${r.grow === o}">${o}</button>`).join('')}</span><span class="dim">Willing:</span>${this._order().filter(x => this._sideOf(x) === 'party').map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}` : ''}
@@ -6036,6 +6036,17 @@ registerPanel('turnview', {
   },
   // The area laid on the map for a cast.
   _castAreaLaid(p, r){ const B = panelDefs.battlemap; return ((B && B._drawings) || []).filter(t => t && t.k === 'tpl' && t.cast === p.id && t.spell === r.spell).pop() || null; },
+  // Lesser Restoration and the like: what it can take off, and whom from.
+  _curable(r){
+    return this._order().filter(x => this._sideOf(x) === 'party' && !x.dead).flatMap(x => (x.conditions || []).filter(k => r.cure.includes(String(k).toLowerCase()))
+      .map(k => ({ k: x.id + ':' + k, id: x.id, cond: k, name: x.name })).concat((lv => lv && r.cure.includes('exhausted') ? [{ k: x.id + ':exh', id: x.id, exh: lv, cond: 'a level of exhaustion (' + lv + ' to ' + (lv - 1) + ')', name: x.name }] : [])(panelDefs.combat._exhLevel(x))));
+  },
+  _renderCure(p, r){
+    const on = this._curable(r);
+    return `<div class="tv-readied tv-castreq tv-castwho">📜 <span><strong>${esc(p.name)}</strong> cast <strong>${esc(r.spell)}</strong> — ${on.length ? 'what does it end?' : 'nobody in the party is ' + esc(r.cure.slice(0, -1).join(', ') + (r.cure.length > 1 ? ' or ' : '') + r.cure[r.cure.length - 1])}</span>
+        ${on.map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.k)}">${esc(x.name + ': ' + x.cond)}</button>`).join('')}
+        <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Dismiss</button></div>`;
+  },
   // Dispel Magic: the spells at work that somebody has to keep up, each ended
   // by its button; one of a higher level than the slot says the check first.
   _renderDispel(p, r){
@@ -6052,6 +6063,14 @@ registerPanel('turnview', {
     if (run === 'Enlarge' || run === 'Reduce'){ r.grow = run; save(); return this._render(); }
     const C = panelDefs.combat; if (!C || typeof C.openAreaSave !== 'function') return;
     // Put on someone, no save: each one picked, up to what the slot gives.
+    if (String(run).indexOf('who:') === 0 && r.cure){
+      const x = this._curable(r).find(y => y.k === run.slice(4)); if (!x) return this._render();
+      this._snapshot(`${p.name} · ${r.spell} → ${x.name}`);
+      const at = this._order().findIndex(y => y.id === x.id), now = x.exh ? 'is down to exhaustion ' + (x.exh - 1) : 'is no longer ' + x.cond;
+      if (x.exh) C._setExhaustion(at, x.exh - 1); else C._removeCond(at, x.cond); C._log(x.name + ' ' + now + ' (' + r.spell + ')');
+      this._setResult(`<strong>${esc(x.name)}</strong> ${esc(now)} <span class="dim">(${esc(r.spell)})</span>`, true);
+      drop(); C._render(); return;
+    }
     if (String(run).indexOf('who:') === 0 && r.dispel){
       const x = C._spellsOn().find(y => y.k === run.slice(4)); if (!x) return this._render();
       this._snapshot(`${p.name} · Dispel Magic → ${x.label}`);

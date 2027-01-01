@@ -39644,6 +39644,26 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 890 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { if (keep){ B._tokens = keep.t; B._drawings = keep.d; } C._condSaves = cs0; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); B._saveMap(); B._render(); C._render(); V._render(); await sleep(300); }
     }
+    // -- Round 891: Lesser and Greater Restoration, Remove Curse: the DM's card offers what each can end, on whom --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, C = panelDefs.combat, V = panelDefs.turnview;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024'), sp = n => sktRulesSpell(R, n), W = 'r891w', F = 'r891f';
+        state.party = [{ id: W, name: 'Wren R891', hp: 60, hpMax: 60, ac: 12 }, { id: F, name: 'Fenn R891', hp: 40, hpMax: 40, ac: 12 }];
+        state.combatants = state.party.map((p, i) => ({ id: p.id, name: p.name, isPC: true, hp: p.hp, hpMax: p.hpMax, ac: 12, initiative: 20 - i, conditions: [] })); C.addMonster({ name: 'Ogre R891', hp: 200, ac: 10 }, { quiet: true });
+        const c = id => state.combatants.find(x => x.id === id), og = () => state.combatants.find(x => x.name === 'Ogre R891'), P = () => state.party[0]; state.combatRound = 1; state.activeCombatantId = W; openPanel('combat'); openPanel('turnview'); await sleep(200);
+        c(W).conditions = ['Prone', 'Blinded']; c(F).conditions = ['Poisoned', 'Paralyzed', 'Cursed', 'Charmed']; og().conditions = ['Poisoned']; save();
+        const ask = n => { const rq = csWhoRequest(P(), sp(n), sp(n).level); P().castReq = [rq]; return rq; }, card = () => { const d = document.createElement('div'); d.innerHTML = V._renderCastReqs(); return d; }, btn = () => [...card().querySelectorAll('[data-tv="castwho"]')].map(x => x.textContent.trim()).join('|');
+        let rq = ask('Lesser Restoration'); ok('Lesser Restoration: what it can end, in the party only', btn() === 'Wren R891: Blinded|Fenn R891: Poisoned|Fenn R891: Paralyzed' && /what does it end\?/.test(card().textContent), btn());
+        V._castReqAct(W, rq.id, 'who:' + F + ':Paralyzed'); await sleep(60); ok('…one condition off, the rest stay, and the card goes', c(F).conditions.join() === 'Poisoned,Cursed,Charmed' && c(W).conditions.length === 2 && !(P().castReq || []).length, c(F).conditions.join());
+        ask('Greater Restoration'); ok('Greater Restoration: a charm or a curse', btn() === 'Fenn R891: Cursed|Fenn R891: Charmed', btn());
+        state.party[0].exhaustion = 2; rq = ask('Greater Restoration'); const e1 = btn(); V._castReqAct(W, rq.id, 'who:' + W + ':exh'); await sleep(60); ok('…or a level of exhaustion', e1 === 'Wren R891: a level of exhaustion (2 to 1)|Fenn R891: Cursed|Fenn R891: Charmed' && +state.party[0].exhaustion === 1 && c(F).conditions.length === 3 && !(P().castReq || []).length, e1 + ' ' + state.party[0].exhaustion); ask('Lesser Restoration'); ok('…which the lesser one can’t', !/exhaustion/.test(btn()), btn());
+        rq = ask('Remove Curse'); const b1 = btn(); V._castReqAct(W, rq.id, 'who:' + F + ':Cursed'); await sleep(60); ok('Remove Curse: the curse', b1 === 'Fenn R891: Cursed' && !c(F).conditions.includes('Cursed'), b1);
+        ask('Remove Curse'); ok('…nobody cursed: it says so', !btn() && /nobody in the party is cursed/.test(card().textContent), card().textContent); c(W).conditions = []; c(F).conditions = []; ask('Lesser Restoration'); ok('…nor any of the four', /nobody in the party is blinded, deafened, paralyzed or poisoned/.test(card().textContent), card().textContent);
+      } catch(e){ ok('round 891 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); C._render(); V._render(); await sleep(100); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

@@ -3603,9 +3603,11 @@ function csConcOnSpell(p, name){ return String((p && p.concentration) || '').spl
 // (Invisibility; one more creature for each slot level above 2nd).
 // Who a spell can be put on, by how many slot levels above its own: in a
 // fight the DM's Turn View asks. (Barkskin on a friend went on the druid.)
+// The conditions a spell takes off, one of them (Remove Curse: every curse on it).
+const CS_CURES = { 'Lesser Restoration': ['blinded', 'deafened', 'paralyzed', 'poisoned'], 'Greater Restoration': ['charmed', 'petrified', 'cursed', 'exhausted'], 'Remove Curse': ['cursed'] };
 const CS_WHO = { 'Invisibility': m => 1 + m, 'Greater Invisibility': () => 1, 'Aid': () => 3, 'Protection from Poison': () => 1, 'Barkskin': () => 1, 'Longstrider': m => 1 + m, 'Fly': m => 1 + m,
   'Haste': () => 1, 'Stoneskin': () => 1, 'Heroism': m => 1 + m, 'Freedom of Movement': m => 1 + m, 'Mirror Image': () => 1, 'Death Ward': () => 1,
-  'Revivify': () => 1, 'Dispel Magic': () => 1, 'Jump': (m, s) => 1 + ((s.higher || []).length ? m : 0) };
+  'Revivify': () => 1, 'Dispel Magic': () => 1, 'Lesser Restoration': () => 1, 'Greater Restoration': () => 1, 'Remove Curse': () => 1, 'Jump': (m, s) => 1 + ((s.higher || []).length ? m : 0) };
 // A cast's area, and what it asks of whoever is in it later (a Moonbeam's
 // save as their turn ends), kept with it on the map.
 function csAreaFor(p, s, lvl, rq){
@@ -3640,7 +3642,7 @@ function csWhoRequest(p, s, lvl){
   const n = !s ? 0 : CS_WHO[s.name] ? CS_WHO[s.name](more, s) : 0;
   if (!p || !n || (s.concentration && !/Invisibility$|^(Fly|Haste|Stoneskin|Heroism)$/.test(s.name))) return null;
   if (!(typeof state !== 'undefined' && (state.combatants || []).some(c => c && c.id === p.id))) return null;
-  return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level, who: n, on: [], at: Date.now(), ...(s.name === 'Mirror Image' ? { self: true } : {}), ...(s.name === 'Revivify' ? { gone: true } : {}), ...(s.name === 'Dispel Magic' ? { dispel: true } : {}) };
+  return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level, who: n, on: [], at: Date.now(), ...(s.name === 'Mirror Image' ? { self: true } : {}), ...(s.name === 'Revivify' ? { gone: true } : {}), ...(s.name === 'Dispel Magic' ? { dispel: true } : {}), ...(CS_CURES[s.name] ? { cure: CS_CURES[s.name] } : {}) };
 }
 function csCastEffects(p, name, lvl){
   p.lastCast = Date.now();
