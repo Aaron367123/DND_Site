@@ -530,12 +530,12 @@ registerPanel('combat',{
   // A spell with a switch, put on someone by the DM's card: a sheet's switch
   // where there is one, a chip in the tracker (with Aid's hit points) where
   // there isn't — a character from a PDF, a creature on their side.
-  _applyOn(tid, spell, lvl, by){
+  _applyOn(tid, spell, lvl, by, opt){
     const i = state.combatants.findIndex(c => c.id === tid); if (i < 0) return '';
     if (spell === 'Protection from Poison' && (state.combatants[i].conditions || []).some(x => /^poisoned$/i.test(x))) this._removeCond(i, state.combatants[i].conditions.find(x => /^poisoned$/i.test(x)));
     const c = state.combatants[i], pi = c.isPC ? state.party.findIndex(q => q.id === tid) : -1, p = state.party[pi];
     // (the ones kept as a condition: SKT_SPELL_STATES. In rounds; held by the caster's concentration where it is one)
-    const as = { 'Fly': ['Flying', 100, 1], 'Haste': ['Hasted', 10, 1], 'Stoneskin': ['Stoneskin', 600, 1], 'Heroism': ['Heroic', 10, 1], 'Mirror Image': ['Mirrored', 10], 'Freedom of Movement': ['Unhindered', 600] }[spell];
+    const as = { 'Fly': ['Flying', 100, 1], 'Haste': ['Hasted', 10, 1], 'Stoneskin': ['Stoneskin', 600, 1], 'Heroism': ['Heroic', 10, 1], 'Mirror Image': ['Mirrored', 10], 'Freedom of Movement': ['Unhindered', 600], 'Enlarge/Reduce': [opt === 'Reduce' ? 'Reduced' : 'Enlarged', 10, 1] }[spell];
     if (as){
       const bp = state.party.find(q => q.id === by), ab = bp && spell === 'Heroism' ? (bp.abilities || {})[csSpellAbility(bp)] : null;
       if (spell === 'Heroism' && (c.conditions || []).includes('Frightened')) this._removeCond(i, 'Frightened');
@@ -3262,7 +3262,7 @@ registerPanel('combat',{
         if (ab === 'dex' && has('restrained')) dis.push('restrained');
       }
       { const sd = typeof sktSaveDisOf === 'function' ? sktSaveDisOf(c && c.conditions, ab) : ''; if (sd){ const tm = (c.condTimers || {})[sd]; dis.push(tm && tm.byName ? tm.byName + '’s hit' : sd); } }
-      if (sktRuleOn('condRolls')){ if (ab === 'dex' && has('slowed')) extra -= 2; if (ab === 'dex' && has('hasted')) adv.push('hasted'); if (ab === 'str' && has('enfeebled')) dis.push('enfeebled'); }
+      if (sktRuleOn('condRolls')){ if (ab === 'dex' && has('slowed')) extra -= 2; if (ab === 'dex' && has('hasted')) adv.push('hasted'); if (ab === 'str' && has('enlarged')) adv.push('Enlarge'); if (ab === 'str' && has('reduced')) dis.push('Reduce'); if (ab === 'str' && has('enfeebled')) dis.push('enfeebled'); }
       if (opts && opts.spell && this._hasTrait(c, /^Magic Resistance\b/i)) adv.push('Magic Resistance');
       // Against Turn Undead (opts.turn): Turn Resistance's advantage, Turn
       // Immunity's nothing — its own, or a death knight's or a ghast's nearby.

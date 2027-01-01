@@ -39331,6 +39331,45 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 879 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { T._d = td0; T._pending = null; try { csClose(); } catch(e){} state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; T._armed = null; save(); C._render(); await sleep(100); }
     }
+    // -- Round 880: Enlarge/Reduce, on a friend or a foe: its size on the map, its Strength, its damage --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, B = panelDefs.battlemap, td0 = T._d, tr0 = T._roll, tk0 = B._tokens, $ = s => document.querySelector(s);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const b = { edition: '2024', species: 'Human', cls: 'Bard', subclass: 'Lore', level: 6, abilities: { method: 'manual', base: { str: 12, dex: 12, con: 14, int: 10, wis: 10, cha: 16 } }, background: 'Sage|XPHB', skills: [], choices: {}, spells: ['Enlarge/Reduce'], sources: SKT_ALL_SOURCES };
+        const mk = (id, name, x) => Object.assign({ tempHp: 0 }, sktComputeCharacter(Object.assign(JSON.parse(JSON.stringify(b)), { name }, x || {}), R, { id }), { id, name, rules: '2024' });
+        state.party = [mk('r880b', 'R880 Bard'), mk('r880f', 'R880 Friend', { cls: 'Fighter', subclass: 'Champion', spells: [] })]; state.party.forEach(p => { p.hp = p.hpMax = 90; });
+        state.combatants = state.party.map((p, i) => ({ id: p.id, name: p.name, isPC: true, hp: 90, hpMax: 90, ac: p.ac, initiative: 20 - i, conditions: [] }));
+        C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM'), { quiet: true }); state.combatRound = 1; state.activeCombatantId = 'r880b';
+        const F = 'r880f', W = 'r880b', P = id => state.party.find(p => p.id === id), K = id => state.combatants.find(c => c.id === id), O = () => state.combatants.find(c => !c.isPC), has = (c, n) => c.conditions.includes(n);
+        openPanel('battlemap'); openPanel('turnview'); await sleep(200);
+        B._tokens = [{ id: 'z1', cid: F, label: 'R880 Friend', isPC: true, x: 100, y: 100, size: 1 }, { id: 'z2', cid: O().id, label: 'Ogre', x: 300, y: 300, size: 2 }]; save(); await sleep(150);
+        const size = id => (B._tokens.find(t => t.cid === id) || {}).size;
+        const cast = async () => { await openCharSheet(W, {}); await sleep(200); const x = document.createElement('button'); x.dataset.csCast = 'Enlarge/Reduce:2'; $('#cs-root').appendChild(x); x.click(); await sleep(150); csClose(); T._render(); await sleep(80); };
+        const click = async q => { const x = $(q); if (x) x.click(); await sleep(120); return !!x; };
+        await cast(); const card = ($('.tv-castreq') || {}).textContent || '', bst = (P(W).sheet.states || []).find(s => s.key === 'Enlarge/Reduce');
+        ok('Enlarge/Reduce: the DM’s card has both, the willing and the save; the caster isn’t enlarged', /Enlarge\s*Reduce\s*Willing:/.test(card) && /Unwilling: the save/.test(card) && P(W).concentration === 'Enlarge/Reduce' && !(bst && bst.on), card.replace(/\s+/g, ' ').slice(0, 200));
+        const r1 = sktSizeRank(K(F)); await click('[data-tv="castwho"][data-t="' + F + '"]');
+        ok('…a friend enlarged: twice as wide on the map, a size up, the card gone', has(K(F), 'Enlarged') && size(F) === 2 && sktSizeRank(K(F)) === r1 + 1 && !(P(W).castReq || []).length, JSON.stringify([K(F).conditions, size(F), sktSizeRank(K(F)), r1]));
+        ok('…advantage on Strength saves and Athletics, not on Dexterity', /advantage: Enlarge/.test(C.rollSave(K(F), 'str', 10).detail) && !/Enlarge/.test(C.rollSave(K(F), 'dex', 10).detail) && csRollEffects(P(F), 'check:athletics').adv.includes('Enlarge'), C.rollSave(K(F), 'str', 10).detail);
+        ok('…1d4 to roll on its hits, once', sktExtraDmg(P(F)).filter(x => x.label === 'Enlarge').length === 1 && !sktExtraDmg(P(W)).some(x => x.label === 'Enlarge'));
+        P(W).concentration = null; C._render(); save(); await sleep(150); ok('…over: its own size', !has(K(F), 'Enlarged') && size(F) === 1 && sktSizeRank(K(F)) === r1, JSON.stringify([K(F).conditions, size(F)]));
+        // A foe, reduced by a failed save.
+        await cast(); await click('[data-tv="castgrow"][data-o="Reduce"]'); const on = ($('[data-tv="castgrow"][aria-pressed="true"]') || {}).textContent;
+        let got = null; const oa = C.openAreaSave; C.openAreaSave = o => { got = o; }; try { await click('[data-tv="castrun"]'); } finally { C.openAreaSave = oa; }
+        ok('…Reduce picked: the Constitution save, reduced on a failure, held by the concentration', on === 'Reduce' && !!got && /con/i.test(got.ab) && got.cond.cond === 'Reduced' && got.cond.concSpell === 'Enlarge/Reduce', JSON.stringify([on, got && got.cond]));
+        C._applyOn(O().id, 'Enlarge/Reduce', 2, W, 'Reduce'); save(); await sleep(150);
+        ok('…an ogre reduced: one square, Medium, disadvantage on Strength', has(O(), 'Reduced') && size(O().id) === 1 && sktSizeRank(O()) === 2 && /disadvantage: Reduce/.test(C.rollSave(O(), 'str', 10).detail), JSON.stringify([O().conditions, size(O().id), sktSizeRank(O()), C.rollSave(O(), 'str', 10).detail]));
+        const gc = T._attacksFor(O()).findIndex(a => /Greatclub/.test(a.name)), swing = async main => { T._pending = null; T._d = n => n === 20 ? 15 : 1; T._roll = d => { const t = d === '1d4' ? 3 : d === '2d4' ? 6 : main; return { total: t, detail: d + '=' + t }; }; const was = K(F).hp; T._rollAttack(gc, { attacker: O(), target: K(F), mode: 0 }); await sleep(60); return was - K(F).hp; };
+        const ac0 = K(F).ac; K(F).ac = P(F).ac = 5; const d1 = await swing(10), d2 = await swing(2); O().conditions = ['Enlarged']; const d3 = await swing(10); O().conditions = []; const d4 = await swing(10); K(F).ac = P(F).ac = ac0;
+        ok('…its hits 1d4 less, never below 1; enlarged, 1d4 more', d1 === 7 && d2 === 1 && d3 === 13 && d4 === 10, JSON.stringify([d1, d2, d3, d4]));
+        // The fight ending gives a token its size back, a hand's resize stays.
+        O().conditions = []; K(F).conditions = ['Enlarged']; save(); await sleep(150); const big = size(F); state.combatants = []; state.activeCombatantId = null; save(); await sleep(200); ok('…the fight over: its own size too', big === 2 && size(F) === 1, JSON.stringify([big, size(F)]));
+      } catch(e){ ok('round 880 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { T._d = td0; T._roll = tr0; T._pending = null; try { csClose(); } catch(e){} B._tokens = tk0; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; T._armed = null; save(); C._render(); await sleep(100); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

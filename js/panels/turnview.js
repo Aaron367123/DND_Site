@@ -1804,7 +1804,7 @@ registerPanel('turnview', {
         // its saves, offered as a cast from the sheet offers them
         const rq = p && csp && typeof csSaveRequest === 'function' ? csSaveRequest(p, csp, csp.level) || csWhoRequest(p, csp, csp.level) : null;
         if (rq) p.castReq = (p.castReq || []).slice(-2).concat([rq]);
-        if (rq && rq.who && conc) p.concWho = castName;
+        if (rq && (rq.who || rq.grow) && conc) p.concWho = castName;
       }
     }
     // A bonus action that is a standard one (Patient Defense: "Disengage and
@@ -5643,6 +5643,12 @@ registerPanel('turnview', {
         c.extraDmgTurn = this._turnKey();
       }
     }
+    // Enlarged: 1d4 more with a weapon or an Unarmed Strike (a character's is
+    // offered after the hit, as the sheet's other extra damage is). Reduced:
+    // 1d4 less, never below 1.
+    const grown = hit && !a.spell && !a.save && parts.length ? sktGrown(c) : 0;
+    if (grown > 0 && !a.pc){ const r = this._roll(crit ? '2d4' : '1d4'); parts.push({ amt: r.total, type: parts[0].type }); detail += ' · enlarged ' + r.detail; }
+    if (grown < 0){ const r = this._roll('1d4'), all = parts.reduce((n, x) => n + x.amt, 0); let off = Math.min(r.total, Math.max(0, all - 1)); parts = parts.map(x => { const k = Math.min(off, x.amt); off -= k; return Object.assign({}, x, { amt: x.amt - k }); }); detail += ' − ' + r.total + ' (reduced)'; }
     // A charge (a boar's, a centaur's; a 2024 ox's Gore), with Charge pressed
     // this turn: its next hit with that attack adds the extra dice, and the
     // knock-down is asked (below, as it lands).
@@ -6021,7 +6027,8 @@ registerPanel('turnview', {
     return list.map(({ p, r }) => r.who ? `<div class="tv-readied tv-castreq tv-castwho">📜 <span><strong>${esc(p.name)}</strong> cast <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${r.self ? 'put the duplicates up' : /Invisibility$/.test(r.spell) ? 'who turns invisible' : 'on whom'}${r.self ? ':' : '?'}${r.who > 1 ? ' <span class="dim">(' + (r.on || []).length + ' of ' + r.who + ')</span>' : ''}</span>
         ${this._order().filter(x => this._sideOf(x) === 'party' && !(r.on || []).includes(x.id) && (!r.self || x.id === p.id)).sort((a, b) => (b.id === p.id) - (a.id === p.id)).map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}
         <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Dismiss</button></div>` : `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> ${r.feature ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${r.cond && r.cond.cond ? ' — fails: ' + esc(String(r.cond.cond).toLowerCase()) : ''}${r.onSave ? ' <span class="dim">(a success: ' + esc(r.onSave) + ')</span>' : ''}</span>
-        <button class="btn small primary" data-tv="castrun" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Run the saves</button>
+        ${r.grow ? `<span class="tv-advbar" role="group" aria-label="Enlarge or reduce">${['Enlarge', 'Reduce'].map(o => `<button class="btn small${r.grow === o ? ' primary' : ''}" data-tv="castgrow" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-o="${o}" aria-pressed="${r.grow === o}">${o}</button>`).join('')}</span><span class="dim">Willing:</span>${this._order().filter(x => this._sideOf(x) === 'party').map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}` : ''}
+        <button class="btn small primary" data-tv="castrun" data-p="${esc(p.id)}" data-id="${esc(r.id)}">${r.grow ? 'Unwilling: the save' : 'Run the saves'}</button>
         ${r.spell === 'Polymorph' ? `<button class="btn small" data-tv="castpoly" data-p="${esc(p.id)}" data-id="${esc(r.id)}" title="An ally, or anyone who lets it happen">Willing: pick the form</button>` : ''}
         <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}" title="Not needed">Dismiss</button></div>`).join('');
   },
@@ -6030,6 +6037,7 @@ registerPanel('turnview', {
     const r = p.castReq.find(x => x.id === rid); if (!r) return;
     const drop = () => { const q = (state.party || []).find(x => x.id === pid); if (q && Array.isArray(q.castReq)) q.castReq = q.castReq.filter(x => x.id !== rid); save(); this._render(); };
     if (!run) return drop();
+    if (run === 'Enlarge' || run === 'Reduce'){ r.grow = run; save(); return this._render(); }
     const C = panelDefs.combat; if (!C || typeof C.openAreaSave !== 'function') return;
     // Put on someone, no save: each one picked, up to what the slot gives.
     if (String(run).indexOf('who:') === 0){
@@ -6037,9 +6045,9 @@ registerPanel('turnview', {
       this._snapshot(`${p.name} · ${r.spell} → ${t.name}`);
       r.on = (r.on || []).concat([tid]);
       if (!/Invisibility$/.test(r.spell)){
-        const what = C._applyOn(tid, r.spell, r.lvl, p.id);
+        const what = C._applyOn(tid, r.spell, r.lvl, p.id, r.grow);
         this._setResult(`<strong>${esc(t.name)}</strong> has <strong>${esc(r.spell)}</strong>${what ? ' <span class="dim">(' + esc(what) + ')</span>' : ''}`, true);
-        if (r.on.length >= r.who) drop();
+        if (r.on.length >= (r.who || 1)) drop();
         save(); C._render(); panelDefs.party?._render?.(); this._render(); return;
       }
       C._applyInvis(tid, p.id, r.spell);
@@ -6051,7 +6059,7 @@ registerPanel('turnview', {
     // (each roll with its own type when the request says: Flame Strike's fire and radiant)
     const parts = Array.isArray(r.parts) && r.parts.length ? r.parts.map(x => ({ dice: String(x.dice).replace(/\s+/g, ''), type: x.type || r.type || '' }))
       : r.dice ? String(r.dice).split(/\s*\+\s*(?=\d*d\d)/).map(d => ({ dice: d.replace(/\s+/g, ''), type: r.type || '' })) : [];
-    C.openAreaSave({ name: p.name + ' · ' + r.spell, ab: r.ab, dc: r.dc, parts, half: r.half !== false, full: !!r.full, exclude: p.id, spell: true, cond: r.cond || null, ongoing: r.ongoing || null,
+    C.openAreaSave({ name: p.name + ' · ' + r.spell, ab: r.ab, dc: r.dc, parts, half: r.half !== false, full: !!r.full, exclude: p.id, spell: true, cond: r.grow ? { cond: r.grow === 'Reduce' ? 'Reduced' : 'Enlarged', dur: { kind: 'rounds', left: 10 }, concSpell: r.spell } : r.cond || null, ongoing: r.ongoing || null,
       targets: this._armed && this._armed !== p.id ? [this._armed] : [], src: { id: p.id, name: p.name },
       onApplied: rolled => {
         drop();
@@ -6786,7 +6794,7 @@ registerPanel('turnview', {
     // Strike…): what its note says — a weapon hit, once a turn — and a pool of
     // the same name (or named in the note) that it spends. Limited uses are
     // once a turn too: Dreadful Strike and Psionic Strike both say so.
-    (sh.extraDamage || []).forEach((x, i) => {
+    sktExtraDmg(p).forEach((x, i) => {
       if (!x || !x.dice) return;
       const note = String(x.note || '');
       // A switch's own damage (Giant's Might, Chromatic Infusion): only while
@@ -7369,7 +7377,7 @@ registerPanel('turnview', {
     const sg = n => (n < 0 ? '−' : '+') + Math.abs(n);
     const ex = !p && typeof sktMonsterExh === 'function' ? sktMonsterExh(c, 'check') : { bonus: 0, dis: false };
     const fx = p && typeof csRollEffects === 'function' ? csRollEffects(p, 'check:' + skill)
-      : { adv: [], dis: ['poisoned', 'frightened', 'haunted'].concat(skill === 'athletics' ? ['enfeebled'] : []).filter(n => this._hasCond(c, n)).concat(ex.dis ? ['exhaustion'] : [], (av => av ? [av.name] : [])(((state.combatants || []).find(x => x.id === c.id) || c).averse), (ls => ls && ls.checks && this._inBrightLight(c) ? ['light sensitivity'] : [])(this._lightSensitive(c)), state.combatSunlight && (this._sunHyper(c) || {}).dis ? ['sunlight'] : []), bonus: ex.bonus };
+      : { adv: skill === 'athletics' && this._hasCond(c, 'enlarged') ? ['Enlarge'] : [], dis: ['poisoned', 'frightened', 'haunted'].concat(skill === 'athletics' ? ['enfeebled', 'reduced'] : []).filter(n => this._hasCond(c, n)).concat(ex.dis ? ['exhaustion'] : [], (av => av ? [av.name] : [])(((state.combatants || []).find(x => x.id === c.id) || c).averse), (ls => ls && ls.checks && this._inBrightLight(c) ? ['light sensitivity'] : [])(this._lightSensitive(c)), state.combatSunlight && (this._sunHyper(c) || {}).dis ? ['sunlight'] : []), bonus: ex.bonus };
     const mode = fx.adv.length && !fx.dis.length ? 1 : fx.dis.length && !fx.adv.length ? -1 : 0;
     const a = sktD20Lucky(c, n => this._d(n)), b = mode ? sktD20Lucky(c, n => this._d(n)) : null;
     const rolled = b == null ? a : mode > 0 ? Math.max(a, b) : Math.min(a, b), nat = this._reliable(c, skill, rolled);
@@ -8480,6 +8488,7 @@ registerPanel('turnview', {
       else if (act === 'confroll') this._confRoll(el.dataset.id);
       else if (act === 'confset'){ const inp = el.parentNode.querySelector('input'); if (inp && inp.value) this._confRoll(el.dataset.id, inp.value); else if (inp) inp.focus(); }
       else if (act === 'castwho'){ const pid = el.dataset.p; this._castReqAct(pid, el.dataset.id, 'who:' + el.dataset.t); }
+      else if (act === 'castgrow'){ const pid = el.dataset.p; this._castReqAct(pid, el.dataset.id, el.dataset.o); }
       else if (act === 'castpoly'){ const pid = el.dataset.p; this._castReqAct(pid, el.dataset.id, 'poly'); }
       else if (act === 'castrun' || act === 'castdrop'){ this._castReqAct(el.dataset.p, el.dataset.id, act === 'castrun'); }
       else if (act === 'ogend'){ this._putOut(this._active(), el.dataset.k, el.dataset.how); }

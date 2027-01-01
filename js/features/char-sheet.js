@@ -804,6 +804,7 @@ function csRollEffects(pc, kind){
   const slow = cr && has('slowed') && save === 'dex'; if (slow) bonus -= 2;
   if (cr && has('haunted') && (isAtk || isCheck)) dis.push('haunted');
   if (cr && has('hasted') && save === 'dex') adv.push('hasted');
+  if (cr && (save === 'str' || kind === 'abcheck:str' || skill === 'athletics')){ if (has('enlarged')) adv.push('Enlarge'); if (has('reduced')) dis.push('Reduce'); }
   if (cr && has('enfeebled') && (save === 'str' || kind === 'abcheck:str' || skill === 'athletics')) dis.push('enfeebled');
   // (a hit's "Disadvantage on Intelligence saving throws until…": a psychic gray ooze's)
   if (save && typeof sktSaveDisOf === 'function'){ const sd = sktSaveDisOf(_csConditions(pc), save); if (sd){ const co = (state.combatants || []).find(x => x.id === pc.id), tm = co && (co.condTimers || {})[sd]; dis.push(tm && tm.byName ? tm.byName + '’s hit' : sd); } }
@@ -1599,7 +1600,7 @@ function csExtraDamageHtml(pc){
   // a button of its own rolled it untyped, raging or not)
   // (one with uses of its own, Dread Ambusher's Dreadful Strike, says how
   // many are left and spends one when rolled: Kael's roll left his 1/1)
-  (sh.extraDamage || []).filter(x => x.label !== 'Elemental Cleaver').forEach(x => { const r = csXdmgRes(pc, x.label), out = r && !(+r.current > 0);
+  sktExtraDmg(pc).filter(x => x.label !== 'Elemental Cleaver').forEach(x => { const r = csXdmgRes(pc, x.label), out = r && !(+r.current > 0);
     rows.push('<div class="cs-act"><div class="cs-act-h"><b>' + csE(x.label) + '</b><span class="cb-dim">' + csE(x.note || '') + '</span>'
     + (r ? '<span class="cs-xdmg-left' + (out ? ' out' : '') + '">' + (out ? 'no uses left' : (+r.current) + '/' + (+r.max) + ' left') + '</span>' : '')
     + '<button class="btn small" data-cs-xdmg="' + csE(x.label + '|' + csXdmgDice(pc, x)) + '"' + (out ? ' disabled title="No uses left: back on a ' + (r.recharge === 'short' ? 'short or long' : 'long') + ' rest"' : '') + '>' + csDmgHtml(csXdmgDice(pc, x)) + '</button>' + (x.types && !out ? csTypeUi(csXdmgAs(x)) : '') + '</div></div>'); });
@@ -3474,6 +3475,8 @@ function csSaveRequest(p, s, lvl, opts){
     // you cast the spell", the save to drop it), Feeblemind's, Mental
     // Prison's (a success takes it too). It was none on a success.
     full: !!dice && csSaveFull(s),
+    // (Enlarge/Reduce: which of the two, the DM's to switch)
+    ...(s.name === 'Enlarge/Reduce' ? { grow: 'Enlarge' } : {}),
     // what a failed save inflicts (Hold Person: paralyzed, a save at the end
     // of each turn, held by concentration)
     cond };
@@ -3607,7 +3610,7 @@ function csWhoRequest(p, s, lvl){
 function csCastEffects(p, name, lvl){
   p.lastCast = Date.now();
   const s = csSpell(name);
-  const ask = csWhoRequest(p, s, lvl);
+  const ask = csWhoRequest(p, s, lvl) || (name === 'Enlarge/Reduce' && typeof state !== 'undefined' && (state.combatants || []).some(c => c && c.id === p.id));
   if (s && s.concentration){ p.concentration = csConcOn(p.concentration, name); if (ask) p.concWho = name; else delete p.concWho; }
   const tg = ((p.sheet || {}).states || []).find(x => x.spell === name && !x.conc);
   if (tg && !ask) sktStateOn(p, tg.key, lvl);

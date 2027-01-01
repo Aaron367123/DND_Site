@@ -10296,6 +10296,25 @@ function sktReconcileTokens(tokens, combatants, cols, rows, cs, centre, opts){
     }
     renamed++;
   });
+  // Enlarged or Reduced: a size up or down, against its own, and back when
+  // the spell ends (or the fight does).
+  tokens.forEach(t => {
+    if (!t) return;
+    const c = list.find(o => o && (t.cid != null ? o.id === t.cid : t.isPC && o.isPC && sktNormName(o.name) === sktNormName(t.label)));
+    const k = c ? sktGrown(c) : 0; if ((t.grown || 0) === k) return;
+    if (t.grown){
+      // (its own size may be waiting, under a Wild Shape or a Polymorph)
+      if (t.size === t.grownSize) t.size = t.grownWas;
+      if (t.sizeOwn === t.grownSize) t.sizeOwn = t.grownWas;
+      if (t.polyWas && t.polyWas.size === t.grownSize) t.polyWas.size = t.grownWas;
+      delete t.grown; delete t.grownWas; delete t.grownSize;
+    }
+    if (k){
+      const cells = [0.5, 1, 1, 2, 3, 4], to = sktSizeRank(c), from = Math.max(0, Math.min(5, to - k));
+      t.grown = k; t.grownWas = +t.size || 1; t.size = t.grownSize = t.grownWas * cells[to] / cells[from];
+    }
+    renamed++;
+  });
 
   return { added, removed, renamed };
 }

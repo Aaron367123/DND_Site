@@ -4233,8 +4233,18 @@ const SKT_SPELL_STATES = {
   Heroic: { good: true, line: 'can’t be Frightened · temporary hit points at the start of each of its turns' },
   Mirrored: { good: true, line: 'illusory duplicates: a hit on it can strike one of them instead' },
   Unhindered: { good: true, line: 'difficult terrain costs nothing extra · magic can’t slow, paralyze or restrain it · 5 feet of movement escapes a grapple or bonds' },
+  Enlarged: { good: true, line: 'one size larger · advantage on Strength checks and saves · 1d4 more damage with weapons and Unarmed Strikes' },
+  Reduced: { line: 'one size smaller · disadvantage on Strength checks and saves · 1d4 less damage with weapons and Unarmed Strikes (never below 1)' },
   Flying: { good: true, line: 'a Fly Speed of 60 feet, and it can hover · it falls if this ends in the air' },
 };
+// Enlarge/Reduce on it: 1, −1 or 0 sizes.
+function sktGrown(c){ return sktInState(c, 'Enlarged') ? 1 : sktInState(c, 'Reduced') ? -1 : 0; }
+// A character's extra damage to roll after a hit: the sheet's, and Enlarge's
+// while it's on them in the fight (not twice, with the sheet's own switch on).
+function sktExtraDmg(p){
+  const list = ((p || {}).sheet || {}).extraDamage || [], c = p && typeof state !== 'undefined' && state ? (state.combatants || []).find(x => x && x.isPC && x.id === p.id) : null;
+  return sktGrown(c) > 0 && !list.some(x => x && x.label === 'Enlarge') ? list.concat([{ label: 'Enlarge', dice: '1d4', weapon: true, note: 'every hit with a weapon or an Unarmed Strike, enlarged' }]) : list;
+}
 // Stoneskin on it, against this damage (2014: not from a magical attack).
 function sktStoneskin(c, type, magical){
   return /^(bludgeoning|piercing|slashing)$/i.test(type || '') && sktInState(c, 'Stoneskin') && !(magical && ((typeof state !== 'undefined' && state.settings && state.settings.builderEdition) || '2024') === '2014');
@@ -4384,7 +4394,8 @@ function sktSizeRank(c){
   else if (!s && typeof _sktCombatantSize === 'function') s = _sktCombatantSize(c);
   const k = String(s || 'medium').trim().toLowerCase().split(/[\s,/]+/)[0];
   const r = { tiny: 0, t: 0, small: 1, s: 1, medium: 2, m: 2, large: 3, l: 3, huge: 4, h: 4, gargantuan: 5, g: 5 }[k];
-  return r == null ? 2 : r;
+  const on = c && (state.combatants || []).find(x => x && x.id === c.id) || c;
+  return Math.max(0, Math.min(5, (r == null ? 2 : r) + sktGrown(on)));
 }
 // What a foot of movement costs it now: crawling (prone) costs 1 extra foot,
 // and dragging a creature it grapples costs 1 extra foot — "unless the
