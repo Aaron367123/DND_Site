@@ -27850,9 +27850,9 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           // more moves, and the button lifts before a frame comes
           for (let i = 13; i <= 20; i++) document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, cancelable: true, clientX: at(i), clientY: y, buttons: 1 }));
           document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, clientX: at(20), clientY: y, button: 0 }));
-          const atUp = n;
+          const atUp = n, lab = B._body.querySelector('.bm-measure:not(.remote) .bm-measure-l');   // (read now: it fades by itself)
           await sleep(120);
-          const t = B._tokens.find(k => k.id === 'r544t'), lab = B._body.querySelector('.bm-measure:not(.remote) .bm-measure-l');
+          const t = B._tokens.find(k => k.id === 'r544t');
           ok('…the button lifts before the next frame: the last is measured then, once', atUp === 2 && n === 2, JSON.stringify([atUp, n]));
           ok('…the token lands the whole way (five squares), and the line reads 25 ft', Math.abs(t.x - (cs * 2.5 + (at(20) - x) / z)) < 2 && !!lab && /25\s*ft/.test(lab.textContent), JSON.stringify([Math.round(t.x), Math.round(cs * 2.5 + (at(20) - x) / z), lab && lab.textContent]));
         } finally { B._measureMove = MM; B._broadcastTokenTick = BT; }
