@@ -39556,6 +39556,38 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 887 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { if (keep){ B._tokens = keep.t; B._drawings = keep.d; B._tool = keep.tool; } B._pendArea = null; C._condSaves = cs0; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; C._zoneSeen = {}; C._zoneDone = {}; save(); B._saveMap(); B._render(); C._render(); C._renderCondSaves(); V._render(); await sleep(300); }
     }
+    // -- Round 888: Heat Metal's failed save is disadvantage until its caster's next turn, and Conjure Animals' pack threatens whoever is near it --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, B = panelDefs.battlemap, C = panelDefs.combat, V = panelDefs.turnview; let keep = null; const cs0 = C._condSaves;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024'), R14 = await sktRulesLoad('2014'), sp = (n, r) => sktRulesSpell(r || R, n);
+        const b = { edition: '2024', species: 'Human', cls: 'Druid', subclass: 'Circle of the Moon', level: 9, abilities: { method: 'manual', base: { str: 8, dex: 14, con: 14, int: 10, wis: 17, cha: 10 } }, background: 'Sage|XPHB', skills: [], choices: {}, spells: ['Heat Metal', 'Conjure Animals'], sources: SKT_ALL_SOURCES }, W = 'r888w', F = 'r888f';
+        state.party = [Object.assign({ tempHp: 0 }, sktComputeCharacter(b, R, { id: W }), { id: W, name: 'Wren R888', rules: '2024', hp: 60, hpMax: 60 }), { id: F, name: 'Fenn R888', hp: 40, hpMax: 40, ac: 12 }]; const P = state.party[0], dc = +P.sheet.spellSaveDc;
+        state.combatants = state.party.map((p, i) => ({ id: p.id, name: p.name, isPC: true, hp: p.hp, hpMax: p.hpMax, ac: 12, initiative: 20 - i, conditions: [] })); ['Ogre R888', 'Goblin R888'].forEach((n, i) => { C.addMonster({ name: n, hp: 200, ac: 10 }, { quiet: true }); state.combatants.find(c => c.name === n).initiative = 10 - i; });
+        const o = () => state.combatants.find(c => c.name === 'Ogre R888'), g = () => state.combatants.find(c => c.name === 'Goblin R888'), w = () => state.combatants.find(c => c.id === W);
+        state.combatRound = 1; state.activeCombatantId = W; C._condSaves = []; openPanel('combat'); openPanel('turnview'); openPanel('battlemap'); await sleep(250); save();
+        // Heat Metal
+        const rq = csSaveRequest(P, sp('Heat Metal'), 2); ok('Heat Metal: a failed save scalds, until the start of its caster’s next turn', rq.cond && rq.cond.cond === 'Scalded' && rq.cond.dur.kind === 'start-next' && rq.cond.dur.src && rq.full && rq.parts[0].dice === '2d8', JSON.stringify(rq.cond));
+        const before = V._condMods(o(), w()).dis.join(); P.castReq = [rq]; V._castReqAct(W, rq.id, 'run'); await sleep(150); const m = document.getElementById('area-save-back'); ok('…its card opens the save', !!m); if (m) m.remove();
+        C._setCondTimer(state.combatants.findIndex(c => c.id === o().id), 'Scalded', { kind: 'start-next', by: W, byName: 'Wren R888', conc: { id: W, spell: 'Heat Metal' } }); w().concentration = P.concentration = 'Heat Metal';
+        ok('…disadvantage on its attacks, not on attacks against it', !/scalded/.test(before) && /scalded/.test(V._condMods(o(), w()).dis.join()) && !/scalded/.test(V._condMods(w(), o()).dis.join()), V._condMods(o(), w()).dis.join());
+        const sr = V._setResult, said = []; V._setResult = function(x){ said.push(String(x)); return sr.apply(this, arguments); }; try { await V._takeStandardAction('Hide', o()); } finally { V._setResult = sr; }
+        ok('…on its ability checks: Hide, Athletics', /disadvantage: scalded/.test(said.join()) && /disadvantage: scalded/.test(V._rollCheck(o(), 'athletics', 3).detail), said.join().slice(0, 200));
+        P.conditions = ['Scalded']; w().conditions = ['Scalded']; const e = k => csRollEffects(P, k).dis.join(); ok('…a player’s too: attacks and checks, not saves', /scalded/.test(e('attack')) && /scalded/.test(e('abcheck:int')) && !/scalded/.test(e('save:con')), [e('attack'), e('abcheck:int'), e('save:con')].join('|')); P.conditions = []; w().conditions = [];
+        save(); const on = [o().conditions.includes('Scalded')]; for (let k = 0; k < 4; k++){ C._nextTurn(); on.push(state.activeCombatantId === W ? 'W' + o().conditions.includes('Scalded') : o().conditions.includes('Scalded')); } ok('…gone as Wren’s next turn starts', on.join() === 'true,true,true,true,Wfalse', on.join()); state.combatRound = 1; state.activeCombatantId = W; C._condSaves = [];
+        // Conjure Animals
+        const a = csAreaFor(P, sp('Conjure Animals'), 4); ok('Conjure Animals: the pack and 10 feet around it, its save at the slot used', a && a.shape === 'circle' && a.ft === 15 && a.conc && a.zone && a.zone.enter && a.zone.moves && a.zone.end && a.zone.foes && a.zone.later && a.zone.ab === 'DEX' && a.zone.dc === dc && a.zone.parts[0].dice === '4d10' && a.zone.parts[0].type === 'slashing' && !a.zone.half, JSON.stringify(a));
+        ok('…2014’s is beasts, no area', sktSpellArea(sp('Conjure Animals', R14)) === null);
+        keep = { t: B._tokens, d: B._drawings, snap: B._snapToGrid, tool: B._tool }; B._snapToGrid = false; B._drawings = []; const cs = B._csScreen(), sq = 5 / (B._ftPerCell || 5) * cs, X = 12 * cs, Y = 8 * cs, tk = (id, cid, x, y, pc) => ({ id, cid, label: cid, isPC: !!pc, x, y, size: 1 });
+        B._tokens = [tk('tw', W, 2 * cs, 15 * cs, true), tk('tf', F, X - sq, Y, true), tk('to', o().id, X + 8 * sq, Y), tk('tg', g().id, X + 8 * sq, Y + 8 * sq)]; const T = id => B._tokens.find(t => t.id === id); P.concentration = 'Conjure Animals'; save(); B._saveMap(); B._render(); await sleep(400);
+        const txt = () => { const d = document.createElement('div'); d.innerHTML = C._condSaveCards(); return d.textContent.replace(/\s+/g, ' ').trim(); }, moved = async () => { B._saveMap(); await sleep(450); };
+        B._spellAreaStart(a, W); B._areaPointerDown(X, Y, 100, 100, false); await sleep(20); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 100, clientY: 100 })); await sleep(450); const d = B._areas()[0] || {}; ok('…on the map, called what it is', d.pack && B._areaName(d) === 'Conjure Animals, the pack and 10 ft around it' && !txt(), B._areaName(d) + ' ' + txt());
+        state.activeCombatantId = o().id; T('to').x = X + 2 * sq; await moved(); ok('…the ogre walks up to it: asked, not the friend beside it', new RegExp('^Ogre R888 is now in Conjure Animals: DEX save DC ' + dc + ', 4d10 slashing (?!.*half)').test(txt()), txt());
+        C._condSaves = []; state.combatRound = 2; state.activeCombatantId = W; d.y = Y + 8 * sq; d.x = X + 7 * sq; await moved(); ok('…the pack moved up to the goblin: asked', /^Goblin R888 is now in Conjure Animals/.test(txt()), txt());
+      } catch(e){ ok('round 888 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { if (keep){ B._tokens = keep.t; B._drawings = keep.d; B._snapToGrid = keep.snap; B._tool = keep.tool; } document.getElementById('area-save-back')?.remove(); B._pendArea = null; C._condSaves = cs0; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; C._zoneSeen = {}; C._zoneDone = {}; save(); B._saveMap(); B._render(); C._render(); C._renderCondSaves(); V._render(); await sleep(300); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

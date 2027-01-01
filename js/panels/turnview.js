@@ -2303,6 +2303,7 @@ registerPanel('turnview', {
     // and labelled, because sometimes it is not.
     if (cr && this._hasCond(attacker, "frightened")) dis.push("frightened (if the source is in sight)");
     if (cr && this._hasCond(attacker, 'haunted')) dis.push('haunted');
+    if (cr && this._hasCond(attacker, 'scalded')) dis.push('scalded');
     if (cr && this._hasCond(target, 'outlined')) adv.push('target outlined');
     if (cr) this._COND_TARGET_ADV.forEach(n => {
       if (this._hasCond(target, n)) adv.push("target " + n);
@@ -6220,7 +6221,7 @@ registerPanel('turnview', {
     if (total == null){
       // Poisoned, frightened, exhausted, loud armour: what the rules add to the check.
       const fx = p && typeof csRollEffects === 'function' ? csRollEffects(p, 'check:stealth')
-        : { adv: [], dis: ['poisoned', 'frightened', 'haunted'].filter(n => this._hasCond(c, n)), bonus: 0 };
+        : { adv: [], dis: ['poisoned', 'frightened', 'haunted', 'scalded'].filter(n => this._hasCond(c, n)), bonus: 0 };
       const mode = fx.adv.length && !fx.dis.length ? 1 : fx.dis.length && !fx.adv.length ? -1 : 0;
       const a = sktD20Lucky(c, n => this._d(n)), b = mode ? sktD20Lucky(c, n => this._d(n)) : null;
       const rolled = b == null ? a : mode > 0 ? Math.max(a, b) : Math.min(a, b), nat = this._reliable(c, 'stealth', rolled);
@@ -7384,7 +7385,7 @@ registerPanel('turnview', {
     const sg = n => (n < 0 ? '−' : '+') + Math.abs(n);
     const ex = !p && typeof sktMonsterExh === 'function' ? sktMonsterExh(c, 'check') : { bonus: 0, dis: false };
     const fx = p && typeof csRollEffects === 'function' ? csRollEffects(p, 'check:' + skill)
-      : { adv: skill === 'athletics' && this._hasCond(c, 'enlarged') ? ['Enlarge'] : [], dis: ['poisoned', 'frightened', 'haunted'].concat(skill === 'athletics' ? ['enfeebled', 'reduced'] : []).filter(n => this._hasCond(c, n)).concat(ex.dis ? ['exhaustion'] : [], (av => av ? [av.name] : [])(((state.combatants || []).find(x => x.id === c.id) || c).averse), (ls => ls && ls.checks && this._inBrightLight(c) ? ['light sensitivity'] : [])(this._lightSensitive(c)), state.combatSunlight && (this._sunHyper(c) || {}).dis ? ['sunlight'] : []), bonus: ex.bonus };
+      : { adv: skill === 'athletics' && this._hasCond(c, 'enlarged') ? ['Enlarge'] : [], dis: ['poisoned', 'frightened', 'haunted', 'scalded'].concat(skill === 'athletics' ? ['enfeebled', 'reduced'] : []).filter(n => this._hasCond(c, n)).concat(ex.dis ? ['exhaustion'] : [], (av => av ? [av.name] : [])(((state.combatants || []).find(x => x.id === c.id) || c).averse), (ls => ls && ls.checks && this._inBrightLight(c) ? ['light sensitivity'] : [])(this._lightSensitive(c)), state.combatSunlight && (this._sunHyper(c) || {}).dis ? ['sunlight'] : []), bonus: ex.bonus };
     const mode = fx.adv.length && !fx.dis.length ? 1 : fx.dis.length && !fx.adv.length ? -1 : 0;
     const a = sktD20Lucky(c, n => this._d(n)), b = mode ? sktD20Lucky(c, n => this._d(n)) : null;
     const rolled = b == null ? a : mode > 0 ? Math.max(a, b) : Math.min(a, b), nat = this._reliable(c, skill, rolled);

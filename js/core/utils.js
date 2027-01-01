@@ -4218,6 +4218,9 @@ const SKT_SPELL_CONDS = {
   'Faerie Fire': { cond: 'Outlined' },
   'Bane': { cond: 'Baned' },
   'Bestow Curse': { cond: 'Cursed' },
+  // "If it doesn't drop the object, it has Disadvantage on attack rolls and
+  // ability checks until the start of your next turn."
+  'Heat Metal': { cond: 'Scalded', dur: { kind: 'start-next', src: true } },
 };
 // Those: what each means, said on the creature's turn; `noRx`, no reactions.
 const SKT_SPELL_STATES = {
@@ -4228,6 +4231,7 @@ const SKT_SPELL_STATES = {
   Outlined: { line: 'attack rolls against it have advantage · being Invisible does nothing for it' },
   Baned: { line: '1d4 off its attack rolls and saving throws' },
   Cursed: { line: 'what the caster chose: disadvantage on one ability’s checks and saves · or on attacks against the caster · or a Wisdom save each turn, or only Dodge · or 1d8 more necrotic damage from the caster' },
+  Scalded: { line: 'holding or wearing the red-hot metal: disadvantage on attacks and ability checks · take this off if it dropped it' },
   Hasted: { good: true, line: 'double Speed, +2 AC, advantage on Dexterity saves · one more action each turn: one attack, Dash, Disengage, Hide or Utilize' },
   Lethargic: { noRx: true, line: 'the Haste is over: it can’t move or act until the end of its next turn' },
   Stoneskin: { good: true, line: 'resistance to bludgeoning, piercing and slashing damage' },
@@ -4263,6 +4267,8 @@ function sktSpellArea(s){
   if (r.type === 'cone' && self) return out('cone', self, { self: true });
   if (r.type === 'cube' && self) return out('cube', self, { self: true });
   if (r.type === 'line' && self){ const w = new RegExp(num + '[- ]wide', 'i').exec(t); return out('line', self, { self: true, w: w ? +w[1] : 5 }); }
+  // (2024's Conjure Animals: a Large pack, and the 10 feet around it)
+  if (/\bLarge pack of spectral\b/i.test(t)) return out('circle', 15, { pack: true });
   if (!(s.areaTags || []).some(a => /^[SCNYQRHL]$/.test(a))) return null;
   let m;
   if (/^(Maddening )?Darkness$/.test(s.name)) return out('darkness', s.name === 'Darkness' ? 15 : 60);
@@ -4281,7 +4287,7 @@ function sktSpellZone(s){
   const z = { start: /starts its turn (?:there|in)\b|within the cloud at the start of its turn/i.test(t), end: /ends its turn (?:there|in)\b/i.test(t) };
   if (!z.start && !z.end) return null;
   z.enter = /\b(?:enters|moves into)\b/i.test(t);
-  z.moves = /\b(?:enters|moves into) (?:its|a creature's|the) space/i.test(t);
+  z.moves = /\b(?:enters|moves into) (?:its|a creature's|the) space|\bmoves within \d+ feet of a creature\b/i.test(t);
   // Nothing when it's cast (Web: whoever walks in, or starts a turn there), or
   // at once too ("When the Cylinder appears, each creature in it …").
   z.later = !/\bappears,? [^.]*\b(?:each|any)\b|when (?:it|the [a-z ]+) appears?\b|(?:space|on the ground) when you cast|each creature (?:standing |you can see )?in (?:that area|the (?:sphere|line))\b/i.test(t);

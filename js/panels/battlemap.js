@@ -4860,7 +4860,7 @@ registerPanel('battlemap',{
   // What the area laid is, and how long it stays.
   _spellAreaTag(d){
     const a = this._pendArea; if (!a) return;
-    d.spell = a.spell; d.cast = a.by; d.c = a.color; if (a.round) d.round = true; if (a.fog) d.fog = true; if (a.rough) d.rough = a.rough; if (a.next) d.next = true; if (a.zone) d.zone = a.zone;
+    d.spell = a.spell; d.cast = a.by; d.c = a.color; if (a.round) d.round = true; if (a.fog) d.fog = true; if (a.rough) d.rough = a.rough; if (a.next) d.next = true; if (a.zone) d.zone = a.zone; if (a.pack) d.pack = true;
     if (a.conc) d.conc = true;
     // (broken ground an instant spell leaves stays until someone clears it)
     else if (a.instant && state.activeCombatantId && (!a.rough || a.next)) d.turn = (+state.combatRound || 1) + '|' + state.activeCombatantId;
@@ -4871,6 +4871,7 @@ registerPanel('battlemap',{
   },
   // What an area is, in words: "20 ft sphere", "60 ft line, 10 ft wide".
   _areaName(t){
+    if (t.pack && +t.ft === 15) return (t.spell ? t.spell + ', ' : '') + 'the pack and 10 ft around it';
     const nm = { circle: 'sphere', aura: 'emanation', cyl: 'cylinder', darkness: 'magical darkness' }[t.shape] || t.shape;
     return (t.spell ? t.spell + ', ' : '') + (+t.ft || 0) + ' ft ' + nm + (t.shape === 'line' && +t.w > 5 ? ', ' + t.w + ' ft wide' : '') + (t.shape === 'cyl' ? ', ' + (+t.h || 40) + ' ft high' : '');
   },

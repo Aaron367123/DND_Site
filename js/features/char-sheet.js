@@ -803,6 +803,7 @@ function csRollEffects(pc, kind){
   if (cr && has('restrained') && save === 'dex') dis.push('restrained');
   const slow = cr && has('slowed') && save === 'dex'; if (slow) bonus -= 2;
   if (cr && has('haunted') && (isAtk || isCheck)) dis.push('haunted');
+  if (cr && has('scalded') && (isAtk || isCheck)) dis.push('scalded');
   if (cr && has('hasted') && save === 'dex') adv.push('hasted');
   if (cr && (save === 'str' || kind === 'abcheck:str' || skill === 'athletics')){ if (has('enlarged')) adv.push('Enlarge'); if (has('reduced')) dis.push('Reduce'); }
   if (cr && has('enfeebled') && (save === 'str' || kind === 'abcheck:str' || skill === 'athletics')) dis.push('enfeebled');
