@@ -4251,7 +4251,12 @@ function sktSpellArea(s){
   const out = (shape, ft, x) => Object.assign({ spell: s.name, shape, ft: +ft, conc: !!s.concentration, round: /spreads around corners/i.test(t) || undefined,
     // ("Its area is Heavily Obscured": fog, and the like; Hunger of Hadar is a blackness no light gets into)
     fog: (/^(circle|cyl)$/.test(shape) && (/heavily obscured/i.test(JSON.stringify(s.entries || [])) || s.name === 'Hunger of Hadar')) || undefined,
-    instant: ((s.duration || [])[0] || {}).type === 'instant', color: SKT_AREA_COLOR[(s.damageInflict || [])[0]] || '#b9c2cc' }, x || {});
+    // (its ground costs double: everyone's, or "for your enemies" — Spirit
+    // Guardians halves their Speed in it, which comes to the same)
+    rough: !/^(circle|cyl|cube|aura)$/.test(shape) || /^(Distorted Distance|Nathair's Mischief)$/.test(s.name) ? undefined
+      : s.name === 'Spirit Guardians' || /difficult terrain[^.]{0,12}for (?:your enemies|creatures other than you)/i.test(t) ? 'foes' : /difficult terrain/i.test(t) ? 'all' : undefined,
+    next: /difficult terrain until the end of your next turn/i.test(t) || undefined,
+    instant: ((s.duration || [])[0] || {}).type === 'instant', color: (s.name !== 'Web' && SKT_AREA_COLOR[(s.damageInflict || [])[0]]) || '#b9c2cc' }, x || {});
   if (/^(emanation|radius|sphere|hemisphere)$/.test(r.type) && self) return out('aura', self, { self: true });
   if (r.type === 'cone' && self) return out('cone', self, { self: true });
   if (r.type === 'cube' && self) return out('cube', self, { self: true });
@@ -4274,6 +4279,12 @@ const _sktAreaSeen = {};
 function sktAreaOver(t, now){
   if (!t || t.k !== 'tpl' || !t.cast) return false;
   const seen = _sktAreaSeen[t.id] || (_sktAreaSeen[t.id] = { at: now, on: false });
+  // (Ice Storm's hail: "until the end of your next turn")
+  if (t.turn && t.next){
+    const r = (+state.combatRound || 1) - parseInt(t.turn, 10), on = state.activeCombatantId; if (!on) return false;
+    if (r === 1 && on === t.cast) seen.on = true;
+    return r > 1 || (r === 1 && seen.on && on !== t.cast);
+  }
   if (t.turn) return !!state.activeCombatantId && t.turn !== (+state.combatRound || 1) + '|' + state.activeCombatantId;
   if (!t.conc) return false;
   const p = (state.party || []).find(x => x && x.id === t.cast), on = !!p && p.concentration === t.spell;

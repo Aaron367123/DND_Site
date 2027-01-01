@@ -4753,7 +4753,19 @@ registerPanel('battlemap',{
   // limit line while dragging and on the turn's movement. Not for a creature
   // in the air (its height above 0).
   _terrain(){ return (this._drawings || []).filter(s => s && s.k === 'tpl' && s.shape === 'terrain'); },
-  _inTerrain(x, y){ return this._terrain().some(r => this._terrainHas(r, x, y)); },
+  _inTerrain(x, y, R){ return this._terrain().some(r => this._terrainHas(r, x, y)) || (!!R && R.list.some(a => this._inArea(a, x, y, 0) && this._areaReaches(a, x, y, R.S))); },
+  // The spells' areas that are rough ground for this token (Web, Entangle;
+  // Spirit Guardians for the other side only), and the walls they stop at.
+  _roughAreas(tok){
+    const side = id => { const c = (state.combatants || []).find(x => x && x.id === id); return c ? sktSideOf(c) : (state.party || []).some(p => p && p.id === id && !p.foe) ? 'party' : 'foe'; };
+    const list = this._areas().filter(a => a.rough && (a.rough !== 'foes' || !a.cast || side(a.cast) !== (tok.cid != null ? side(tok.cid) : tok.isPC ? 'party' : 'foe')));
+    return list.length ? { list, S: this._areaWalls() } : null;
+  },
+  _areaReaches(a, x, y, S){
+    if (!S || this._roundsCorners(a)) return true;
+    const o = a.shape === 'aura' ? this._auraTok(a) : null;
+    return !sktWallBetween(S, o ? o.x : +a.x, o ? o.y : +a.y, x, y);
+  },
   // One stretch of terrain: on squares a block of them; on a hex map the
   // hexes themselves (r.hexes, [q, r] each) — a block of squares laid over
   // hexes cut them in half and matched neither the grid nor the way a token
@@ -4791,11 +4803,12 @@ registerPanel('battlemap',{
   // The extra feet a move from (x0,y0) to (x1,y1) costs `tok` in difficult
   // terrain: a square at a time along the way, its whole space at each.
   _terrainExtra(tok, x0, y0, x1, y1, one){
-    if (!tok || +tok.elev > 0 || !this._terrain().length || !sktRuleOn('terrain')) return 0;
+    if (!tok || +tok.elev > 0 || !sktRuleOn('terrain')) return 0;
+    const R = this._roughAreas(tok); if (!R && !this._terrain().length) return 0;
     // (Freedom of Movement: "unaffected by Difficult Terrain")
     if (sktInState((state.combatants || []).find(x => x && x.id === tok.cid), 'Unhindered')) return 0;
     if (one){ const s = Math.max(1, Math.round(+tok.size || 1)), u = this._tokenUnitScreen() || this._csScreen() || 50;
-      for (let a = 0; a < s; a++) for (let b = 0; b < s; b++) if (this._inTerrain(x1 + (a - (s - 1) / 2) * u, y1 + (b - (s - 1) / 2) * u)) return this._ftPerCell || 5;
+      for (let a = 0; a < s; a++) for (let b = 0; b < s; b++) if (this._inTerrain(x1 + (a - (s - 1) / 2) * u, y1 + (b - (s - 1) / 2) * u, R)) return this._ftPerCell || 5;
       return 0; }
     const cs = this._csScreen() || 50, per = this._ftPerCell || 5;
     const n = this._gridType === 'hex' ? sktHexSteps(x0, y0, x1, y1, cs, this._gridOffPx().x, this._gridOffPx().y)
@@ -4806,7 +4819,7 @@ registerPanel('battlemap',{
       const px = x0 + (x1 - x0) * i / n, py = y0 + (y1 - y0) * i / n;
       let rough = false;
       for (let a = 0; a < s && !rough; a++) for (let b = 0; b < s && !rough; b++)
-        if (this._inTerrain(px + (a - (s - 1) / 2) * u, py + (b - (s - 1) / 2) * u)) rough = true;
+        if (this._inTerrain(px + (a - (s - 1) / 2) * u, py + (b - (s - 1) / 2) * u, R)) rough = true;
       if (rough) extra += per;
     }
     return extra;
@@ -4845,9 +4858,10 @@ registerPanel('battlemap',{
   // What the area laid is, and how long it stays.
   _spellAreaTag(d){
     const a = this._pendArea; if (!a) return;
-    d.spell = a.spell; d.cast = a.by; d.c = a.color; if (a.round) d.round = true; if (a.fog) d.fog = true;
+    d.spell = a.spell; d.cast = a.by; d.c = a.color; if (a.round) d.round = true; if (a.fog) d.fog = true; if (a.rough) d.rough = a.rough; if (a.next) d.next = true;
     if (a.conc) d.conc = true;
-    else if (a.instant && state.activeCombatantId) d.turn = (+state.combatRound || 1) + '|' + state.activeCombatantId;
+    // (broken ground an instant spell leaves stays until someone clears it)
+    else if (a.instant && state.activeCombatantId && (!a.rough || a.next)) d.turn = (+state.combatRound || 1) + '|' + state.activeCombatantId;
   },
   _spellAreaDone(){
     this._pendArea = null; this._tool = ''; this._render();
@@ -4975,6 +4989,8 @@ registerPanel('battlemap',{
   _areaSvg(t, extra){
     const g = this._areaGeom(t), dk = t.shape === 'darkness', c = dk ? '#05060a' : (t.c || '#ff7a3d');
     if (!g) return '';
+    // (rough ground: hatched as the DM's own is)
+    if (t.rough){ const plain = this._areaSvg(Object.assign({}, t, { rough: null }), extra); return plain + plain.replace(/ (?:fill|stroke|stroke-width|fill-opacity|stroke-dasharray|data-tpl)="[^"]*"/g, '').replace(/\s*\/>$/, ' fill="url(#bm-dt-hatch)" data-tplrough="1"/>'); }
     const style = 'fill="' + c + '" fill-opacity="' + (dk ? '.62' : t.fog ? '.5' : '.22') + '" stroke="' + c + '" stroke-width="' + Math.max(1.5, 2 / (this._screenScale ? (this._screenScale() || 1) : 1)) + '" ' + (extra || '');
     if (g.aura){
       const a = g.aura, e = a.h + a.r;
@@ -5635,6 +5651,10 @@ registerPanel('battlemap',{
     if (t.shape === 'circle' || t.shape === 'cyl') items.push({ label: 'Fog: nobody sees through it', checked: !!t.fog, onClick: () => {
       if (t.fog) delete t.fog; else t.fog = true;
       this._saveMap(); this._render();
+    }});
+    if (/^(circle|cyl|cube)$/.test(t.shape)) items.push({ label: 'Difficult terrain', checked: !!t.rough, onClick: () => {
+      if (t.rough) delete t.rough; else t.rough = 'all';
+      this._saveMap(); this._renderAreas();
     }});
     if (!isPlayer) items.push({ label: t.dm ? '👁 Show it to the players' : '🙈 Hide it from the players', onClick: () => {
       if (t.dm) delete t.dm; else t.dm = true;

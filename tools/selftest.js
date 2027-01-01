@@ -39458,6 +39458,34 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 883 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { if (keep){ B._tokens = keep.t; B._drawings = keep.d; B._snapToGrid = keep.snap; B._dmSight = keep.ds; B._tool = keep.tool; } B._pendArea = null; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; T._undo = null; save(); B._saveMap(); B._render(); C._render(); await sleep(100); }
     }
+    // -- Round 885: a spell's rough ground costs double: Web, Entangle, Spike Growth, Sleet Storm; Spirit Guardians the other side only --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, B = panelDefs.battlemap, C = panelDefs.combat; let keep = null;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024'), R14 = await sktRulesLoad('2014'), rg = (n, r) => { const a = sktSpellArea(sktRulesSpell(r || R, n)); return a ? (a.rough || '-') + (a.next ? '+' : '') : 'none'; };
+        const want = { Web: 'all', Entangle: 'all', 'Spike Growth': 'all', Grease: 'all', 'Sleet Storm': 'all', "Evard's Black Tentacles": 'all', 'Hunger of Hadar': 'all', 'Insect Plague': 'all', 'Ice Storm': 'all+', 'Conjure Minor Elementals': 'foes', 'Spirit Guardians': 'foes', 'Erupting Earth': 'all', Fireball: '-', 'Fog Cloud': '-', Slow: '-', 'Distorted Distance': '-' };
+        const bad = Object.keys(want).filter(n => rg(n) !== want[n]).map(n => n + ' ' + rg(n)); ok('which spells make rough ground, and for whom', !bad.length && rg('Web', R14) === 'all' && rg('Spirit Guardians', R14) === 'foes' && rg('Ice Storm', R14) === 'all+', bad.join(', '));
+        state.party = [{ id: 'r885w', name: 'R885 Wizard', hp: 30, hpMax: 30, ac: 12 }, { id: 'r885f', name: 'R885 Friend', hp: 30, hpMax: 30, ac: 12 }]; state.combatants = state.party.map(p => ({ id: p.id, name: p.name, isPC: true, hp: 30, hpMax: 30, ac: 12, conditions: [] })); C.addMonster({ name: 'Ogre R885', hp: 30, ac: 10 }, { quiet: true }); const o = state.combatants.find(c => !c.isPC);
+        state.combatRound = 1; state.activeCombatantId = 'r885w'; openPanel('battlemap'); await sleep(250); keep = { t: B._tokens, d: B._drawings, snap: B._snapToGrid, tool: B._tool };
+        const cs = B._csScreen(), per = B._ftPerCell || 5, sq = n => n * 5 / per; B._snapToGrid = false; B._drawings = [];
+        const W = { id: 'tw', cid: 'r885w', label: 'R885 Wizard', isPC: true, x: 2.5 * cs, y: 15.5 * cs, size: 1 }, F = { id: 'tf', cid: 'r885f', label: 'R885 Friend', isPC: true, x: 2.5 * cs, y: 8.5 * cs, size: 1 }, O = { id: 'to', cid: o.id, label: o.name, x: 1.5 * cs, y: 4.5 * cs, size: 1 }; B._tokens = [W, F, O]; B._saveMap(); save(); B._render(); await sleep(80);
+        const walk = (t, y) => B._terrainExtra(t, 1.5 * cs, y, 15.5 * cs, y), lay = async (n, x, y) => { B._spellAreaStart(sktSpellArea(sktRulesSpell(R, n)), 'r885w'); if (B._tool === 'area'){ B._areaPointerDown(x, y, 100, 100, false); await sleep(20); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 100, clientY: 100 })); } await sleep(100); return B._areas().slice(-1)[0] || {}; };
+        const clear = walk(O, 8.5 * cs); let a = await lay('Web', 8 * cs, 8.5 * cs); const n20 = Math.round(20 / per) * per;
+        ok('Web laid: 20 ft of it costs 20 ft more, for everyone', clear === 0 && a.rough === 'all' && walk(O, 8.5 * cs) === n20 && walk(F, 8.5 * cs) === n20 && walk(O, 1.5 * cs) === 0, [clear, a.rough, walk(O, 8.5 * cs), walk(F, 8.5 * cs)].join());
+        const one = B._terrainExtra(O, 8 * cs, 8.5 * cs, 8 * cs, 8.5 * cs, true); ok('…a step at a time too; flying over, nothing; drawn hatched', one === per && B._terrainExtra(Object.assign({}, O, { elev: 20 }), 1.5 * cs, 8.5 * cs, 15.5 * cs, 8.5 * cs) === 0 && !!document.querySelector('#tpl-layer [data-tplrough]') && document.querySelectorAll('#tpl-layer [data-tpl="' + a.id + '"]').length === 1, one);
+        let items = null; const sc = showContextMenu; showContextMenu = (x, y, it) => { items = it; }; try { B._areaMenu(a, 10, 10, a.x, a.y); } finally { showContextMenu = sc; } const it = (items || []).find(i => i.label === 'Difficult terrain'); ok('…ticked in its menu, and unticked there', !!it && it.checked === true && (it.onClick(), walk(O, 8.5 * cs) === 0 && !document.querySelector('#tpl-layer [data-tplrough]')));
+        // Cut off by a wall: behind it the ground is clear.
+        a.rough = 'all'; const wx = a.x + n20 / per * cs / 2 + 2; B._drawings.push({ k: 'tpl', id: 'r885wall', shape: 'wall', pts: [wx, 0, wx, 17 * cs] }); const w = walk(O, 8.5 * cs); ok('…not past a wall it stops at', w > 0 && w < n20, w);
+        // Spirit Guardians: the ogre, not the friend nor the caster.
+        B._drawings = []; W.x = 8 * cs; W.y = 8.5 * cs; a = await lay('Spirit Guardians'); const g = [walk(O, 8.5 * cs), walk(F, 8.5 * cs), walk(W, 8.5 * cs)]; ok('Spirit Guardians: the other side only', a.shape === 'aura' && g[0] >= 25 && g[1] === 0 && g[2] === 0, g.join());
+        // Ice Storm: until the end of the caster's next turn. Erupting Earth's stays.
+        B._drawings = []; a = await lay('Ice Storm', 8 * cs, 8.5 * cs); const at = (r, id) => { state.combatRound = r; state.activeCombatantId = id; save(); return B._areas().length; }; const seq = [at(1, 'r885w'), at(1, o.id), at(2, 'r885f'), at(2, 'r885w'), at(2, o.id)];
+        ok('Ice Storm’s ice lasts until the end of the caster’s next turn', a.next === true && seq.join() === '1,1,1,1,0', seq.join()); B._drawings = []; state.combatRound = 1; state.activeCombatantId = 'r885w';
+        a = await lay('Erupting Earth', 8 * cs, 8.5 * cs); const e = [at(1, o.id), at(3, o.id)]; ok('…broken ground stays until it’s cleared', a.rough === 'all' && !a.turn && e.join() === '1,1', e.join());
+      } catch(e){ ok('round 885 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { if (keep){ B._tokens = keep.t; B._drawings = keep.d; B._snapToGrid = keep.snap; B._tool = keep.tool; } B._pendArea = null; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); B._saveMap(); B._render(); C._render(); await sleep(100); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
