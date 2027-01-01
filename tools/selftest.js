@@ -33235,12 +33235,14 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
     }
     // -- Round 697: a body that hurts what hits it in melee — an azer's Heated Body ("A creature that touches the azer or hits it with a melee attack while within 5 feet of it takes 5 (1d10) fire damage"): a goblin's scimitar hit burns the goblin, said on the hit; its shortbow doesn't, nor a miss; another azer takes none (immune to fire). The hitter took nothing --
     if (!PLAYER){
-      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d;
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d, keepTk = panelDefs.turnview._tokenFor;
       const T = panelDefs.turnview, C = panelDefs.combat;
       try {
         for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
         const find = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
         const get = id => state.combatants.find(x => x.id === id);
+        // (where its creatures were put on a map left open by another round isn't this one's)
+        T._tokenFor = () => null;
         state.combatants = [];
         let m = C.addMonster(find('Azer', 'MM')); m.id = 'a697'; m.name = 'Azer r697'; m.initiative = 10; m.ac = 1; m.hp = 300; m.hpMax = 300;
         m = C.addMonster(find('Goblin', 'MM')); m.id = 'g697'; m.name = 'Goblin r697'; m.initiative = 20; m.hp = 50; m.hpMax = 50;
@@ -33262,7 +33264,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         hit('z697', /^Warhammer/);
         ok('another azer’s warhammer: 0 fire (immune)', get('z697').hp === 50 && /takes 0 fire/.test(res()), JSON.stringify([get('z697').hp, res()]));
       } catch(e){ ok('round 697 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
-      finally { window.sktD = keepD; T._d = keepTD; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+      finally { T._tokenFor = keepTk; window.sktD = keepD; T._d = keepTD; T._pending = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
     // -- Round 698: an aura at the turn's edge. A balor's Fire Aura ("At the start of each of the balor's turns, each creature within 5 feet of it takes 10 (3d6) fire damage"): a line on its turn, the creatures within 5 ft on the map ticked, a click to change; Apply rolls 3d6 once for each one ticked, and the line goes. A warlock of the Great Old One's Whispering Aura (of its choice, DC 15 Wisdom): only the other side ticked, and Roll saves opens the area save. It was only read --
     if (!PLAYER){
@@ -33432,7 +33434,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
     }
     // -- Round 702: a stat block's reaction that strikes back. A duergar hammerer's Engine of Pain ("Immediately after a creature within 5 feet of the hammerer hits it with an attack roll, the hammerer makes a Hammer attack against that creature") is offered on the hit (never before: its trigger isn't "hit by an attack"), and used, its Hammer is rolled at the attacker without spending its Action; not on a miss. A 2024 pirate captain's Riposte (+3 AC, "On a miss, … one Rapier attack against the triggering creature"): the Rapier when the +3 turns the hit, not when it still hits, and not offered against a bow. Duvessa Shane's Parry ("adds 2 to her AC") and a high fae kindguard's ("adds 4 to its AC") are +2 and +4: they were nothing. A nosferatu's Bloodthirsty Slash (someone else's wound) is no strike back --
     if (!PLAYER){
-      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d, keepFt = panelDefs.turnview._ftBetween;
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, keepD = window.sktD, keepTD = panelDefs.turnview._d, keepTk = panelDefs.turnview._tokenFor, keepFt = panelDefs.turnview._ftBetween;
       const T = panelDefs.turnview, C = panelDefs.combat;
       try {
         for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
@@ -33440,6 +33442,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const get = id => state.combatants.find(x => x.id === id);
         // (where the map stands is not this round's: unknown, unless set)
         let ftNow = null; T._ftBetween = () => ftNow;
+        T._tokenFor = () => null;
         state.combatants = [];
         const add = (n, s, id, init) => { const m = C.addMonster(find(n, s)); m.id = id; m.name = n + ' r702'; m.initiative = init; return m; };
         add('Goblin', 'MM', 'k702', 20); add('Duergar Hammerer', 'MPMM', 'h702', 15); add('Pirate Captain', 'XMM', 'c702', 12);
@@ -33486,7 +33489,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('a high fae kindguard’s Parry and Riposte: AC +4, and its Fae Claymore back', (rx('f702', /Riposte/) || {}).ac === 4 && !!rx('f702', /Riposte/).counter && T._counterAi(get('f702'), rx('f702', /Riposte/).counter) >= 0, JSON.stringify(rx('f702', /Riposte/)));
         ok('a nosferatu’s Bloodthirsty Slash, a giant’s Furious Defense: not a strike back', !T._counterOf('A Bloodied creature the nosferatu can see within 40 feet takes damage. The nosferatu moves up to its Speed without provoking Opportunity Attacks and makes a Claw attack against the triggering creature.') && !T._counterOf('After a creature the giant can see is dealt damage by a foe within 20 feet of the giant, the giant makes a chain attack against that foe.'), '');
       } catch(e){ ok('round 702 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
-      finally { window.sktD = keepD; T._d = keepTD; T._ftBetween = keepFt; T._pending = null; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
+      finally { T._tokenFor = keepTk; window.sktD = keepD; T._d = keepTD; T._ftBetween = keepFt; T._pending = null; T._queue = null; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save(); }
     }
     // -- Round 703: what reaches whoever starts its turn near a monster. A 2014 troglodyte's Stench ("Any creature other than the troglodyte that starts its turn within 5 feet of the troglodyte must succeed on a DC 12 Constitution saving throw or be poisoned until the start of the creature's next turn … immune to the stench of all troglodytes for 1 hour"): a line on that creature's turn when the map has it within 5 ft, not at 10; Roll saves opens the save for it alone, poisoned until the start of its next turn; a success keeps it off for an hour. A 2024 ghast's (a 5-foot Emanation, 24 hours). A pit fiend's Fear Aura only for those hostile to it, and not while it is incapacitated. A fury of Kostchtchie's 2d10 cold. Not a medusa's or a basilisk's gaze. It was only read --
     if (!PLAYER){
