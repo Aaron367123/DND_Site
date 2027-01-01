@@ -26978,7 +26978,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         state.settings.rules = {}; delete state.settings.useAmmunition; delete state.settings.circleMagic;
         // the list
         const keys = SKT_TABLE_RULES.map(r => r.key);
-        ok('37 table rules, each named, said and grouped once', keys.length === 37 && new Set(keys).size === 37 && SKT_TABLE_RULES.every(r => r.name && r.what && SKT_TABLE_RULE_GROUPS[r.group]), keys.length);
+        ok('38 table rules, each named, said and grouped once', keys.length === 38 && new Set(keys).size === 38 && SKT_TABLE_RULES.every(r => r.name && r.what && SKT_TABLE_RULE_GROUPS[r.group]), keys.length);
         ok('…all on by default, as the app has always played — but Circle Magic (a book’s optional rule) and the DM’s walls', SKT_TABLE_RULES.every(r => sktRuleOn(r.key) === !['circleMagic', 'wallsDM'].includes(r.key)), SKT_TABLE_RULES.filter(r => sktRuleOn(r.key) === ['circleMagic', 'wallsDM'].includes(r.key)).map(r => r.key).join());
         state.settings.useAmmunition = false; state.settings.circleMagic = true;
         ok('…the ammunition and Circle Magic settings from before still count', !sktRuleOn('ammo') && sktRuleOn('circleMagic') && !sktAmmoOn() && sktCircleMagicOn());
@@ -27144,7 +27144,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         const drawer = document.getElementById('settings-drawer');
         sktRenderTableRules();
         const rows = drawer.querySelectorAll('#table-rules-body .tr-row');
-        ok('Settings → Table rules: a switch for each, checked as it plays', rows.length === 37 && [...rows].every(x => x.querySelector('input').checked === sktRuleOn(x.dataset.rule)), rows.length);
+        ok('Settings → Table rules: a switch for each, checked as it plays', rows.length === 38 && [...rows].every(x => x.querySelector('input').checked === sktRuleOn(x.dataset.rule)), rows.length);
         const terr = drawer.querySelector('#table-rules-body .tr-row[data-rule="terrain"] input');
         terr.checked = false; terr.dispatchEvent(new Event('change', { bubbles: true }));
         ok('…unticked: off for the table, and the heading counts it', sktRuleOn('terrain') === false && state.settings.rules.terrain === false && /1 changed/.test(document.getElementById('table-rules-meta').textContent), document.getElementById('table-rules-meta').textContent);
