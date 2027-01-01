@@ -2354,7 +2354,9 @@ function sktStatesSyncAll(opts){
       // (their hit points too when Aid came or went, and only then: in a fight
       // the tracker's are the ones that count)
       const ci = typeof _findCombatantForPartyMember === 'function' ? _findCombatantForPartyMember(p) : -1;
-      if (ci >= 0 && state.combatants[ci]) state.combatants[ci] = Object.assign({}, state.combatants[ci], { ac: (+p.ac || 0) + (+state.combatants[ci].shieldAc || 0) }, (+p.sheet.aidHp || 0) !== aid0 ? { hp: p.hp, hpMax: p.hpMax } : {});
+      // (the same one, changed: a copy lost the rest of a hit whose first part
+      // set this off, its fire after its slashing)
+      if (ci >= 0 && state.combatants[ci]) Object.assign(state.combatants[ci], { ac: (+p.ac || 0) + (+state.combatants[ci].shieldAc || 0) }, (+p.sheet.aidHp || 0) !== aid0 ? { hp: p.hp, hpMax: p.hpMax } : {});
     });
   } finally { _sktStatesBusy = false; }
 }

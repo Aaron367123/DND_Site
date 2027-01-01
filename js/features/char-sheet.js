@@ -3596,7 +3596,7 @@ function csConcOnSpell(p, name){ return String((p && p.concentration) || '').spl
 // Who a spell can be put on, by how many slot levels above its own: in a
 // fight the DM's Turn View asks. (Barkskin on a friend went on the druid.)
 const CS_WHO = { 'Invisibility': m => 1 + m, 'Greater Invisibility': () => 1, 'Aid': () => 3, 'Protection from Poison': () => 1, 'Barkskin': () => 1, 'Longstrider': m => 1 + m, 'Fly': m => 1 + m,
-  'Haste': () => 1, 'Stoneskin': () => 1, 'Heroism': m => 1 + m, 'Freedom of Movement': m => 1 + m, 'Mirror Image': () => 1 };
+  'Haste': () => 1, 'Stoneskin': () => 1, 'Heroism': m => 1 + m, 'Freedom of Movement': m => 1 + m, 'Mirror Image': () => 1, 'Death Ward': () => 1 };
 function csWhoRequest(p, s, lvl){
   const more = Math.max(0, (lvl || (s || {}).level || 0) - ((s || {}).level || 0));
   const n = !s ? 0 : CS_WHO[s.name] ? CS_WHO[s.name](more) : 0;

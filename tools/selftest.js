@@ -39290,6 +39290,47 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 878 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); save(); panelDefs.combat._body && panelDefs.combat._render(); panelDefs.party._render(); await sleep(40); }
     }
+    // -- Round 879: Death Ward keeps them at 1 and is used up, and what keeps someone up holds for the whole hit --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, Y = panelDefs.party, td0 = T._d, $ = s => document.querySelector(s);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024');
+        const b = { edition: '2024', species: 'Human', cls: 'Cleric', subclass: 'Life', level: 7, abilities: { method: 'manual', base: { str: 10, dex: 12, con: 14, int: 10, wis: 16, cha: 8 } }, background: 'Acolyte|XPHB', skills: [], choices: {}, spells: ['Death Ward'], sources: SKT_ALL_SOURCES };
+        const mk = (id, name, x) => Object.assign({ tempHp: 0 }, sktComputeCharacter(Object.assign(JSON.parse(JSON.stringify(b)), { name }, x || {}), R, { id }), { id, name, rules: '2024' });
+        state.party = [mk('r879c', 'R879 Cleric'), mk('r879o', 'R879 Orc', { species: 'Orc', cls: 'Fighter', subclass: 'Champion', spells: [] })]; const M = state.party[1].hpMax; state.party.forEach(p => { p.hp = p.hpMax; });
+        state.combatants = state.party.map((p, i) => ({ id: p.id, name: p.name, isPC: true, hp: p.hp, hpMax: p.hpMax, ac: p.ac, initiative: 20 - i, conditions: [] }));
+        C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM'), { quiet: true }); state.combatRound = 1; state.activeCombatantId = 'r879c'; save();
+        const P = id => state.party.find(p => p.id === id), K = id => state.combatants.find(c => c.id === id), i = () => state.combatants.indexOf(K('r879o')), F = 'r879o', O = () => state.combatants.find(c => !c.isPC), rel = () => P(F).resources.find(r => r.name === 'Relentless Endurance'), on = () => !!(P(F).active || {})['Death Ward'];
+        const hpIs = n => { K(F).hp = P(F).hp = n; };
+        openPanel('turnview'); await sleep(150);
+        await openCharSheet('r879c', {}); await sleep(200); const x = document.createElement('button'); x.dataset.csCast = 'Death Ward:4'; $('#cs-root').appendChild(x); x.click(); await sleep(150); csClose(); T._render(); await sleep(80);
+        const bt = $('[data-tv="castwho"][data-t="' + F + '"]'); if (bt) bt.click(); await sleep(100);
+        ok('Death Ward: the DM picks who, and it’s on them', !!bt && on() && !(P('r879c').active || {})['Death Ward'] && (P(F).sheet.states || []).some(s => s.key === 'Death Ward' && s.on), JSON.stringify([!!bt, P(F).active, P('r879c').active]));
+        hpIs(10); C._applyHpDelta(i(), -4, 'fire'); ok('…a hit it survives leaves it', on() && K(F).hp === 6);
+        const uses = rel().current; C._applyHpDelta(i(), -(6 + M + 5), 'fire'); save();
+        ok('…dropped to 0, past dead even: 1 hit point, the spell over, Relentless Endurance kept', K(F).hp === 1 && P(F).hp === 1 && !K(F).dead && !on() && !!uses && rel().current === uses && !(P(F).sheet.states || []).some(s => s.key === 'Death Ward' && s.on), JSON.stringify([K(F).hp, P(F).hp, on(), uses, rel().current]));
+        // One hit, two kinds of damage.
+        hpIs(8); T._applyDamage(K(F), [{ amt: 9, type: 'slashing' }, { amt: 5, type: 'fire' }], false, false); ok('Relentless Endurance holds for the whole hit, fire and all', K(F).hp === 1 && P(F).hp === 1 && rel().current === uses - 1, JSON.stringify([K(F).hp, P(F).hp, rel().current]));
+        T._applyDamage(K(F), [{ amt: 5, type: 'fire' }], false, false); ok('…the next one drops it', K(F).hp === 0 && P(F).hp === 0);
+        hpIs(8); K(F).deathSaves = undefined; P(F).active = { 'Death Ward': true }; save(); T._applyDamage(K(F), [{ amt: 9, type: 'slashing' }, { amt: 5, type: 'fire' }], false, false); ok('…Death Ward too', K(F).hp === 1 && !on(), JSON.stringify([K(F).hp, on()]));
+        // What the first part switches off (the ward; here by hand) doesn't lose the rest.
+        hpIs(30); const h0 = C._applyHpDelta; let n = 0; C._applyHpDelta = function(...a){ const r = h0.apply(this, a); if (!n++){ P(F).active = { 'Death Ward': true }; save(); } return r; };
+        try { T._applyDamage(K(F), [{ amt: 9, type: 'slashing' }, { amt: 5, type: 'fire' }], false, false); } finally { C._applyHpDelta = h0; } P(F).active = null; save();
+        ok('…a sheet worked out again half way through a hit: all of the hit lands', n === 2 && K(F).hp === 16 && P(F).hp === 16, JSON.stringify([n, K(F).hp, P(F).hp]));
+        // A monster, or a character from a PDF: the tracker's chip.
+        C._applyOn(O().id, 'Death Ward', 4, 'r879c'); const chip = (O().buffs || []).length; O().hp = 5; C._applyHpDelta(state.combatants.indexOf(O()), -40, 'fire'); ok('…on a monster: its chip, and 1 hit point', chip === 1 && O().hp === 1 && !(O().buffs || []).length, JSON.stringify([chip, O().hp, O().buffs]));
+        // Undo.
+        // (the damage dice are real: 6 at the least)
+        hpIs(3); P(F).active = { 'Death Ward': true }; save(); T._d = n => n === 20 ? 19 : n; const gc = T._attacksFor(O()).findIndex(a => /Greatclub/.test(a.name)); O().hp = 59; T._rollAttack(gc, { attacker: O(), target: K(F), mode: 0 }); await sleep(80); if (T._pending && $('[data-tv="apply"]')) $('[data-tv="apply"]').click(); await sleep(80);
+        const mid = [K(F).hp, on()]; sktUndo(); await sleep(120); ok('…Undo gives it back', mid[0] === 1 && !mid[1] && K(F).hp === 3 && on(), JSON.stringify([mid, K(F).hp, on()]));
+        // Between fights, on the party card.
+        state.combatants = []; state.activeCombatantId = null; P(F).hp = 8; save(); const pi = () => state.party.indexOf(P(F)); Y._applyHpDelta(pi(), -(8 + M + 5), 'fire'); ok('…between fights, on the party card', P(F).hp === 1 && !P(F).dead && !on(), JSON.stringify([P(F).hp, P(F).dead, on()]));
+        Y._applyHpDelta(pi(), -(8 + M + 5), 'fire'); ok('…and only once', P(F).dead === true || P(F).hp === 0, JSON.stringify([P(F).hp, P(F).dead]));
+      } catch(e){ ok('round 879 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { T._d = td0; T._pending = null; try { csClose(); } catch(e){} state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; T._armed = null; save(); C._render(); await sleep(100); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

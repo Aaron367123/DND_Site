@@ -1755,7 +1755,9 @@ registerPanel('party',{
       // beast pool soak their share, as the combat tracker does. This path
       // let a PC on 5 of 20 who took 30 from a trap between fights go down
       // and start death saves.
-      if (taken > 0 && !c.dead && (+c.hpMax || 0) > 0 && taken - hpBefore >= +c.hpMax && sktRuleOn('massive')){
+      // (not through a Death Ward, which keeps them at 1)
+      const warded = taken > 0 && !c.dead && hpBefore > 0 && hpBefore - taken <= 0 && sktDeathWard(c, (state.combatants || []).find(x => x && x.id === c.id));
+      if (taken > 0 && !warded && !c.dead && (+c.hpMax || 0) > 0 && taken - hpBefore >= +c.hpMax && sktRuleOn('massive')){
         c.dead = true; c.deathSaves = null; c.stable = false;
         if (typeof showToast === 'function') showToast('💀 ' + c.name + ' dies instantly — massive damage', { alert: true });
       }
@@ -1766,6 +1768,11 @@ registerPanel('party',{
         // at -15, a 5-point Healing Word moved them to -10 and they stayed
         // down, when RAW says they wake at 5.
         c.hp = Math.max(0, (c.hp || 0) - taken);
+        // (Death Ward first: it isn't a choice)
+        if ((c.hp || 0) <= 0 && hpBefore > 0 && !c.dead && warded){
+          c.hp = 1;
+          if (typeof showToast === 'function') showToast(c.name + ' — Death Ward: up at 1 hit point, and the spell ends', { alert: true });
+        }
         if ((c.hp || 0) <= 0 && hpBefore > 0 && !c.dead && sktRelentless(c)){
           c.hp = 1;
           if (typeof showToast === 'function') showToast(c.name + ' — Relentless Endurance: up at 1 hit point', { alert: true });
@@ -2159,8 +2166,8 @@ registerPanel('party',{
     // rest cleared it — and the long rest's own comment claims "rage and
     // wild shape end at any rest", which was true of one of the two rests.
     c.rage = false; c.rageRounds = null;
-    // The sheet's toggles: an hour is past all but Mage Armor's and Aid's eight.
-    if (c.active){ const a = {}; ['Mage Armor', 'Aid', 'Aid:opt'].forEach(k => { if (c.active[k]) a[k] = c.active[k]; }); c.active = Object.keys(a).length ? a : null; }
+    // The sheet's toggles: an hour is past all but Mage Armor's, Aid's and Death Ward's eight.
+    if (c.active){ const a = {}; ['Mage Armor', 'Aid', 'Aid:opt', 'Death Ward'].forEach(k => { if (c.active[k]) a[k] = c.active[k]; }); c.active = Object.keys(a).length ? a : null; }
     if (c.wildshape) c.wildshape = null;
     // What comes back on a short rest. A character from the builder says so
     // on each pool: recharge 'short' refills it (Action Surge, Focus Points,

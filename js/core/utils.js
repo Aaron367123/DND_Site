@@ -4138,6 +4138,16 @@ function sktStateOn(p, key, lvl){
   p.active = Object.assign({}, p.active, { [key]: true }, key === 'Aid' ? { 'Aid:opt': '+' + 5 * Math.max(1, (+lvl || 2) - 1) } : {});
   if (key === 'Protection from Poison' && Array.isArray(p.conditions)) p.conditions = p.conditions.filter(x => String(x).toLowerCase() !== 'poisoned');
 }
+// Death Ward on them (the sheet's switch, or the tracker's chip on a monster
+// or a character from a PDF), used up: "the first time the target would drop
+// to 0 Hit Points … drops to 1 instead, and the spell ends". True when it was.
+function sktDeathWard(p, c){
+  const on = !!(p && (p.active || {})['Death Ward']), chip = x => !!x && x.label === 'Death Ward';
+  if (on){ const a = Object.assign({}, p.active); delete a['Death Ward']; p.active = Object.keys(a).length ? a : null; }
+  const b = !!c && (c.buffs || []).some(chip);
+  if (b) c.buffs = c.buffs.filter(x => !chip(x));
+  return on || b;
+}
 // Aid's switch on a character's sheet: how many hit points it is giving.
 function sktAidNow(p){ const a = (p || {}).active || {}; return a.Aid ? Math.max(5, parseInt(a['Aid:opt'], 10) || 5) : 0; }
 function sktBuffSum(id){

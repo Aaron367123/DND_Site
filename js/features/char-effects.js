@@ -1173,6 +1173,7 @@
   // worked out), so it holds over hit points entered by hand.
   st({ key: 'Aid', label: 'Aid', spell: 'Aid', others: true, options: () => [5, 10, 15, 20, 25, 30, 35, 40].map(n => '+' + n),
     desc: (ctx, v) => (v || '+5') + ' hit points and maximum hit points, for 8 hours.', apply: () => {} });
+  st({ key: 'Death Ward', label: 'Death Ward', spell: 'Death Ward', others: true, desc: 'The first time you would drop to 0 hit points, you drop to 1 instead and the spell ends. For 8 hours.', apply: () => {} });
   st({ key: 'Protection from Poison', label: 'Protection from Poison', spell: 'Protection from Poison', others: true, desc: 'Resistance to poison damage, and advantage on saves against being poisoned.',
     apply: ctx => { ctx.resist.add('poison'); ctx.saveMods.push({ abs: ['all'], text: 'Advantage on saving throws against being poisoned', src: 'Protection from Poison' }); } });
   // Blur, and Blade Ward (2024): read by the attack roll itself, from what
