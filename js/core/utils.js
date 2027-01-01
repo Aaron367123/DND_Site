@@ -3844,6 +3844,7 @@ const SKT_TABLE_RULES = [
   ['combat', 'recharge', 'Monsters roll to recharge', 'A spent “Recharge 5–6” ability rolls its d6 at the start of the monster’s turn.'],
   ['combat', 'legendary', 'Legendary action limit', 'A legendary action that costs more than the monster has left is refused.'],
   ['combat', 'lair', 'Lair action reminder', 'A reminder at initiative 20 for a monster with lair actions.'],
+  ['combat', 'zones', 'Spell areas ask for their saves', 'A creature that starts or ends its turn in a Moonbeam or a Web on the map, or moves into one, brings up that spell’s save.'],
   ['combat', 'condSaves', 'Saves to end conditions', 'A condition that ends on a save asks for the save at the end of each of the creature’s turns.'],
   ['combat', 'skipDead', 'Defeated monsters’ turns are skipped', 'A monster at 0 hit points (without regeneration to bring it back) loses its turn.'],
   ['combat', 'massive', 'Massive damage', 'Damage that leaves a creature at 0 with as much again as its maximum kills it outright.'],
@@ -4267,8 +4268,21 @@ function sktSpellArea(s){
   if ((m = new RegExp(num + '[- ]radius,? ' + num + '[- ](?:high|tall) cylinder', 'i').exec(t))) return out('cyl', m[1], { h: +m[2] });
   if ((m = new RegExp(num + '[- ](?:high|tall),? ' + num + '[- ]radius cylinder', 'i').exec(t)) || (m = new RegExp('cylinder[^.]*?' + num + ' (?:high|tall)[^.]*?' + num + '[- ]radius', 'i').exec(t))) return out('cyl', m[2], { h: +m[1] });
   if ((m = new RegExp(num + '[- ]radius', 'i').exec(t))) return out('circle', m[1]);
-  if ((m = new RegExp(num + ' (?:cube|square)', 'i').exec(t))) return out('cube', m[1]);
+  if ((m = new RegExp(num + ' (?:cube|square)', 'i').exec(t)) || (m = new RegExp('cube ' + num + ' on each side', 'i').exec(t))) return out('cube', m[1]);
   return null;
+}
+// When a spell's area acts on whoever is in it again: { start, end: of that
+// creature's turn; enter: it walks in; moves: the area comes to it; foes: the
+// other side only }, read from its text. Null for one that acts once.
+function sktSpellZone(s){
+  if (!s || !sktSpellArea(s) || /^(Aura of Life|Healing Spirit|Conjure Celestial)$/.test(s.name)) return null;
+  const t = JSON.stringify(s.entries || []).replace(/\{@\w+ ([^|}]+)[^}]*\}/g, '$1').replace(/\s*\[Area of Effect\]/gi, '');
+  const z = { start: /starts its turn (?:there|in)\b|within the cloud at the start of its turn/i.test(t), end: /ends its turn (?:there|in)\b/i.test(t) };
+  if (!z.start && !z.end) return null;
+  z.enter = /\b(?:enters|moves into)\b/i.test(t);
+  z.moves = /\b(?:enters|moves into) (?:its|a creature's|the) space/i.test(t);
+  z.foes = s.name === 'Spirit Guardians' || /you can force (?:that|the) creature/i.test(t);
+  return z;
 }
 // Spell areas whose time is up: the caster stopped concentrating, or the
 // turn an instant one (a Fireball) was laid in has passed. The DM's screen
@@ -4303,8 +4317,9 @@ function sktSweepSpellAreas(){
   if (document.body.classList.contains('player-mode') || typeof state === 'undefined' || !state) return;
   const B = typeof panelDefs !== 'undefined' && panelDefs.battlemap, now = Date.now();
   if (B && B._body){
-    const gone = (B._drawings || []).filter(t => sktAreaOver(t, now)); if (!gone.length) return;
     if (B._areaDragging){ sktSweepSoon(1000); return; }
+    try { panelDefs.combat._zoneWatch(); } catch(e){}
+    const gone = (B._drawings || []).filter(t => sktAreaOver(t, now)); if (!gone.length) return;
     B._drawings = B._drawings.filter(t => !gone.includes(t)); B._saveMap(true); B._renderAreas(); return;
   }
   const raw = localStorage.getItem('skt-battlemap-v1'); if (!raw || raw.indexOf('"cast":') < 0) return;

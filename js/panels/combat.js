@@ -2103,6 +2103,7 @@ registerPanel('combat',{
     this._tickCondTimers(c, 'start');
     this._tickByTimers(c, 'start');
     this._grappleDots(c);
+    this._zoneTurn(c, 'start');
     // A Shield cast through the Turn View on someone without a sheet switch
     // for it: its +5 ends now.
     if (c.shieldAc){ c.ac = Math.max(0, (+c.ac || 0) - c.shieldAc); c.shieldAc = undefined; }
@@ -2181,6 +2182,7 @@ registerPanel('combat',{
     // Damage that comes at the end of a turn: a 2024 toad's acid "at the end
     // of each of the toad's turns" (_grappleDots).
     if (c) this._grappleDots(c, 'end');
+    if (c) this._zoneTurn(c, 'end');
     // Aversion to Fire: "until the end of its next turn".
     if (c && c.averse){ c.averse.left = (c.averse.left || 1) - 1; if (c.averse.left <= 0) c.averse = undefined; }
     // Vicious Mockery's disadvantage lasts "before the end of its next turn".
@@ -3986,6 +3988,62 @@ registerPanel('combat',{
   // held creature's own ("of its turns") — a card asks for the damage:
   // rolled here, the table's roll typed in, or its average. Not once the
   // grapple has ended or the grappler is down.
+  // A SPELL'S AREA ON THE MAP acting again (sktSpellZone; d.zone, kept with
+  // the drawing): a creature starting or ending its turn in it, walking in,
+  // or having it moved onto them — once a turn each. A card asks; its save
+  // opens with them ticked. Only on the DM's screen, and with the map open.
+  _zoneSeen: {}, _zoneDone: {},
+  _zoneArea(id){ const B = panelDefs.battlemap; return !!(B && (B._drawings || []).some(t => t && t.id === id)); },
+  _zoneWho(p){ return (p.zone.ids || []).map(id => state.combatants.find(x => x.id === id)).filter(x => x && !x.dead && (x.isPC || (x.hp || 0) > 0)); },
+  _zoneMark(a, ids, key){ key = key || sktMoveKey(); if (key) (ids || []).forEach(id => { this._zoneDone[a.id + '|' + id] = key; }); },
+  _zoneHit(a, ids, why, key){
+    const z = a.zone; if (!z || !key || !ids.length || !sktRuleOn('zones')) return;
+    const src = state.combatants.find(x => x.id === a.cast), has = (x, n) => (x.conditions || []).some(k => String(k).toLowerCase() === String(n).toLowerCase());
+    const dmg = why === 'start' && z.startDmg ? z.startDmg : z.dmg;
+    const who = ids.map(id => state.combatants.find(x => x.id === id)).filter(x => x && !x.dead && (x.isPC || (x.hp || 0) > 0)
+      && !(z.foes && sktSideOf(x) === (src ? sktSideOf(src) : 'party'))
+      && (this._zoneDone[a.id + '|' + x.id] !== key || (why === 'end' && z.startDmg))
+      // (only a condition, and they have it: nothing to ask — already stuck in the web)
+      && !(!dmg && !(z.parts || []).length && z.cond && z.cond.cond && has(x, z.cond.cond)));
+    if (!who.length) return;
+    this._zoneMark(a, who.map(x => x.id), key);
+    const k = () => (typeof uid === 'function' ? uid() : String(Date.now()) + Math.random());
+    if (dmg) who.forEach(x => { this._condSaves = (this._condSaves || []).concat([{ k: k(), cid: x.id, cond: '__dot', dot: { zone: a.id, name: a.spell, label: why, by: src ? src.name : '', byId: a.cast,
+      parts: dmg.map(y => { const m = /^(\d+)d(\d+)(?:\+(\d+))?/.exec(y.dice) || []; return { dice: y.dice, type: y.type, avg: Math.floor((+m[1] || 0) * ((+m[2] || 0) + 1) / 2) + (+m[3] || 0) }; }) } }]); });
+    else this._condSaves = (this._condSaves || []).concat([{ k: k(), cid: who[0].id, cond: '__zone', zone: { aid: a.id, ids: who.map(x => x.id), why } }]);
+    setTimeout(() => this._renderCondSaves(), 0);
+  },
+  _zones(){ const B = panelDefs.battlemap; return B && B._body ? (B._drawings || []).filter(t => t && t.k === 'tpl' && t.zone && t.spell) : []; },
+  _zoneTurn(c, phase){
+    if (document.body.classList.contains('player-mode') || !c || c.dead) return;
+    const B = panelDefs.battlemap;
+    this._zones().forEach(a => { if (a.zone[phase] && B._areaTargets(a).includes(c.id)) this._zoneHit(a, [c.id], phase, (state.combatRound || 1) + ':' + c.id); });
+  },
+  // Who is in each area now against who was: an area just laid only notes
+  // them (its cast asks for its own saves).
+  _zoneWatch(){
+    const B = panelDefs.battlemap, zs = this._zones(), now = {};
+    zs.forEach(a => {
+      if (!a.zone.enter) return;
+      const ids = B._areaTargets(a), o = a.shape === 'aura' ? (B._tokens || []).find(t => t.id === a.tok) : a, at = o ? Math.round(o.x) + ',' + Math.round(o.y) : '', was = this._zoneSeen[a.id];
+      now[a.id] = { ids, at };
+      if (!was || (was.at !== at && !a.zone.moves)) return;
+      this._zoneHit(a, ids.filter(id => !was.ids.includes(id)), 'enter', sktMoveKey());
+    });
+    this._zoneSeen = now;
+  },
+  // The card's words: "Ogre ends its turn in Moonbeam: CON save DC 15, 2d10 radiant, half on a success".
+  _zoneCard(p){
+    const a = panelDefs.battlemap._drawings.find(t => t && t.id === p.zone.aid), z = a.zone, who = this._zoneWho(p), many = who.length > 1;
+    const does = p.zone.why === 'start' ? 'starts its turn in' : p.zone.why === 'end' ? 'ends its turn in' : many ? 'are now in' : 'is now in';
+    const then = (z.parts || []).map(x => x.dice + (x.type ? ' ' + x.type : '')).join(' + ') + ((z.parts || []).length && z.half ? ', half on a success' : '') + (z.cond && z.cond.cond ? ((z.parts || []).length ? ', ' : '') + 'or ' + z.cond.cond.toLowerCase() : '');
+    return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="${esc(a.spell)}">
+        <div class="cond-save-what"><b>${who.map(x => esc(x.name)).join(', ')}</b> ${does} <b>${esc(a.spell)}</b>: ${esc(z.ab)} save DC ${+z.dc || ''}${then ? ', ' + esc(then) : ''}</div>
+        <div class="cond-save-btns">
+          <button class="btn small primary" data-csp="zone">Roll the save${many ? 's' : ''}</button>
+          <button class="btn small" data-csp="fail">Skip</button>
+        </div></div>`;
+  },
   _grappleDots(c, phase){
     if (!c) return;
     let any = false;
@@ -4082,6 +4140,8 @@ registerPanel('combat',{
   _condSaveLive(p){
     const c = this._condSaveWho(p); if (!c) return false;
     if (p.heal) return !c.dead;
+    if (p.zone) return this._zoneArea(p.zone.aid) && this._zoneWho(p).length > 0;
+    if (p.dot && p.dot.zone) return !c.dead && this._zoneArea(p.dot.zone);
     if (p.regurg) return !c.dead && (c.hp || 0) > 0 && (state.combatants || []).some(o => o && o.swallowedBy && o.swallowedBy.id === c.id && !o.swallowedBy.dead && !o.swallowedBy.verb);
     if (p.dot && p.dot.free) return !c.dead && (c.conditions || []).includes(p.dot.cond);
     if (p.dot && p.dot.ongoing) return !c.dead && !!(c.ongoing && c.ongoing[p.dot.ongoing]);
@@ -4124,6 +4184,7 @@ registerPanel('combat',{
   _condSaveCards(){
     return (this._condSaves || []).filter(p => this._condSaveLive(p)).map(p => {
       const c = this._condSaveWho(p);
+      if (p.zone) return this._zoneCard(p);
       if (p.heal) return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="${esc(p.heal.name)}">
         <div class="cond-save-what">✚ <b>${esc(c.name)}</b> — ends its turn under half its hit points: <b>${esc(p.heal.name)}</b>, ${esc(p.heal.die)} + ${p.heal.plus} back</div>
         <div class="cond-save-btns">
@@ -4135,7 +4196,7 @@ registerPanel('combat',{
       if (p.dot){
         const parts = p.dot.parts || [];
         return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="${esc(p.dot.name)}">
-        <div class="cond-save-what">${p.dot.cond || p.dot.ongoing ? '' : '⛓ '}<b>${esc(c.name)}</b> — ${p.dot.ongoing ? esc(p.dot.name) + (p.dot.name === p.dot.label ? '' : ' (' + esc(p.dot.label) + ')') : p.dot.cond ? esc(p.dot.name) + ' (' + esc(p.dot.label || p.dot.cond.toLowerCase()) + ')' : 'held by ' + esc(p.dot.name)}: <b>${parts.map(x => x.avg + (String(x.dice) === String(x.avg) ? '' : ' (' + esc(x.dice) + ')') + ' ' + esc(x.type || 'hit points lost')).join(' + ')}</b>${p.dot.save ? ' unless it makes a DC ' + p.dot.save.dc + ' ' + esc(String(p.dot.save.ab).toUpperCase()) + ' save' : ''}</div>
+        <div class="cond-save-what">${p.dot.cond || p.dot.ongoing || p.dot.zone ? '' : '⛓ '}<b>${esc(c.name)}</b> — ${p.dot.zone ? (p.dot.label === 'start' ? 'starts its turn in ' : p.dot.label === 'end' ? 'ends its turn in ' : 'is now in ') + esc(p.dot.name) : p.dot.ongoing ? esc(p.dot.name) + (p.dot.name === p.dot.label ? '' : ' (' + esc(p.dot.label) + ')') : p.dot.cond ? esc(p.dot.name) + ' (' + esc(p.dot.label || p.dot.cond.toLowerCase()) + ')' : 'held by ' + esc(p.dot.name)}: <b>${parts.map(x => x.avg + (String(x.dice) === String(x.avg) ? '' : ' (' + esc(x.dice) + ')') + ' ' + esc(x.type || 'hit points lost')).join(' + ')}</b>${p.dot.save ? ' unless it makes a DC ' + p.dot.save.dc + ' ' + esc(String(p.dot.save.ab).toUpperCase()) + ' save' : ''}</div>
         <div class="cond-save-btns">
           <button class="btn small primary" data-csp="roll">🎲 Roll</button>
           ${parts.map((x, j) => `<input type="number" class="cs-their" data-part="${j}" min="0" placeholder="${esc(x.dice)}" aria-label="The table's roll, ${esc(x.type)}" style="width:5.5em">`).join('')}
@@ -4183,6 +4244,14 @@ registerPanel('combat',{
     const i = state.combatants.findIndex(c => c.id === p.cid);
     const c = state.combatants[i];
     if (p.conc){ this._answerConcSave(p, this._condSaveWho(p), how); return; }
+    if (p.zone){
+      const a = (panelDefs.battlemap._drawings || []).find(t => t && t.id === p.zone.aid), who = this._zoneWho(p);
+      this._condSaves = this._condSaves.filter(x => x.k !== k); this._renderCondSaves();
+      if (how !== 'zone' || !a || !who.length) return;
+      const z = a.zone, src = state.combatants.find(x => x.id === a.cast);
+      this.openAreaSave({ name: (src ? src.name + ' · ' : '') + a.spell, ab: z.ab, dc: z.dc, parts: z.parts || [], half: !!z.half, full: !!z.full, exclude: null, spell: true, cond: z.cond || null, targets: who.map(x => x.id), src: src ? { id: src.id, name: src.name } : null });
+      return;
+    }
     if (p.regurg){
       this._condSaves = this._condSaves.filter(x => x.k !== k);
       if (!c || !this._condSaveLive(p)){ this._renderCondSaves(); return; }

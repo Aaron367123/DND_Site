@@ -1391,6 +1391,8 @@ registerPanel('battlemap',{
     // drag, a token drag and a pencil stroke each save once, at the end.
     if (!document.body.classList.contains('player-mode') && (this._drawings || []).some(s => s && s.k === 'tpl' && s.shape === 'aura' && !(this._tokens || []).some(k => k.id === s.tok)))
       this._drawings = this._drawings.filter(s => !(s && s.k === 'tpl' && s.shape === 'aura' && !(this._tokens || []).some(k => k.id === s.tok)));
+    // (a creature walked into a spell's area, or the area was moved onto it)
+    if (!document.body.classList.contains('player-mode') && (this._drawings || []).some(s => s && s.zone) && typeof sktSweepSoon === 'function') sktSweepSoon(250);
     if (derived === true){ this._lastCommitted = this._undoSnapshot(); }
     else this._captureUndo();
     try{
@@ -4858,7 +4860,7 @@ registerPanel('battlemap',{
   // What the area laid is, and how long it stays.
   _spellAreaTag(d){
     const a = this._pendArea; if (!a) return;
-    d.spell = a.spell; d.cast = a.by; d.c = a.color; if (a.round) d.round = true; if (a.fog) d.fog = true; if (a.rough) d.rough = a.rough; if (a.next) d.next = true;
+    d.spell = a.spell; d.cast = a.by; d.c = a.color; if (a.round) d.round = true; if (a.fog) d.fog = true; if (a.rough) d.rough = a.rough; if (a.next) d.next = true; if (a.zone) d.zone = a.zone;
     if (a.conc) d.conc = true;
     // (broken ground an instant spell leaves stays until someone clears it)
     else if (a.instant && state.activeCombatantId && (!a.rough || a.next)) d.turn = (+state.combatRound || 1) + '|' + state.activeCombatantId;

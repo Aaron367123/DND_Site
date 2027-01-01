@@ -6068,6 +6068,7 @@ registerPanel('turnview', {
     C.openAreaSave({ name: p.name + ' · ' + r.spell, ab: r.ab, dc: r.dc, parts, half: r.half !== false, full: !!r.full, exclude: inside.includes(p.id) ? null : p.id, spell: true, cond: r.grow ? { cond: r.grow === 'Reduce' ? 'Reduced' : 'Enlarged', dur: { kind: 'rounds', left: 10 }, concSpell: r.spell } : r.cond || null, ongoing: r.ongoing || null,
       targets: inside.length ? inside : this._armed && this._armed !== p.id ? [this._armed] : [], src: { id: p.id, name: p.name },
       onApplied: rolled => {
+        if (laid && laid.zone && rolled) C._zoneMark(laid, rolled.rows.map(x => x.id));   // (once a turn)
         drop();
         // A failed save against Polymorph: into what?
         const hit = r.spell === 'Polymorph' && rolled ? (rolled.rows.find(x => !x.passed) || {}).id : null;

@@ -3440,7 +3440,7 @@ function csSpellsClick(e, t, d, pc){
       return true;
     }
     if (s && typeof csOfferSummon === 'function') csOfferSummon(pc, s, /^\d+$/.test(how) ? +how : null);
-    csOfferArea(pc, s);
+    csOfferArea(pc, s, /^\d+$/.test(how) && +how > 0 ? +how : s && s.level);
     if (typeof showToast === 'function') showToast('Cast ' + name + (/^\d+$/.test(how) && +how > 0 ? ' (' + CS_ORD[+how] + ' slot)' : how === 'ritual' ? ' as a ritual' : how === 'free' ? ' (free use)' : how === 'arcanum' ? ' (Mystic Arcanum)' : how === 'use' && used ? ' (' + sktResLabel(pc, used.resource) + ')' : ''));
     return true;
   }
@@ -3466,7 +3466,7 @@ function csSaveRequest(p, s, lvl, opts){
   // Phantasmal Killer: its dice, at this level, on each failed repeat too (2014: only then).
   if (cond && cond.failDmg){ cond.failDmg = parts.length ? { name: s.name, parts: parts.map(x => ({ dice: x.dice, type: x.type || 'psychic' })) } : null; if (cond.later) parts = []; }
   const dice = parts.map(x => x.dice).join(' + ');
-  return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level,
+  const rq = { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level,
     ab: String(ab).slice(0, 3).toUpperCase(), dc, dice, type: dice ? (parts[0].type || (chosen ? '' : String([].concat(s.damageInflict || [])[0] || ''))) : '', parts,
     // ("half the initial damage only": Vitriolic Sphere; "takes half damage": Arms of Hadar)
     half: /half as much damage|takes half (?:the initial )?damage/i.test(JSON.stringify(s.entries || [])), at: Date.now(),
@@ -3478,11 +3478,12 @@ function csSaveRequest(p, s, lvl, opts){
     full: !!dice && csSaveFull(s),
     // (Enlarge/Reduce: which of the two, the DM's to switch)
     ...(s.name === 'Enlarge/Reduce' ? { grow: 'Enlarge' } : {}),
-    // (what it covers, for the DM's card to lay on the map)
-    ...(ar => ar ? { area: ar } : {})(sktSpellArea(s)),
     // what a failed save inflicts (Hold Person: paralyzed, a save at the end
     // of each turn, held by concentration)
     cond };
+  // (what it covers, for the DM's card to lay on the map)
+  const ar = csAreaFor(p, s, lvl, rq); if (ar) rq.area = ar;
+  return rq;
 }
 // The saves a feature's use asks for (a Breath Weapon's Dexterity save and
 // its damage, Land's Aid's Constitution save), read as the DM's Turn View
@@ -3603,10 +3604,24 @@ function csConcOnSpell(p, name){ return String((p && p.concentration) || '').spl
 // fight the DM's Turn View asks. (Barkskin on a friend went on the druid.)
 const CS_WHO = { 'Invisibility': m => 1 + m, 'Greater Invisibility': () => 1, 'Aid': () => 3, 'Protection from Poison': () => 1, 'Barkskin': () => 1, 'Longstrider': m => 1 + m, 'Fly': m => 1 + m,
   'Haste': () => 1, 'Stoneskin': () => 1, 'Heroism': m => 1 + m, 'Freedom of Movement': m => 1 + m, 'Mirror Image': () => 1, 'Death Ward': () => 1 };
+// A cast's area, and what it asks of whoever is in it later (a Moonbeam's
+// save as their turn ends), kept with it on the map.
+function csAreaFor(p, s, lvl, rq){
+  if (rq === undefined){ rq = csSaveRequest(p, s, lvl); if (rq) return rq.area || null; }
+  const a = sktSpellArea(s), z = a && typeof sktSpellZone === 'function' ? sktSpellZone(s) : null; if (!z) return a;
+  if (!(state.combatants || []).some(c => c && c.id === p.id)) return a;
+  const parts = rq ? rq.parts || [] : csSpellDamageParts(s, lvl, true).filter(x => x.dice), plain = x => x.map(y => ({ dice: String(y.dice).replace(/\s+/g, ''), type: y.type || '' }));
+  if (rq) Object.assign(z, { ab: rq.ab, dc: rq.dc, parts: plain(parts), half: rq.half !== false, full: !!rq.full, cond: rq.cond || null });
+  else if (parts.length) Object.assign(z, { dmg: plain(parts) });   // (Cloud of Daggers: no save)
+  else return a;
+  // "starts its turn in the area takes 2d6 cold … ends its turn there … save or 2d6 acid"
+  if (s.name === 'Hunger of Hadar' && rq){ z.startDmg = z.parts; z.parts = [{ dice: '2d6', type: 'acid' }]; }
+  return Object.assign(a, { zone: z });
+}
 // Its area on the battle map: one press from the cast, not the Area tool's
 // shape and size picked by hand.
-function csOfferArea(pc, s){
-  const a = pc && typeof sktSpellArea === 'function' ? sktSpellArea(s) : null, B = typeof panelDefs !== 'undefined' && panelDefs.battlemap;
+function csOfferArea(pc, s, lvl){
+  const a = pc && typeof sktSpellArea === 'function' ? csAreaFor(pc, s, lvl) : null, B = typeof panelDefs !== 'undefined' && panelDefs.battlemap;
   if (!a || !B || (CS && CS.readOnly) || typeof showToast !== 'function') return;
   const phone = document.body.classList.contains('player-mode');
   if (phone ? !(typeof paVisibleTabs === 'function' && paVisibleTabs().some(t => t.id === 'map')) : !localStorage.getItem('skt-battlemap-v1')) return;
