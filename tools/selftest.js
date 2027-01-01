@@ -39228,6 +39228,41 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 875 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = d0; T._d = td0; T._pending = null; window.showConfirm = conf0; try { csClose(); } catch(e){} state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; T._armed = null; save(); C._render(); await sleep(100); }
     }
+    // -- Round 876: the tracker's and the party card's AC say what attacks are rolled against, hasted or slowed --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), C = panelDefs.combat;
+      try {
+        state.party = [{ id: 'r876h', name: 'R876 Hero', cls: 'fighter', level: 7, rules: '2024', hp: 40, hpMax: 40, ac: 16, tempHp: 0, init: 1, spd: 30, abilities: { str: 10, dex: 12, con: 14, int: 10, wis: 10, cha: 10 }, sheet: {} }];
+        state.combatants = [{ id: 'r876h', name: 'R876 Hero', isPC: true, hp: 40, hpMax: 40, ac: 16, initiative: 9, conditions: [] }, { id: 'r876o', name: 'R876 Ogre', hp: 59, hpMax: 59, ac: 11, initiative: 5, conditions: [] }]; save();
+        openPanel('combat'); openPanel('party'); await sleep(150);
+        const draw = async (a, b) => { state.combatants[0].conditions = a; state.combatants[1].conditions = b; C._render(); panelDefs.party._render(); await sleep(60); };
+        const inp = i => C._body.querySelector('input[data-cf="ac"][data-ci="' + i + '"]'), spans = () => [...C._body.querySelectorAll('span[title^="AC "]')].map(x => x.title + ' = ' + x.textContent), pInp = () => panelDefs.party._body.querySelector('input[data-field="ac"]'), pV = () => { const e = panelDefs.party._body.querySelector('.char-stat .v[title^="AC "]'); return e ? e.title + ' = ' + e.textContent : ''; };
+        await draw([], []); ok('AC shown: as typed, and can be typed over', !!inp(0) && inp(0).value === '16' && !!inp(1) && !!pInp() && !spans().length && !pV(), JSON.stringify([spans(), pV()]));
+        await draw(['Hasted'], ['Slowed']);
+        ok('…hasted 18, slowed 9, on the tracker', JSON.stringify(spans().sort()) === JSON.stringify(['AC 18: hasted +2 (16 without) = 18', 'AC 9: slowed −2 (11 without) = 9']) && !inp(0) && !inp(1), JSON.stringify(spans()));
+        ok('…and on the party card', pV() === 'AC 18: hasted +2 (16 without) = 18' && !pInp(), pV());
+        await draw(['Hasted', 'Slowed'], []); ok('…both at once: as typed', !!inp(0) && inp(0).value === '16' && !!pInp());
+        await draw([], []); ok('…over: the same 16, nothing written', !!inp(0) && inp(0).value === '16' && state.party[0].ac === 16 && state.combatants[0].ac === 16);
+      } catch(e){ ok('round 876 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); save(); C._render(); panelDefs.party._render(); await sleep(60); }
+    }
+    // -- Round 877: a spell the party can now cast on someone adds its switch, and changes none of their numbers --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants);
+      try {
+        const R = await sktRulesLoad('2024');
+        const mk = (id, x) => Object.assign({ tempHp: 0 }, sktComputeCharacter(Object.assign({ edition: '2024', name: id, species: 'Human|XPHB', cls: 'Fighter', subclass: 'Champion', level: 5, abilities: { method: 'manual', base: { str: 15, dex: 14, con: 14, int: 10, wis: 12, cha: 8 } }, background: 'Criminal|XPHB', skills: [], choices: {}, spells: [], sources: SKT_ALL_SOURCES }, x || {}), R, { id }), { id, name: id, rules: '2024' });
+        state.party = [mk('r877f'), mk('r877c', { cls: 'Wizard', subclass: 'Evoker', spells: [] })]; state.combatants = []; save();
+        const P = () => state.party.find(p => p.id === 'r877f'), has = k => (P().sheet.states || []).some(s => s.key === k), ac = P().ac;
+        Object.assign(P(), { ac: ac - 3, hpMax: 99, hp: 40, init: 7 }); state.combatants = [{ id: 'r877f', name: 'r877f', isPC: true, hp: 40, hpMax: 99, ac: ac - 3, initiative: 9, conditions: [] }];
+        const was = has('Aid'); state.party[1].sheet.spells = ['Aid', 'Longstrider']; save(); await sleep(80);
+        ok('the party learns Aid: its switch is on the sheet, the numbers as they were', !was && has('Aid') && has('Longstrider') && P().ac === ac - 3 && P().hpMax === 99 && P().hp === 40 && P().init === 7 && state.combatants[0].ac === ac - 3, JSON.stringify([was, has('Aid'), P().ac, ac, P().hpMax, P().init, state.combatants[0].ac]));
+        const sig = P().sheet.stateSig; save(); ok('…once', /P:Aid/.test(sig) && P().sheet.stateSig === sig);
+        P().active = { Longstrider: true }; const spd = P().spd; save(); await sleep(60); ok('…one of their own switched on is still worked out', P().spd === spd + 10 && P().ac === ac, JSON.stringify([P().spd, spd, P().ac, ac]));
+        P().ac = ac - 3; P().rulesRev = '2020-01-01'; save(); await sleep(60); ok('…and so are older rules', P().ac === ac && P().rulesRev === SKT_RULES_REV, JSON.stringify([P().ac, P().rulesRev]));
+      } catch(e){ ok('round 877 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); save(); await sleep(40); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

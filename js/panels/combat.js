@@ -1250,10 +1250,13 @@ registerPanel('combat',{
     // value into the shared field would overwrite the druid's real AC the
     // moment anything synced.
     const wsForAc = isPC && partyMatch?.wildshape?.ac ? { name: partyMatch.wildshape.name, ac: sktAcOf(partyMatch) } : null;
+    const acNow = wsForAc ? null : sktAcNow(c);
     const acField = mode !== 'show'
       ? '<span class="card-stat-hidden">?</span>'
       : wsForAc
         ? `<span title="${esc(wsForAc.name)} form — AC ${wsForAc.ac} (${esc(c.name)}'s own AC is ${c.ac})">${wsForAc.ac}</span>`
+        : acNow
+        ? `<span title="${esc(acNow.title)}">${acNow.n}</span>`
         : `<input type="number" value="${c.ac}" data-ci="${i}" data-cf="ac" aria-label="${esc(c.name)} armor class">`;
 
     // HP bar — thin gradient fill across the card. Hidden in player-view

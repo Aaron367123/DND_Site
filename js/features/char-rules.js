@@ -2339,11 +2339,17 @@ function sktStatesSyncAll(opts){
   try {
     state.party.forEach(p => {
       if (!p || !p.build || !p.sheet) return;
-      if ((p.rulesRev || '') >= SKT_RULES_REV && (p.sheet.stateSig || '') === sktStateSig(p)) return;
+      const sig = sktStateSig(p), cur = (p.rulesRev || '') >= SKT_RULES_REV;
+      if (cur && (p.sheet.stateSig || '') === sig) return;
       const ed = (p.build.edition || p.rules) === '2014' ? '2014' : '2024';
       const R = _sktRulesReady[ed];
       if (!R){ if (!_sktRulesCache[ed]) sktRulesLoad(ed).then(() => quiet ? (sktStatesSyncAll({ quiet: true }), _sktStatesRedraw()) : typeof save === 'function' && save(), () => {}); return; }
       const aid0 = +p.sheet.aidHp || 0, rec = sktComputeCharacter(JSON.parse(JSON.stringify(p.build)), R, p);
+      // Only what the party can cast on them differs (or this build knows one
+      // more such spell): the switches, and not a number. Aid joining the list
+      // would have taken Namroc's AC of 14 to 17 on the next save.
+      const own = s => String(s || '').split('|').filter(x => x && !x.startsWith('P:')).join('|');
+      if (cur && own(p.sheet.stateSig) === own(sig)){ p.sheet = Object.assign({}, p.sheet, { states: rec.sheet.states, stateSig: sig }); return; }
       Object.assign(p, rec, { id: p.id, portrait: p.portrait });
       // (their hit points too when Aid came or went, and only then: in a fight
       // the tracker's are the ones that count)

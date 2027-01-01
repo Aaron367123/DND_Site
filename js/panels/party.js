@@ -489,7 +489,7 @@ registerPanel('party',{
       // …and passive Perception, read-only: a tap lists Investigation and
       // Insight too (D&D Beyond keeps all three in front of the DM).
       +'<div class="char-stats-row'+(pas ? ' four' : '')+'">'
-        +'<div class="char-stat"><div class="l">'+ICO('i-shield')+' AC</div><input type="number" value="'+c.ac+'" data-field="ac" data-idx="'+i+'" title="'+esc(this._acBreakdown(c))+'"></div>'
+        +'<div class="char-stat"><div class="l">'+ICO('i-shield')+' AC</div>'+(x => x ? '<div class="v" title="'+esc(x.title)+'">'+x.n+'</div>' : '<input type="number" value="'+c.ac+'" data-field="ac" data-idx="'+i+'" title="'+esc(this._acBreakdown(c))+'">')(sktAcNow(c))+'</div>'
         +'<div class="char-stat"><div class="l">'+ICO('i-bolt')+' Init</div><input type="number" value="'+c.init+'" data-field="init" data-idx="'+i+'" aria-label="'+esc(c.name)+' initiative bonus"></div>'
         +(()=>{
           // The speed as it stands — grappled, restrained, exhaustion — the

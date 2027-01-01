@@ -1389,6 +1389,14 @@ function sktAcOf(c){
   const e = ((p.build && p.build.edition) || p.rules) === '2014' ? 16 : 17;
   return Math.max(+ws.ac || 0, (p.active || {}).Barkskin ? e : 0) + (+k.shieldAc || 0) + sktBuffSum(p.id).ac - sl;
 }
+// Where that isn't the number on the record: what it is now and why, for the
+// boxes that are typed in (the tracker's, the party card's). Else null.
+function sktAcNow(c){
+  const n = sktAcOf(c); if (!c || typeof n !== 'number' || n === +c.ac) return null;
+  const p = typeof state !== 'undefined' && state ? (state.party || []).find(x => x && x.id === c.id) : null, k = (state.combatants || []).find(x => x && x.id === c.id) || c;
+  const why = [p && p.wildshape && p.wildshape.ac != null ? p.wildshape.name + ' form' : '', sktInState(k, 'Hasted') ? 'hasted +2' : '', sktInState(k, 'Slowed') ? 'slowed −2' : ''].filter(Boolean).join(', ');
+  return { n, title: 'AC ' + n + (why ? ': ' + why : '') + ' (' + c.ac + ' without)' };
+}
 function sktFormWord(ws){ return ws && ws.poly ? 'Polymorph' : 'Wild Shape'; }
 function sktWildStats(pc){
   const ws = pc && pc.wildshape; if (!ws || !ws.name) return null;
