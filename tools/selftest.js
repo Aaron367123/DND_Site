@@ -39370,6 +39370,62 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 880 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { T._d = td0; T._roll = tr0; T._pending = null; try { csClose(); } catch(e){} B._tokens = tk0; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; T._armed = null; save(); C._render(); await sleep(100); }
     }
+    // -- Round 881: a spell just cast puts its own area on the map: the right shape and size, from its caster, and gone when it's over --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound;
+      const T = panelDefs.turnview, C = panelDefs.combat, B = panelDefs.battlemap, $ = s => document.querySelector(s); let keep = null;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024'), R14 = await sktRulesLoad('2014'), W = 'r881w';
+        const ar = (n, r) => { const a = sktSpellArea(sktRulesSpell(r || R, n)); return a ? [a.shape, a.ft, a.w || a.h || 0, a.self ? 's' : ''].join(' ').trim() : ''; };
+        const want = { 'Fireball': 'circle 20 0', 'Cone of Cold': 'cone 60 0 s', 'Lightning Bolt': 'line 100 5 s', 'Gust of Wind': 'line 60 10 s', 'Thunderwave': 'cube 15 0 s', 'Spirit Guardians': 'aura 15 0 s', 'Moonbeam': 'cyl 5 40', 'Sleet Storm': 'cyl 20 40', 'Web': 'cube 20 0', 'Darkness': 'darkness 15 0', 'Detect Magic': '', 'Fire Bolt': '', 'Light': '', 'Control Weather': '', 'Haste': '' };
+        const bad = Object.keys(want).filter(n => ar(n) !== want[n]).map(n => n + ' ' + ar(n));
+        ok('a spell’s area, read from the book', !bad.length && ar('Arms of Hadar', R14) === 'aura 10 0 s' && ar('Fireball', R14) === 'circle 20 0', bad.join(', '));
+        const b = { edition: '2024', species: 'Human', cls: 'Wizard', subclass: 'Evoker', level: 9, abilities: { method: 'manual', base: { str: 8, dex: 14, con: 14, int: 17, wis: 12, cha: 10 } }, background: 'Sage|XPHB', skills: [], choices: {}, spells: ['Fireball', 'Darkness', 'Cone of Cold', 'Spirit Guardians'], sources: SKT_ALL_SOURCES };
+        state.party = [Object.assign({ tempHp: 0 }, sktComputeCharacter(b, R, { id: W }), { id: W, name: 'R881 Wizard', rules: '2024' })]; const P = () => state.party[0]; P().hp = P().hpMax = 60;
+        state.combatants = [{ id: W, name: 'R881 Wizard', isPC: true, hp: 60, hpMax: 60, ac: 12, initiative: 20, conditions: [] }];
+        ['Ogre', 'Goblin'].forEach(n => C.addMonster({ name: n + ' R881', hp: 30, ac: 10 }, { quiet: true })); const mon = state.combatants.filter(c => !c.isPC);
+        state.combatRound = 1; state.activeCombatantId = W; openPanel('battlemap'); openPanel('turnview'); await sleep(250);
+        keep = { t: B._tokens, d: B._drawings, tool: B._tool, sh: B._tplShape, sz: B._tplSize, cl: B._tplColor, snap: B._snapToGrid };
+        const cs = B._csScreen(), ft = B._ftPerCell || 5, sq = 5 / ft * cs; B._snapToGrid = false; B._drawings = [];
+        B._tokens = [{ id: 't1', cid: W, label: 'R881 Wizard', isPC: true, x: 5 * cs, y: 9 * cs, size: 1 }, { id: 't2', cid: mon[0].id, label: mon[0].name, x: 12 * cs, y: 4 * cs, size: 1 }, { id: 't3', cid: mon[1].id, label: mon[1].name, x: 20 * cs, y: 15 * cs, size: 1 }]; save(); B._render(); await sleep(120);
+        const cast = async (n, l) => { await openCharSheet(W, {}); await sleep(200); const x = document.createElement('button'); x.dataset.csCast = n + ':' + l; $('#cs-root').appendChild(x); x.click(); await sleep(120); };
+        const offer = () => [...document.querySelectorAll('#toast-host .toast-action')].filter(x => /Place it on the map/.test(x.textContent)).pop(), mine = () => B._areas().filter(t => t.cast === W);
+        const press = async (x, y) => { B._areaPointerDown(x, y, 100, 100, false); await sleep(20); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 100, clientY: 100 })); await sleep(120); };
+        await cast('Fireball', 3); let o = offer(); ok('Fireball cast: its area is offered', !!o); if (o) o.click(); await sleep(600);
+        ok('…the map up, the Area tool set: a 20 ft sphere, the sheet put away', B._tool === 'area' && $('#tpl-shape').value === 'circle' && $('#tpl-size').value === '20' && !$('#cs-root'), JSON.stringify([B._tool, B._tplShape, B._tplSize, !!$('#cs-root')]));
+        await press(12 * cs, 4 * cs); let a = mine()[0];
+        ok('…one press lays it, named, and the tool is put down', mine().length === 1 && a.spell === 'Fireball' && a.shape === 'circle' && a.ft === 20 && !!a.turn && !a.conc && B._tool === '' && !B._pendArea && /Fireball/.test($('#tpl-layer').textContent), JSON.stringify(a));
+        T._render(); let got = null; const oa = C.openAreaSave; C.openAreaSave = q => { got = q; }; try { const run = $('[data-tv="castrun"]'); if (run) run.click(); await sleep(80); } finally { C.openAreaSave = oa; }
+        ok('…the DM’s saves start with who is in it', !!got && JSON.stringify(got.targets) === JSON.stringify([mon[0].id]) && !$('[data-tv="castarea"]'), JSON.stringify(got && got.targets));
+        save(); await sleep(40); const still = mine().length; state.activeCombatantId = mon[0].id; save(); await sleep(60); ok('…gone when the turn is', still === 1 && !mine().length, still + ' ' + mine().length); state.activeCombatantId = W; P().castReq = []; save();
+        // From the DM's card; a cone from its caster, toward the press.
+        await cast('Cone of Cold', 5); csClose(); T._render(); await sleep(60); const pb = $('[data-tv="castarea"]'); ok('the DM’s card can place it too', !!pb); if (pb) pb.click(); await sleep(600);
+        await press(5 * cs, 2 * cs); a = mine()[0] || {}; ok('…a cone starts at its caster’s edge and points at the press', a.shape === 'cone' && a.ft === 60 && Math.abs(a.x - 5 * cs) < 2 && a.y < 9 * cs && a.y > 8 * cs && Math.abs(a.ang + Math.PI / 2) < 0.05, JSON.stringify(a)); B._drawings = []; P().castReq = []; B._saveMap();
+        // An emanation lays itself.
+        await cast('Spirit Guardians', 3); o = offer(); if (o) o.click(); await sleep(600); a = mine()[0] || {}; ok('an emanation goes straight on its caster', mine().length === 1 && a.shape === 'aura' && a.tok === 't1' && a.ft === 15 && a.conc === true && B._tool === '', JSON.stringify(a));
+        save(); P().concentration = null; save(); await sleep(60); ok('…off when the concentration ends', !mine().length); P().castReq = [];
+        // Magical darkness, and one laid before the phone's news of the concentration came.
+        await cast('Darkness', 2); o = offer(); if (o) o.click(); await sleep(600); await press(15 * cs, 9 * cs); a = mine()[0] || {}; ok('Darkness is magical darkness on the map', a.shape === 'darkness' && a.ft === 15 && a.conc === true, JSON.stringify(a));
+        B._drawings = [{ k: 'tpl', id: 'late' + Date.now(), shape: 'circle', x: cs, y: cs, ft: 20, spell: 'Web', cast: W, conc: true }, { k: 'tpl', id: 'hand', shape: 'circle', x: cs, y: cs, ft: 20 }]; save(); await sleep(40); const L = B._drawings[0], fresh = B._drawings.length, old = sktAreaOver(L, Date.now() + 21000);
+        ok('…one whose concentration hasn’t arrived is given time; one laid by hand is left', fresh === 2 && old === true && !sktAreaOver(B._drawings[1], Date.now() + 99999), JSON.stringify([fresh, old]));
+        // A cube's middle goes where it's pressed, and follows the finger.
+        B._drawings = []; B._snapToGrid = true; B._spellAreaStart(sktSpellArea(sktRulesSpell(R, 'Hypnotic Pattern')), W); const hint = B._toolHint(), L30 = 6 * sq, mid = t => [t.x + L30 / 2, t.y].map(v => Math.round(v / cs * 10) / 10).join(',');
+        await press(12 * cs, 7 * cs); a = B._areas()[0] || {}; ok('a cube lands centred on the press, on the grid', /^Hypnotic Pattern: click where it goes/.test(hint) && a.shape === 'cube' && a.ang === 0 && Math.hypot(a.x + L30 / 2 - 12 * cs, a.y - 7 * cs) <= cs * 0.75, hint + ' ' + JSON.stringify(a) + ' ' + mid(a));
+        B._drawings = []; B._spellAreaStart(sktSpellArea(sktRulesSpell(R, 'Hypnotic Pattern')), W); B._areaPointerDown(12 * cs, 7 * cs, 100, 100, false); const at0 = B._stagePoint; B._stagePoint = () => ({ x: 16 * cs, y: 9 * cs }); try { document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 200, clientY: 150 })); await sleep(20); } finally { delete B._stagePoint; if (B._stagePoint !== at0) B._stagePoint = at0; } document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 200, clientY: 150 })); await sleep(100);
+        a = B._areas()[0] || {}; ok('…and follows the finger', a.ang === 0 && Math.hypot(a.x + L30 / 2 - 16 * cs, a.y - 9 * cs) <= cs * 0.75, JSON.stringify(a)); B._snapToGrid = false;
+        // The tool put down without laying it: the next area isn't that spell's.
+        B._drawings = []; B._spellAreaStart(sktSpellArea(sktRulesSpell(R, 'Fireball')), W); B._tool = ''; B._render(); ok('…the tool put down: not that spell’s any more', !B._pendArea);
+        // A phone stops concentrating: the DM's screen saves nothing, and still takes it off.
+        P().concentration = 'Web'; B._drawings = [{ k: 'tpl', id: 'rem' + Date.now(), shape: 'circle', x: cs, y: cs, ft: 20, spell: 'Web', cast: W, conc: true }]; B._saveMap(); save(); const up = B._drawings.length, ks = 'skt-party-v1', kc = _entityCache[ks], srv = JSON.parse(localStorage.getItem(ks)), tree = {};
+        (Array.isArray(srv) ? srv : srv.party || srv.items || []).forEach(q => { if (q.id === W) q.concentration = null; }); _entityCache[ks] = _ENTITY_KEYS[ks].explode(localStorage.getItem(ks));
+        Object.entries(_ENTITY_KEYS[ks].explode(JSON.stringify(srv))).forEach(([n, v]) => { const q = n.split('/'); let o2 = tree; q.slice(0, -1).forEach(z => { o2 = o2[z] = o2[z] || {}; }); o2[q[q.length - 1]] = v; });
+        try { _applyEntitySnapshot(ks, tree); } finally { if (kc === undefined) delete _entityCache[ks]; else _entityCache[ks] = kc; } await sleep(700); ok('…a phone stops concentrating: taken off here too', up === 1 && P().concentration == null && !mine().length, JSON.stringify([up, P() && P().concentration, mine().length]));
+        // Another shape picked instead: a plain area.
+        B._drawings = []; B._spellAreaStart(sktSpellArea(sktRulesSpell(R, 'Web')), W); $('#tpl-shape').value = 'circle'; await press(12 * cs, 4 * cs); a = B._areas()[0] || {}; ok('…another shape picked since: an area of your own', B._areas().length === 1 && !a.spell && !a.cast && !B._pendArea, JSON.stringify(a));
+      } catch(e){ ok('round 881 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { if (keep){ B._tokens = keep.t; B._drawings = keep.d; B._tool = keep.tool; B._tplShape = keep.sh; B._tplSize = keep.sz; B._tplColor = keep.cl; B._snapToGrid = keep.snap; } B._pendArea = null; const as = document.getElementById('area-save-back'); if (as) as.remove(); try { csClose(); } catch(e){} state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; save(); B._saveMap(); B._render(); C._render(); await sleep(100); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
@@ -45219,6 +45275,28 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('a built one gets the Level up button', said.length === 1 && said[0][0] === 'Level 7 is ready' && said[0][1].action.label === 'Level up', JSON.stringify(said));
       } catch(e){ ok('round 866 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.showToast = t0; state.party = JSON.parse(p0); if (k0 == null) localStorage.removeItem(key); else localStorage.setItem(key, k0); }
+    }
+    // -- Round 882: on a phone, a spell's area goes from the cast to the map in one tap --
+    if (PLAYER){
+      const B = panelDefs.battlemap, p0 = JSON.stringify(state.party), keepTab = paTab, keep = { d: null, t: null, sh: B._tplShape, sz: B._tplSize, cl: B._tplColor };
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        if (paMyIdx() < 0) paSetPc(state.party[0].id);
+        const R = await sktRulesLoad('2024'), me = paPc().id, cone = sktSpellArea(sktRulesSpell(R, 'Burning Hands')), ball = sktSpellArea(sktRulesSpell(R, 'Fireball'));
+        paTab = 'map'; paRender(); await sleep(700); keep.d = B._drawings.slice(); keep.t = B._tokens.slice(); const cs = B._csScreen(), P = state.party.find(p => p.id === me);
+        B._drawings = []; B._tokens = B._tokens.filter(t => t.cid !== me && t.label !== P.name).concat([{ id: 'r882', cid: me, label: P.name, isPC: true, x: 6 * cs, y: 6 * cs, size: 1 }]); B._saveMap(); B._render();
+        paTab = 'you'; paRender(); await until(() => typeof CS !== 'undefined' && CS, 6000);
+        csOfferArea(P, sktRulesSpell(R, 'Fireball')); const o = [...document.querySelectorAll('#toast-host .toast-action')].filter(x => /Place it on the map/.test(x.textContent)).pop(); ok('phone: the cast offers its area', !!o); if (o) o.click();
+        await until(() => paTab === 'map' && B._tool === 'area' && document.querySelector('.pa-area-ctl'), 6000);
+        const ctl = document.querySelector('.pa-area-ctl'); ok('…on the map, the tool set to it, and told what to do', paTab === 'map' && !!ctl && /Fireball: tap where it goes/.test(ctl.textContent) && !ctl.querySelector('[data-pa-shape]') && B._tplShape === 'circle' && B._tplSize === 20, ctl && ctl.textContent.replace(/\s+/g, ' ').slice(0, 120));
+        const press = async (x, y) => { B._areaPointerDown(x, y, 100, 100, false); await sleep(20); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 100, clientY: 100 })); await sleep(150); };
+        await press(12 * cs, 6 * cs); let a = B._areas()[0] || {}; ok('…one tap lays it: theirs, named, the tools put away', B._areas().length === 1 && a.by === me && a.cast === me && a.spell === 'Fireball' && B._tool === '' && !document.querySelector('.pa-area-ctl'), JSON.stringify(a));
+        B._drawings = []; paLayArea(cone); await until(() => B._tool === 'area', 4000); await press(2 * cs, 6 * cs); a = B._areas()[0] || {}; ok('…a cone from their own token, the way they tapped', a.shape === 'cone' && a.ft === 15 && a.x < 6 * cs && a.x > 5 * cs && Math.abs(Math.abs(a.ang) - Math.PI) < 0.05, JSON.stringify(a));
+        B._drawings = []; B._spellAreaStart(ball, me); paDrawBarAgain(); document.querySelector('.pa-area-ctl [data-pa-draw="tool-area"]').click(); await sleep(150); ok('…Cancel puts it away', B._tool === '' && !B._pendArea && !B._areas().length);
+        B._spellAreaStart(ball, me); paAreaSet('cube'); ok('…another shape chosen: no longer the spell’s', !B._pendArea);
+        sktSweepSpellAreas(); B._drawings = [{ k: 'tpl', id: 'r882x', shape: 'circle', x: cs, y: cs, ft: 20, spell: 'Fireball', cast: me, turn: '0|nobody' }]; state.activeCombatantId = state.activeCombatantId || null; sktSweepSpellAreas(); ok('…only the DM’s screen takes one off', B._drawings.length === 1);
+      } catch(e){ ok('round 882 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { B._pendArea = null; B._tool = ''; B._tplShape = keep.sh; B._tplSize = keep.sz; B._tplColor = keep.cl; if (keep.d){ B._drawings = keep.d; B._tokens = keep.t; } state.party = JSON.parse(p0); save(); B._saveMap(); paTab = keepTab; paRender(); await sleep(150); }
     }
   }
 

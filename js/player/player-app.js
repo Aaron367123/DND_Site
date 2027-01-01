@@ -1160,6 +1160,7 @@ const PA_AREA_SHAPES = [['circle', 'Sphere'], ['cyl', 'Cylinder'], ['cone', 'Con
 // in its own (hidden) toolbar controls, which the area tool reads.
 function paAreaSet(shape, dSize, dWidth){
   const B = panelDefs.battlemap; if (!B) return;
+  B._pendArea = null;   // (one of their own choosing, not the spell's)
   if (shape) B._tplShape = shape;
   if (dSize) B._tplSize = Math.max(5, Math.min(300, (+B._tplSize || 20) + dSize));
   if (dWidth && B._tplShape === 'cyl') B._tplHeight = Math.max(5, Math.min(300, (+B._tplHeight || 40) + dWidth));
@@ -1222,8 +1223,11 @@ function paAddDrawBar(host){
     ctl.setAttribute('role', 'group');
     ctl.setAttribute('aria-label', 'Area shape and size');
     const cur = B._tplShape || 'circle', ft = +B._tplSize || 20, wd = +B._tplWidth || 5;
+    const pa = B._pendArea;
+    // (a spell just cast: what to do with it, not shapes to pick from)
+    if (pa) ctl.innerHTML = '<div class="pa-area-row"><span class="pa-area-l">' + csE(pa.spell) + ': tap where it ' + (pa.self ? 'points' : 'goes') + '</span></div><div class="pa-area-row"><button class="pa-area-b" data-pa-draw="tool-area">Cancel</button></div>';
     // Two rows: five shapes don't fit a phone beside the size.
-    ctl.innerHTML = '<div class="pa-area-row">' + PA_AREA_SHAPES.map(([v, l]) => `<button class="pa-area-b ${cur === v ? 'on' : ''}" data-pa-shape="${v}" aria-pressed="${cur === v}">${l}</button>`).join('') + '</div>'
+    else ctl.innerHTML = '<div class="pa-area-row">' + PA_AREA_SHAPES.map(([v, l]) => `<button class="pa-area-b ${cur === v ? 'on' : ''}" data-pa-shape="${v}" aria-pressed="${cur === v}">${l}</button>`).join('') + '</div>'
       + `<div class="pa-area-row"><button class="pa-area-b" data-pa-asize="-5" aria-label="5 ft smaller">−</button><b class="pa-area-ft">${ft} ft</b><button class="pa-area-b" data-pa-asize="5" aria-label="5 ft bigger">+</button>`
       + (cur === 'line' ? `<span class="pa-area-l">width</span><button class="pa-area-b" data-pa-awidth="-5" aria-label="5 ft narrower">−</button><b class="pa-area-ft pa-area-w">${wd} ft</b><button class="pa-area-b" data-pa-awidth="5" aria-label="5 ft wider">+</button>` : '')
       + (cur === 'cyl' ? `<span class="pa-area-l">high</span><button class="pa-area-b" data-pa-awidth="-5" aria-label="5 ft lower">−</button><b class="pa-area-ft pa-area-w">${+B._tplHeight || 40} ft</b><button class="pa-area-b" data-pa-awidth="5" aria-label="5 ft higher">+</button>` : '')
@@ -1273,6 +1277,20 @@ function paDraw(act){
   const old = host && host.querySelector('.pa-draw');
   if (old) old.remove();
   if (host) paAddDrawBar(host);
+}
+// The map tools' bar, drawn again over a map that was.
+function paDrawBarAgain(){
+  const host = document.getElementById('pa-screen'), old = host && host.querySelector('.pa-draw');
+  if (old) old.remove();
+  if (host && paTab === 'map') paAddDrawBar(host);
+}
+// A spell just cast: over to the map, its area ready to lay.
+function paLayArea(a){
+  const B = panelDefs.battlemap, me = paPc(); if (!B || !me) return;
+  if (paTab !== 'map'){ paTabTrail.push(paTab); paTab = 'map'; paKeepTab(); paRender(); }
+  let n = 0;
+  const go = () => { if (!B._body || !document.querySelector('.pa-mount #map-stage')){ if (n++ < 40) setTimeout(go, 100); return; } B._spellAreaStart(a, me.id); paDrawBarAgain(); };
+  go();
 }
 let paRefreshT = null;
 function paRefreshMount(tab){

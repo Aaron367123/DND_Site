@@ -4237,6 +4237,66 @@ const SKT_SPELL_STATES = {
   Reduced: { line: 'one size smaller · disadvantage on Strength checks and saves · 1d4 less damage with weapons and Unarmed Strikes (never below 1)' },
   Flying: { good: true, line: 'a Fly Speed of 60 feet, and it can hover · it falls if this ends in the air' },
 };
+// The area a spell covers, for the map: { shape, ft (radius or length), w, h,
+// self (it starts from the caster) }, read from its range and its text. Null
+// for none, or for one nobody lays on a battle map (an Alarm, a Glyph).
+const SKT_NO_AREA = new Set(['Alarm', 'Elementalism', 'Flaming Sphere', 'Glyph of Warding', 'Guards and Wards', 'Purify Food and Drink', 'Symbol', "Dragon's Breath", 'Hallucinatory Terrain', 'Move Earth', "Heroes' Feast", 'Mass Cure Wounds',
+  'Detect Evil and Good', 'Detect Magic', 'Detect Poison and Disease', 'Speak with Plants', 'Antipathy/Sympathy', 'Druid Grove', 'Mold Earth', 'Shape Water', 'Control Flames', 'Booming Blade', 'Green-Flame Blade', 'Lightning Lure',
+  'Investiture of Flame', 'Investiture of Ice', 'Investiture of Stone', 'Investiture of Wind']);
+const SKT_AREA_COLOR = { fire: '#ff7a3d', cold: '#7cc7ff', lightning: '#6aa9ff', thunder: '#b9a6ff', acid: '#a6e04a', poison: '#6fbf4a', necrotic: '#8f6bb3', radiant: '#ffe08a', psychic: '#ff7ad1', force: '#c9b3ff' };
+function sktSpellArea(s){
+  if (!s || SKT_NO_AREA.has(s.name)) return null;
+  const r = s.range || {}, self = (r.distance || {}).type === 'feet' ? +r.distance.amount || 0 : 0, num = '(\\d+)[- ]f(?:oo|ee)t';
+  const t = JSON.stringify(s.entries || []).replace(/\{@\w+ ([^|}]+)[^}]*\}/g, '$1').replace(/\s*\[Area of Effect\]/gi, '');
+  const out = (shape, ft, x) => Object.assign({ spell: s.name, shape, ft: +ft, conc: !!s.concentration, round: /spreads around corners/i.test(t) || undefined,
+    instant: ((s.duration || [])[0] || {}).type === 'instant', color: SKT_AREA_COLOR[(s.damageInflict || [])[0]] || '#b9c2cc' }, x || {});
+  if (/^(emanation|radius|sphere|hemisphere)$/.test(r.type) && self) return out('aura', self, { self: true });
+  if (r.type === 'cone' && self) return out('cone', self, { self: true });
+  if (r.type === 'cube' && self) return out('cube', self, { self: true });
+  if (r.type === 'line' && self){ const w = new RegExp(num + '[- ]wide', 'i').exec(t); return out('line', self, { self: true, w: w ? +w[1] : 5 }); }
+  if (!(s.areaTags || []).some(a => /^[SCNYQRHL]$/.test(a))) return null;
+  let m;
+  if (/^(Maddening )?Darkness$/.test(s.name)) return out('darkness', s.name === 'Darkness' ? 15 : 60);
+  if ((m = new RegExp(num + '[- ]radius,? ' + num + '[- ](?:high|tall) cylinder', 'i').exec(t))) return out('cyl', m[1], { h: +m[2] });
+  if ((m = new RegExp(num + '[- ](?:high|tall),? ' + num + '[- ]radius cylinder', 'i').exec(t)) || (m = new RegExp('cylinder[^.]*?' + num + ' (?:high|tall)[^.]*?' + num + '[- ]radius', 'i').exec(t))) return out('cyl', m[2], { h: +m[1] });
+  if ((m = new RegExp(num + '[- ]radius', 'i').exec(t))) return out('circle', m[1]);
+  if ((m = new RegExp(num + ' (?:cube|square)', 'i').exec(t))) return out('cube', m[1]);
+  return null;
+}
+// Spell areas whose time is up: the caster stopped concentrating, or the
+// turn an instant one (a Fireball) was laid in has passed. The DM's screen
+// takes them off for everyone. One that came before the news of the
+// concentration did is given 20 seconds, or the phone that had just cast it
+// saw it go.
+const _sktAreaSeen = {};
+function sktAreaOver(t, now){
+  if (!t || t.k !== 'tpl' || !t.cast) return false;
+  const seen = _sktAreaSeen[t.id] || (_sktAreaSeen[t.id] = { at: now, on: false });
+  if (t.turn) return !!state.activeCombatantId && t.turn !== (+state.combatRound || 1) + '|' + state.activeCombatantId;
+  if (!t.conc) return false;
+  const p = (state.party || []).find(x => x && x.id === t.cast), on = !!p && p.concentration === t.spell;
+  if (on){ seen.on = true; return false; }
+  if (p && !seen.on && now - seen.at <= 20000) sktSweepSoon(20500);   // (looked at again once its time is up)
+  return !!p && (seen.on || now - seen.at > 20000);
+}
+let _sktSweepT = null, _sktSweepAt = 0;
+function sktSweepSoon(ms){
+  if (document.body.classList.contains('player-mode')) return;
+  const at = Date.now() + ms; if (_sktSweepT && _sktSweepAt <= at) return;
+  clearTimeout(_sktSweepT); _sktSweepAt = at;
+  _sktSweepT = setTimeout(() => { _sktSweepT = null; try { sktSweepSpellAreas(); } catch(e){} }, ms);
+}
+function sktSweepSpellAreas(){
+  if (document.body.classList.contains('player-mode') || typeof state === 'undefined' || !state) return;
+  const B = typeof panelDefs !== 'undefined' && panelDefs.battlemap, now = Date.now();
+  if (B && B._body){
+    const gone = (B._drawings || []).filter(t => sktAreaOver(t, now)); if (!gone.length) return;
+    if (B._areaDragging){ sktSweepSoon(1000); return; }
+    B._drawings = B._drawings.filter(t => !gone.includes(t)); B._saveMap(true); B._renderAreas(); return;
+  }
+  const raw = localStorage.getItem('skt-battlemap-v1'); if (!raw || raw.indexOf('"cast":') < 0) return;
+  try { const d = JSON.parse(raw), n = (d.drawings || []).filter(t => !sktAreaOver(t, now)); if (n.length !== (d.drawings || []).length){ d.drawings = n; localStorage.setItem('skt-battlemap-v1', JSON.stringify(d)); } } catch(e){}
+}
 // Enlarge/Reduce on it: 1, −1 or 0 sizes.
 function sktGrown(c){ return sktInState(c, 'Enlarged') ? 1 : sktInState(c, 'Reduced') ? -1 : 0; }
 // A character's extra damage to roll after a hit: the sheet's, and Enlarge's

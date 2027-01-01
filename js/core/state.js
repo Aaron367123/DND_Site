@@ -95,6 +95,7 @@ function save(){
   // the roster itself changed.
   if (typeof sktEnsureCombatTokens === 'function'){
     try { sktEnsureCombatTokens(); } catch(e){}
+    try { sktSweepSpellAreas(); } catch(e){}
   }
   if (typeof panelDefs !== 'undefined'){
     for (const id in panelDefs){

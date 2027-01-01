@@ -6028,10 +6028,13 @@ registerPanel('turnview', {
         ${this._order().filter(x => this._sideOf(x) === 'party' && !(r.on || []).includes(x.id) && (!r.self || x.id === p.id)).sort((a, b) => (b.id === p.id) - (a.id === p.id)).map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}
         <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Dismiss</button></div>` : `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> ${r.feature ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${r.cond && r.cond.cond ? ' — fails: ' + esc(String(r.cond.cond).toLowerCase()) : ''}${r.onSave ? ' <span class="dim">(a success: ' + esc(r.onSave) + ')</span>' : ''}</span>
         ${r.grow ? `<span class="tv-advbar" role="group" aria-label="Enlarge or reduce">${['Enlarge', 'Reduce'].map(o => `<button class="btn small${r.grow === o ? ' primary' : ''}" data-tv="castgrow" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-o="${o}" aria-pressed="${r.grow === o}">${o}</button>`).join('')}</span><span class="dim">Willing:</span>${this._order().filter(x => this._sideOf(x) === 'party').map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}` : ''}
+        ${r.area && !this._castAreaLaid(p, r) ? `<button class="btn small" data-tv="castarea" data-p="${esc(p.id)}" data-id="${esc(r.id)}" title="Lay its area on the battle map, the right shape and size">Place the area</button>` : ''}
         <button class="btn small primary" data-tv="castrun" data-p="${esc(p.id)}" data-id="${esc(r.id)}">${r.grow ? 'Unwilling: the save' : 'Run the saves'}</button>
         ${r.spell === 'Polymorph' ? `<button class="btn small" data-tv="castpoly" data-p="${esc(p.id)}" data-id="${esc(r.id)}" title="An ally, or anyone who lets it happen">Willing: pick the form</button>` : ''}
         <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}" title="Not needed">Dismiss</button></div>`).join('');
   },
+  // The area laid on the map for a cast.
+  _castAreaLaid(p, r){ const B = panelDefs.battlemap; return ((B && B._drawings) || []).filter(t => t && t.k === 'tpl' && t.cast === p.id && t.spell === r.spell).pop() || null; },
   _castReqAct(pid, rid, run){
     const p = (state.party || []).find(x => x.id === pid); if (!p || !Array.isArray(p.castReq)) return;
     const r = p.castReq.find(x => x.id === rid); if (!r) return;
@@ -6055,12 +6058,15 @@ registerPanel('turnview', {
       if (r.on.length >= r.who) drop();
       save(); C._render(); this._render(); return;
     }
+    if (run === 'area'){ if (r.area && typeof csLayArea === 'function') csLayArea(p.id, r.area); return; }
     if (run === 'poly') return C.openPolymorph({ by: p.id, done: drop });
     // (each roll with its own type when the request says: Flame Strike's fire and radiant)
     const parts = Array.isArray(r.parts) && r.parts.length ? r.parts.map(x => ({ dice: String(x.dice).replace(/\s+/g, ''), type: x.type || r.type || '' }))
       : r.dice ? String(r.dice).split(/\s*\+\s*(?=\d*d\d)/).map(d => ({ dice: d.replace(/\s+/g, ''), type: r.type || '' })) : [];
-    C.openAreaSave({ name: p.name + ' · ' + r.spell, ab: r.ab, dc: r.dc, parts, half: r.half !== false, full: !!r.full, exclude: p.id, spell: true, cond: r.grow ? { cond: r.grow === 'Reduce' ? 'Reduced' : 'Enlarged', dur: { kind: 'rounds', left: 10 }, concSpell: r.spell } : r.cond || null, ongoing: r.ongoing || null,
-      targets: this._armed && this._armed !== p.id ? [this._armed] : [], src: { id: p.id, name: p.name },
+    // (its area on the map: whoever is in it is ticked, its caster too where it isn't theirs)
+    const laid = this._castAreaLaid(p, r), inside = laid ? panelDefs.battlemap._areaTargets(laid) : [];
+    C.openAreaSave({ name: p.name + ' · ' + r.spell, ab: r.ab, dc: r.dc, parts, half: r.half !== false, full: !!r.full, exclude: inside.includes(p.id) ? null : p.id, spell: true, cond: r.grow ? { cond: r.grow === 'Reduce' ? 'Reduced' : 'Enlarged', dur: { kind: 'rounds', left: 10 }, concSpell: r.spell } : r.cond || null, ongoing: r.ongoing || null,
+      targets: inside.length ? inside : this._armed && this._armed !== p.id ? [this._armed] : [], src: { id: p.id, name: p.name },
       onApplied: rolled => {
         drop();
         // A failed save against Polymorph: into what?
@@ -8488,6 +8494,7 @@ registerPanel('turnview', {
       else if (act === 'confroll') this._confRoll(el.dataset.id);
       else if (act === 'confset'){ const inp = el.parentNode.querySelector('input'); if (inp && inp.value) this._confRoll(el.dataset.id, inp.value); else if (inp) inp.focus(); }
       else if (act === 'castwho'){ const pid = el.dataset.p; this._castReqAct(pid, el.dataset.id, 'who:' + el.dataset.t); }
+      else if (act === 'castarea'){ const pid = el.dataset.p; this._castReqAct(pid, el.dataset.id, 'area'); }
       else if (act === 'castgrow'){ const pid = el.dataset.p; this._castReqAct(pid, el.dataset.id, el.dataset.o); }
       else if (act === 'castpoly'){ const pid = el.dataset.p; this._castReqAct(pid, el.dataset.id, 'poly'); }
       else if (act === 'castrun' || act === 'castdrop'){ this._castReqAct(el.dataset.p, el.dataset.id, act === 'castrun'); }

@@ -525,7 +525,7 @@ async function _sktRulesBuild(edition, read){
                     concentration: !!(s.duration || []).some(d => d.concentration),
                     ritual: !!(s.meta && s.meta.ritual),
                     damageInflict: s.damageInflict || null, savingThrow: s.savingThrow || null,
-                    spellAttack: s.spellAttack || null, scalingLevelDice: s.scalingLevelDice || null,
+                    areaTags: s.areaTags || null, spellAttack: s.spellAttack || null, scalingLevelDice: s.scalingLevelDice || null,
                     entries: s.entries || [],
                     // the name a later book reprints it under (Feeblemind → Befuddlement)
                     renamedTo: (s.reprintedAs || []).map(r => String(typeof r === 'string' ? r : (r && r.uid) || '').split('|')[0]).filter(n => n && n.toLowerCase() !== s.name.toLowerCase()) });

@@ -4815,10 +4815,43 @@ registerPanel('battlemap',{
     if (by - ay < cs) by = ay + cs;
     return { x: ax, y: ay, x2: bx, y2: by };
   },
+  // A spell just cast, its area ready to lay (sktSpellArea): an emanation goes
+  // straight on its caster; the rest wait for one press, where it goes, or for
+  // one that starts from the caster, where it points. `by`: who cast it.
+  _casterTok(id){
+    const p = (state.party || []).find(x => x && x.id === id) || (state.combatants || []).find(x => x && x.id === id);
+    return (this._tokens || []).find(t => t.cid != null && t.cid === id) || (p && (this._tokens || []).find(t => t.isPC && sktNormName(t.label) === sktNormName(p.name))) || null;
+  },
+  _spellAreaStart(a, by){
+    const isP = document.body.classList.contains('player-mode'), tok = this._casterTok(by);
+    if (a.self && !tok){ if (typeof showToast === 'function') showToast('No token on the map for its caster: use the Area tool.'); return false; }
+    this._pendArea = Object.assign({}, a, { by });
+    if (a.shape === 'aura'){
+      const d = { k: 'tpl', id: 'tpl_' + (typeof uid === 'function' ? uid() : Date.now().toString(36)), shape: 'aura', ang: 0, ft: a.ft, c: a.color, tok: tok.id, x: tok.x, y: tok.y };
+      if (isP && typeof paPc === 'function' && paPc()) d.by = paPc().id;
+      this._spellAreaTag(d); this._drawings.push(d); this._saveMap(); this._renderAreas(); this._spellAreaDone();
+      return true;
+    }
+    this._tplShape = a.shape; this._tplSize = a.ft; if (a.w) this._tplWidth = a.w; if (a.h) this._tplHeight = a.h; this._tplColor = a.color;
+    this._measureHide(); this._tool = 'area'; this._fogTool = false; this._render();
+    if (typeof showToast === 'function') showToast(a.spell + ': ' + (a.self ? 'press where it points' : 'press where it goes'));
+    return true;
+  },
+  // What the area laid is, and how long it stays.
+  _spellAreaTag(d){
+    const a = this._pendArea; if (!a) return;
+    d.spell = a.spell; d.cast = a.by; d.c = a.color; if (a.round) d.round = true;
+    if (a.conc) d.conc = true;
+    else if (a.instant && state.activeCombatantId) d.turn = (+state.combatRound || 1) + '|' + state.activeCombatantId;
+  },
+  _spellAreaDone(){
+    this._pendArea = null; this._tool = ''; this._render();
+    if (document.body.classList.contains('player-mode') && typeof paDrawBarAgain === 'function') paDrawBarAgain();
+  },
   // What an area is, in words: "20 ft sphere", "60 ft line, 10 ft wide".
   _areaName(t){
     const nm = { circle: 'sphere', aura: 'emanation', cyl: 'cylinder', darkness: 'magical darkness' }[t.shape] || t.shape;
-    return (+t.ft || 0) + ' ft ' + nm + (t.shape === 'line' && +t.w > 5 ? ', ' + t.w + ' ft wide' : '') + (t.shape === 'cyl' ? ', ' + (+t.h || 40) + ' ft high' : '');
+    return (t.spell ? t.spell + ', ' : '') + (+t.ft || 0) + ' ft ' + nm + (t.shape === 'line' && +t.w > 5 ? ', ' + t.w + ' ft wide' : '') + (t.shape === 'cyl' ? ', ' + (+t.h || 40) + ' ft high' : '');
   },
   // Where its label sits: the middle of it (above an emanation's creature).
   _areaMid(t){
@@ -4970,7 +5003,7 @@ registerPanel('battlemap',{
     // Each area says what it is, at a size that reads at any zoom.
     const labels = this._areas().map(t => {
       const p = this._areaMid(t); if (!p) return '';
-      const txt = this._areaName(t) + (t.dm ? ' · hidden' : '');
+      const txt = (t.spell || this._areaName(t)) + (t.dm ? ' · hidden' : '');
       return '<text x="' + p.x.toFixed(1) + '" y="' + p.y.toFixed(1) + '" text-anchor="middle" dominant-baseline="middle" font-size="' + (11 / vs).toFixed(1) + '"'
         + (this._rotDeg() ? ' transform="rotate(' + (-this._rotDeg()) + ' ' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ')"' : '')
         + ' fill="#fff" stroke="rgba(0,0,0,.65)" stroke-width="' + (3 / vs).toFixed(2) + '" paint-order="stroke" font-weight="600" data-tpll="' + t.id + '">'
@@ -5141,6 +5174,11 @@ registerPanel('battlemap',{
       ? (shape === 'aura' ? stack.find(t => t.shape === 'aura' && t.tok === from.id && +t.ft === ft) : null)
       : stack.find(t => this._inArea(t, x, y)));
     const draft = { k: 'tpl', id: 'tpl_' + (typeof uid === 'function' ? uid() : Date.now().toString(36)), shape, x, y, ang: 0, ft, c: col };
+    // (the spell just cast, unless another shape or size was picked since:
+    // always a new area, and from its caster where that's where it starts)
+    const pend = this._pendArea && this._pendArea.shape === shape && this._pendArea.ft === ft ? this._pendArea : null;
+    if (!pend) this._pendArea = null;
+    else { hit = null; this._spellAreaTag(draft); if (pend.self) from = this._casterTok(pend.by) || from; }
     if (shape === 'line' && wd !== 5) draft.w = wd;
     if (shape === 'cyl') draft.h = hi;
     if (from && +from.elev) draft.z = +from.elev;
@@ -5249,9 +5287,13 @@ registerPanel('battlemap',{
       return { x: from.x + c * d, y: from.y + s * d, ang: a };
     } : null;
     if (from && !hit){
-      if (edge){ const e0 = edge(from.x + 1, from.y); draft.x = e0.x; draft.y = e0.y; }
+      if (edge){ const e0 = pend && pend.self ? edge(x, y) : edge(from.x + 1, from.y); draft.x = e0.x; draft.y = e0.y; if (pend && pend.self) draft.ang = e0.ang; }
       else { draft.x = from.x; draft.y = from.y; }
     } else if (!hit){ const s0 = this._areaSnap(x, y); draft.x = s0.x; draft.y = s0.y; }
+    // A spell's cube goes where it's pressed, its middle there, and follows the
+    // finger as a sphere does (a cube drawn by hand starts at the press).
+    const mid = pend && !pend.self && shape === 'cube' ? (qx, qy) => { const h = ft * this._ppf() / 2, s3 = this._areaSnap(qx - h, qy - h); draft.x = s3.x; draft.y = s3.y + h; draft.ang = 0; } : null;
+    if (mid) mid(x, y);
     const stage = this._body.querySelector('#map-stage');
     // Where the pressed area sat when the press landed, so a move follows the
     // finger instead of jumping the shape's origin under it.
@@ -5272,7 +5314,8 @@ registerPanel('battlemap',{
         return;
       }
       if (hit) return;
-      if (edge){ const e1 = edge(q.x, q.y); draft.x = e1.x; draft.y = e1.y; draft.ang = e1.ang; }
+      if (mid) mid(q.x, q.y);
+      else if (edge){ const e1 = edge(q.x, q.y); draft.x = e1.x; draft.y = e1.y; draft.ang = e1.ang; }
       else if (!this._isRound(shape)) draft.ang = Math.atan2(q.y - draft.y, q.x - draft.x);
       else if (from){ draft.x = q.x; draft.y = q.y; }
       else { const s2 = this._areaSnap(q.x, q.y); draft.x = s2.x; draft.y = s2.y; }
@@ -5292,6 +5335,7 @@ registerPanel('battlemap',{
       this._drawings.push(draft);
       this._saveMap();
       this._renderAreas();
+      if (pend) this._spellAreaDone();
     };
     document.addEventListener(touch ? 'touchmove' : 'mousemove', move, { passive: false });
     document.addEventListener(touch ? 'touchend' : 'mouseup', up);
@@ -6452,6 +6496,7 @@ registerPanel('battlemap',{
 
   _render(){
     const b=this._body;if(!b)return;
+    if (this._tool !== 'area') this._pendArea = null;   // (the tool put down: that spell isn't being laid)
     // Snapshot scroll before innerHTML reset so wheel-zoom / slider release /
     // any other re-render doesn't snap the view back to the top-left.
     const oldScroll = b.querySelector('#map-scroll');
@@ -8885,6 +8930,7 @@ registerPanel('battlemap',{
       case 'ruler': return 'Measuring: drag from one point to another · Esc to stop';
       case 'align': return 'Align: click two corners of one printed square · Esc to stop';
       case 'area':
+        if (this._pendArea) return this._pendArea.spell + ': click where it ' + (this._pendArea.self ? 'points' : 'goes') + ' · Esc to stop';
         if (sh === 'wall' || sh === 'door') return 'Building: drag from one end of the ' + sh + ' to the other · click one for its options · Esc to stop';
         if (sh === 'lamp')    return 'Building: click to place a light · drag one to move it · Esc to stop';
         if (sh === 'terrain') return 'Building: drag a box over the rough ground · click one for its options · Esc to stop';

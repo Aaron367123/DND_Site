@@ -873,6 +873,9 @@ function _applyEntitySnapshot(k, snapVal){
     } catch(e){ _diag('entity merge ' + k, e); }
   }
   _entityCache[k] = serverNodes;
+  // (a phone that stops concentrating: nothing is saved here, so no spell's
+  // area was taken off)
+  if (typeof sktSweepSoon === 'function') sktSweepSoon(400);
   let assembled;
   // A throw here silently discards the ENTIRE remote update for this key —
   // the most consequential swallow in the file, and previously invisible.

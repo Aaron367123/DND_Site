@@ -3440,6 +3440,7 @@ function csSpellsClick(e, t, d, pc){
       return true;
     }
     if (s && typeof csOfferSummon === 'function') csOfferSummon(pc, s, /^\d+$/.test(how) ? +how : null);
+    csOfferArea(pc, s);
     if (typeof showToast === 'function') showToast('Cast ' + name + (/^\d+$/.test(how) && +how > 0 ? ' (' + CS_ORD[+how] + ' slot)' : how === 'ritual' ? ' as a ritual' : how === 'free' ? ' (free use)' : how === 'arcanum' ? ' (Mystic Arcanum)' : how === 'use' && used ? ' (' + sktResLabel(pc, used.resource) + ')' : ''));
     return true;
   }
@@ -3477,6 +3478,8 @@ function csSaveRequest(p, s, lvl, opts){
     full: !!dice && csSaveFull(s),
     // (Enlarge/Reduce: which of the two, the DM's to switch)
     ...(s.name === 'Enlarge/Reduce' ? { grow: 'Enlarge' } : {}),
+    // (what it covers, for the DM's card to lay on the map)
+    ...(ar => ar ? { area: ar } : {})(sktSpellArea(s)),
     // what a failed save inflicts (Hold Person: paralyzed, a save at the end
     // of each turn, held by concentration)
     cond };
@@ -3600,6 +3603,21 @@ function csConcOnSpell(p, name){ return String((p && p.concentration) || '').spl
 // fight the DM's Turn View asks. (Barkskin on a friend went on the druid.)
 const CS_WHO = { 'Invisibility': m => 1 + m, 'Greater Invisibility': () => 1, 'Aid': () => 3, 'Protection from Poison': () => 1, 'Barkskin': () => 1, 'Longstrider': m => 1 + m, 'Fly': m => 1 + m,
   'Haste': () => 1, 'Stoneskin': () => 1, 'Heroism': m => 1 + m, 'Freedom of Movement': m => 1 + m, 'Mirror Image': () => 1, 'Death Ward': () => 1 };
+// Its area on the battle map: one press from the cast, not the Area tool's
+// shape and size picked by hand.
+function csOfferArea(pc, s){
+  const a = pc && typeof sktSpellArea === 'function' ? sktSpellArea(s) : null, B = typeof panelDefs !== 'undefined' && panelDefs.battlemap;
+  if (!a || !B || (CS && CS.readOnly) || typeof showToast !== 'function') return;
+  const phone = document.body.classList.contains('player-mode');
+  if (phone ? !(typeof paVisibleTabs === 'function' && paVisibleTabs().some(t => t.id === 'map')) : !localStorage.getItem('skt-battlemap-v1')) return;
+  showToast(s.name + ': ' + B._areaName(Object.assign({}, a, { spell: '' })), { aside: true, action: { label: 'Place it on the map', run: () => phone ? paLayArea(a) : csLayArea(pc.id, a) } });
+}
+// (the DM's: the sheet put away, the map opened)
+function csLayArea(id, a){
+  const B = panelDefs.battlemap; if (!B) return;
+  try { if (CS && !CS.embed) csClose(); } catch(e){}
+  openPanel('battlemap'); setTimeout(() => B._spellAreaStart(a, id), B._body ? 0 : 400);
+}
 function csWhoRequest(p, s, lvl){
   const more = Math.max(0, (lvl || (s || {}).level || 0) - ((s || {}).level || 0));
   const n = !s ? 0 : CS_WHO[s.name] ? CS_WHO[s.name](more) : 0;
