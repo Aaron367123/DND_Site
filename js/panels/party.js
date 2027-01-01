@@ -1696,7 +1696,7 @@ registerPanel('party',{
         if (has(c.immunities) || has(ws?.immunities)){
           remaining = 0;
           typeSuffix = ' (' + dmgType + ' — immune' + (ws ? ' [beast]' : '') + ')';
-        } else if (has(c.resistances) || has(ws?.resistances) || ragingBPS){
+        } else if (has(c.resistances) || has(ws?.resistances) || ragingBPS || sktStoneskin((state.combatants || []).find(x => x && x.id === c.id), t, atk.magical)){
           remaining = Math.floor(remaining / 2);
           typeSuffix = ' (' + dmgType + (ragingBPS ? ' — rage resist, ½' : has(ws?.resistances) ? ' — beast resist, ½' : ' — resisted, ½') + ')';
         } else if (has(c.vulnerabilities) || has(ws?.vulnerabilities)){

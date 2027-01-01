@@ -803,6 +803,7 @@ function csRollEffects(pc, kind){
   if (cr && has('restrained') && save === 'dex') dis.push('restrained');
   const slow = cr && has('slowed') && save === 'dex'; if (slow) bonus -= 2;
   if (cr && has('haunted') && (isAtk || isCheck)) dis.push('haunted');
+  if (cr && has('hasted') && save === 'dex') adv.push('hasted');
   if (cr && has('enfeebled') && (save === 'str' || kind === 'abcheck:str' || skill === 'athletics')) dis.push('enfeebled');
   // (a hit's "Disadvantage on Intelligence saving throws until…": a psychic gray ooze's)
   if (save && typeof sktSaveDisOf === 'function'){ const sd = sktSaveDisOf(_csConditions(pc), save); if (sd){ const co = (state.combatants || []).find(x => x.id === pc.id), tm = co && (co.condTimers || {})[sd]; dis.push(tm && tm.byName ? tm.byName + '’s hit' : sd); } }
@@ -2497,6 +2498,7 @@ function csOnClick(e){
     }
     return csEdit((s.on ? 'Ended ' : '') + s.label, p => {
       if (s.conc){
+        delete p.concWho;
         if (s.on) p.concentration = null;
         else {
           p.concentration = csConcOn(p.concentration, s.spell);
@@ -3593,20 +3595,22 @@ function csConcOnSpell(p, name){ return String((p && p.concentration) || '').spl
 // (Invisibility; one more creature for each slot level above 2nd).
 // Who a spell can be put on, by how many slot levels above its own: in a
 // fight the DM's Turn View asks. (Barkskin on a friend went on the druid.)
-const CS_WHO = { 'Invisibility': m => 1 + m, 'Greater Invisibility': () => 1, 'Aid': () => 3, 'Protection from Poison': () => 1, 'Barkskin': () => 1, 'Longstrider': m => 1 + m, 'Fly': m => 1 + m };
+const CS_WHO = { 'Invisibility': m => 1 + m, 'Greater Invisibility': () => 1, 'Aid': () => 3, 'Protection from Poison': () => 1, 'Barkskin': () => 1, 'Longstrider': m => 1 + m, 'Fly': m => 1 + m,
+  'Haste': () => 1, 'Stoneskin': () => 1, 'Heroism': m => 1 + m, 'Freedom of Movement': m => 1 + m, 'Mirror Image': () => 1 };
 function csWhoRequest(p, s, lvl){
   const more = Math.max(0, (lvl || (s || {}).level || 0) - ((s || {}).level || 0));
   const n = !s ? 0 : CS_WHO[s.name] ? CS_WHO[s.name](more) : 0;
-  if (!p || !n || (s.concentration && !/Invisibility$|^Fly$/.test(s.name))) return null;
+  if (!p || !n || (s.concentration && !/Invisibility$|^(Fly|Haste|Stoneskin|Heroism)$/.test(s.name))) return null;
   if (!(typeof state !== 'undefined' && (state.combatants || []).some(c => c && c.id === p.id))) return null;
-  return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level, who: n, on: [], at: Date.now() };
+  return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level, who: n, on: [], at: Date.now(), ...(s.name === 'Mirror Image' ? { self: true } : {}) };
 }
 function csCastEffects(p, name, lvl){
   p.lastCast = Date.now();
   const s = csSpell(name);
-  if (s && s.concentration) p.concentration = csConcOn(p.concentration, name);
+  const ask = csWhoRequest(p, s, lvl);
+  if (s && s.concentration){ p.concentration = csConcOn(p.concentration, name); if (ask) p.concWho = name; else delete p.concWho; }
   const tg = ((p.sheet || {}).states || []).find(x => x.spell === name && !x.conc);
-  if (tg && !csWhoRequest(p, s, lvl)) sktStateOn(p, tg.key, lvl);
+  if (tg && !ask) sktStateOn(p, tg.key, lvl);
 }
 // ── Inventory ────────────────────────────────────────────────────────────────
 // Everything carried, with quantities, weight against what the character can

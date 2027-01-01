@@ -1383,9 +1383,9 @@ function sktAcOf(c){
   const p = typeof state !== 'undefined' && state ? (state.party || []).find(x => x && x.id === c.id) : null, ws = p && p.wildshape;
   if (!ws || !ws.name || ws.ac == null){
     const co = typeof state !== 'undefined' && state ? (state.combatants || []).find(x => x && x.id === c.id) : null;   // (Slow: −2)
-    return sktInState(co || c, 'Slowed') && typeof c.ac === 'number' ? c.ac - 2 : c.ac;
+    return typeof c.ac === 'number' ? c.ac - (sktInState(co || c, 'Slowed') ? 2 : 0) + (sktInState(co || c, 'Hasted') ? 2 : 0) : c.ac;
   }
-  const k = (state.combatants || []).find(x => x && x.isPC && x.id === c.id) || {}, sl = sktInState(k, 'Slowed') ? 2 : 0;
+  const k = (state.combatants || []).find(x => x && x.isPC && x.id === c.id) || {}, sl = (sktInState(k, 'Slowed') ? 2 : 0) - (sktInState(k, 'Hasted') ? 2 : 0);
   const e = ((p.build && p.build.edition) || p.rules) === '2014' ? 16 : 17;
   return Math.max(+ws.ac || 0, (p.active || {}).Barkskin ? e : 0) + (+k.shieldAc || 0) + sktBuffSum(p.id).ac - sl;
 }
@@ -3419,7 +3419,7 @@ function sktHdRestWords(chars){
 // ("can't move"; the 2024 Stunned doesn't stop movement). { ft, base, why }.
 // The sheet showed a grappled character's full 30 ft, and the map measured
 // moves against it.
-const SKT_SPEED_ZERO = ['grappled', 'restrained', 'paralyzed', 'petrified', 'unconscious'];
+const SKT_SPEED_ZERO = ['lethargic', 'grappled', 'restrained', 'paralyzed', 'petrified', 'unconscious'];
 function sktSpeedNow(pc, mode){
   if (!pc) return { ft: 0, base: 0, why: '' };
   // In Wild Shape, the beast's: a dire wolf's 50 ft, and no flying unless it flies.
@@ -3439,9 +3439,9 @@ function sktSpeedNow(pc, mode){
   // (a monster's hit can take 5 or 10: a berserker's javelin, a frost giant's bow)
   const slow = cOn && co && co.slowed ? (+co.slowed.ft || 10) : 0;
   // (the spell: "Speed is halved", after everything else)
-  const half = cOn && conds.includes('slowed') ? 2 : 1;
-  if (!exh) return { ft: Math.floor(Math.max(0, base - slow) / half), base, why: slow || half > 1 ? 'Slowed' : '' };
-  const ft = Math.floor(Math.max(0, (ed === '2024' ? Math.max(0, base - 5 * exh) : exh >= 5 ? 0 : exh >= 2 ? Math.floor(base / 2) : base) - slow) / half);
+  const half = cOn && conds.includes('slowed') && !conds.includes('unhindered') ? 2 : 1, fast = conds.includes('hasted') ? 2 : 1;
+  if (!exh) return { ft: Math.floor(Math.max(0, base - slow) * fast / half), base, why: slow || half > 1 ? 'Slowed' : '' };
+  const ft = Math.floor(Math.max(0, (ed === '2024' ? Math.max(0, base - 5 * exh) : exh >= 5 ? 0 : exh >= 2 ? Math.floor(base / 2) : base) - slow) * fast / half);
   return { ft, base, why: ft !== base ? (slow || half > 1 ? 'Exhaustion, slowed' : 'Exhaustion') : '' };
 }
 function sktResLabel(pc, name){
@@ -4190,8 +4190,18 @@ const SKT_SPELL_STATES = {
   Outlined: { line: 'attack rolls against it have advantage · being Invisible does nothing for it' },
   Baned: { line: '1d4 off its attack rolls and saving throws' },
   Cursed: { line: 'what the caster chose: disadvantage on one ability’s checks and saves · or on attacks against the caster · or a Wisdom save each turn, or only Dodge · or 1d8 more necrotic damage from the caster' },
+  Hasted: { good: true, line: 'double Speed, +2 AC, advantage on Dexterity saves · one more action each turn: one attack, Dash, Disengage, Hide or Utilize' },
+  Lethargic: { noRx: true, line: 'the Haste is over: it can’t move or act until the end of its next turn' },
+  Stoneskin: { good: true, line: 'resistance to bludgeoning, piercing and slashing damage' },
+  Heroic: { good: true, line: 'can’t be Frightened · temporary hit points at the start of each of its turns' },
+  Mirrored: { good: true, line: 'illusory duplicates: a hit on it can strike one of them instead' },
+  Unhindered: { good: true, line: 'difficult terrain costs nothing extra · magic can’t slow, paralyze or restrain it · 5 feet of movement escapes a grapple or bonds' },
   Flying: { good: true, line: 'a Fly Speed of 60 feet, and it can hover · it falls if this ends in the air' },
 };
+// Stoneskin on it, against this damage (2014: not from a magical attack).
+function sktStoneskin(c, type, magical){
+  return /^(bludgeoning|piercing|slashing)$/i.test(type || '') && sktInState(c, 'Stoneskin') && !(magical && ((typeof state !== 'undefined' && state.settings && state.settings.builderEdition) || '2024') === '2014');
+}
 function sktInState(c, n){ n = String(n).toLowerCase(); return !!c && (c.conditions || []).some(x => String(x).toLowerCase() === n); }
 // Confusion's d10 (2024's direction is a d4; 2014's a d8, any way at all).
 function sktConfusionRow(n){

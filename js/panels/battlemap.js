@@ -4204,6 +4204,7 @@ registerPanel('battlemap',{
     const ex = typeof sktMonsterExh === 'function' ? sktMonsterExh(c, 'speed') : { lvl: 0 };
     let sp = Math.max(0, v - (cOn && c && c.slowed ? (+c.slowed.ft || 10) : 0));
     if (ex.lvl){ sp = ed === '2014' ? (ex.lvl >= 5 ? 0 : ex.lvl >= 2 ? Math.floor(sp / 2) : sp) : Math.max(0, sp - 5 * ex.lvl); }
+    if (conds.includes('hasted')) sp *= 2;
     if (cOn && conds.includes('slowed')) sp = Math.floor(sp / 2);   // (the spell)
     return sp;
   },
@@ -4786,6 +4787,8 @@ registerPanel('battlemap',{
   // terrain: a square at a time along the way, its whole space at each.
   _terrainExtra(tok, x0, y0, x1, y1, one){
     if (!tok || +tok.elev > 0 || !this._terrain().length || !sktRuleOn('terrain')) return 0;
+    // (Freedom of Movement: "unaffected by Difficult Terrain")
+    if (sktInState((state.combatants || []).find(x => x && x.id === tok.cid), 'Unhindered')) return 0;
     if (one){ const s = Math.max(1, Math.round(+tok.size || 1)), u = this._tokenUnitScreen() || this._csScreen() || 50;
       for (let a = 0; a < s; a++) for (let b = 0; b < s; b++) if (this._inTerrain(x1 + (a - (s - 1) / 2) * u, y1 + (b - (s - 1) / 2) * u)) return this._ftPerCell || 5;
       return 0; }

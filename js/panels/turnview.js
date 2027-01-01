@@ -1804,6 +1804,7 @@ registerPanel('turnview', {
         // its saves, offered as a cast from the sheet offers them
         const rq = p && csp && typeof csSaveRequest === 'function' ? csSaveRequest(p, csp, csp.level) || csWhoRequest(p, csp, csp.level) : null;
         if (rq) p.castReq = (p.castReq || []).slice(-2).concat([rq]);
+        if (rq && rq.who && conc) p.concWho = castName;
       }
     }
     // A bonus action that is a standard one (Patient Defense: "Disengage and
@@ -2463,6 +2464,23 @@ registerPanel('turnview', {
   // 2024 Skulker's — this read monsters' stat blocks only.)
   // Invisible, and getting the good of it: not while a Starry Wisp's light
   // outlines it.
+  // Mirror Image, on what is being attacked. 2024: a hit, and a d6 for each
+  // duplicate left: a 3 or more on any, and one of them is hit instead and
+  // gone. 2014: a d20 first (6, 8 or 11 and up with three, two or one left)
+  // turns the attack on a duplicate, which has AC 10 + its Dexterity.
+  _mirrored(c, t, hit, total, natCrit){
+    if (!this._hasCond(t, 'mirrored') || this._seesUnseen(c, t) || this._hasCond(c, 'blinded')) return null;
+    const C = panelDefs.combat, live = (state.combatants || []).find(x => x.id === t.id) || t, n = live.images == null ? 3 : +live.images; if (!(n > 0)) return null;
+    const left = () => { live.images = t.images = n - 1; if (n > 1) return (n - 1) + ' left'; Object.assign(live, C._dropCondWith(live, (live.conditions || []).find(x => /^mirrored$/i.test(x)))); return 'the last one'; };
+    if (this._edOf(t) === '2014'){
+      const d = this._d(20), need = n >= 3 ? 6 : n === 2 ? 8 : 11; if (d < need) return { note: 'Mirror Image: d20 ' + d + ', not a duplicate' };
+      const p = t.isPC ? this._partyOf(t) : null, dex = p ? Math.floor((+((p.abilities || {}).dex) || 10) / 2) - 5 : Math.floor((+(((this._entryOf(t) || {})._raw || {}).dexterity) || 10) / 2) - 5;
+      return { took: true, note: 'Mirror Image: d20 ' + d + ', at a duplicate' + (natCrit || total >= 10 + dex ? ', destroyed (' + left() + ')' : ' — missed it too') };
+    }
+    if (!hit) return null;
+    const ds = Array.from({ length: n }, () => this._d(6)), took = ds.some(x => x >= 3);
+    return { took, note: 'Mirror Image: d6 ' + ds.join(', ') + (took ? ' — a duplicate is hit instead (' + left() + ')' : ' — not a duplicate') };
+  },
   _invisNow(c){ return !!c && this._hasCond(c, 'invisible') && !c.outlined && !this._hasCond(c, 'outlined'); },
   _seesUnseen(who, other){
     if (!who) return false;
@@ -4539,6 +4557,7 @@ registerPanel('turnview', {
         hpMax:c.hpMax, hpMaxNormal:c.hpMaxNormal, hpMaxNote:c.hpMaxNote,
         confused: c.confused ? {...c.confused} : undefined,
         // (the chips too: Aid's hit points went and its chip stayed, to take them off twice)
+        images: c.images,
         buffs: c.buffs ? JSON.parse(JSON.stringify(c.buffs)) : undefined,
         condTimers: c.condTimers ? JSON.parse(JSON.stringify(c.condTimers)) : undefined,
         ancestral:c.ancestral ? {...c.ancestral} : undefined, distracted:c.distracted ? {...c.distracted} : undefined, mocked:c.mocked ? {...c.mocked} : undefined, marks:c.marks ? JSON.parse(JSON.stringify(c.marks)) : undefined, legendaryUsed:c.legendaryUsed, legOnce:c.legOnce ? c.legOnce.slice() : undefined, lrUsed:c.lrUsed, concentration:c.concentration, vex:c.vex ? {...c.vex} : undefined, sapped:c.sapped ? {...c.sapped} : undefined, slowed:c.slowed ? {...c.slowed} : undefined, outlined:c.outlined ? {...c.outlined} : undefined, dispOff:c.dispOff ? {...c.dispOff} : undefined, dispAtk:c.dispAtk || undefined, averse:c.averse ? {...c.averse} : undefined, reckless:c.reckless ? {...c.reckless} : undefined, auraDone:c.auraDone ? {...c.auraDone} : undefined, charged:c.charged ? {...c.charged} : undefined, advNext:c.advNext ? {...c.advNext} : undefined, charmedBy:c.charmedBy ? {...c.charmedBy} : undefined, frightenedBy:c.frightenedBy ? {...c.frightenedBy} : undefined, extraDmgTurn:c.extraDmgTurn, onceTurn:c.onceTurn ? {...c.onceTurn} : undefined,
@@ -5499,9 +5518,11 @@ registerPanel('turnview', {
     const hexc = this._hexCursed(c, t), hexOff = this._hexElsewhere(c, t);
     const critAt = Math.min(hexc ? 19 : 20, a.pc && !a.spell && !hexOff ? Math.min(20, +(((this._partyOf(c) || {}).sheet || {}).critRange) || 20) : 20);
     const natCrit = !autoHit && nat >= critAt;
-    const hit = autoHit || natCrit || (nat !== 1 && total >= (sktAcOf(t) || 10) + cov.ac);
+    let hit = autoHit || natCrit || (nat !== 1 && total >= (sktAcOf(t) || 10) + cov.ac);
+    const img = autoHit ? null : this._mirrored(c, t, hit, total, natCrit);
+    if (img){ hitNote = (hitNote ? hitNote + ' · ' : '') + img.note; if (img.took) hit = false; }
     if (this._coverNote(cov)) hitNote = (hitNote ? hitNote + ' · ' : '') + this._coverNote(cov);
-    const crit = natCrit || (!autoHit && hit && cm.autoCrit);
+    const crit = hit && (natCrit || (!autoHit && cm.autoCrit));
     // What a hit does when it deals no damage (a roper's tendril grapples).
     if (hit && !a.pc && !(a.parts || []).length && a.effect) hitNote = (hitNote ? hitNote + ' · ' : '') + a.effect;
     if (crit && !natCrit){
@@ -5655,7 +5676,7 @@ registerPanel('turnview', {
                     // a druid's beast-form attack: what a Wild Shape form's hit adds (Lunar Form)
                     wsAtk: !a.pc && !!c.isPC && !!this._wsOf(c),
                     // its weapon mastery, and the ability modifier its damage carries (Graze, Topple)
-                    mastery: a.pc && !a.spell ? String(a.mastery || '') : '',
+                    image: !!(img && img.took), mastery: a.pc && !a.spell && !(img && img.took) ? String(a.mastery || '') : '',
                     masteryMod: a.pc ? (parseInt(((/[+-]\d+(?!\d*d)/.exec(String(a.dmgText || '').replace(/\s+/g, '')) || ['0'])[0]), 10) || 0) : 0, ranged: !!a.ranged, thrown: this._thrownAt(c, t, a), spellAtk: !!a.spell, props: a.props || null,
                     magical: a.pc || a.magical ? !!a.magical : panelDefs.attacks && this._entryOf(c) && this._entryOf(c)._raw
                              ? panelDefs.attacks._parsed(this._entryOf(c)._raw).magical : false });
@@ -5997,8 +6018,8 @@ registerPanel('turnview', {
   _renderCastReqs(){
     const list = this._castReqs(); if (!list.length) return '';
     const first = c => { const n = String(c.name).split(' ')[0]; return this._order().filter(x => String(x.name).split(' ')[0] === n).length > 1 ? c.name : n; };
-    return list.map(({ p, r }) => r.who ? `<div class="tv-readied tv-castreq tv-castwho">📜 <span><strong>${esc(p.name)}</strong> cast <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${/Invisibility$/.test(r.spell) ? 'who turns invisible' : 'on whom'}?${r.who > 1 ? ' <span class="dim">(' + (r.on || []).length + ' of ' + r.who + ')</span>' : ''}</span>
-        ${this._order().filter(x => this._sideOf(x) === 'party' && !(r.on || []).includes(x.id)).sort((a, b) => (b.id === p.id) - (a.id === p.id)).map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}
+    return list.map(({ p, r }) => r.who ? `<div class="tv-readied tv-castreq tv-castwho">📜 <span><strong>${esc(p.name)}</strong> cast <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${r.self ? 'put the duplicates up' : /Invisibility$/.test(r.spell) ? 'who turns invisible' : 'on whom'}${r.self ? ':' : '?'}${r.who > 1 ? ' <span class="dim">(' + (r.on || []).length + ' of ' + r.who + ')</span>' : ''}</span>
+        ${this._order().filter(x => this._sideOf(x) === 'party' && !(r.on || []).includes(x.id) && (!r.self || x.id === p.id)).sort((a, b) => (b.id === p.id) - (a.id === p.id)).map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}
         <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Dismiss</button></div>` : `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> ${r.feature ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${r.cond && r.cond.cond ? ' — fails: ' + esc(String(r.cond.cond).toLowerCase()) : ''}${r.onSave ? ' <span class="dim">(a success: ' + esc(r.onSave) + ')</span>' : ''}</span>
         <button class="btn small primary" data-tv="castrun" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Run the saves</button>
         ${r.spell === 'Polymorph' ? `<button class="btn small" data-tv="castpoly" data-p="${esc(p.id)}" data-id="${esc(r.id)}" title="An ally, or anyone who lets it happen">Willing: pick the form</button>` : ''}
@@ -6991,7 +7012,7 @@ registerPanel('turnview', {
   },
   _pcMissOptions(m){
     const o = m.o, c = this._order().find(x => x.id === o.attackerId), t = this._order().find(x => x.id === o.target.id);
-    const p = c ? this._partyOf(c) : null; if (!p || !t) return [];
+    const p = c ? this._partyOf(c) : null; if (!p || !t || o.image) return [];   // (it struck a mirror image)
     const ac = (sktAcOf(t) || 0) + (o.acBonus || 0), need = ac - o.total, ed = this._edOf(c), out = [];
     if (p.bardicInspiration){
       const die = typeof p.bardicInspiration === 'string' ? p.bardicInspiration.replace(/^1?d/, 'd') : 'd6';

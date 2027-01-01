@@ -1941,7 +1941,7 @@ function sktStateSig(pc){
   // (and the spells the rest of the party can cast on them: Namroc learning
   // Bless puts its switch on the others' sheets)
   const pk = _sktPartyKnows(pc.id), cast = SKT_STATES.filter(s => s.others && s.spell && pk.has(s.spell)).map(s => 'P:' + s.key);
-  return [pc.rage ? 'R' : '', pc.concentration ? 'C:' + pc.concentration : ''].concat(Object.keys(a).filter(k => a[k]).sort().map(k => 'A:' + k + '=' + a[k]), cast).filter(Boolean).join('|');
+  return [pc.rage ? 'R' : '', pc.concentration ? 'C:' + pc.concentration + (pc.concWho === pc.concentration ? '*' : '') : ''].concat(Object.keys(a).filter(k => a[k]).sort().map(k => 'A:' + k + '=' + a[k]), cast).filter(Boolean).join('|');
 }
 // The spells the rest of the party has (their sheets' lists), for the ones
 // they can cast on this character.
@@ -1967,7 +1967,9 @@ function _sktStates(ctx, prior){
     if (s.spell ? !(ctx.knows.has(s.spell) || byPotion || cast) : !(s.has && s.has(ctx))) return;
     const sp = s.spell ? sktRulesSpell(ctx.R, s.spell) : null;
     const conc = !!(sp && (sp.duration || []).some(d => d && d.concentration)) && !byPotion && !cast && !s.plain;
-    const on = byPotion || (s.key === 'Rage' ? !!prior.rage : conc ? prior.concentration === s.spell : !!(prior.active || {})[s.key]);
+    const on = byPotion || (s.key === 'Rage' ? !!prior.rage
+      // (not when the DM's card put it on someone: it's on them, not on whoever concentrates)
+      : conc ? prior.concentration === s.spell && prior.concWho !== s.spell : !!(prior.active || {})[s.key]);
     const opts = s.options ? s.options(ctx) : [];
     const value = opts.includes((prior.active || {})[s.key + ':opt']) ? prior.active[s.key + ':opt'] : (opts[0] || '');
     out.push({ s, on, conc, value });

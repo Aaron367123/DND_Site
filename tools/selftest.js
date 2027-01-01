@@ -39174,6 +39174,60 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 874 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = d0; T._d = td0; window.showConfirm = conf0; try { csClose(); } catch(e){} state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; T._armed = null; save(); C._render(); await sleep(100); }
     }
+    // -- Round 875: Haste, Stoneskin, Heroism, Freedom of Movement and Mirror Image, on whoever they're cast on. --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, d0 = window.sktD, conf0 = window.showConfirm;
+      const T = panelDefs.turnview, C = panelDefs.combat, B = panelDefs.battlemap, td0 = T._d, $ = s => document.querySelector(s);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024'); window.showConfirm = () => Promise.resolve(true);
+        const b = { edition: '2024', species: 'Human|XPHB', cls: 'Wizard', subclass: 'Evoker', level: 9, abilities: { method: 'manual', base: { str: 8, dex: 14, con: 14, int: 17, wis: 12, cha: 10 } }, background: 'Criminal|XPHB', skills: [], choices: {},
+          spells: ['Haste', 'Stoneskin', 'Heroism', 'Freedom of Movement', 'Mirror Image'], sources: SKT_ALL_SOURCES };
+        const mk = (id, name, x) => Object.assign({ tempHp: 0 }, sktComputeCharacter(Object.assign(JSON.parse(JSON.stringify(b)), { name }, x || {}), R, { id }), { id, name, rules: '2024' });
+        state.party = [mk('r875w', 'R875 Wizard'), mk('r875f', 'R875 Friend', { cls: 'Fighter', subclass: 'Champion', spells: [] })]; state.party.forEach(p => { p.hp = p.hpMax = 60; });
+        state.combatants = state.party.map((p, i) => ({ id: p.id, name: p.name, isPC: true, hp: 60, hpMax: 60, ac: p.ac, initiative: 20 - i, conditions: [] }));
+        C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM'), { quiet: true }); state.combatRound = 1; state.activeCombatantId = 'r875w'; save();
+        const P = id => state.party.find(p => p.id === id), K = id => state.combatants.find(c => c.id === id), O = () => state.combatants.find(c => !c.isPC), W = 'r875w', F = 'r875f';
+        const cast = async (n, l) => { await openCharSheet(W, {}); await sleep(200); const x = document.createElement('button'); x.dataset.csCast = n + ':' + l; $('#cs-root').appendChild(x); x.click(); await sleep(150); csClose(); await sleep(60); T._render(); await sleep(60); };
+        const pick = async id => { const x = $('[data-tv="castwho"][data-t="' + id + '"]'); if (x) x.click(); await sleep(100); return !!x; };
+        const tok = id => ({ id: 'z', cid: id, isPC: true, label: P(id).name }), txt = () => T._body.textContent.replace(/\s+/g, ' ');
+        openPanel('turnview'); await sleep(200);
+        // Haste on the friend.
+        const acW = P(W).ac, acF = sktAcOf(K(F)), sp = B._tokenSpeed(tok(F));
+        await cast('Haste', 3); const asked = !!$('.tv-castwho'); await pick(F);
+        ok('Haste on a friend: their AC and Speed, not the caster’s', asked && K(F).conditions.includes('Hasted') && sktAcOf(K(F)) === acF + 2 && B._tokenSpeed(tok(F)) === sp * 2 && P(W).ac === acW && sktAcOf(K(W)) === acW && P(W).concentration === 'Haste', JSON.stringify([K(F).conditions, sktAcOf(K(F)), acF, B._tokenSpeed(tok(F)), sp, P(W).ac, acW]));
+        ok('…advantage on Dexterity saves only', /advantage: hasted/.test(C.rollSave(K(F), 'dex', 10).detail) && !/hasted/.test(C.rollSave(K(F), 'wis', 10).detail));
+        P(W).concentration = null; C._render();
+        ok('…over: lethargy, Speed 0', !K(F).conditions.includes('Hasted') && ['Lethargic', 'Incapacitated'].every(x => K(F).conditions.includes(x)) && B._tokenSpeed(tok(F)) === 0 && sktAcOf(K(F)) === acF, JSON.stringify(K(F).conditions));
+        state.activeCombatantId = F; state.combatRound = 2; C._tickCondTimers(K(F), 'end'); ok('…until the end of its next turn', !K(F).conditions.length && B._tokenSpeed(tok(F)) === sp, JSON.stringify(K(F).conditions)); state.activeCombatantId = W; state.combatRound = 1;
+        // The sheet's own switch still works, with nobody asked.
+        await openCharSheet(W, {}); await sleep(200); $('[data-cs-state="Haste"]').click(); await sleep(200); ok('the sheet’s own switch: the caster hasted', P(W).concentration === 'Haste' && P(W).ac === acW + 2, JSON.stringify([P(W).concentration, P(W).ac, acW])); $('[data-cs-state="Haste"]').click(); await sleep(150); csClose();
+        ok('…and off', !P(W).concentration && P(W).ac === acW);
+        // Stoneskin.
+        await cast('Stoneskin', 4); await pick(F); const i = () => state.combatants.indexOf(K(F)); let h = K(F).hp; C._applyHpDelta(i(), -10, 'slashing'); const s1 = h - K(F).hp; h = K(F).hp; C._applyHpDelta(i(), -10, 'fire');
+        ok('Stoneskin: half the slashing, all the fire', s1 === 5 && h - K(F).hp === 10, JSON.stringify([s1, h - K(F).hp])); P(W).concentration = null; C._render(); h = K(F).hp; C._applyHpDelta(i(), -10, 'slashing'); ok('…over, all of it', h - K(F).hp === 10);
+        // Heroism.
+        K(F).conditions = ['Frightened']; await cast('Heroism', 2); ok('Heroism with a level 2 slot: two', /0 of 2/.test(($('.tv-castwho') || {}).textContent)); await pick(F); T._castReqAct(W, P(W).castReq[0].id);
+        const mod = Math.floor((P(W).abilities[csSpellAbility(P(W))] - 10) / 2);
+        ok('…no longer frightened, and can’t be', !K(F).conditions.includes('Frightened') && C._inflictCond(K(F), { cond: 'Frightened' }, 12, 'wis', O()) === 'immune' && !K(F).conditions.includes('Frightened'), JSON.stringify(K(F).conditions));
+        C._heroicTemp(K(F)); const t1 = P(F).tempHp; P(F).tempHp = 9; C._heroicTemp(K(F)); ok('…the caster’s modifier in temporary hit points each turn, and never fewer than it has', mod > 0 && t1 === mod && P(F).tempHp === 9, JSON.stringify([mod, t1, P(F).tempHp])); P(F).tempHp = 0;
+        state.activeCombatantId = W; C._advanceTurn ? C._advanceTurn(1) : C._nextTurn && C._nextTurn(); await sleep(80); ok('…as its turn starts', state.activeCombatantId === F && P(F).tempHp === mod, JSON.stringify([state.activeCombatantId, P(F).tempHp])); P(F).tempHp = 0; P(W).concentration = null; C._render();
+        // Freedom of Movement.
+        state.activeCombatantId = W; await cast('Freedom of Movement', 4); await pick(F); ok('Freedom of Movement: not paralyzed, not restrained, not slowed in Speed', C._inflictCond(K(F), { cond: 'Paralyzed' }, 12, 'wis', O()) === 'immune' && C._inflictCond(K(F), { cond: 'Restrained' }, 12, 'str', O()) === 'immune' && C._inflictCond(K(F), { cond: 'Poisoned' }, 12, 'con', O()) === 'applied', JSON.stringify(K(F).conditions));
+        K(F).conditions = K(F).conditions.concat(['Slowed']); ok('…Slow leaves its Speed', B._tokenSpeed(tok(F)) === sp, B._tokenSpeed(tok(F)));
+        const tr = B._terrain, one = B._inTerrain; B._terrain = () => [{}]; B._inTerrain = () => true; try { ok('…difficult terrain costs nothing extra', B._terrainExtra(tok(F), 0, 0, 200, 0) === 0 && B._terrainExtra(tok(W), 0, 0, 200, 0) > 0); } finally { B._terrain = tr; B._inTerrain = one; }
+        K(F).conditions = [];
+        // Mirror Image.
+        await cast('Mirror Image', 2); ok('Mirror Image: only on the caster', document.querySelectorAll('[data-tv="castwho"]').length === 1 && !!$('[data-tv="castwho"][data-t="' + W + '"]')); await pick(W);
+        const gc = T._attacksFor(O()).findIndex(a => /Greatclub/.test(a.name)), swing = async six => { T._pending = null; T._d = window.sktD = n => n === 20 ? 19 : n === 6 ? six : 4; const was = K(W).hp; T._rollAttack(gc, { attacker: O(), target: K(W), mode: 0 }); await sleep(80); return was - K(W).hp; };
+        let d = await swing(5); ok('…a hit strikes a duplicate: no damage, two left', d === 0 && K(W).images === 2 && /Mirror Image: d6 5, 5, 5 — a duplicate is hit instead \(2 left\)/.test(txt()) && /Miss/i.test((T._body.querySelector('.tv-result') || T._body).textContent), JSON.stringify([d, K(W).images, txt().slice(0, 300)]));
+        sktUndo(); await sleep(120); ok('…Undo puts it back', K(W).images === 3, K(W).images); await swing(5);
+        d = await swing(2); const un = T._pending || d > 0; ok('…no d6 of 3 or more: the caster is hit', !!un && K(W).images === 2 && /not a duplicate/.test(txt()), JSON.stringify([d, K(W).images])); T._pending = null;
+        await swing(5); await swing(5); ok('…the last one gone, so is the spell', !K(W).conditions.includes('Mirrored') && K(W).images === 0, JSON.stringify([K(W).conditions, K(W).images]));
+        K(W).conditions = ['Mirrored']; K(W).images = 3; const su = T._seesUnseen; T._seesUnseen = () => true; try { ok('…nothing to one with blindsight or truesight', T._mirrored(O(), K(W), true, 20, false) === null); } finally { T._seesUnseen = su; }
+      } catch(e){ ok('round 875 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = d0; T._d = td0; T._pending = null; window.showConfirm = conf0; try { csClose(); } catch(e){} state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; T._armed = null; save(); C._render(); await sleep(100); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

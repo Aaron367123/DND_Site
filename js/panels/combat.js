@@ -534,7 +534,15 @@ registerPanel('combat',{
     const i = state.combatants.findIndex(c => c.id === tid); if (i < 0) return '';
     if (spell === 'Protection from Poison' && (state.combatants[i].conditions || []).some(x => /^poisoned$/i.test(x))) this._removeCond(i, state.combatants[i].conditions.find(x => /^poisoned$/i.test(x)));
     const c = state.combatants[i], pi = c.isPC ? state.party.findIndex(q => q.id === tid) : -1, p = state.party[pi];
-    if (spell === 'Fly'){ this._setCondTimer(i, 'Flying', { kind: 'rounds', left: 100, conc: { id: by, spell } }); this._log(c.name + ' — Fly'); return 'a Fly Speed of 60 ft while the concentration lasts'; }
+    // (the ones kept as a condition: SKT_SPELL_STATES. In rounds; held by the caster's concentration where it is one)
+    const as = { 'Fly': ['Flying', 100, 1], 'Haste': ['Hasted', 10, 1], 'Stoneskin': ['Stoneskin', 600, 1], 'Heroism': ['Heroic', 10, 1], 'Mirror Image': ['Mirrored', 10], 'Freedom of Movement': ['Unhindered', 600] }[spell];
+    if (as){
+      const bp = state.party.find(q => q.id === by), ab = bp && spell === 'Heroism' ? (bp.abilities || {})[csSpellAbility(bp)] : null;
+      if (spell === 'Heroism' && (c.conditions || []).includes('Frightened')) this._removeCond(i, 'Frightened');
+      this._setCondTimer(i, as[0], Object.assign({ kind: 'rounds', left: as[1] }, as[2] ? { conc: { id: by, spell } } : {}, ab != null ? { mod: Math.floor((ab - 10) / 2) } : {}));
+      if (spell === 'Mirror Image') state.combatants[i].images = 3;
+      this._log(c.name + ' — ' + spell); return SKT_SPELL_STATES[as[0]].line;
+    }
     const hp = spell === 'Aid' ? 5 * Math.max(1, (+lvl || 2) - 1) : 0;
     if (p && p.build){ sktStateOn(p, spell, lvl); sktStatesSyncAll(); syncPartyToCombat(pi); }
     else if (!(c.buffs || []).some(b => b && b.label === spell)){
@@ -568,6 +576,7 @@ registerPanel('combat',{
       if (!ended.length) return;
       const left = Object.assign({}, timers); ended.forEach(k => delete left[k]);
       state.combatants[i] = { ...x, conditions: (x.conditions || []).filter(k => !ended.includes(k)), condTimers: Object.keys(left).length ? left : undefined };
+      this._lethargy(state.combatants[i], ended);
       ended.forEach(k => this._log(x.name + ' — ' + k + ' ends (' + timers[k].conc.spell + ': concentration ended)' + (k === 'Flying' ? ' — falls, if in the air' : '')));
       if (typeof showToast === 'function') showToast(x.name + ': ' + ended.join(', ') + ' ended — concentration on ' + timers[ended[0]].conc.spell + ' ended' + (ended.includes('Flying') ? '. In the air? Then ' + x.name + ' falls.' : ''));
       if (x.isPC) setTimeout(() => panelDefs.party?._render?.(), 0);
@@ -2094,6 +2103,7 @@ registerPanel('combat',{
     // A Shield cast through the Turn View on someone without a sheet switch
     // for it: its +5 ends now.
     if (c.shieldAc){ c.ac = Math.max(0, (+c.ac || 0) - c.shieldAc); c.shieldAc = undefined; }
+    this._heroicTemp(c);
     if (c.isPC){
       const p = typeof _findPartyMemberForCombatant === 'function' ? state.party[_findPartyMemberForCombatant(c)] : null;
       this._turnStartFeatures(c, p);
@@ -2104,6 +2114,24 @@ registerPanel('combat',{
     }
   },
 
+  // Heroism: "gains Temporary Hit Points equal to your spellcasting ability
+  // modifier at the start of each of its turns" (they don't add up).
+  _heroicTemp(c){
+    const n = sktInState(c, 'Heroic') ? +(((c.condTimers || {}).Heroic || {}).mod) || 0 : 0; if (!(n > 0)) return;
+    const p = c.isPC ? state.party.find(x => x.id === c.id) : null, r = p || c; if ((+r.tempHp || 0) >= n) return;
+    r.tempHp = n; this._log(c.name + ' — Heroism: ' + n + ' temporary hit points');
+    if (typeof showToast === 'function') showToast(c.name + ' — Heroism: ' + n + ' temporary hit points');
+  },
+  // Haste over, however it went: "a wave of lethargy" until the end of its
+  // next turn (2024: Incapacitated and Speed 0; 2014: no moving or acting).
+  _lethargy(c, ended){
+    if (!c || !(ended || []).includes('Hasted') || !((c.hp || 0) > 0)) return;
+    const on = ['Lethargic'].concat(((state.settings && state.settings.builderEdition) || '2024') === '2014' ? [] : ['Incapacitated']), T = Object.assign({}, c.condTimers);
+    const t = { kind: 'end-next', setRound: state.combatRound || 0, setActive: state.activeCombatantId || null };
+    on.forEach(k => { if (!(c.conditions || []).includes(k)) T[k] = Object.assign({}, t, k === 'Lethargic' ? {} : { with: 'Lethargic' }); });
+    c.conditions = [...new Set((c.conditions || []).concat(on))]; c.condTimers = T;
+    this._log(c.name + ' — a wave of lethargy: it can’t move or act until the end of its next turn');
+  },
   // What a character's features do as their turn starts, in a fight: a
   // Champion's Survivor (bloodied and still up: 5 + CON back), Elder
   // Champion while it is on (10 back), and Heroic Warrior (Heroic
@@ -2712,6 +2740,7 @@ registerPanel('combat',{
         const auraRes = c.isPC ? this._auraGrants(c).resist[t] : null;
         // Petrified: "resistance to all damage".
         const petri = (c.conditions || []).some(x => /^petrified\b/i.test(String(x)));
+        const stone = sktStoneskin(c, t, this._lastAtkProp === 'magical');
         // A cut taken off before resistance (Heavy Armor Master): the rules
         // apply other modifiers first, resistance after.
         let cutNote = '';
@@ -2724,14 +2753,14 @@ registerPanel('combat',{
           if (has(partySlot?.immunities) || has(ws?.immunities)){
             remaining = 0;
             typeSuffix = ` (${dmgType} — immune${ws ? ' [beast]' : ''})` + cav(partySlot?.immunities, ws?.immunities);
-          } else if (hasR(partySlot?.resistances) || hasR(ws?.resistances) || ragingBPS || petri || auraRes || c._resistOnce){
+          } else if (hasR(partySlot?.resistances) || hasR(ws?.resistances) || ragingBPS || petri || stone || auraRes || c._resistOnce){
             // ceil, NOT floor, and that is deliberate: `remaining` here is a
             // NEGATIVE delta, so rounding the DAMAGE down means rounding this
             // number toward zero. 21 damage resisted is Math.ceil(-21/2) = -10.
             // party.js works with a positive amount and correctly uses floor —
             // the two look inconsistent and are not.
             remaining = Math.ceil(remaining / 2);
-            typeSuffix = ` (${dmgType} — ${ragingBPS ? 'rage resist' : has(ws?.resistances) ? 'beast resist' : has(partySlot?.resistances) ? 'resisted' : auraRes ? 'Aura of Warding (' + auraRes + ')' : c._resistOnce ? c._resistOnce : 'petrified resist'}, ½)` + cav(partySlot?.resistances, ws?.resistances);
+            typeSuffix = ` (${dmgType} — ${ragingBPS ? 'rage resist' : has(ws?.resistances) ? 'beast resist' : has(partySlot?.resistances) ? 'resisted' : auraRes ? 'Aura of Warding (' + auraRes + ')' : c._resistOnce ? c._resistOnce : stone ? 'Stoneskin' : 'petrified resist'}, ½)` + cav(partySlot?.resistances, ws?.resistances);
           } else if (has(partySlot?.vulnerabilities) || has(ws?.vulnerabilities)){
             remaining = remaining * 2;
             typeSuffix = ` (${dmgType} — vulnerable, ×2${has(ws?.vulnerabilities) ? ' [beast]' : ''})` + cav(partySlot?.vulnerabilities, ws?.vulnerabilities);
@@ -2767,14 +2796,14 @@ registerPanel('combat',{
           } else if (has(src._immune)){
             remaining = 0;
             typeSuffix = ` (${dmgType} — immune)` + cav(src._immune);
-          } else if (hasR(src._resist) || petri || c._resistOnce){
+          } else if (hasR(src._resist) || petri || stone || c._resistOnce){
             // ceil, NOT floor, and that is deliberate: `remaining` here is a
             // NEGATIVE delta, so rounding the DAMAGE down means rounding this
             // number toward zero. 21 damage resisted is Math.ceil(-21/2) = -10.
             // party.js works with a positive amount and correctly uses floor —
             // the two look inconsistent and are not.
             remaining = Math.ceil(remaining / 2);
-            typeSuffix = ` (${dmgType} — ${has(src._resist) ? 'resisted' : c._resistOnce ? c._resistOnce : 'petrified resist'}, ½)` + cav(src._resist);
+            typeSuffix = ` (${dmgType} — ${has(src._resist) ? 'resisted' : c._resistOnce ? c._resistOnce : stone ? 'Stoneskin' : 'petrified resist'}, ½)` + cav(src._resist);
           } else if (has(src._vulnerable)){
             remaining = remaining * 2;
             typeSuffix = ` (${dmgType} — vulnerable, ×2)` + cav(src._vulnerable);
@@ -3219,7 +3248,7 @@ registerPanel('combat',{
         if (ab === 'dex' && has('restrained')) dis.push('restrained');
       }
       { const sd = typeof sktSaveDisOf === 'function' ? sktSaveDisOf(c && c.conditions, ab) : ''; if (sd){ const tm = (c.condTimers || {})[sd]; dis.push(tm && tm.byName ? tm.byName + '’s hit' : sd); } }
-      if (sktRuleOn('condRolls')){ if (ab === 'dex' && has('slowed')) extra -= 2; if (ab === 'str' && has('enfeebled')) dis.push('enfeebled'); }
+      if (sktRuleOn('condRolls')){ if (ab === 'dex' && has('slowed')) extra -= 2; if (ab === 'dex' && has('hasted')) adv.push('hasted'); if (ab === 'str' && has('enfeebled')) dis.push('enfeebled'); }
       if (opts && opts.spell && this._hasTrait(c, /^Magic Resistance\b/i)) adv.push('Magic Resistance');
       // Against Turn Undead (opts.turn): Turn Resistance's advantage, Turn
       // Immunity's nothing — its own, or a death knight's or a ghast's nearby.
@@ -3592,6 +3621,8 @@ registerPanel('combat',{
   // paladin's Aura of Courage or of Devotion it stands in. The reason, or ''.
   _condImmune(c, cond){
     const low = String(cond || '').toLowerCase(); if (!c || !low) return '';
+    if (low === 'frightened' && sktInState(c, 'Heroic')) return 'Heroism';
+    if ((low === 'paralyzed' || low === 'restrained') && sktInState(c, 'Unhindered')) return 'Freedom of Movement';
     if (!c.isPC){
       const e = this.statBlockFor(c), raw = e && (e._raw || e);
       if (JSON.stringify((raw && raw.condition_immunities) || '').toLowerCase().includes(low)) return 'immune';
@@ -3925,6 +3956,7 @@ registerPanel('combat',{
       // A condition that ended does not still need its save.
       this._condSaves = (this._condSaves || []).filter(p => !(p.cid === c.id && ended.includes(p.cond)));
       ended.forEach(cond => this._log(c.name + ' — ' + cond + ' ends'));
+      this._lethargy(c, ended);
       if (typeof showToast === 'function') showToast(c.name + ': ' + ended.join(', ') + ' ended');
       if (c.isPC) setTimeout(() => panelDefs.party?._render?.(), 0);
     }
