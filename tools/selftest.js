@@ -39426,6 +39426,38 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 881 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { if (keep){ B._tokens = keep.t; B._drawings = keep.d; B._tool = keep.tool; B._tplShape = keep.sh; B._tplSize = keep.sz; B._tplColor = keep.cl; B._snapToGrid = keep.snap; } B._pendArea = null; const as = document.getElementById('area-save-back'); if (as) as.remove(); try { csClose(); } catch(e){} state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; save(); B._saveMap(); B._render(); C._render(); await sleep(100); }
     }
+    // -- Round 883: fog hides what's in it and behind it (Fog Cloud, Stinking Cloud, Cloudkill, Sleet Storm) --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, B = panelDefs.battlemap, T = panelDefs.turnview, C = panelDefs.combat; let keep = null;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024'), R14 = await sktRulesLoad('2014'), fg = (n, r) => { const a = sktSpellArea(sktRulesSpell(r || R, n)); return !!(a && a.fog); };
+        const yes = ['Fog Cloud', 'Stinking Cloud', 'Cloudkill', 'Incendiary Cloud', 'Sleet Storm', 'Hunger of Hadar'], no = ['Fireball', 'Darkness', 'Web', 'Silence', 'Moonbeam'];
+        ok('which spells are fog: from the book, both editions', yes.every(n => fg(n)) && fg('Fog Cloud', R14) && fg('Stinking Cloud', R14) && !no.some(n => fg(n)), yes.filter(n => !fg(n)).concat(no.filter(n => fg(n))).join(', '));
+        // 50 px squares of 5 ft: a 20 ft cloud at (500, 500) is 200 px about.
+        const src = (f, x) => sktSightSrc(Object.assign({ cs: 50, ftPerCell: 5, light: 'bright', drawings: f ? [Object.assign({ k: 'tpl', id: 'f', shape: 'circle', x: 500, y: 500, ft: 20, fog: true }, f)] : [], tokens: [] }, x || {}));
+        const S = src({}), see = (ax, ay, bx, by, sn, s2, az, bz) => sktSeePoint(s2 || S, { x: ax, y: ay, z: az || 0, senses: sn || {} }, bx, by, bz || 0);
+        ok('a cloud makes the map one to look at; a plain area doesn’t', S.on && S.fogs.length === 1 && !src({ fog: undefined }).on && !src(null).on);
+        ok('…in, out and through it, nobody sees', see(100, 500, 500, 500) === 0 && see(500, 500, 100, 500) === 0 && see(100, 500, 900, 500) === 0 && see(475, 500, 525, 500) === 0, [see(100, 500, 500, 500), see(500, 500, 100, 500), see(100, 500, 900, 500), see(475, 500, 525, 500)].join());
+        ok('…past it, they do, and along its edge', see(100, 500, 100, 900) === 3 && see(100, 250, 900, 250) === 3 && see(100, 300, 900, 300) === 3, [see(100, 250, 900, 250), see(100, 300, 900, 300)].join());
+        ok('…darkvision, truesight and a devil’s sight don’t help; blindsight in reach does', see(100, 500, 500, 500, { darkvision: 120, truesight: 120, devilsight: 120 }) === 0 && see(100, 500, 500, 500, { blindsight: 60 }) > 0 && see(100, 500, 500, 500, { blindsight: 30 }) === 0);
+        ok('…over the top of it, they do', see(100, 500, 900, 500, {}, S, 60, 60) === 3 && see(100, 500, 900, 500, {}, S, 10, 10) === 0);
+        const Y = src({ shape: 'cyl', h: 40 }); ok('a cylinder hides up to its height', see(100, 500, 900, 500, {}, Y, 30, 30) === 0 && see(100, 500, 900, 500, {}, Y, 45, 45) === 3 && see(100, 500, 900, 500, {}, Y, 0, 90) === 0, [see(100, 500, 900, 500, {}, Y, 30, 30), see(100, 500, 900, 500, {}, Y, 45, 45), see(100, 500, 900, 500, {}, Y, 0, 90)].join());
+        // In a fight: neither sees the other, and the roll says why.
+        state.party = []; state.combatants = []; ['Ogre', 'Goblin'].forEach(n => C.addMonster({ name: n + ' R883', hp: 30, ac: 10 }, { quiet: true })); const [o, g] = state.combatants; state.activeCombatantId = o.id;
+        openPanel('battlemap'); openPanel('turnview'); await sleep(250); keep = { t: B._tokens, d: B._drawings, snap: B._snapToGrid, light: B._light, ds: B._dmSight, tool: B._tool };
+        const cs = B._csScreen(), ft = B._ftPerCell || 5, r20 = 20 / ft * cs; B._drawings = []; B._tokens = [{ id: 'a', cid: o.id, label: o.name, x: 3.5 * cs, y: 8.5 * cs, size: 1 }, { id: 'b', cid: g.id, label: g.name, x: 15.5 * cs, y: 8.5 * cs, size: 1 }]; B._saveMap(); save(); B._render(); await sleep(100);
+        const before = T._sightBetween(o, g); B._pendArea = null; B._snapToGrid = false; const fc = sktSpellArea(sktRulesSpell(R, 'Fog Cloud')); B._spellAreaStart(fc, o.id);
+        B._areaPointerDown(9.5 * cs, 8.5 * cs, 100, 100, false); await sleep(20); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 100, clientY: 100 })); await sleep(150);
+        const a = B._areas()[0] || {}, w = T._sightBetween(o, g), m = T._condMods(o, g), txt = JSON.stringify(m);
+        ok('Fog Cloud laid between two: neither sees the other, and it says why', before === null && a.fog === true && a.spell === 'Fog Cloud' && w && !w.aSeesT && !w.tSeesA && w.why === 'Fog Cloud' && /can’t see the target \(Fog Cloud\)/.test(txt), JSON.stringify([before, a.fog, w, txt.slice(0, 200)]));
+        // Its menu turns it off and on; the drawing is thicker.
+        let items = null; const sc = showContextMenu; showContextMenu = (x, y, it) => { items = it; }; try { B._areaMenu(a, 10, 10, a.x, a.y); } finally { showContextMenu = sc; }
+        const it = (items || []).find(i => /^Fog: nobody sees through it/.test(i.label)), op = () => (document.querySelector('#tpl-layer [data-tpl="' + a.id + '"]') || {}).getAttribute?.('fill-opacity'), o1 = op(); ok('…ticked in its menu', !!it && it.checked === true && o1 === '.5', o1);
+        if (it) it.onClick(); await sleep(60); ok('…unticked, they see again', !B._areas()[0].fog && T._sightBetween(o, g) === null && op() === '.22', op());
+      } catch(e){ ok('round 883 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { if (keep){ B._tokens = keep.t; B._drawings = keep.d; B._snapToGrid = keep.snap; B._dmSight = keep.ds; B._tool = keep.tool; } B._pendArea = null; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; T._undo = null; save(); B._saveMap(); B._render(); C._render(); await sleep(100); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
@@ -45297,6 +45329,29 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         sktSweepSpellAreas(); B._drawings = [{ k: 'tpl', id: 'r882x', shape: 'circle', x: cs, y: cs, ft: 20, spell: 'Fireball', cast: me, turn: '0|nobody' }]; state.activeCombatantId = state.activeCombatantId || null; sktSweepSpellAreas(); ok('…only the DM’s screen takes one off', B._drawings.length === 1);
       } catch(e){ ok('round 882 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { B._pendArea = null; B._tool = ''; B._tplShape = keep.sh; B._tplSize = keep.sz; B._tplColor = keep.cl; if (keep.d){ B._drawings = keep.d; B._tokens = keep.t; } state.party = JSON.parse(p0); save(); B._saveMap(); paTab = keepTab; paRender(); await sleep(150); }
+    }
+    // -- Round 884: on a phone, a cloud of fog is drawn as fog, and hides the monsters in it and behind it --
+    if (PLAYER){
+      const keepTab = paTab, B = panelDefs.battlemap; let keepT = null, keepD = null, keepF, fogSaved = false; const keepL = B._light;
+      try {
+        if (paMyIdx() < 0) paSetPc(state.party[0].id);
+        const me = paPc(); paTab = 'map'; paRender(); await sleep(900);
+        keepT = B._tokens.slice(); keepD = B._drawings.slice(); keepF = B._fog; fogSaved = true; B._fog = null; B._light = 'bright';
+        const cs = B._csScreen(), ft = B._ftPerCell || 5, n20 = 20 / ft, mid = { x: (4 + n20) * cs, y: 8.5 * cs };
+        B._tokens = [{ id: 'r884p', cid: me.id, label: me.name, x: 2.5 * cs, y: 8.5 * cs, size: 1, isPC: true }, { id: 'r884in', label: 'r884 In', x: mid.x + cs / 2, y: 8.5 * cs, size: 1 }, { id: 'r884back', label: 'r884 Behind', x: mid.x + (n20 + 1.5) * cs, y: 8.5 * cs, size: 1 }, { id: 'r884side', label: 'r884 Side', x: 2.5 * cs, y: 14.5 * cs, size: 1 }];
+        const cloud = { k: 'tpl', id: 'r884c', shape: 'circle', x: mid.x, y: mid.y, ang: 0, ft: 20, c: '#b9c2cc', fog: true, round: true }; B._drawings = []; B._render(); await sleep(150);
+        const drawn = id => !!document.querySelector('#pa-screen .map-token[data-tid="' + id + '"]'), px = (x, y) => { const cv = document.querySelector('#pa-screen #sight-layer'); if (!cv) return null; const k = cv.width / B._cols; return [...cv.getContext('2d').getImageData(Math.floor(x / cs * k), Math.floor(y / cs * k), 1, 1).data]; };
+        ok('phone: before the cloud, all three are drawn', drawn('r884in') && drawn('r884back') && drawn('r884side') && !px(0, 0));
+        B._drawings = [cloud]; B._render(); await sleep(200);
+        ok('…the one in it and the one behind it aren’t, the one beside is', !drawn('r884in') && !drawn('r884back') && drawn('r884side') && drawn('r884p'), [drawn('r884in'), drawn('r884back'), drawn('r884side')].join());
+        const f = px(mid.x, mid.y), bk = px(mid.x + (n20 + 1.5) * cs, 8.5 * cs), cl = px(2.5 * cs, 12.5 * cs);
+        ok('…the cloud grey, the ground behind it dark, the rest clear', f && f[0] > 100 && f[3] > 200 && bk[0] < 20 && bk[3] > 180 && cl[3] === 0, JSON.stringify([f, bk, cl]));
+        // Standing in it: nothing outside.
+        B._tokens[0].x = mid.x - 1.5 * cs; B._render(); await sleep(200); const out = px(2.5 * cs, 12.5 * cs); ok('…from inside it, nobody outside', !drawn('r884side') && !drawn('r884in') && drawn('r884p') && out[3] > 180 && px(mid.x, mid.y)[0] > 100, JSON.stringify(out));
+        // A wall hides the cloud itself.
+        B._tokens[0].x = 1.5 * cs; B._drawings = [cloud, { k: 'tpl', id: 'r884w', shape: 'wall', pts: [2.5 * cs, 0, 2.5 * cs, 18 * cs] }]; B._render(); await sleep(200); const w = px(mid.x, mid.y); ok('…behind a wall, it’s as dark as the rest', w && w[0] < 20, JSON.stringify(w));
+      } catch(e){ ok('round 884 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { if (fogSaved) B._fog = keepF; B._light = keepL; if (keepT){ B._tokens = keepT; B._drawings = keepD; try { B._saveMap(); } catch(e){} } paTab = keepTab; paRender(); await sleep(100); }
     }
   }
 

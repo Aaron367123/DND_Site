@@ -4249,6 +4249,8 @@ function sktSpellArea(s){
   const r = s.range || {}, self = (r.distance || {}).type === 'feet' ? +r.distance.amount || 0 : 0, num = '(\\d+)[- ]f(?:oo|ee)t';
   const t = JSON.stringify(s.entries || []).replace(/\{@\w+ ([^|}]+)[^}]*\}/g, '$1').replace(/\s*\[Area of Effect\]/gi, '');
   const out = (shape, ft, x) => Object.assign({ spell: s.name, shape, ft: +ft, conc: !!s.concentration, round: /spreads around corners/i.test(t) || undefined,
+    // ("Its area is Heavily Obscured": fog, and the like; Hunger of Hadar is a blackness no light gets into)
+    fog: (/^(circle|cyl)$/.test(shape) && (/heavily obscured/i.test(JSON.stringify(s.entries || [])) || s.name === 'Hunger of Hadar')) || undefined,
     instant: ((s.duration || [])[0] || {}).type === 'instant', color: SKT_AREA_COLOR[(s.damageInflict || [])[0]] || '#b9c2cc' }, x || {});
   if (/^(emanation|radius|sphere|hemisphere)$/.test(r.type) && self) return out('aura', self, { self: true });
   if (r.type === 'cone' && self) return out('cone', self, { self: true });
@@ -4502,6 +4504,7 @@ function sktDragHeld(tokens, tok, dx, dy, dz){
 //             {shape:'wall', pts:[x,y,x,y…]}           blocks light and sight
 //             {…wall, door:true, open:true}             a door, which doesn't once opened
 //             {shape:'darkness', x, y, ft}              magical darkness
+//             {shape:'circle'|'cyl', fog:true, x, y, ft, h}  fog: nobody sees in, out or through
 //
 // Bright light, no walls and no magical darkness (every map until a DM says
 // otherwise) and nothing changes: everyone sees everything.
@@ -4569,18 +4572,19 @@ function sktSightSrc(src){
   const ppf = unit / (+src.ftPerCell > 0 ? +src.ftPerCell : 5);
   const amb = { bright: 2, dim: 1, dark: 0 }[src.light] ?? 2;
   const dr = Array.isArray(src.drawings) ? src.drawings : [];
-  const walls = [], lights = [], darks = [];
+  const walls = [], lights = [], darks = [], fogs = [];
   dr.forEach(s => {
     if (!s || s.k !== 'tpl') return;
     // (A door is a wall, until it's opened.)
     if (s.shape === 'wall' && Array.isArray(s.pts) && !(s.door && s.open)) for (let i = 0; i + 3 < s.pts.length; i += 2) walls.push([+s.pts[i], +s.pts[i + 1], +s.pts[i + 2], +s.pts[i + 3]]);
     else if (s.shape === 'lamp') lights.push({ x: +s.x, y: +s.y, z: +s.z || 0, b: +s.ft || 0, d: +s.w || 0 });
     else if (s.shape === 'darkness') darks.push({ x: +s.x, y: +s.y, z: +s.z || 0, r: +s.ft || 15 });
+    else if (s.fog && (s.shape === 'circle' || s.shape === 'cyl')) fogs.push({ x: +s.x, y: +s.y, z: +s.z || 0, r: +s.ft || 20, h: s.shape === 'cyl' ? +s.h || 40 : 0, nm: s.spell || 'fog' });
   });
   (src.tokens || []).forEach(t => {
     if (t && t.lt && t.x != null && (+t.lt.b > 0 || +t.lt.d > 0)) lights.push({ x: t.x, y: t.y, z: +t.elev || 0, b: +t.lt.b || 0, d: +t.lt.d || 0 });
   });
-  return { on: (amb < 2 || walls.length > 0 || darks.length > 0) && sktRuleOn('sight'), amb, unit, ppf, walls, lights, darks };
+  return { on: (amb < 2 || walls.length > 0 || darks.length > 0 || fogs.length > 0) && sktRuleOn('sight'), amb, unit, ppf, walls, lights, darks, fogs };
 }
 // Does the line from (ax,ay) to (bx,by) pass through a wall? (Touching a
 // wall's end doesn't count: a line along a corner isn't stopped by it.)
@@ -4639,6 +4643,28 @@ function sktLightAt(S, x, y, z){
   }
   return L;
 }
+// The fog on the line from a to b (heights in feet), or null: fog hides what's
+// in it, what's behind it, and everything from whoever stands in it. The line
+// has to pass into it, not just touch its edge.
+function sktFogBetween(S, ax, ay, az, bx, by, bz){
+  for (const f of S.fogs || []){
+    const R = f.r * S.ppf - 0.5, k = f.h ? 0 : S.ppf;   // (a cylinder: its circle, then its height)
+    const px = ax - f.x, py = ay - f.y, pz = ((+az || 0) - f.z) * k, dx = bx - ax, dy = by - ay, dz = ((+bz || 0) - (+az || 0)) * k;
+    const a = dx * dx + dy * dy + dz * dz, c = px * px + py * py + pz * pz - R * R;
+    let lo = 0, hi = 1;
+    if (a < 1e-9){ if (c >= 0) continue; }
+    else {
+      const b = px * dx + py * dy + pz * dz, q = b * b - a * c; if (q <= 0) continue;
+      lo = Math.max(0, (-b - Math.sqrt(q)) / a); hi = Math.min(1, (-b + Math.sqrt(q)) / a); if (lo >= hi) continue;
+    }
+    if (f.h){
+      const z0 = (+az || 0) + ((+bz || 0) - (+az || 0)) * lo, z1 = (+az || 0) + ((+bz || 0) - (+az || 0)) * hi;
+      if (Math.max(z0, z1) < f.z || Math.min(z0, z1) > f.z + f.h) continue;
+    }
+    return f;
+  }
+  return null;
+}
 // How a viewer {x, y, z, senses} sees a point: 3 in bright light, 2 in dim, 1
 // only by darkvision or blindsight/truesight, 0 not at all (a wall between,
 // or darkness beyond what its eyes reach).
@@ -4646,6 +4672,8 @@ function sktLightAt(S, x, y, z){
 function sktSeePoint(S, v, x, y, z, L){
   if (S.walls.length && sktWallBetween(S, v.x, v.y, x, y)) return 0;
   const sn = v.senses || {}, ft = Math.hypot(x - v.x, y - v.y, ((+z || 0) - (+v.z || 0)) * S.ppf) / S.ppf;
+  // (fog stops every eye, a dragon's or a devil's too; blindsight needs none)
+  if (S.fogs && S.fogs.length && (sn.blindsight || 0) < ft && sktFogBetween(S, v.x, v.y, v.z, x, y, z)) return 0;
   if (L == null) L = sktLightAt(S, x, y, z);
   if (L >= 1) return L + 1;
   if ((sn.blindsight || 0) >= ft || (sn.truesight || 0) >= ft || (sn.devilsight || 0) >= ft) return 1;

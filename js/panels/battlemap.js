@@ -1822,12 +1822,17 @@ registerPanel('battlemap',{
     const shade = [0.95, 0.66, 0.4, 0].map(a => a * (pl ? 1 : 0.55));
     // Explored but not seen now: dark, with the map showing through.
     const ex = pl && eyes.length ? this._exploredFor(nx, ny) : null, EXPLORED = 0.82;
+    // Fog that's all that hides a place is drawn as fog, not as the dark.
+    const clear = S.fogs.length ? Object.assign({}, S, { fogs: [] }) : null;
     let added = false;
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++){
       const x = (i + 0.5) * cs / k, y = (j + 0.5) * cs / k, L = sktLightAt(S, x, y, 0);
       let best = eyes.length ? 0 : Math.max(0, L + 1);
       for (const v of eyes){ const s = sktSeePoint(S, v, x, y, 0, L); if (s > best){ best = s; if (best === 3) break; } }
       const n = j * nx + i, o = n * 4;
+      if (clear && best === 0 && sktFogBetween(S, x, y, 0, x, y, 0) && (!eyes.length || eyes.some(v => sktSeePoint(clear, v, x, y, 0, L) > 0))){
+        img.data[o] = 128; img.data[o + 1] = 136; img.data[o + 2] = 146; img.data[o + 3] = pl ? 235 : 150; continue;
+      }
       if (ex && best >= 1 && !ex.bits[n]){ ex.bits[n] = 1; added = true; }
       img.data[o] = 4; img.data[o + 1] = 6; img.data[o + 2] = 14; img.data[o + 3] = Math.round((best === 0 && ex && ex.bits[n] ? EXPLORED : shade[best]) * 255);
     }
@@ -4840,7 +4845,7 @@ registerPanel('battlemap',{
   // What the area laid is, and how long it stays.
   _spellAreaTag(d){
     const a = this._pendArea; if (!a) return;
-    d.spell = a.spell; d.cast = a.by; d.c = a.color; if (a.round) d.round = true;
+    d.spell = a.spell; d.cast = a.by; d.c = a.color; if (a.round) d.round = true; if (a.fog) d.fog = true;
     if (a.conc) d.conc = true;
     else if (a.instant && state.activeCombatantId) d.turn = (+state.combatRound || 1) + '|' + state.activeCombatantId;
   },
@@ -4970,7 +4975,7 @@ registerPanel('battlemap',{
   _areaSvg(t, extra){
     const g = this._areaGeom(t), dk = t.shape === 'darkness', c = dk ? '#05060a' : (t.c || '#ff7a3d');
     if (!g) return '';
-    const style = 'fill="' + c + '" fill-opacity="' + (dk ? '.62' : '.22') + '" stroke="' + c + '" stroke-width="' + Math.max(1.5, 2 / (this._screenScale ? (this._screenScale() || 1) : 1)) + '" ' + (extra || '');
+    const style = 'fill="' + c + '" fill-opacity="' + (dk ? '.62' : t.fog ? '.5' : '.22') + '" stroke="' + c + '" stroke-width="' + Math.max(1.5, 2 / (this._screenScale ? (this._screenScale() || 1) : 1)) + '" ' + (extra || '');
     if (g.aura){
       const a = g.aura, e = a.h + a.r;
       return '<rect x="' + (a.x - e).toFixed(1) + '" y="' + (a.y - e).toFixed(1) + '" width="' + (2 * e).toFixed(1) + '" height="' + (2 * e).toFixed(1) + '" rx="' + a.r.toFixed(1) + '" ' + style + '/>';
@@ -5626,6 +5631,10 @@ registerPanel('battlemap',{
     if (t.shape !== 'darkness') items.push({ label: 'Spreads around corners', checked: !!t.round, onClick: () => {
       if (t.round) delete t.round; else t.round = true;
       this._saveMap(); this._renderAreas();
+    }});
+    if (t.shape === 'circle' || t.shape === 'cyl') items.push({ label: 'Fog: nobody sees through it', checked: !!t.fog, onClick: () => {
+      if (t.fog) delete t.fog; else t.fog = true;
+      this._saveMap(); this._render();
     }});
     if (!isPlayer) items.push({ label: t.dm ? '👁 Show it to the players' : '🙈 Hide it from the players', onClick: () => {
       if (t.dm) delete t.dm; else t.dm = true;

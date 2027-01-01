@@ -2500,7 +2500,7 @@ registerPanel('turnview', {
     if (!ta || !tt || ta.x == null || tt.x == null) return null;
     const aSeesT = sktCanSee(S, ta, tt), tSeesA = sktCanSee(S, tt, ta);
     if (aSeesT && tSeesA) return null;
-    const why = S.walls.length && sktWallBetween(S, ta.x, ta.y, tt.x, tt.y) ? 'a wall between' : 'darkness';
+    const why = S.walls.length && sktWallBetween(S, ta.x, ta.y, tt.x, tt.y) ? 'a wall between' : (sktFogBetween(S, ta.x, ta.y, ta.elev, tt.x, tt.y, tt.elev) || { nm: 'darkness' }).nm;
     return { aSeesT, tSeesA, why };
   },
   // Can't act: no Pack Tactics help, no threat to a ranged attacker.
