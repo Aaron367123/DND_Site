@@ -550,14 +550,19 @@ registerPanel('combat',{
       if (p){ const q = state.party[pi]; if (!(q.hp > 0)) q.hp = 1; ['dead', 'deathSaves', 'stable'].forEach(k => delete q[k]); }
       this._log(c.name + ' — Revivify: alive, with 1 hit point'); return 'alive, 1 hit point';
     }
+    // (a bond ends when it's cast again on either of the two)
+    if (spell === 'Warding Bond'){
+      state.combatants.slice().forEach(x => { const o = (x.isPC && state.party.find(q => q.id === x.id)) || x; if (o.bondBy && [o.bondBy, x.id].some(k => k === by || k === tid)) this._bondEnd(x, 'cast again'); });
+      (p || state.combatants[i]).bondBy = by;
+    }
     const hp = spell === 'Aid' ? 5 * Math.max(1, (+lvl || 2) - 1) : 0;
     const caster = (state.party || []).find(q => q.id === by), held = caster && sktConcOn(caster.concentration, spell) ? by : null;
     // (their own, and one their concentration is the switch for: on again)
     if (p && held === tid && ((p.sheet || {}).states || []).some(x => x.key === spell && x.conc)){ delete p.concWho; sktStatesSyncAll(); syncPartyToCombat(pi); }
     else if (p && p.build){ sktStateOn(p, spell, lvl, opt, held); sktStatesSyncAll(); syncPartyToCombat(pi); }
-    else if (!(c.buffs || []).some(b => b && b.label === spell)){
-      const bf = { label: spell, ac: spell === 'Shield of Faith' ? 2 : 0, hp, rounds: null, ...(opt ? { note: opt } : {}), ...(held ? { by: held } : {}) };
-      state.combatants[i] = {...c, buffs: (c.buffs || []).concat([bf])};
+    else if (!(state.combatants[i].buffs || []).some(b => b && b.label === spell)){
+      const bf = { label: spell, ac: spell === 'Shield of Faith' ? 2 : spell === 'Warding Bond' ? 1 : 0, hp, rounds: null, ...(opt ? { note: opt } : spell === 'Warding Bond' ? { note: '+1 to saving throws, resistance to all damage' } : {}), ...(held ? { by: held } : {}) };
+      state.combatants[i] = {...state.combatants[i], buffs: (state.combatants[i].buffs || []).concat([bf])};
       this._applyBuffDelta(i, bf, +1);
     }
     this._log(c.name + ' — ' + spell);
@@ -971,6 +976,7 @@ registerPanel('combat',{
     this._endSummons();
     this._endPolymorphs();
     this._endConcConditions();
+    if (!document.body.classList.contains('player-mode') && this._bondSweep()) save();
     this._syncNoReact();
     // A save card answered elsewhere (a player's phone, the condition taken
     // off by hand) goes.
@@ -2724,7 +2730,72 @@ registerPanel('combat',{
   // Turn View around its damage loops and restored in a
   // `finally`, so at rest a blow reads as an ordinary, nonmagical one.
   _lastAtkCrit: false,
+  // Warding Bond: whoever cast it on this creature, still up and in the
+  // fight. (Switched on by hand on a sheet: the one in the party who has the
+  // spell, where there is one.)
+  _bondOf(c){
+    const p = c && c.isPC ? (state.party || []).find(x => x.id === c.id) : null, K = 'Warding Bond';
+    if (!c || !(p && p.build ? (p.active || {})[K] : (c.buffs || []).some(b => b && b.label === K))) return null;
+    let by = (p || c).bondBy; const knows = q => (((q || {}).sheet || {}).spells || []).includes(K);
+    if (!by && !knows(p)){ const all = (state.party || []).filter(q => q.id !== c.id && knows(q)); if (all.length === 1) by = all[0].id; }
+    const s = by && by !== c.id && state.combatants.find(x => x.id === by);
+    return s && !s.dead && (+s.hp || 0) > 0 ? s : null;
+  },
+  // …takes what it took: once for the whole of a blow. From a player's phone
+  // the DM's screen does it (their record is all a phone can write).
+  _bondShare(c, n){
+    if (!c || !(n > 0) || this._bondNow) return '';
+    if (this._bondHold){ this._bondHold[c.id] = (this._bondHold[c.id] || 0) + n; return ''; }
+    const s = this._bondOf(c); if (!s) return '';
+    if (document.body.classList.contains('player-mode')){
+      const p = (state.party || []).find(x => x.id === c.id);
+      if (p) p.bondHits = (p.bondHits || []).filter(h => h && Date.now() - h.at < 120000).concat([{ id: typeof uid === 'function' ? uid() : String(Date.now()), n, at: Date.now() }]);
+      return '';
+    }
+    const keep = ['_lastDamageTaken', '_lastDamageNote', '_lastAtkProp', '_lastAtkCrit', '_blow'].map(k => [k, this[k]]);
+    this._lastAtkProp = null; this._lastAtkCrit = false; this._blow = null; this._bondNow = true;
+    try { this._applyHpDelta(state.combatants.indexOf(s), -n, null); } finally { this._bondNow = false; keep.forEach(k => { this[k[0]] = k[1]; }); }
+    const said = s.name + ' takes ' + n + ' too (Warding Bond)';
+    this._log(said); if (typeof showToast === 'function') showToast(said);
+    return said;
+  },
+  // What phones sent of it, and a bond that's over: its caster down, or more
+  // than 60 feet off in a fight. → true when something changed.
+  _bondSweep(){
+    let changed = false; const seen = this._bondSeen = this._bondSeen || new Set();
+    (state.combatants || []).slice().forEach(c => {
+      const p = c && c.isPC ? (state.party || []).find(x => x.id === c.id) : null;
+      // (Armor of Agathys: over with its last temporary hit point)
+      if (p && (p.active || {})['Armor of Agathys'] && !(+p.tempHp > 0)){
+        p.active = Object.assign({}, p.active); delete p.active['Armor of Agathys']; sktStatesSyncAll(); changed = true;
+        this._log(c.name + ' — Armor of Agathys ends: no temporary hit points left'); setTimeout(() => panelDefs.party?._render?.(), 0);
+      }
+      if (p && p.bondHits){
+        const hits = p.bondHits; delete p.bondHits; changed = true;
+        hits.forEach(h => { if (h && !seen.has(h.id) && Date.now() - h.at < 120000){ seen.add(h.id); this._bondShare(c, +h.n || 0); } });
+      }
+      const o = p || c; if (!o || !o.bondBy) return;
+      const s = state.combatants.find(x => x.id === o.bondBy), V = panelDefs.turnview, ft = s && state.activeCombatantId && V && V._ftBetween ? V._ftBetween(s, c) : null;
+      const why = s && (s.dead || !((+s.hp || 0) > 0)) ? s.name + ' is down' : ft != null && ft > 60 ? 'more than 60 ft from ' + s.name : '';
+      if (why){ this._bondEnd(c, why); changed = true; }
+    });
+    return changed;
+  },
+  _bondEnd(c, why){
+    const K = 'Warding Bond', i = state.combatants.findIndex(x => x.id === c.id), pi = c.isPC ? state.party.findIndex(x => x.id === c.id) : -1, p = state.party[pi];
+    if (p && p.build){ const on = !!(p.active || {})[K]; p.active = Object.assign({}, p.active); delete p.active[K]; delete p.bondBy; sktStatesSyncAll(); syncPartyToCombat(pi); setTimeout(() => panelDefs.party?._render?.(), 0); if (!on) return; }
+    else {
+      const b = (state.combatants[i].buffs || []).find(x => x && x.label === K); if (p) delete p.bondBy;
+      state.combatants[i] = { ...state.combatants[i], buffs: (state.combatants[i].buffs || []).filter(x => x !== b) }; delete state.combatants[i].bondBy; if (!b) return; this._applyBuffDelta(i, b, -1);
+    }
+    this._log(c.name + ' — Warding Bond ends (' + why + ')'); if (typeof showToast === 'function') showToast(c.name + ': Warding Bond ended — ' + why);
+  },
   _applyHpDelta(i, delta, dmgType){
+    const id = (state.combatants[i] || {}).id;
+    this._applyHp(i, delta, dmgType);
+    if (id && delta < 0) this._bondShare(state.combatants.find(x => x.id === id), this._lastDamageTaken);
+  },
+  _applyHp(i, delta, dmgType){
     const c = state.combatants[i]; if (!c) return;
     let remaining = delta;
     let logParts = [];
@@ -2774,7 +2845,7 @@ registerPanel('combat',{
         const auraRes = c.isPC ? this._auraGrants(c).resist[t] : null;
         // Petrified: "resistance to all damage".
         const petri = (c.conditions || []).some(x => /^petrified\b/i.test(String(x)));
-        const stone = sktStoneskin(c, t, this._lastAtkProp === 'magical');
+        const stone = sktStoneskin(c, t, this._lastAtkProp === 'magical'), bonded = (c.buffs || []).some(b => b && b.label === 'Warding Bond') ? 'Warding Bond' : '';
         // A cut taken off before resistance (Heavy Armor Master): the rules
         // apply other modifiers first, resistance after.
         let cutNote = '';
@@ -2787,14 +2858,14 @@ registerPanel('combat',{
           if (has(partySlot?.immunities) || has(ws?.immunities)){
             remaining = 0;
             typeSuffix = ` (${dmgType} — immune${ws ? ' [beast]' : ''})` + cav(partySlot?.immunities, ws?.immunities);
-          } else if (hasR(partySlot?.resistances) || hasR(ws?.resistances) || ragingBPS || petri || stone || auraRes || c._resistOnce){
+          } else if (hasR(partySlot?.resistances) || hasR(ws?.resistances) || ragingBPS || petri || stone || bonded || auraRes || c._resistOnce){
             // ceil, NOT floor, and that is deliberate: `remaining` here is a
             // NEGATIVE delta, so rounding the DAMAGE down means rounding this
             // number toward zero. 21 damage resisted is Math.ceil(-21/2) = -10.
             // party.js works with a positive amount and correctly uses floor —
             // the two look inconsistent and are not.
             remaining = Math.ceil(remaining / 2);
-            typeSuffix = ` (${dmgType} — ${ragingBPS ? 'rage resist' : has(ws?.resistances) ? 'beast resist' : has(partySlot?.resistances) ? 'resisted' : auraRes ? 'Aura of Warding (' + auraRes + ')' : c._resistOnce ? c._resistOnce : stone ? 'Stoneskin' : 'petrified resist'}, ½)` + cav(partySlot?.resistances, ws?.resistances);
+            typeSuffix = ` (${dmgType} — ${ragingBPS ? 'rage resist' : has(ws?.resistances) ? 'beast resist' : has(partySlot?.resistances) ? 'resisted' : auraRes ? 'Aura of Warding (' + auraRes + ')' : c._resistOnce ? c._resistOnce : stone ? 'Stoneskin' : bonded || 'petrified resist'}, ½)` + cav(partySlot?.resistances, ws?.resistances);
           } else if (has(partySlot?.vulnerabilities) || has(ws?.vulnerabilities)){
             remaining = remaining * 2;
             typeSuffix = ` (${dmgType} — vulnerable, ×2${has(ws?.vulnerabilities) ? ' [beast]' : ''})` + cav(partySlot?.vulnerabilities, ws?.vulnerabilities);
@@ -2830,14 +2901,14 @@ registerPanel('combat',{
           } else if (has(src._immune)){
             remaining = 0;
             typeSuffix = ` (${dmgType} — immune)` + cav(src._immune);
-          } else if (hasR(src._resist) || petri || stone || c._resistOnce){
+          } else if (hasR(src._resist) || petri || stone || bonded || c._resistOnce){
             // ceil, NOT floor, and that is deliberate: `remaining` here is a
             // NEGATIVE delta, so rounding the DAMAGE down means rounding this
             // number toward zero. 21 damage resisted is Math.ceil(-21/2) = -10.
             // party.js works with a positive amount and correctly uses floor —
             // the two look inconsistent and are not.
             remaining = Math.ceil(remaining / 2);
-            typeSuffix = ` (${dmgType} — ${has(src._resist) ? 'resisted' : c._resistOnce ? c._resistOnce : stone ? 'Stoneskin' : 'petrified resist'}, ½)` + cav(src._resist);
+            typeSuffix = ` (${dmgType} — ${has(src._resist) ? 'resisted' : c._resistOnce ? c._resistOnce : stone ? 'Stoneskin' : bonded || 'petrified resist'}, ½)` + cav(src._resist);
           } else if (has(src._vulnerable)){
             remaining = remaining * 2;
             typeSuffix = ` (${dmgType} — vulnerable, ×2)` + cav(src._vulnerable);
@@ -4764,13 +4835,15 @@ registerPanel('combat',{
           if (pre.drop0 && !r.passed){
             const slot = c.isPC ? (state.party || []).find(p => p.id === c.id) : null;
             const all = (c.hp || 0) + ((slot ? slot.tempHp : c.tempHp) || 0);
-            if (all > 0) this._applyHpDelta(i, -all, null);
+            if (all > 0) this._applyHp(i, -all, null);   // (not damage: no Warding Bond)
           } else if (pre.drop0) rolled.dmg.forEach(d => { if (pre.onSuccess && d.amt > 0) this._applyHpDelta(i, -d.amt, d.type || null); });
           else {
+            const bond0 = this._bondHold, bond = this._bondHold = {};
             rolled.dmg.forEach(d => {
               const amt = halfMode === 'full' ? d.amt : this._saveDamage(c, d.amt, r.passed, ab, halfMode === 'half');
               if (amt > 0) this._applyHpDelta(i, -amt, d.type || null);
             });
+            this._bondHold = bond0; Object.keys(bond).forEach(id => this._bondShare(state.combatants.find(x => x.id === id), bond[id]));
             // A pudding the Lightning Bolt reached: its Split, offered in the Turn View.
             const T = panelDefs.turnview, now = state.combatants.find(x => x.id === r.id);
             if (T && typeof T._splitHint === 'function' && now && !now.isPC) T._splitHint({ parts: rolled.dmg.map(d => ({ type: d.type })) }, now, hp0, +now.hp || 0);
@@ -4794,7 +4867,7 @@ registerPanel('combat',{
           // challenge rating is at or below" the cleric's threshold
           if (!r.passed && pre.destroyCr != null){
             const j = state.combatants.findIndex(x => x.id === r.id), now = state.combatants[j], cr = now ? this._crNum(now) : null;
-            if (now && cr != null && cr <= pre.destroyCr && (now.hp || 0) > 0){ this._applyHpDelta(j, -((now.hp || 0) + (now.tempHp || 0)), null); condNote += ' — destroyed (CR ' + (cr < 1 && cr > 0 ? '1/' + Math.round(1 / cr) : cr) + ')'; }
+            if (now && cr != null && cr <= pre.destroyCr && (now.hp || 0) > 0){ this._applyHp(j, -((now.hp || 0) + (now.tempHp || 0)), null); condNote += ' — destroyed (CR ' + (cr < 1 && cr > 0 ? '1/' + Math.round(1 / cr) : cr) + ')'; }
           }
           this._log(`${label} — ${c.name} ${r.total} ${r.passed ? 'saved' : 'failed'}${condNote}`);
           if (c.isPC) partyTouched = true;

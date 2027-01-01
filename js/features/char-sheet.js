@@ -2499,15 +2499,16 @@ function csOnClick(e){
       return csRender();
     }
     return csEdit((s.on ? 'Ended ' : '') + s.label, p => {
-      if (s.conc){
+      if (s.conc && s.on && (p.active || {})[s.key]){ p.active = Object.assign({}, p.active); delete p.active[s.key]; }
+      else if (s.conc){
         delete p.concWho;
-        if (s.on) p.concentration = null;
+        if (s.on) p.concentration = sktConcLess(p.concentration, s.spell);
         else {
           p.concentration = csConcOn(p.concentration, s.spell);
         }
       } else {
         p.active = Object.assign({}, p.active);
-        if (s.on) delete p.active[s.key]; else p.active[s.key] = true;
+        if (s.on) delete p.active[s.key]; else if (s.key === 'Armor of Agathys') sktStateOn(p, s.key, (+p.active[s.key + ':opt'] || 5) / 5); else p.active[s.key] = true;
       }
       spend(p);
     });
@@ -2993,6 +2994,20 @@ function csSpellDamageTyped(s, slot){
   const ty = csSpellDamageType(s);
   return ty && !new RegExp('\\b' + ty + '\\b', 'i').test(d) ? d + ' ' + ty : d;
 }
+// The temporary hit points a spell gives its caster, at a slot level (False
+// Life's "2d4 + 4", 5 more a slot level). Armor of Agathys: with its switch.
+function csSpellTemp(s, slot){
+  if (!s || /^(Armor of Agathys|Guardian of Nature)$/.test(s.name)) return '';
+  const flat = x => JSON.stringify(x || []).replace(/\{@variantrule ([^|}]+)[^}]*\}/g, '$1');
+  const m = /\byou gain (?:\{@dice ([^}|]+)\}|(\d+)) temporary hit points/i.exec(flat(s.entries)); if (!m) return '';
+  const up = Math.max(0, (slot || s.level) - s.level), h = up ? /\b(\d+) additional temporary hit points for each/i.exec(flat(s.higher)) : null, more = h ? up * +h[1] : 0;
+  if (m[2]) return String(+m[2] + more);
+  const d = /^(\d*d\d+)(?:\s*\+\s*(\d+))?$/.exec(m[1].trim()); return d ? d[1] + ((+d[2] || 0) + more ? ' + ' + ((+d[2] || 0) + more) : '') : '';
+}
+function csTempBtn(s, at, name, item){
+  const t = at && !CS.readOnly ? csSpellTemp(s, at) : '';
+  return t ? '<button class="btn small cs-heal" data-cs-sptemp="' + csE(name) + '"' + (item ? ' data-cs-ilvl="' + at + '"' : '') + ' title="Roll its temporary hit points and take them">Temp HP ' + csE(t) + '</button>' : '';
+}
 // A healing spell's dice at a slot level: {@dice} where the text says hit
 // points are regained, plus the {@scaledice} step above its level, plus the
 // caster's spellcasting modifier when the text adds it.
@@ -3139,7 +3154,7 @@ function csSpellsHtml(pc, opt){
                       : '<button class="btn small" data-cs-spatk="1" data-cs-spatkn="' + csE(s.name) + '">Attack ' + csE(csAtkText(sh.spellAtkBonus)) + '</button>') : '';
       const dmg = l && csSpellDamage(s, l) ? '<button class="btn small" data-cs-spdmg="' + csE(n) + '" title="At the slot level chosen beside Cast">' + csDmgHtml(csSpellDamageTyped(s, at)) + '</button>' + csTypeUi(s) : '';
       const scMod = (parseInt(sh.spellAtkBonus, 10) || 0) - (sh.profBonus || 0);
-      const heal = l && csSpellHeal(s, at, scMod) ? '<button class="btn small cs-heal" data-cs-spheal="' + csE(n) + '">Heal ' + csE(csSpellHeal(s, at, scMod)) + '</button>' : '';
+      const heal = l && csSpellHeal(s, at, scMod) ? '<button class="btn small cs-heal" data-cs-spheal="' + csE(n) + '">Heal ' + csE(csSpellHeal(s, at, scMod)) + '</button>' : csTempBtn(s, l && at, n);
       const info = [sv ? '<span class="cs-save">' + csE(sv) + '</span>' : '', atk, dmg, heal,
                     cantripAtk ? '<button class="btn small" data-cs-dmg="' + (sh.attacks || []).indexOf(cantripAtk) + '">' + csDmgHtml(csAtkDmg(pc, cantripAtk, cantripAtk.damage)) + '</button>' + csTypeUi(s) : ''].join('');
       return '<div class="cs-spell"><button class="cs-spell-n" data-cs-open="sp:' + csE(n) + '"><b>' + csE(n) + '</b>' + tags
@@ -3312,6 +3327,18 @@ function csSpellsClick(e, t, d, pc){
     const nm = /\bup to (two|three|four|five|six|seven|eight|nine|ten|\d+) creatures\b/i.exec(typeof csSpellText === 'function' ? csSpellText(s) : '');
     if (nm){ const n = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }[nm[1].toLowerCase()] || +nm[1]; if (n > 1) r.many = n; }
     csLog(r); csRender(); return true;
+  }
+  if (d.csSptemp && !CS.readOnly){
+    const s = csSpell(d.csSptemp); if (!s) return true;
+    const sel = document.querySelector('#cs-root [data-cs-castlvl="' + CSS.escape(d.csSptemp) + '"]');
+    const r = Object.assign({ kind: 'dmg', label: s.name }, sktDamageRoll(csSpellTemp(s, +d.csIlvl > 0 ? +d.csIlvl : sel ? +sel.value : s.level), false));
+    r.type = 'temporary hit points'; r.plain = true;
+    csLog(r, x => {
+      const n = Math.max(0, +x.total || 0), had = +(csPc() || {}).tempHp || 0;
+      if (n > had) csEdit(s.name + ': ' + n + ' temporary hit points', p => { p.tempHp = n; });
+      if (typeof showToast === 'function') showToast(n > had ? n + ' temporary hit points' : 'You keep your ' + had + ' temporary hit points: they don’t stack');
+    });
+    csRender(); return true;
   }
   if (CS.readOnly) return false;
   if (d.cs === 'recover'){
@@ -3607,7 +3634,7 @@ function csConcOnSpell(p, name){ return String((p && p.concentration) || '').spl
 const CS_CURES = { 'Lesser Restoration': ['blinded', 'deafened', 'paralyzed', 'poisoned'], 'Greater Restoration': ['charmed', 'petrified', 'cursed', 'exhausted'], 'Remove Curse': ['cursed'] };
 const CS_WHO = { 'Invisibility': m => 1 + m, 'Greater Invisibility': () => 1, 'Aid': () => 3, 'Protection from Poison': () => 1, 'Barkskin': () => 1, 'Longstrider': m => 1 + m, 'Fly': m => 1 + m,
   'Haste': () => 1, 'Stoneskin': () => 1, 'Heroism': m => 1 + m, 'Freedom of Movement': m => 1 + m, 'Mirror Image': () => 1, 'Death Ward': () => 1,
-  'Enhance Ability': m => 1 + m, 'Protection from Energy': () => 1, 'Bless': m => 3 + m, 'Shield of Faith': () => 1,
+  'Enhance Ability': m => 1 + m, 'Protection from Energy': () => 1, 'Bless': m => 3 + m, 'Shield of Faith': () => 1, 'Warding Bond': () => 1,
   'Revivify': () => 1, 'Dispel Magic': () => 1, 'Lesser Restoration': () => 1, 'Greater Restoration': () => 1, 'Remove Curse': () => 1, 'Jump': (m, s) => 1 + ((s.higher || []).length ? m : 0) };
 // A cast's area, and what it asks of whoever is in it later (a Moonbeam's
 // save as their turn ends), kept with it on the map.
@@ -4034,7 +4061,7 @@ function csItemSpellRow(pc, m, info, sp){
   // Wand of Magic Missiles' darts, a Staff of Healing's Cure Wounds had none.
   const lv = at, scMod = (parseInt(sh.spellAtkBonus, 10) || 0) - (sh.profBonus || 0);
   const dmg = lv && typeof csSpellDamage === 'function' && csSpellDamage(s, lv) ? '<button class="btn small" data-cs-spdmg="' + csE(nm) + '" data-cs-ilvl="' + lv + '">' + csDmgHtml(csSpellDamageTyped(s, lv)) + '</button>' + csTypeUi(s) : '';
-  const heal = lv && typeof csSpellHeal === 'function' && csSpellHeal(s, lv, scMod) ? '<button class="btn small cs-heal" data-cs-spheal="' + csE(nm) + '" data-cs-ilvl="' + lv + '">Heal ' + csE(csSpellHeal(s, lv, scMod)) + '</button>' : '';
+  const heal = lv && typeof csSpellHeal === 'function' && csSpellHeal(s, lv, scMod) ? '<button class="btn small cs-heal" data-cs-spheal="' + csE(nm) + '" data-cs-ilvl="' + lv + '">Heal ' + csE(csSpellHeal(s, lv, scMod)) + '</button>' : csTempBtn(s, lv, nm, true);
   const per = sp.per === 'will' ? 'at will' : sp.per === 'charges' ? cost + ' charge' + (cost > 1 ? 's' : '') + (sp.perLevel ? ', +1 a level higher' : '')
     : sp.per === 'day' ? sp.k + '/day' + (sp.each ? '' : ', shared') : sp.per === 'rest' ? sp.k + '/short rest' + (sp.each ? '' : ', shared')
     : sp.per === 'scroll' ? 'the scroll is used up' + ((+m.qty || 1) > 1 ? ' (' + (+m.qty || 1) + ')' : '') : '';

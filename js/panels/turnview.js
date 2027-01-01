@@ -4901,16 +4901,25 @@ registerPanel('turnview', {
   },
   // …applied to the attacker after a melee hit from within that distance
   // (when the map knows it; trusted when it doesn't).
+  // Armor of Agathys: to whoever hits them in melee, while they have the
+  // temporary hit points.
+  _agathys(t){
+    const p = t && t.isPC ? this._partyOf(t) : null, K = 'Armor of Agathys';
+    return p && (p.active || {})[K] && +p.tempHp > 0 ? { name: K, ft: Infinity, dice: String(p.active[K + ':opt'] || 5), type: 'cold' } : null;
+  },
   _hitBack(o, t){
+    const f = this._frost && t && this._frost.id === t.id ? this._frost.on : null; this._frost = null;
+    [t && this._hitBackOf(t), f].filter(Boolean).forEach(hb => this._hitBackBy(o, t, hb));
+  },
+  _hitBackBy(o, t, hb){
     if (!o || !o.hit || o.total == null || o.ranged || o.thrown || !t) return;
-    const hb = this._hitBackOf(t); if (!hb) return;
     const atk = this._order().find(x => x.id === o.attackerId);
     if (!atk || atk.id === t.id) return;
     const ft = this._ftBetween(atk, t); if (ft != null && ft > hb.ft) return;
     const r = this._roll(hb.dice);
     this._applyDamage(atk, [{ amt: r.total, type: hb.type }], false, false);
     const took = this._lastDmgTaken, note = (this._lastDmgNotes || []).join(', ');
-    const txt = `<strong>${esc(atk.name)}</strong> takes <strong>${took} ${esc(hb.type)}</strong> from ${esc(t.name)}’s ${esc(hb.name)} <span class="dim">(${esc(hb.dice)}: ${esc(r.detail)}${note ? ' · ' + esc(note) : ''})</span>`;
+    const txt = `<strong>${esc(atk.name)}</strong> takes <strong>${took} ${esc(hb.type)}</strong> from ${esc(t.name)}’s ${esc(hb.name)} <span class="dim">(${esc(hb.dice)}${/d/.test(hb.dice) ? ': ' + esc(r.detail) : ''}${note ? ' · ' + esc(note) : ''})</span>`;
     this._setResultAppend(' <span class="tv-dmg-note">' + txt + '</span>'); this._log.unshift(txt);
   },
   // Hexblade's Curse (XGE): on the creature picked when it was used, while
@@ -4988,7 +4997,8 @@ registerPanel('turnview', {
     C._lastAtkProp = magical ? 'magical' : null;
     C._lastAtkCrit = !!crit;
     // The blow as a whole, for what reads "the damage taken" (Undead Fortitude).
-    const prevBlow = C._blow;
+    this._frost = { id: target.id, on: this._agathys(target) };   // (as it was when the hit landed)
+    const prevBlow = C._blow, prevBond = C._bondHold, bond = C._bondHold = {};   // (its parts, shared as one)
     C._blow = { id: target.id, total: parts.reduce((n, p) => n + (+p.amt || 0), 0), radiant: parts.some(p => String(p.type || '').toLowerCase() === 'radiant' && p.amt > 0) };
     this._applying = true;
     try {
@@ -5024,7 +5034,8 @@ registerPanel('turnview', {
           if (this._lastDmgNotes.indexOf(t) < 0) this._lastDmgNotes.push(t);
         }
       });
-    } finally { C._lastAtkProp = prev; C._lastAtkCrit = prevCrit; C._blow = prevBlow; this._applying = false; }
+    } finally { C._lastAtkProp = prev; C._lastAtkCrit = prevCrit; C._blow = prevBlow; this._applying = false; C._bondHold = prevBond; }
+    Object.keys(bond).forEach(id => { const c = this._order().find(x => x.id === id), s = c && C._bondShare(c, bond[id]); if (s) this._lastDmgNotes.push(s); });
     C._render?.();
   },
   // Damage parts, kept in step with the total. A reaction that halves the
@@ -6027,7 +6038,7 @@ registerPanel('turnview', {
     const first = c => { const n = String(c.name).split(' ')[0]; return this._order().filter(x => String(x.name).split(' ')[0] === n).length > 1 ? c.name : n; };
     return list.map(({ p, r }) => r.dispel ? this._renderDispel(p, r) : r.cure ? this._renderCure(p, r) : r.who ? `<div class="tv-readied tv-castreq tv-castwho">📜 <span><strong>${esc(p.name)}</strong> cast <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${r.self ? 'put the duplicates up' : /Invisibility$/.test(r.spell) ? 'who turns invisible' : r.gone ? 'who comes back' : 'on whom'}${r.self ? ':' : '?'}${r.who > 1 ? ' <span class="dim">(' + (r.on || []).length + ' of ' + r.who + ')</span>' : ''}</span>
         ${r.opts ? `<span class="tv-advbar tv-castopts" role="group" aria-label="${esc(r.spell)}: which">${r.opts.map(o => `<button class="btn small${r.opt === o ? ' primary' : ''}" data-tv="castgrow" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-o="${esc(o)}" aria-pressed="${r.opt === o}">${esc(o)}</button>`).join('')}</span>` : ''}
-        ${this._order().filter(x => this._sideOf(x) === 'party' && !(r.on || []).includes(x.id) && (!r.self || x.id === p.id) && (!r.gone || x.dead)).sort((a, b) => (b.id === p.id) - (a.id === p.id)).map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}${r.gone && !this._order().some(x => x.dead && this._sideOf(x) === 'party') ? '<span class="dim">none of the party is dead</span>' : ''}
+        ${this._order().filter(x => this._sideOf(x) === 'party' && !(r.on || []).includes(x.id) && (!r.self || x.id === p.id) && (r.spell !== 'Warding Bond' || x.id !== p.id) && (!r.gone || x.dead)).sort((a, b) => (b.id === p.id) - (a.id === p.id)).map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}${r.gone && !this._order().some(x => x.dead && this._sideOf(x) === 'party') ? '<span class="dim">none of the party is dead</span>' : ''}
         <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Dismiss</button></div>` : `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> ${r.feature ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${r.cond && r.cond.cond ? ' — fails: ' + esc(String(r.cond.cond).toLowerCase()) : ''}${r.area && r.area.zone && r.area.zone.later ? ' <span class="dim">(' + [r.area.zone.enter ? 'walking in' : '', r.area.zone.start ? 'starting a turn there' : r.area.zone.end ? 'ending a turn there' : ''].filter(Boolean).join(', or ') + ')</span>' : ''}${r.onSave ? ' <span class="dim">(a success: ' + esc(r.onSave) + ')</span>' : ''}</span>
         ${r.grow ? `<span class="tv-advbar" role="group" aria-label="Enlarge or reduce">${['Enlarge', 'Reduce'].map(o => `<button class="btn small${r.grow === o ? ' primary' : ''}" data-tv="castgrow" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-o="${o}" aria-pressed="${r.grow === o}">${o}</button>`).join('')}</span><span class="dim">Willing:</span>${this._order().filter(x => this._sideOf(x) === 'party').map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}` : ''}
         ${r.area && !this._castAreaLaid(p, r) ? `<button class="btn small" data-tv="castarea" data-p="${esc(p.id)}" data-id="${esc(r.id)}" title="Lay its area on the battle map, the right shape and size">Place the area</button>` : ''}
@@ -6087,6 +6098,7 @@ registerPanel('turnview', {
       this._snapshot(`${p.name} · ${r.spell} → ${t.name}`);
       // (cast again: off whoever had the last one)
       if (!(r.on || []).length) C._endHeld((by, spell) => by === p.id && spell === r.spell);
+      if (r.spell === 'Warding Bond' && tid === p.id) return showToast('Warding Bond goes on another creature');
       r.on = (r.on || []).concat([tid]);
       if (!/Invisibility$/.test(r.spell)){
         const what = C._applyOn(tid, r.spell, r.lvl, p.id, r.opt || r.grow);

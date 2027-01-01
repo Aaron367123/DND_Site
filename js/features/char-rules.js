@@ -1963,13 +1963,16 @@ function _sktStates(ctx, prior){
     // A spell someone else in the party casts on this character (Namroc's
     // Guidance, a cleric's Bless): its switch here too. Only the target can
     // say it's on them, so it's theirs to turn on, not their concentration.
-    const cast = !!s.spell && !!s.others && !ctx.knows.has(s.spell) && !byPotion && !!(ctx.partyKnows && ctx.partyKnows.has(s.spell));
+    const cast = !!s.spell && !!s.others && !ctx.knows.has(s.spell) && !byPotion
+      && (!!(ctx.partyKnows && ctx.partyKnows.has(s.spell)) || !!(prior.active || {})[s.key]);   // (or from a scroll: on them already)
     if (s.spell ? !(ctx.knows.has(s.spell) || byPotion || cast) : !(s.has && s.has(ctx))) return;
     const sp = s.spell ? sktRulesSpell(ctx.R, s.spell) : null;
     const conc = !!(sp && (sp.duration || []).some(d => d && d.concentration)) && !byPotion && !cast && !s.plain;
     const on = byPotion || (s.key === 'Rage' ? !!prior.rage
       // (not when the DM's card put it on someone: it's on them, not on whoever concentrates)
-      : conc ? String(prior.concentration || '').split(' + ').includes(s.spell) && prior.concWho !== s.spell : !!(prior.active || {})[s.key]);
+      : conc ? String(prior.concentration || '').split(' + ').includes(s.spell) && prior.concWho !== s.spell
+        || !!(s.others && (prior.active || {})[s.key])   // (one they know themselves, kept up on them by someone else)
+      : !!(prior.active || {})[s.key]);
     const opts = s.options ? s.options(ctx) : [];
     const value = opts.includes((prior.active || {})[s.key + ':opt']) ? prior.active[s.key + ':opt'] : (opts[0] || '');
     out.push({ s, on, conc, value });

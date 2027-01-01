@@ -4139,6 +4139,8 @@ function sktFightStale(now){
 function sktStateOn(p, key, lvl, opt, by){
   if (by) p.activeBy = Object.assign({}, p.activeBy, { [key]: by });
   p.active = Object.assign({}, p.active, { [key]: true }, opt ? { [key + ':opt']: opt } : {}, key === 'Aid' ? { 'Aid:opt': '+' + 5 * Math.max(1, (+lvl || 2) - 1) } : {});
+  // (its temporary hit points with it, unless they have more)
+  if (key === 'Armor of Agathys'){ const n = 5 * Math.max(1, +lvl || 1); p.active[key + ':opt'] = String(n); p.tempHp = Math.max(+p.tempHp || 0, n); }
   if (key === 'Protection from Poison' && Array.isArray(p.conditions)) p.conditions = p.conditions.filter(x => String(x).toLowerCase() !== 'poisoned');
 }
 // Death Ward on them (the sheet's switch, or the tracker's chip on a monster
