@@ -1619,11 +1619,12 @@ function paRollD20(pc, mod, kind, pick){
   if (sk && feats.some(f => f.name === 'Reliable Talent' && !f.info) && (typeof csSkillProf === 'function' ? csSkillProf(sh, sk) : (sh.skillProf || {})[sk]) && nat < 10){ reliable = nat; nat = 10; }
   const tags = typeof csRollTags === 'function' ? csRollTags(kind) : [kind];
   const extra = (sh.rollDice || []).filter(x => (x.on || []).some(t => tags.includes(t))).map(x => ({ label: x.label, die: x.die, n: sktD(x.die) }));
+  if (fx.bane) extra.push({ label: 'Bane', die: 4, n: -sktD(4) });
   const m = (+mod || 0) + (fx.bonus || 0);
   const total = nat + m + extra.reduce((s, x) => s + x.n, 0);
-  const why = [extra.map(x => x.label + ' +' + x.n).join(', '),
+  const why = [extra.map(x => x.label + (x.n < 0 ? ' −' + -x.n : ' +' + x.n)).join(', '),
     fx.adv.length ? 'advantage: ' + fx.adv.join(', ') : '', fx.dis.length ? 'disadvantage: ' + fx.dis.join(', ') : '',
-    fx.bonus ? 'exhaustion ' + fx.bonus : '', rerolled ? 'Lucky: rerolled a 1' : '', reliable != null ? 'Reliable Talent: ' + reliable + ' counts as 10' : '']
+    fx.bonus ? (fx.slow ? (fx.bonus + 2 ? 'exhaustion ' + (fx.bonus + 2) + ', ' : '') + 'slowed −2' : 'exhaustion ' + fx.bonus) : '', rerolled ? 'Lucky: rerolled a 1' : '', reliable != null ? 'Reliable Talent: ' + reliable + ' counts as 10' : '']
     .filter(Boolean).join(' · ');
   return { a, b, nat, mode, mod: m, total, why, autoFail: fx.autoFail || '', crit: nat === 20, fumble: nat === 1 };
 }

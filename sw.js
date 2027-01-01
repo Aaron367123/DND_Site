@@ -34,7 +34,7 @@
  */
 'use strict';
 
-const BUILD = '606dbb860e';
+const BUILD = '8f50816feb';
 const PRECACHE = [
   'skt-workspace.html',
   'styles/main.css?v=1d137ec1c2',
@@ -46,18 +46,18 @@ const PRECACHE = [
   'js/generated/token-index.js?v=2840810fc7',
   'js/generated/species-portraits.js?v=56581792b0',
   'js/core/campaign.js?v=171a617f55',
-  'js/core/utils.js?v=5235491d4d',
+  'js/core/utils.js?v=0d4bbde5c4',
   'js/ui/dice-fx.js?v=2302444723',
   'js/core/state.js?v=e584894d8e',
   'js/core/undo.js?v=4f85ceee9b',
   'js/features/roll-requests.js?v=5a2836f072',
   'js/features/monster-picker.js?v=c742f66779',
   'js/core/window-manager.js?v=aab9d845f9',
-  'js/panels/combat.js?v=01636a43d6',
+  'js/panels/combat.js?v=39c1fb8cbf',
   'js/panels/attacks.js?v=99097afcf2',
   'js/generated/reactions.js?v=0e74ab8786',
   'js/generated/rules.js?v=8efb8beae9',
-  'js/panels/turnview.js?v=d935bced51',
+  'js/panels/turnview.js?v=afd57d2c35',
   'js/panels/party.js?v=bc5f1470b2',
   'js/panels/shop.js?v=280c149da9',
   'js/sync/notes-sync.js?v=7ee89969f6',
@@ -70,7 +70,7 @@ const PRECACHE = [
   'js/panels/quests.js?v=58072eeac9',
   'js/panels/factions.js?v=2e8f37a553',
   'js/panels/homebrew.js?v=20e00336d0',
-  'js/panels/battlemap.js?v=7fe556c0cd',
+  'js/panels/battlemap.js?v=d373cc997c',
   'js/panels/npc-library.js?v=17b9a9a06a',
   'js/panels/bestiary.js?v=da542163a4',
   'js/panels/content-panel.js?v=38f6e308c4',
@@ -96,11 +96,11 @@ const PRECACHE = [
   'js/ui/command-palette.js?v=fd1d3547c2',
   'js/features/char-rules.js?v=707aa1791b',
   'js/features/char-effects.js?v=ab4e701dde',
-  'js/features/char-sheet.js?v=b337d4c500',
+  'js/features/char-sheet.js?v=3a4a4d4318',
   'js/features/char-print.js?v=3337f9c648',
   'js/features/char-builder.js?v=585b6e65b9',
   'js/features/pdf-import.js?v=95d9f5740f',
-  'js/player/player-app.js?v=88552122cd',
+  'js/player/player-app.js?v=ac004e9b83',
   'js/ui/player-view.js?v=2481f28c78',
   'js/sync/realtime.js?v=4ac30de81d',
   'js/sync/presence.js?v=50e9bead2e',

@@ -530,10 +530,11 @@ registerPanel('combat',{
   // A spell with a switch, put on someone by the DM's card: a sheet's switch
   // where there is one, a chip in the tracker (with Aid's hit points) where
   // there isn't — a character from a PDF, a creature on their side.
-  _applyOn(tid, spell, lvl){
+  _applyOn(tid, spell, lvl, by){
     const i = state.combatants.findIndex(c => c.id === tid); if (i < 0) return '';
     if (spell === 'Protection from Poison' && (state.combatants[i].conditions || []).some(x => /^poisoned$/i.test(x))) this._removeCond(i, state.combatants[i].conditions.find(x => /^poisoned$/i.test(x)));
     const c = state.combatants[i], pi = c.isPC ? state.party.findIndex(q => q.id === tid) : -1, p = state.party[pi];
+    if (spell === 'Fly'){ this._setCondTimer(i, 'Flying', { kind: 'rounds', left: 100, conc: { id: by, spell } }); this._log(c.name + ' — Fly'); return 'a Fly Speed of 60 ft while the concentration lasts'; }
     const hp = spell === 'Aid' ? 5 * Math.max(1, (+lvl || 2) - 1) : 0;
     if (p && p.build){ sktStateOn(p, spell, lvl); sktStatesSyncAll(); syncPartyToCombat(pi); }
     else if (!(c.buffs || []).some(b => b && b.label === spell)){
@@ -567,8 +568,8 @@ registerPanel('combat',{
       if (!ended.length) return;
       const left = Object.assign({}, timers); ended.forEach(k => delete left[k]);
       state.combatants[i] = { ...x, conditions: (x.conditions || []).filter(k => !ended.includes(k)), condTimers: Object.keys(left).length ? left : undefined };
-      ended.forEach(k => this._log(x.name + ' — ' + k + ' ends (' + timers[k].conc.spell + ': concentration ended)'));
-      if (typeof showToast === 'function') showToast(x.name + ': ' + ended.join(', ') + ' ended — concentration on ' + timers[ended[0]].conc.spell + ' ended');
+      ended.forEach(k => this._log(x.name + ' — ' + k + ' ends (' + timers[k].conc.spell + ': concentration ended)' + (k === 'Flying' ? ' — falls, if in the air' : '')));
+      if (typeof showToast === 'function') showToast(x.name + ': ' + ended.join(', ') + ' ended — concentration on ' + timers[ended[0]].conc.spell + ' ended' + (ended.includes('Flying') ? '. In the air? Then ' + x.name + ' falls.' : ''));
       if (x.isPC) setTimeout(() => panelDefs.party?._render?.(), 0);
       changed = true;
     });
@@ -3249,13 +3250,14 @@ registerPanel('combat',{
     // roll added them; a save rolled here didn't.
     const sdice = p ? ((((p.sheet || {}).rollDice) || []).filter(x => x && (x.on || []).some(t => t === 'save' || t === 'save:' + ab))
       .map(x => ({ label: x.label, n: sktD(+x.die || 4) }))) : [];
+    if (sktRuleOn('condRolls') && has('baned')) sdice.push({ label: 'Bane', n: -sktD(4) });
     const sd = sdice.reduce((s, x) => s + x.n, 0);
     const aura = this._auraOfProtection(c);
     const total = nat + bonus + extra + cov + sd + (aura ? aura.n : 0) + concB;
     const why = [adv.length ? 'advantage: ' + adv.join(', ') : '', dis.length ? 'disadvantage: ' + dis.join(', ') : '', extra ? (ab === 'dex' && sktRuleOn('condRolls') && has('slowed') ? (extra + 2 ? 'exhaustion ' + (extra + 2) + ', ' : '') + 'slowed −2' : 'exhaustion ' + extra) : '',
       aura ? aura.label : '', concB ? 'concentration ' + (concB > 0 ? '+' : '') + concB : '', luck.join(', ')].filter(Boolean).join('; ');
     return { total, nat, passed: total >= dc, auto: '',
-      detail: 'd20 ' + (b == null ? a : a + '/' + b) + (bonus ? (bonus > 0 ? ' + ' : ' − ') + Math.abs(bonus) : '') + (extra ? ' ' + extra : '') + (cov ? ' + ' + cov + ' (' + (cov >= 5 ? '¾' : '½') + ' cover)' : '') + sdice.map(x => ' + ' + x.n + ' ' + x.label).join('') + (why ? ' (' + why + ')' : '') };
+      detail: 'd20 ' + (b == null ? a : a + '/' + b) + (bonus ? (bonus > 0 ? ' + ' : ' − ') + Math.abs(bonus) : '') + (extra ? ' ' + extra : '') + (cov ? ' + ' + cov + ' (' + (cov >= 5 ? '¾' : '½') + ' cover)' : '') + sdice.map(x => (x.n < 0 ? ' − ' + -x.n : ' + ' + x.n) + ' ' + x.label).join('') + (why ? ' (' + why + ')' : '') };
   },
   // A paladin's Aura of Protection: allies within 10 ft (30 from the
   // paladin's 18th level) add its Charisma modifier (at least +1) to their
@@ -3633,11 +3635,19 @@ registerPanel('combat',{
     else state.combatants[i] = { ...now, conditions: [...(now.conditions || []), b.cond] };
     return 'applied';
   },
+  // What takes concentration with no save of its own (Sleet Storm, 2024).
+  _loseConc(c, why){
+    const p = c.isPC ? state.party.find(x => x.id === c.id) : null, was = p ? p.concentration : c.concentration; if (!was) return;
+    if (p) p.concentration = null; else (state.combatants.find(x => x.id === c.id) || c).concentration = null;
+    this._log(c.name + ' loses concentration — ' + was + ' ends (' + why + ')');
+    if (typeof showToast === 'function') showToast('🌀 ' + was + ' ends — ' + c.name + ' lost concentration', { alert: true });
+  },
   _inflictCond(c, x, dc, ability, src){
     if (!c || !x || !x.cond) return '';
     // Swallowed (a 2024 behir's, purple worm's): _swallow — whatever held it
     // already (the behir's constricting grapple restrains it too).
     if (x.swallow && src && state.combatants.includes(c)){ this._swallow(c, x.swallow, src, x.name); return 'applied'; }
+    if (x.breaksConc) this._loseConc(c, x.name || 'the sleet');
     const low = x.cond.toLowerCase();
     if (this._condImmune(c, low)) return 'immune';
     if ((c.conditions || []).some(k => String(k).toLowerCase() === low)) return 'had';

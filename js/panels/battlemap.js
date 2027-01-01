@@ -4169,7 +4169,8 @@ registerPanel('battlemap',{
     if (pc){
       // (in Wild Shape, the beast's: a dire wolf runs 50, a giant eagle flies 80)
       const W = typeof sktWildStats === 'function' ? sktWildStats(pc) : null;
-      const v = W ? +W.speeds.walk || 0 : +(pc.speeds && pc.speeds.walk) || +pc.spd, fly = W ? +W.speeds.fly || 0 : +(pc.speeds && pc.speeds.fly) || 0;
+      const v = W ? +W.speeds.walk || 0 : +(pc.speeds && pc.speeds.walk) || +pc.spd, co = (state.combatants || []).find(x => x && x.id === pc.id),
+        fly = Math.max(W ? +W.speeds.fly || 0 : +(pc.speeds && pc.speeds.fly) || 0, sktInState(co, 'Flying') ? 60 : 0);
       if (!(v > 0) && !(fly > 0)) return null;
       const walkNow = v > 0 ? (typeof sktSpeedNow === 'function' ? sktSpeedNow(Object.assign({}, pc, { spd: v })).ft : v) : 0;
       const flyNow = fly > 0 ? (typeof sktSpeedNow === 'function' ? sktSpeedNow(pc, 'fly').ft : fly) : 0;
@@ -4185,7 +4186,7 @@ registerPanel('battlemap',{
     const sp0 = m && m._raw && m._raw.speed, num = x => parseInt(String(x && typeof x === 'object' ? (x.number ?? '') : (x ?? '')).match(/\d+/) || '', 10);
     const walkV = m ? (sp0 && typeof sp0 === 'object' ? num(sp0.walk) : num(m.speed)) : NaN;
     const flyV = m ? (sp0 && typeof sp0 === 'object' ? num(sp0.fly) : num((String(m.speed || '').match(/fly\s*(\d+)/i) || [])[1])) : NaN;
-    let v = Math.max(walkV > 0 ? walkV : 0, flyV > 0 ? flyV : 0);
+    let v = Math.max(walkV > 0 ? walkV : 0, flyV > 0 ? flyV : 0, sktInState(c, 'Flying') ? 60 : 0);
     // Nothing on land or in the air: a creature that only swims (a giant
     // eel) is in its water, and one with no movement at all (a guardian
     // portrait, a tentacle) has 0 — both had no limit.

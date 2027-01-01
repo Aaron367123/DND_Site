@@ -3424,11 +3424,13 @@ function sktSpeedNow(pc, mode){
   if (!pc) return { ft: 0, base: 0, why: '' };
   // In Wild Shape, the beast's: a dire wolf's 50 ft, and no flying unless it flies.
   const W = typeof sktWildStats === 'function' ? sktWildStats(pc) : null;
-  const base = W ? (mode && mode !== 'walk' ? +W.speeds[mode] || 0 : W.speeds.walk)
+  const own = W ? (mode && mode !== 'walk' ? +W.speeds[mode] || 0 : W.speeds.walk)
     : mode && mode !== 'walk' && pc.speeds && pc.speeds[mode] != null ? +pc.speeds[mode] : (pc.spd ?? 30);
   const ed = (pc.build && pc.build.edition) || pc.rules || '2024', exh0 = +pc.exhaustion || 0;
   const co = (typeof state !== 'undefined' && state.combatants || []).find(x => x && x.id === pc.id);
   const conds = [...new Set([...(pc.conditions || []), ...((co && co.conditions) || [])])].map(c => String(c).toLowerCase());
+  // (the Fly spell's 60 feet, over a slower one of their own)
+  const base = mode === 'fly' && conds.includes('flying') ? Math.max(60, own) : own;
   // (Table rules: conditions and Slow, exhaustion — each can be off.)
   const cOn = sktRuleOn('speedConds'), exh = sktRuleOn('exhaustion') ? exh0 : 0;
   const held = cOn && SKT_SPEED_ZERO.concat(ed === '2014' ? ['stunned'] : []).find(c => conds.some(x => x === c || x.startsWith(c + ' ')));
@@ -4175,6 +4177,9 @@ const SKT_SPELL_CONDS = {
   'Confusion': { cond: 'Confused', repeat: true },
   'Ray of Enfeeblement': { cond: 'Enfeebled', repeat: true },
   'Phantasmal Killer': { cond: 'Haunted', repeat: true, failDmg: true },
+  'Faerie Fire': { cond: 'Outlined' },
+  'Bane': { cond: 'Baned' },
+  'Bestow Curse': { cond: 'Cursed' },
 };
 // Those: what each means, said on the creature's turn; `noRx`, no reactions.
 const SKT_SPELL_STATES = {
@@ -4182,6 +4187,10 @@ const SKT_SPELL_STATES = {
   Confused: { noRx: true, line: 'no reactions or Bonus Actions · a d10 at the start of each turn says what it does' },
   Enfeebled: { line: 'disadvantage on Strength attacks, checks and saves · 1d8 off each of its damage rolls' },
   Haunted: { line: 'disadvantage on attacks and ability checks · the psychic damage again on each failed save' },
+  Outlined: { line: 'attack rolls against it have advantage · being Invisible does nothing for it' },
+  Baned: { line: '1d4 off its attack rolls and saving throws' },
+  Cursed: { line: 'what the caster chose: disadvantage on one ability’s checks and saves · or on attacks against the caster · or a Wisdom save each turn, or only Dodge · or 1d8 more necrotic damage from the caster' },
+  Flying: { good: true, line: 'a Fly Speed of 60 feet, and it can hover · it falls if this ends in the air' },
 };
 function sktInState(c, n){ n = String(n).toLowerCase(); return !!c && (c.conditions || []).some(x => String(x).toLowerCase() === n); }
 // Confusion's d10 (2024's direction is a d4; 2014's a d8, any way at all).
@@ -4223,6 +4232,8 @@ function sktSpellSaveCond(s){
   // Storm's ended when the druid's concentration did (or a minute on), and
   // every creature it had knocked down was up for nothing.
   const prone = !!cond && !fixed && cond.cond === 'Prone' && !/\bfor the duration\b|\buntil the spell ends\b/i.test(sen);
+  // (and 2024's Sleet Storm: "have the Prone condition and lose Concentration")
+  if (cond && /\band loses? concentration\b/i.test(sen)) cond.breaksConc = true;
   if (prone){ delete cond.dur; return cond; }
   const d = (s.duration || [])[0];
   if (cond && !cond.dur && d && d.type === 'timed' && d.duration){

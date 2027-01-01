@@ -2302,6 +2302,7 @@ registerPanel('turnview', {
     // and labelled, because sometimes it is not.
     if (cr && this._hasCond(attacker, "frightened")) dis.push("frightened (if the source is in sight)");
     if (cr && this._hasCond(attacker, 'haunted')) dis.push('haunted');
+    if (cr && this._hasCond(target, 'outlined')) adv.push('target outlined');
     if (cr) this._COND_TARGET_ADV.forEach(n => {
       if (this._hasCond(target, n)) adv.push("target " + n);
     });
@@ -2462,7 +2463,7 @@ registerPanel('turnview', {
   // 2024 Skulker's — this read monsters' stat blocks only.)
   // Invisible, and getting the good of it: not while a Starry Wisp's light
   // outlines it.
-  _invisNow(c){ return !!c && this._hasCond(c, 'invisible') && !c.outlined; },
+  _invisNow(c){ return !!c && this._hasCond(c, 'invisible') && !c.outlined && !this._hasCond(c, 'outlined'); },
   _seesUnseen(who, other){
     if (!who) return false;
     const sn = typeof sktSenses === 'function' ? sktSenses(who) : {};
@@ -2510,7 +2511,7 @@ registerPanel('turnview', {
         more = r ? ' <b>This turn, a ' + r.n + ': ' + esc(sktConfusionRow(r.n)) + (r.dir ? ' (' + esc(r.dir) + ')' : '') + '.</b>'
           : ` <span class="tv-confroll"><button class="btn small primary" data-tv="confroll" data-id="${esc(c.id)}">Roll the d10</button><input type="number" min="1" max="10" placeholder="d10" aria-label="The d10 rolled at the table"><button class="btn small" data-tv="confset" data-id="${esc(c.id)}">Typed</button></span>`;
       }
-      return `<div class="tv-incap tv-state" role="note">⚠ <b>${esc(n)}</b> — ${esc(SKT_SPELL_STATES[n].line)}.${more}</div>`;
+      return `<div class="tv-incap tv-state" role="note">${SKT_SPELL_STATES[n].good ? '' : '⚠ '}<b>${esc(n)}</b> — ${esc(SKT_SPELL_STATES[n].line)}.${more}</div>`;
     }).join('');
   },
   _confRoll(id, typed){
@@ -5473,6 +5474,7 @@ registerPanel('turnview', {
     const bonus = a.pc ? a.bonus : (parseInt(String(a.toHit || '').replace(/[^\d+-]/g, ''), 10) || 0);
     // Dice a state adds to the roll (Bless's d4).
     const extra = (pcSheet.rollDice || []).filter(x => (x.on || []).some(k => atkTags.includes(k))).map(x => ({ label: x.label, n: this._d(x.die) }));
+    if (sktRuleOn('condRolls') && this._hasCond(c, 'baned')) extra.push({ label: 'Bane', n: -this._d(4) });
     // Blade Ward (2024), on the target: "the attacker subtracts 1d4".
     const wardP = t.isPC ? this._partyOf(t) || t : t;
     if (wardP.concentration === 'Blade Ward' && this._edOf(t) !== '2014') extra.push({ label: 'Blade Ward', n: -this._d(4) });
@@ -6014,7 +6016,7 @@ registerPanel('turnview', {
       this._snapshot(`${p.name} · ${r.spell} → ${t.name}`);
       r.on = (r.on || []).concat([tid]);
       if (!/Invisibility$/.test(r.spell)){
-        const what = C._applyOn(tid, r.spell, r.lvl);
+        const what = C._applyOn(tid, r.spell, r.lvl, p.id);
         this._setResult(`<strong>${esc(t.name)}</strong> has <strong>${esc(r.spell)}</strong>${what ? ' <span class="dim">(' + esc(what) + ')</span>' : ''}`, true);
         if (r.on.length >= r.who) drop();
         save(); C._render(); panelDefs.party?._render?.(); this._render(); return;

@@ -39130,6 +39130,50 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 873 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { window.sktD = d0; T._d = td0; window.showConfirm = conf0; try { csClose(); } catch(e){} state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; T._armed = null; save(); C._render(); await sleep(100); }
     }
+    // -- Round 874: Faerie Fire, Bane and Bestow Curse mark whoever fails; Sleet Storm takes concentration; Fly goes on someone and gives its speed. --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, d0 = window.sktD, conf0 = window.showConfirm;
+      const T = panelDefs.turnview, C = panelDefs.combat, td0 = T._d, $ = s => document.querySelector(s);
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024'); window.showConfirm = () => Promise.resolve(true);
+        const mk = (id, name) => ({ id, name, cls: 'wizard', level: 7, race: 'Human', rules: '2024', hp: 40, hpMax: 40, ac: 10, tempHp: 0, init: 1, spd: 30, abilities: { str: 10, dex: 12, con: 14, int: 18, wis: 10, cha: 10 },
+          sheet: { spells: ['Fly', 'Faerie Fire', 'Bane', 'Sleet Storm', 'Bestow Curse'], spellSaveDc: 15, spellAtkBonus: 7, profBonus: 3, spellSlots: { 1: { total: 4, expended: 0 }, 2: { total: 3, expended: 0 }, 3: { total: 3, expended: 0 }, 4: { total: 2, expended: 0 } }, attacks: [{ name: 'Dagger', atkBonus: '+4', damage: '1d4+1 piercing' }] } });
+        state.party = [mk('r874w', 'R874 Wizard'), mk('r874f', 'R874 Friend')];
+        state.combatants = state.party.map((p, i) => ({ id: p.id, name: p.name, isPC: true, hp: 40, hpMax: 40, ac: 10, initiative: 20 - i, conditions: [] }));
+        C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Ogre' && r._source === 'MM'), { quiet: true }); state.combatRound = 1; state.activeCombatantId = 'r874w'; save();
+        const W = () => state.party[0], F = () => state.party[1], K = id => state.combatants.find(c => c.id === id), O = () => state.combatants.find(c => !c.isPC);
+        // What the DM's card carries for each, and a failed save against it.
+        const fail = (n, c) => { const s = sktRulesSpell(R, n), q = csSaveRequest(W(), s, s.level); W().concentration = n; return [q && q.cond, C._inflictCond(c, Object.assign({ name: n }, q && q.cond), q.dc, q.ab, K('r874w'))]; };
+        const clear = () => { W().concentration = null; C._render(); };
+        openPanel('turnview'); await sleep(200);
+        const before = T._condMods(K('r874w'), O()).adv.join(); let got = fail('Faerie Fire', O());
+        ok('Faerie Fire: outlined, and attacks on it have advantage', before === '' && got[1] === 'applied' && O().conditions.includes('Outlined') && T._condMods(K('r874w'), O()).adv.includes('target outlined') && !T._condMods(O(), K('r874w')).adv.length, JSON.stringify([got, O().conditions, T._condMods(K('r874w'), O()).adv]));
+        O().conditions = O().conditions.concat(['Invisible']); ok('…being Invisible does nothing for it', !T._invisNow(O()) && !T._condMods(K('r874w'), O()).dis.length, JSON.stringify(T._condMods(K('r874w'), O()).dis)); O().conditions = O().conditions.filter(x => x !== 'Invisible'); ok('…(and without the outline it would)', T._invisNow({ conditions: ['Invisible'] }));
+        clear(); ok('…over with the concentration', !O().conditions.length, JSON.stringify(O().conditions));
+        // Bane: a monster's attack and save, a character's.
+        window.sktD = T._d = n => n === 20 ? 10 : 4; const plain = C.rollSave(O(), 'wis', 12).total; got = fail('Bane', O()); const sv = C.rollSave(O(), 'wis', 12);
+        ok('Bane: 1d4 off its saves', got[1] === 'applied' && O().conditions.includes('Baned') && sv.total === plain - 4 && /− 4 Bane/.test(sv.detail), JSON.stringify([plain, sv]));
+        const gc = T._attacksFor(O()).findIndex(a => /Greatclub/.test(a.name)); T._rollAttack(gc, { attacker: O(), target: K('r874f'), mode: 0 }); await sleep(80); ok('…and off its attacks', /Bane −4/.test(T._body.textContent), (T._body.querySelector('.tv-result') || T._body).textContent.slice(0, 200));
+        T._pending = null; K('r874f').conditions = ['Baned']; const d1 = C.rollSave(K('r874f'), 'con', 12), dS = sktRollD20For(F(), 'Attack', 4, 'attack'), dC = sktRollD20For(F(), 'Arcana', 4, 'check:arcana');
+        ok('…a character’s saves and attacks, rolled by the DM or on their sheet, not their checks', /Bane/.test(d1.detail) && dS.total === 10 && dC.total === 14 && /Bane d4: -4/.test(dS.why), JSON.stringify([d1, dS, dC]));
+        if (typeof paRollD20 === 'function'){ const pr = paRollD20(F(), 4, 'save:wis'); ok('…and on their phone', pr.total === 10 && /Bane −4/.test(pr.why), JSON.stringify(pr)); }
+        K('r874f').conditions = ['Slowed']; if (typeof paRollD20 === 'function') ok('a phone’s Dexterity save says slowed, not exhaustion', /slowed −2/.test(paRollD20(F(), 1, 'save:dex').why) && !/exhaustion/.test(paRollD20(F(), 1, 'save:dex').why), paRollD20(F(), 1, 'save:dex').why); K('r874f').conditions = []; clear();
+        got = fail('Bestow Curse', O()); state.activeCombatantId = O().id; T._render(); ok('Bestow Curse: cursed, its turn saying what that can be', O().conditions.includes('Cursed') && /Cursed — what the caster chose/.test(($('.tv-state') || {}).textContent || ''), JSON.stringify([got, ($('.tv-state') || {}).textContent])); clear();
+        // Sleet Storm.
+        F().concentration = 'Haste'; O().concentration = 'Bane'; got = fail('Sleet Storm', K('r874f')); fail('Sleet Storm', O());
+        ok('Sleet Storm: down, and concentration lost', K('r874f').conditions.includes('Prone') && !F().concentration && O().conditions.includes('Prone') && !O().concentration && W().concentration === 'Sleet Storm', JSON.stringify([got, K('r874f').conditions, F().concentration, O().concentration]));
+        F().concentration = 'Haste'; K('r874f').conditions = []; C._inflictCond(K('r874f'), { cond: 'Prone', name: 'Shove' }, 12, 'str', O()); ok('…knocked down any other way, kept', F().concentration === 'Haste'); F().concentration = null; K('r874f').conditions = []; O().conditions = []; clear();
+        // Fly, cast from the sheet as the player does.
+        state.activeCombatantId = 'r874w'; await openCharSheet('r874w', {}); await sleep(200); const x = document.createElement('button'); x.dataset.csCast = 'Fly:4'; $('#cs-root').appendChild(x); x.click(); await sleep(150); csClose(); T._render(); await sleep(60);
+        ok('Fly with a level 4 slot: on whom, two of them', /on whom/.test(($('.tv-castwho') || {}).textContent) && /0 of 2/.test($('.tv-castwho').textContent) && W().concentration === 'Fly', ($('.tv-castwho') || {}).textContent);
+        const B = panelDefs.battlemap, tk = { id: 'z', cid: 'r874f', isPC: true, label: 'R874 Friend' }, s0 = B._tokenSpeed(tk); $('[data-tv="castwho"][data-t="r874f"]').click(); await sleep(100);
+        ok('…the friend flies, 60 feet on the map', s0 === 30 && K('r874f').conditions.includes('Flying') && B._tokenSpeed(tk) === 60 && !K('r874w').conditions.length, JSON.stringify([s0, B._tokenSpeed(tk), K('r874f').conditions]));
+        K('r874f').conditions.push('Slowed'); ok('…slowed, half of it', B._tokenSpeed(tk) === 30, B._tokenSpeed(tk)); K('r874f').conditions = ['Flying'];
+        const toasts = [], ts = window.showToast; window.showToast = m => toasts.push(m); try { clear(); } finally { window.showToast = ts; } ok('…and when the concentration goes: back to 30, and the DM is told they fall', !K('r874f').conditions.length && B._tokenSpeed(tk) === 30 && toasts.some(m => /R874 Friend falls/.test(m)), JSON.stringify([K('r874f').conditions, toasts]));
+      } catch(e){ ok('round 874 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.sktD = d0; T._d = td0; window.showConfirm = conf0; try { csClose(); } catch(e){} state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; T._undo = null; T._armed = null; save(); C._render(); await sleep(100); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

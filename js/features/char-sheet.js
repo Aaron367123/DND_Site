@@ -559,7 +559,7 @@ const CS_COND_SHORT = {
   Prone: 'crawl, or half your speed to stand · your attacks at disadvantage · melee on you at advantage, ranged at disadvantage',
   Restrained: 'speed 0 · your attacks and DEX saves at disadvantage, attacks on you at advantage',
   Stunned: ['can’t act, react or move · fails STR and DEX saves · attacks on you at advantage', 'can’t act or react · fails STR and DEX saves · attacks on you at advantage'],
-  Slowed: SKT_SPELL_STATES.Slowed.line, Confused: SKT_SPELL_STATES.Confused.line, Enfeebled: SKT_SPELL_STATES.Enfeebled.line, Haunted: SKT_SPELL_STATES.Haunted.line,
+  ...Object.fromEntries(Object.keys(SKT_SPELL_STATES).map(k => [k, SKT_SPELL_STATES[k].line])),
   Unconscious: 'can’t act, react or move · prone · fails STR and DEX saves · attacks on you at advantage, a hit from 5 ft is a crit',
 };
 function csCondLines(pc){
@@ -820,7 +820,7 @@ function csRollEffects(pc, kind){
   ((pc.sheet || {}).rollAdv || []).forEach(x => { if ((x.on || []).some(t => tags.includes(t))) adv.push(x.label); });
   // …and what puts one at disadvantage (Reduce).
   ((pc.sheet || {}).rollDis || []).forEach(x => { if ((x.on || []).some(t => tags.includes(t))) dis.push(x.label); });
-  return { slow, adv: [...new Set(adv)], dis: [...new Set(dis)], bonus, autoFail };
+  return { slow, bane: cr && has('baned') && !!(isAtk || save), adv: [...new Set(adv)], dis: [...new Set(dis)], bonus, autoFail };
 }
 // Advantage or Disadvantage picked in the roll bar is for the next d20 roll:
 // it went back to Normal by hand only, and Kael rolled Acrobatics, Arcana,
@@ -874,6 +874,7 @@ function sktRollD20For(pcNow, label, mod, kind, pick, table){
   // Dice a state adds (Bless's d4).
   const tags = csRollTags(kind);
   const extra = ((pcNow.sheet || {}).rollDice || []).filter(x => (x.on || []).some(t => tags.includes(t))).map(x => ({ label: x.label, die: x.die, n: csD(x.die) }));
+  if (fx.bane) extra.push({ label: 'Bane', die: 4, n: -csD(4) });
   const extraSum = extra.reduce((s, x) => s + x.n, 0);
   const why = [extra.map(x => x.label + ' d' + x.die + ': ' + x.n).join(', '), fx.adv.length ? 'advantage: ' + fx.adv.join(', ') : '', fx.dis.length ? 'disadvantage: ' + fx.dis.join(', ') : '', fx.bonus ? (fx.slow ? (fx.bonus + 2 ? 'exhaustion ' + (fx.bonus + 2) + ', ' : '') + 'slowed −2' : 'exhaustion ' + fx.bonus) : '', fx.autoFail ? fx.autoFail + ' — automatic failure' : '',
                fx._lucky ? 'Lucky: rerolled a 1' : '',
@@ -3592,11 +3593,11 @@ function csConcOnSpell(p, name){ return String((p && p.concentration) || '').spl
 // (Invisibility; one more creature for each slot level above 2nd).
 // Who a spell can be put on, by how many slot levels above its own: in a
 // fight the DM's Turn View asks. (Barkskin on a friend went on the druid.)
-const CS_WHO = { 'Invisibility': m => 1 + m, 'Greater Invisibility': () => 1, 'Aid': () => 3, 'Protection from Poison': () => 1, 'Barkskin': () => 1, 'Longstrider': m => 1 + m };
+const CS_WHO = { 'Invisibility': m => 1 + m, 'Greater Invisibility': () => 1, 'Aid': () => 3, 'Protection from Poison': () => 1, 'Barkskin': () => 1, 'Longstrider': m => 1 + m, 'Fly': m => 1 + m };
 function csWhoRequest(p, s, lvl){
   const more = Math.max(0, (lvl || (s || {}).level || 0) - ((s || {}).level || 0));
   const n = !s ? 0 : CS_WHO[s.name] ? CS_WHO[s.name](more) : 0;
-  if (!p || !n || (s.concentration && !/Invisibility$/.test(s.name))) return null;
+  if (!p || !n || (s.concentration && !/Invisibility$|^Fly$/.test(s.name))) return null;
   if (!(typeof state !== 'undefined' && (state.combatants || []).some(c => c && c.id === p.id))) return null;
   return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level, who: n, on: [], at: Date.now() };
 }
