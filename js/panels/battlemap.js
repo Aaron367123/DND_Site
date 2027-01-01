@@ -4363,10 +4363,10 @@ registerPanel('battlemap',{
     if (path && path.cells){
       this._pathTo(path, t, t.x, t.y);
       const pc = this._pathCost(t, path, prev);
-      if (pc.ft > 0 && sktNoteMove(this._tokens, t, pc.ft, pc.dg, pc.rough)) panelDefs.turnview?._syncMoved?.();
+      if (pc.ft > 0 && sktNoteMove(this._tokens, t, pc.ft, pc.dg, pc.rough, this._thornFeet(t, pc.pts))) panelDefs.turnview?._syncMoved?.();
       return;
     }
-    if (sktNoteMove(this._tokens, t, this._feetBetweenPts(from.x, from.y, t.x, t.y, prev), this._diagBetweenPts(from.x, from.y, t.x, t.y), this._terrainExtra(t, from.x, from.y, t.x, t.y))) panelDefs.turnview?._syncMoved?.();
+    if (sktNoteMove(this._tokens, t, this._feetBetweenPts(from.x, from.y, t.x, t.y, prev), this._diagBetweenPts(from.x, from.y, t.x, t.y), this._terrainExtra(t, from.x, from.y, t.x, t.y), this._thornFeet(t, this._walkPts(from.x, from.y, t.x, t.y)))) panelDefs.turnview?._syncMoved?.();
   },
   // The measuring line: dashed, from (x0,y0) to (x1,y1) in stage pixels, the
   // distance on a pill at the far end. Sized in screen pixels, so it reads
@@ -4804,6 +4804,21 @@ registerPanel('battlemap',{
   },
   // The extra feet a move from (x0,y0) to (x1,y1) costs `tok` in difficult
   // terrain: a square at a time along the way, its whole space at each.
+  // A straight way from here to there, a point for each step on it.
+  _walkPts(x0, y0, x1, y1){
+    const cs = this._csScreen() || 50, n = Math.max(1, this._gridType === 'hex' ? sktHexSteps(x0, y0, x1, y1, cs, this._gridOffPx().x, this._gridOffPx().y) : Math.round(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) / cs));
+    return Array.from({ length: n + 1 }, (_, i) => [x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n]);
+  },
+  // The feet of a walk spent in areas that hurt by the foot (Spike Growth):
+  // { area's id: feet }, or null. In the air, none.
+  _thornFeet(tok, pts){
+    const list = tok && !(+tok.elev > 0) ? this._areas().filter(a => a.zone && a.zone.walk) : []; if (!list.length) return null;
+    const S = this._areaWalls(), per = this._ftPerCell || 5, s = Math.max(1, Math.round(+tok.size || 1)), u = this._tokenUnitScreen() || this._csScreen() || 50, out = {};
+    list.forEach(a => pts.slice(1).forEach(([x, y]) => {
+      for (let i = 0; i < s * s; i++){ const px = x + (i % s - (s - 1) / 2) * u, py = y + (Math.floor(i / s) - (s - 1) / 2) * u; if (this._inArea(a, px, py, 0) && this._areaReaches(a, px, py, S)){ out[a.id] = (out[a.id] || 0) + per; break; } }
+    }));
+    return Object.keys(out).length ? out : null;
+  },
   _terrainExtra(tok, x0, y0, x1, y1, one){
     if (!tok || +tok.elev > 0 || !sktRuleOn('terrain')) return 0;
     const R = this._roughAreas(tok); if (!R && !this._terrain().length) return 0;

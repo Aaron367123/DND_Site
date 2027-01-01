@@ -8837,7 +8837,7 @@ registerPanel('turnview', {
           : (this._map().gridType === 'hex' ? 0 : sktGridDiag((tok.x - d.from.x) / cs, (tok.y - d.from.y) / cs));
         // Difficult terrain is the battle map's: what it adds on the way.
         const rough = B && B._body && typeof B._terrainExtra === 'function' ? B._terrainExtra(tok, d.from.x, d.from.y, tok.x, tok.y) : 0;
-        sktNoteMove(this._map().tokens, tok, ft, dg, rough);
+        sktNoteMove(this._map().tokens, tok, ft, dg, rough, B && B._body && typeof B._thornFeet === 'function' ? B._thornFeet(tok, B._walkPts(d.from.x, d.from.y, tok.x, tok.y)) : null);
       }
       if (B && B._body){
         const live = (B._tokens || []).find(x => x && x.id === tok.id);

@@ -4285,6 +4285,8 @@ function sktSpellZone(s){
   if (!s || !sktSpellArea(s) || /^(Aura of Life|Healing Spirit|Conjure Celestial|Fear|Control Water|Control Winds)$/.test(s.name)) return null;
   const t = JSON.stringify(s.entries || []).replace(/\{@\w+ ([^|}]+)[^}]*\}/g, '$1').replace(/\s*\[Area of Effect\]/gi, '');
   const z = { start: /starts its turn (?:there|in)\b|within the cloud at the start of its turn/i.test(t), end: /ends its turn (?:there|in)\b/i.test(t) };
+  // (Spike Growth: "2d4 Piercing damage for every 5 feet it travels")
+  if (/\bdamage for every 5 feet it travels\b/i.test(t)) return { walk: true };
   if (!z.start && !z.end) return null;
   z.enter = /\b(?:enters|moves into)\b/i.test(t);
   z.moves = /\b(?:enters|moves into) (?:its|a creature's|the) space|\bmoves within \d+ feet of a creature\b/i.test(t);
@@ -4468,10 +4470,13 @@ function sktMoveBack(tokens, tok){
   if (!st.s.length) delete tok.mvBack;
   return s;
 }
-function sktNoteMove(tokens, tok, ft, diag, extra){
+function sktNoteMove(tokens, tok, ft, diag, extra, thorns){
   const c = sktMoverOf(tokens, tok);
   if (!c || !(ft > 0)) return null;
-  tok.mv = { k: sktMoveKey(), ft: sktTurnMoved(tok) + Math.round(ft) * sktMoveCost(c).mult + Math.max(0, Math.round(+extra || 0)), dg: sktTurnDiag(tok) + Math.max(0, Math.round(+diag || 0)) };
+  // (feet walked through each area that hurts by the foot, this turn: { area's id: feet })
+  const was = tok.mv && tok.mv.k === sktMoveKey() && tok.mv.sp, sp = was || thorns ? Object.assign({}, was) : null;
+  Object.keys(thorns || {}).forEach(k => { sp[k] = (+sp[k] || 0) + thorns[k]; });
+  tok.mv = { k: sktMoveKey(), ft: sktTurnMoved(tok) + Math.round(ft) * sktMoveCost(c).mult + Math.max(0, Math.round(+extra || 0)), dg: sktTurnDiag(tok) + Math.max(0, Math.round(+diag || 0)), ...(sp ? { sp } : {}) };
   return c;
 }
 function sktProne(c){ return !!(c && (c.conditions || []).some(x => /^prone\b/i.test(String(x)))); }

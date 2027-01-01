@@ -3999,7 +3999,26 @@ registerPanel('combat',{
   // the drawing): a creature starting or ending its turn in it, walking in,
   // or having it moved onto them — once a turn each. A card asks; its save
   // opens with them ticked. Only on the DM's screen, and with the map open.
-  _zoneSeen: {}, _zoneDone: {},
+  _zoneSeen: {}, _zoneDone: {}, _zoneWalked: {},
+  // Spike Growth: what the one whose turn it is has walked through it since
+  // it was last asked, on one card that grows as it goes (and shrinks as it
+  // takes a step back).
+  _zoneWalk(zs){
+    const key = sktMoveKey(), B = panelDefs.battlemap, c = (state.combatants || []).find(x => x && x.id === state.activeCombatantId), t = c && sktTokenForCombatant(B._tokens || [], c);
+    zs.forEach(a => {
+      if (!a.zone.walk) return;
+      const first = !this._zoneWalked[a.id], W = this._zoneWalked[a.id] = this._zoneWalked[a.id] || {}; if (!key || !t || c.dead || !sktRuleOn('zones')) return;
+      const id = a.id + '|' + c.id + '|' + key, ft = t.mv && t.mv.k === key && t.mv.sp ? +t.mv.sp[a.id] || 0 : 0;
+      if (first){ W[id] = ft; return; }   // (this screen just opened: what it asked before, nobody knows)
+      const had = (this._condSaves || []).find(p => p.dot && p.dot.walk === id), from = had ? had.dot.from : W[id] || 0;
+      if (ft === (W[id] || 0) || (!had && ft < from)) return;
+      W[id] = ft; if (had) this._condSaves = this._condSaves.filter(p => p !== had);
+      const n = Math.floor((ft - from) / 5), by = state.combatants.find(x => x.id === a.cast);
+      if (n > 0) this._condSaves = (this._condSaves || []).concat([{ k: typeof uid === 'function' ? uid() : String(Date.now()) + Math.random(), cid: c.id, cond: '__dot', dot: { zone: a.id, walk: id, from, name: a.spell, label: 'walk', ft: ft - from, by: by ? by.name : '', byId: a.cast,
+        parts: (a.zone.dmg || []).map(y => { const m = /^(\d+)d(\d+)/.exec(y.dice) || [0, 2, 4]; return { dice: m[1] * n + 'd' + m[2], type: y.type, avg: Math.floor(m[1] * n * (+m[2] + 1) / 2) }; }) } }]);
+      setTimeout(() => this._renderCondSaves(), 0);
+    });
+  },
   _zoneArea(id){ const B = panelDefs.battlemap; return !!(B && (B._drawings || []).some(t => t && t.id === id)); },
   _zoneWho(p){ return (p.zone.ids || []).map(id => state.combatants.find(x => x.id === id)).filter(x => x && !x.dead && (x.isPC || (x.hp || 0) > 0)); },
   _zoneMark(a, ids, key){ key = key || sktMoveKey(); if (key) (ids || []).forEach(id => { this._zoneDone[a.id + '|' + id] = key; }); },
@@ -4040,11 +4059,12 @@ registerPanel('combat',{
       this._zoneHit(a, ids.filter(id => !was.ids.includes(id)), 'enter', sktMoveKey());
     });
     this._zoneSeen = now;
+    this._zoneWalk(zs);
   },
   // The card's words: "Ogre ends its turn in Moonbeam: CON save DC 15, 2d10 radiant, half on a success".
   _zoneCard(p){
     const a = panelDefs.battlemap._drawings.find(t => t && t.id === p.zone.aid), z = a.zone, who = this._zoneWho(p), many = who.length > 1;
-    const does = p.zone.why === 'start' ? 'starts its turn in' : p.zone.why === 'end' ? 'ends its turn in' : many ? 'are now in' : 'is now in';
+    const does = p.zone.why === 'start' ? 'starts its turn in' : p.zone.why === 'end' ? 'ends its turn ' + (a.pack ? 'near' : 'in') : (many ? 'are now ' : 'is now ') + (a.pack ? 'near' : 'in');
     const then = (z.parts || []).map(x => x.dice + (x.type ? ' ' + x.type : '')).join(' + ') + ((z.parts || []).length && z.half ? ', half on a success' : '') + (z.cond && z.cond.cond ? ((z.parts || []).length ? ', ' : '') + 'or ' + z.cond.cond.toLowerCase() : '');
     return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="${esc(a.spell)}">
         <div class="cond-save-what"><b>${who.map(x => esc(x.name)).join(', ')}</b> ${does} <b>${esc(a.spell)}</b>: ${esc(z.ab)} save DC ${+z.dc || ''}${then ? ', ' + esc(then) : ''}</div>
@@ -4205,7 +4225,7 @@ registerPanel('combat',{
       if (p.dot){
         const parts = p.dot.parts || [];
         return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="${esc(p.dot.name)}">
-        <div class="cond-save-what">${p.dot.cond || p.dot.ongoing || p.dot.zone ? '' : '⛓ '}<b>${esc(c.name)}</b> — ${p.dot.zone ? (p.dot.label === 'start' ? 'starts its turn in ' : p.dot.label === 'end' ? 'ends its turn in ' : 'is now in ') + esc(p.dot.name) : p.dot.ongoing ? esc(p.dot.name) + (p.dot.name === p.dot.label ? '' : ' (' + esc(p.dot.label) + ')') : p.dot.cond ? esc(p.dot.name) + ' (' + esc(p.dot.label || p.dot.cond.toLowerCase()) + ')' : 'held by ' + esc(p.dot.name)}: <b>${parts.map(x => x.avg + (String(x.dice) === String(x.avg) ? '' : ' (' + esc(x.dice) + ')') + ' ' + esc(x.type || 'hit points lost')).join(' + ')}</b>${p.dot.save ? ' unless it makes a DC ' + p.dot.save.dc + ' ' + esc(String(p.dot.save.ab).toUpperCase()) + ' save' : ''}</div>
+        <div class="cond-save-what">${p.dot.cond || p.dot.ongoing || p.dot.zone ? '' : '⛓ '}<b>${esc(c.name)}</b> — ${p.dot.zone ? (p.dot.label === 'walk' ? 'moves ' + p.dot.ft + ' ft through ' : p.dot.label === 'start' ? 'starts its turn in ' : p.dot.label === 'end' ? 'ends its turn in ' : 'is now in ') + esc(p.dot.name) : p.dot.ongoing ? esc(p.dot.name) + (p.dot.name === p.dot.label ? '' : ' (' + esc(p.dot.label) + ')') : p.dot.cond ? esc(p.dot.name) + ' (' + esc(p.dot.label || p.dot.cond.toLowerCase()) + ')' : 'held by ' + esc(p.dot.name)}: <b>${parts.map(x => x.avg + (String(x.dice) === String(x.avg) ? '' : ' (' + esc(x.dice) + ')') + ' ' + esc(x.type || 'hit points lost')).join(' + ')}</b>${p.dot.save ? ' unless it makes a DC ' + p.dot.save.dc + ' ' + esc(String(p.dot.save.ab).toUpperCase()) + ' save' : ''}</div>
         <div class="cond-save-btns">
           <button class="btn small primary" data-csp="roll">🎲 Roll</button>
           ${parts.map((x, j) => `<input type="number" class="cs-their" data-part="${j}" min="0" placeholder="${esc(x.dice)}" aria-label="The table's roll, ${esc(x.type)}" style="width:5.5em">`).join('')}
