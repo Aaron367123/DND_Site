@@ -4152,6 +4152,25 @@ function sktBuffSum(id){
 function sktTypedStat(p, was, f, v){
   if (!p || !was || !was.build) return p;
   const key = f === 'spd' ? 'speed' : f, ov = Object.assign({}, was.build.overrides);
+  // Against what the rules make it, not the number saved: one that had come
+  // apart from them (Namroc's 14, where the rules say 17) typed as 15 was kept
+  // as +1 and came back as 18, and typed as 14 wasn't kept at all.
+  const R = typeof _sktRulesReady !== 'undefined' && _sktRulesReady[(was.build.edition || was.rules) === '2014' ? '2014' : '2024'];
+  if (R && typeof sktComputeCharacter === 'function'){
+    const set = { ac: 'acSet', init: 'initSet' }[f], had = set && ov[set] != null && ov[set] !== '';
+    const work = o => sktComputeCharacter(Object.assign(JSON.parse(JSON.stringify(was.build)), { overrides: o }), R, was);
+    delete ov[key]; if (set) delete ov[set];
+    let rec = work(ov);
+    if (+rec[f] !== v){
+      if (!had){ ov[key] = v - (+rec[f] || 0); rec = work(ov); }
+      // (a number set outright stays one; and so does one a bonus can't reach,
+      // Barkskin keeping it at 17)
+      if (set && +rec[f] !== v){ delete ov[key]; ov[set] = v; rec = work(ov); if (+rec[f] !== v){ ov[set] = 2 * v - rec[f]; rec = work(ov); } }
+    }
+    const out = Object.assign({}, p, { build: Object.assign({}, p.build, { overrides: ov }) });
+    if (f === 'ac' && p.sheet && rec.sheet) out.sheet = Object.assign({}, p.sheet, { acDetail: rec.sheet.acDetail });
+    return out;
+  }
   const base = (+was[f] || 0) - (+ov[key] || 0), delta = v - base;
   if (delta) ov[key] = delta; else delete ov[key];
   return Object.assign({}, p, { build: Object.assign({}, p.build, { overrides: ov }) });

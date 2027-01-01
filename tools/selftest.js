@@ -39263,6 +39263,33 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 877 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); save(); await sleep(40); }
     }
+    // -- Round 878: an AC typed in stays, even where the saved one had come apart from the rules' --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants);
+      try {
+        const R = await sktRulesLoad('2024');
+        const b = { edition: '2024', name: 'R878', species: 'Human|XPHB', cls: 'Druid', subclass: 'Land', level: 5, abilities: { method: 'manual', base: { str: 10, dex: 12, con: 14, int: 10, wis: 15, cha: 8 } }, background: 'Sage|XPHB', skills: [], choices: {}, spells: ['Barkskin'], sources: SKT_ALL_SOURCES };
+        const fresh = x => { state.party = [Object.assign({ tempHp: 0 }, sktComputeCharacter(JSON.parse(JSON.stringify(b)), R, Object.assign({ id: 'r878' }, x || {})), x || {}, { id: 'r878', name: 'R878', rules: '2024' })]; state.combatants = []; save(); };
+        const P = () => state.party[0], ov = () => P().build.overrides || {}, calc = f => sktComputeCharacter(JSON.parse(JSON.stringify(P().build)), R, P())[f];
+        const type = async (f, v) => { panelDefs.party._render(); await sleep(60); const x = panelDefs.party._body.querySelector('input[data-idx="0"][data-field="' + f + '"]'); x.value = String(v); x.dispatchEvent(new Event('change', { bubbles: true })); await sleep(60); };
+        openPanel('party'); await sleep(120); fresh(); const r = P().ac;
+        P().ac = r - 3; await type('ac', r - 2);
+        ok('an AC typed over one the rules don’t give stays', P().ac === r - 2 && calc('ac') === r - 2, JSON.stringify([r, P().ac, calc('ac'), ov()]));
+        ok('…and the sheet says what makes it', new RegExp('= ' + (r - 2) + '$').test(P().sheet.acDetail), P().sheet.acDetail);
+        P().ac = r - 3; await type('ac', r - 3); ok('…typed the same as the saved one too', calc('ac') === r - 3, JSON.stringify([r, calc('ac'), ov()]));
+        await type('ac', r); ok('…the rules’ own number typed: nothing kept', calc('ac') === r && !('ac' in ov()) && !('acSet' in ov()), JSON.stringify(ov()));
+        fresh({ active: { Barkskin: true } }); await type('ac', 14); ok('…below what Barkskin keeps it at: as typed', P().ac === 14 && calc('ac') === 14, JSON.stringify([P().ac, calc('ac'), ov()]));
+        fresh(); P().build.overrides = { acSet: 20 }; P().ac = 20; await type('ac', 21); ok('…over one set outright on the sheet: still set outright', ov().acSet === 21 && !('ac' in ov()) && calc('ac') === 21, JSON.stringify(ov()));
+        fresh(); const i0 = P().init; P().init = i0 + 5; await type('init', i0 + 4); ok('…initiative the same', calc('init') === i0 + 4, JSON.stringify([i0, calc('init'), ov()]));
+        fresh(); await type('ac', r + 2); const bonus = JSON.stringify(ov()); await type('ac', r); const c1 = JSON.stringify(ov()); P().build.overrides = { acSet: 20 }; P().ac = 20; await type('ac', r);
+        ok('…the rules’ number over a bonus, or over one set outright: neither kept', bonus === '{"ac":2}' && c1 === '{}' && JSON.stringify(ov()) === '{}' && calc('ac') === r, JSON.stringify([bonus, c1, ov()]));
+        fresh(); P().build.overrides = { initSet: 9 }; P().init = 9; await type('init', 8); ok('…initiative set outright: the new one', JSON.stringify(ov()) === '{"initSet":8}' && calc('init') === 8, JSON.stringify(ov()));
+        // In the tracker.
+        fresh(); P().ac = r - 3; state.combatants = [{ id: 'r878', name: 'R878', isPC: true, hp: 30, hpMax: 30, ac: r - 3, initiative: 3, conditions: [] }]; openPanel('combat'); panelDefs.combat._render(); await sleep(80);
+        const t = panelDefs.combat._body.querySelector('input[data-cf="ac"][data-ci="0"]'); t.value = String(r + 1); t.dispatchEvent(new Event('change', { bubbles: true })); await sleep(80); ok('…and typed in the tracker', P().ac === r + 1 && calc('ac') === r + 1 && state.combatants[0].ac === r + 1, JSON.stringify([P().ac, calc('ac'), ov()]));
+      } catch(e){ ok('round 878 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); save(); panelDefs.combat._body && panelDefs.combat._render(); panelDefs.party._render(); await sleep(40); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
