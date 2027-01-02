@@ -1117,7 +1117,7 @@ registerPanel('turnview', {
       let out = 'it holds its place';
       if (!passed){
         const B = this._bm(), tt = this._tokenFor(t), ct = this._tokenFor(who);
-        const moved = B && B._body && tt && ct && typeof B.pushToken === 'function' ? B.pushToken(tt.id, { x: ct.x, y: ct.y }, pick === 'toward' ? -5 : 5) : 0;
+        const moved = B && B._body && tt && ct && typeof B.pushToken === 'function' ? B.pushToken(tt.id, { x: ct.x, y: ct.y }, pick === 'toward' ? -5 : 5, true) : 0;
         out = (moved ? 'moved ' + moved + ' ft ' : 'moved 5 ft (move its token) ') + (pick === 'toward' ? 'toward ' : 'away from ') + esc(who.name);
       }
       const txt = `<strong>${esc(who.name)}</strong> — ${esc(a.name)}: <strong>${esc(t.name)}</strong>’s STR save <strong>${total == null ? '—' : total}</strong>${detail ? ` <span class="dim">(${esc(detail)})</span>` : ''} vs DC ${dc} &mdash; ${out}.`;
@@ -4582,10 +4582,22 @@ registerPanel('turnview', {
     if (typeof sktUndoRecordCustom === 'function'){
       let after = null;
       sktUndoRecordCustom(label,
-        () => { after = this._capture(label); this._restore(snap); },
-        () => { if (after) this._restore(after, 'redid'); },
+        () => { after = this._capture(label); after.pushes = this._pushesSince(snap.pushN); this._restore(snap); this._unpush(after.pushes); },
+        () => { if (after){ this._restore(after, 'redid'); this._unpush(after.pushes, true); } },
         { quiet: true });
     } else this._undo = snap;
+  },
+  // The tokens a hit or a save moved (a push, a pull, a Reel), put back with it
+  // — unless they've been dragged somewhere since.
+  _pushesSince(n){ const B = this._bm(); return ((B && B._pushes) || []).filter(p => p.n > (n || 0)); },
+  _unpush(list, redo){
+    const B = this._bm(); if (!B || !(list || []).length) return;
+    (redo ? list : list.slice().reverse()).forEach(p => {
+      const t = (B._tokens || []).find(x => x && x.id === p.id), a = redo ? [p.x, p.y] : [p.tx, p.ty], b = redo ? [p.tx, p.ty] : [p.x, p.y];
+      if (t && Math.abs(t.x - a[0]) < 2 && Math.abs(t.y - a[1]) < 2){ t.x = b[0]; t.y = b[1]; }
+    });
+    B._pushes = (B._pushes || []).filter(p => !list.includes(p)); if (redo) B._pushes = B._pushes.concat(list);
+    B._saveSettling(); B._renderTokens();
   },
   // What a roll left on the screen to answer: a hit's save line, a
   // character's after-hit offers, a miss's rescue. Copied so a snapshot is
@@ -4603,7 +4615,7 @@ registerPanel('turnview', {
       label,
       prompts: this._copyPrompts({ onHits: this._onHits, hit: this._lastPcHit, miss: this._lastPcMiss }),
       glog: this._tvLogGet(),
-      round: state.combatRound, active: state.activeCombatantId,
+      round: state.combatRound, active: state.activeCombatantId, pushN: (this._bm() || {})._pushN || 0,
       combat: this._order().map(c => ({
         id:c.id, hp:c.hp, tempHp:c.tempHp, dead:c.dead,
         // (a Polymorph that ended with the hit: its stat block, name and all)
@@ -4839,7 +4851,7 @@ registerPanel('turnview', {
       const tSize = String(t.isPC ? (((this._partyOf(t) || {}).sheet || {}).size || 'Medium') : ((((this._entryOf(t) || {})._raw) || {}).size || t.size || 'Medium')).toLowerCase().split(/\s/)[0];
       if (!o.pushHit.max || SZ.indexOf(tSize) <= SZ.indexOf(o.pushHit.max)){
         const B = this._bm(), tt = this._tokenFor(t), src = this._order().find(x => x.id === o.attackerId), ct = src && this._tokenFor(src);
-        const on = B && B._body && tt && ct && typeof B.pushToken === 'function', ft = on ? B.pushToken(tt.id, { x: ct.x, y: ct.y, size: ct.size || 1 }, o.pushHit.ft) : 0;
+        const on = B && B._body && tt && ct && typeof B.pushToken === 'function', ft = on ? B.pushToken(tt.id, { x: ct.x, y: ct.y, size: ct.size || 1 }, o.pushHit.ft, true) : 0;
         o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + ' ' + this._movedTxt(o.pushHit.ft, ft, on);
       }
     }
@@ -5938,7 +5950,7 @@ registerPanel('turnview', {
       if (rl.one && them.length > 1){ const p = them.find(x => x.id === this._armed); if (p) them = [p]; }
       if (rl.one && them.length > 1){ put(`<strong>${esc(c.name)}</strong> — ${esc(a.name)}: pick which one on the right, then press it again`); return 'pick'; }
       const gap = x => { const k = ct && this._tokenFor(x); return k ? Math.max(Math.abs(k.x - ct.x), Math.abs(k.y - ct.y)) : 0; };
-      const said = them.sort((x, y) => gap(x) - gap(y)).map(x => { const k = this._tokenFor(x), ok = on && k; return '<strong>' + esc(x.name) + '</strong> ' + this._movedTxt(-rl.ft, ok ? B.pushToken(k.id, { x: ct.x, y: ct.y, size: ct.size || 1 }, -rl.ft) : 0, ok); });
+      const said = them.sort((x, y) => gap(x) - gap(y)).map(x => { const k = this._tokenFor(x), ok = on && k; return '<strong>' + esc(x.name) + '</strong> ' + this._movedTxt(-rl.ft, ok ? B.pushToken(k.id, { x: ct.x, y: ct.y, size: ct.size || 1 }, -rl.ft, true) : 0, ok); });
       put(`<strong>${esc(c.name)}</strong> — ${esc(a.name)}: ` + (said.length ? said.join(' · ') : 'nobody is ' + esc(rl.cond) + ' by it'));
       return;
     }
@@ -6133,7 +6145,7 @@ registerPanel('turnview', {
                     dmg: this._dmgMore(r), type: r.type || '', detail: +r.over ? 'their roll, ' + (+r.over) + ' of it applied before' : 'their roll', magical: row ? !!(row.magic || row.spell) : spell });
     // (a Ring of the Ram's: pushed straight away from them)
     const pm = /\bpushed (\d+) ft\b/.exec(r.label || ''), B = panelDefs.battlemap, tt = pm && B && B._body && this._tokenFor(t), ct = tt && this._tokenFor(c);
-    if (ct){ const ft = B.pushToken(tt.id, { x: ct.x, y: ct.y }, +pm[1]); this._log.unshift(`<strong>${esc(t.name)}</strong> is pushed ${ft || 0} ft`); }
+    if (ct){ const ft = B.pushToken(tt.id, { x: ct.x, y: ct.y }, +pm[1], true); this._log.unshift(`<strong>${esc(t.name)}</strong> is pushed ${ft || 0} ft`); }
     save();
   },
   _renderCastReqs(){
@@ -6253,7 +6265,7 @@ registerPanel('turnview', {
     const far = x => { const t = from && r.push && state.combatants.find(y => y.id === x.id), k = t && this._tokenFor(t); return k ? Math.max(Math.abs(k.x - from.x), Math.abs(k.y - from.y)) * (r.push > 0 ? -1 : 1) : 0; };
     rolled.rows.filter(x => !x.passed).sort((a, b) => far(a) - far(b)).forEach(x => {
       const t = state.combatants.find(y => y.id === x.id); if (!t || t.dead) return;
-      if (r.push && this._sizeOk(t, r.max)){ const tk = from && this._tokenFor(t), ft = tk ? B.pushToken(tk.id, from, r.push) : 0; said.push(t.name + (r.npc ? ' ' + this._movedTxt(r.push, ft, !!tk) : ' is pushed ' + (ft || r.push) + ' ft')); }
+      if (r.push && this._sizeOk(t, r.max)){ const tk = from && this._tokenFor(t), ft = tk ? B.pushToken(tk.id, from, r.push, !!r.snap) : 0; said.push(t.name + (r.npc ? ' ' + this._movedTxt(r.push, ft, !!tk) : ' is pushed ' + (ft || r.push) + ' ft')); }
       if (!((t.hp || 0) > 0)) return;
       if (r.flee){ const had = !t.reactionUsed && !this._incap(t); if (had) t.reactionUsed = true; said.push(t.name + (had ? ' uses its reaction to run, as far from ' + (me ? me.name : 'the caster') + ' as it can' : ' has no reaction to run with')); }
       if (r.exh && !C._condImmune(t, 'exhaustion')){ const q = (t.isPC && this._partyOf(t)) || t, n = Math.min(6, (+q.exhaustion || 0) + 1); q.exhaustion = n; said.push(t.name + ' has ' + n + ' level' + (n === 1 ? '' : 's') + ' of Exhaustion'); }
@@ -6864,7 +6876,7 @@ registerPanel('turnview', {
     let pushed = '';
     if (fail && x.push && this._sizeOk(t, x.pushMax)){
       const B = this._bm(), tt = this._tokenFor(t), src = this._order().find(c => c.id === x.srcId), ct = src && this._tokenFor(src);
-      const on = B && B._body && tt && ct && typeof B.pushToken === 'function', ft = on ? B.pushToken(tt.id, { x: ct.x, y: ct.y, size: ct.size || 1 }, x.push) : 0;
+      const on = B && B._body && tt && ct && typeof B.pushToken === 'function', ft = on ? B.pushToken(tt.id, { x: ct.x, y: ct.y, size: ct.size || 1 }, x.push, true) : 0;
       pushed = x.push < 0 ? this._movedTxt(x.push, ft, on) : ft ? 'pushed ' + ft + ' ft away' : 'pushed ' + x.push + ' ft away (move its token)';
     }
     const got = [x.cond].concat(x.also ? [x.also] : []).filter(n => n && !immune.includes(n));
@@ -7657,7 +7669,7 @@ registerPanel('turnview', {
     if (win){
       if (kind === 'push'){
         const B = this._bm(), tt = this._tokenFor(t), ct = this._tokenFor(c);
-        const moved = B && B._body && tt && ct && typeof B.pushToken === 'function' ? B.pushToken(tt.id, { x: ct.x, y: ct.y }, 5) : 0;
+        const moved = B && B._body && tt && ct && typeof B.pushToken === 'function' ? B.pushToken(tt.id, { x: ct.x, y: ct.y }, 5, true) : 0;
         out = moved ? 'pushed ' + moved + ' ft away' : 'pushed 5 ft away (move its token)';
       } else {
         const cond = kind === 'grapple' ? 'Grappled' : 'Prone';
@@ -8223,7 +8235,7 @@ registerPanel('turnview', {
   },
   // …pushed, pulled, an Exhaustion level (after the damage is said).
   _failedMoves(c, t, a){
-    if (a.pushSave || a.exh) this._saveElse(c.id, { spell: a.name, push: a.pushSave && a.pushSave.ft, max: a.pushSave && a.pushSave.max, exh: a.exh, npc: true }, { rows: [{ id: t.id, passed: false }] });
+    if (a.pushSave || a.exh) this._saveElse(c.id, { spell: a.name, push: a.pushSave && a.pushSave.ft, max: a.pushSave && a.pushSave.max, exh: a.exh, npc: true, snap: true }, { rows: [{ id: t.id, passed: false }] });
   },
   // The condition a failed save puts on, and what goes on burning: in words,
   // for the result's line. The Failed button, a Multiattack's step, an eye ray.

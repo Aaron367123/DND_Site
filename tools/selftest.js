@@ -40199,6 +40199,27 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 915 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { V._d = d0; V._roll = rl0; C.rollSave = rs0; V._armed = arm0; V._onHits = []; V._queue = null; C._condSaves = []; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); C._render(); V._render(); await sleep(150); }
     }
+    // -- Round 916: Undo puts a pushed or pulled token back where it stood, Redo moves it again; one dragged since is left --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, T = panelDefs.turnview, C = panelDefs.combat, keepTD = T._d, keepRoll = T._roll, F = JSON.stringify; let keepMap = null;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        openPanel('battlemap'); openPanel('turnview'); await sleep(500); const B = panelDefs.battlemap; keepMap = localStorage.getItem('skt-battlemap-v1');
+        const get = id => state.combatants.find(x => x.id === id), cs = () => B._csScreen(), tok = id => sktTokenForCombatant(B._tokens, get(id)), put = (id, col, row) => { const k = tok(id), n = k.size || 1; k.x = (col + n / 2) * cs(); k.y = (row + n / 2) * cs(); }, col = () => Math.round(tok('a916').x / cs() - 0.5);
+        state.combatants = [{ id: 'a916', name: 'Ana r916', isPC: true, hp: 300, hpMax: 300, ac: 5, initiative: 10, conditions: [] }]; const m = C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Merrow' && r._source === 'XMM'), { quiet: true }); m.id = 'm916'; m.name = 'Mon r916'; m.initiative = 20; state.combatRound = 1; state.activeCombatantId = 'm916'; T._armed = 'a916'; T._onHits = []; T._queue = null; save(); sktEnsureCombatTokens(true);
+        const mine = new Set(['a916', 'm916'].map(tok)); B._tokens.forEach(t => { if (!mine.has(t)){ t.x = null; t.y = null; } }); put('m916', 0, 1); put('a916', 8, 2); B._saveMap(); B._renderTokens(); T._mapCache = null; T._render(); T._d = n => n === 20 ? 15 : 1; T._roll = d => ({ total: 4, detail: '4' });
+        const hp = () => get('a916').hp, hi = T._attacksFor(get('m916')).findIndex(a => a.name === 'Harpoon'), throwIt = () => T._rollAttack(hi, { attacker: get('m916'), target: get('a916') });
+        throwIt(); const c1 = [col(), hp() < 300]; sktUndo(); const c2 = [col(), hp()]; sktRedo(); const c3 = [col(), hp() < 300]; ok('a merrow’s harpoon pulls 15 ft; Undo puts token and hit points back, Redo does both again', F([c1, c2, c3]) === '[[5,true],[8,300],[5,true]]', F([c1, c2, c3]));
+        sktUndo(); ok('…and Undo once more', col() === 8 && hp() === 300, F([col(), hp()]));
+        throwIt(); put('a916', 12, 4); B._saveSettling(); sktUndo(); ok('…moved by hand since: the hit points come back, the token stays', col() === 12 && hp() === 300, F([col(), hp()]));
+        // the area card, all of it one step
+        put('a916', 4, 2); get('a916').conditions = []; B._saveMap(); const w = C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Air Elemental' && r._source === 'XMM'), { quiet: true }); w.id = 'w916'; w.name = 'Air r916'; state.activeCombatantId = 'w916'; T._armed = 'a916'; save(); sktEnsureCombatTokens(true); put('w916', 0, 2); B._saveMap(); T._mapCache = null; T._render();
+        const rs = C.rollSave; C.rollSave = () => ({ total: 2, nat: 2, passed: false, detail: '2' }); const wi = T._attacksFor(get('w916')).findIndex(a => a.name === 'Whirlwind'), d0 = sktUndoDepth(); T._areaSave(wi); const bk = () => document.getElementById('area-save-back'); bk().querySelector('[data-as="roll"]').click(); await sleep(60); bk().querySelector('[data-as="apply"]').click(); await sleep(60); C.rollSave = rs;
+        const b1 = [col() > 4, hp() < 300, get('a916').conditions.join(), (get('w916').rechargeSpent || []).length, sktUndoDepth() - d0]; sktUndo(); await sleep(60); const b2 = [col(), hp(), get('a916').conditions.join(), (get('w916').rechargeSpent || []).length]; ok('an area card applied — damage, prone, pushed, recharge spent — is one step, and Undo takes all of it back', F(b1) === '[true,true,"Prone",1,1]' && F(b2) === '[4,300,"",0]', F([b1, b2]));
+      } catch(e){ ok('round 916 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { T._d = keepTD; T._roll = keepRoll; T._queue = null; T._onHits = []; T._armed = null; T._mapCache = null; C._condSaves = []; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save();
+        try { if (keepMap != null && panelDefs.battlemap.applyMapState) panelDefs.battlemap.applyMapState(JSON.parse(keepMap), { source: 'test' }); sktEnsureCombatTokens(true); } catch(e){} }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

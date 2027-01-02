@@ -147,13 +147,13 @@ function _sktUndoGoto(entry, target, other){
 }
 function _sktUndoGotoNow(entry, target, other){
   const domains = new Set();
-  let mapBack = false;
+  let mapBack = null;   // (the map to put back, held: the save() below can write the one on screen over it)
   entry.keys.forEach(k => {
     if (target[k] === other[k]) return;              // this key sat the action out
     if (target[k] === undefined) return;             // too big to have been captured
     const v = _sktRevertKey(k, target[k], other[k]);
     try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch(e){}
-    if (k === SKT_UNDO_MAP_KEY) mapBack = true;
+    if (k === SKT_UNDO_MAP_KEY) mapBack = v || '{}';
     const d = SKT_UNDO_DOMAIN[k];
     if (d) domains.add(d);
   });
@@ -174,7 +174,7 @@ function _sktUndoGotoNow(entry, target, other){
   try { save(); } catch(e){}
   if (mapBack && typeof panelDefs !== 'undefined' && panelDefs.battlemap){
     try {
-      panelDefs.battlemap.applyMapState(JSON.parse(localStorage.getItem(SKT_UNDO_MAP_KEY) || '{}'), { source: 'undo' });
+      panelDefs.battlemap.applyMapState(JSON.parse(mapBack), { source: 'undo' });
     } catch(e){}
   }
   _sktUndoRedraw();

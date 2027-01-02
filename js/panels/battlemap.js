@@ -4561,7 +4561,8 @@ registerPanel('battlemap',{
   // away from point `from`, square by square as the grid counts them, onto a
   // free cell. Not the creature moving, so nothing provokes. → feet moved.
   // (`ft` under 0: pulled toward it instead, as far as its side: `from.size`)
-  pushToken(id, from, ft){
+  // (`whole`: part of a roll the Turn View's Undo takes back whole, token and all)
+  pushToken(id, from, ft, whole){
     const t = (this._tokens || []).find(x => x && x.id === id);
     if (!t || !from || t.x == null) return 0;
     const cs = this._csScreen(), per = +this._ftPerCell || 5, size = t.size || 1;
@@ -4577,7 +4578,10 @@ registerPanel('battlemap',{
     const half = size * this._tokenUnitScreen() / 2, W = this._cols * cs, H = this._rows * cs;
     const land = this._landing(t, Math.max(half, Math.min(W - half, nx)), Math.max(half, Math.min(H - half, ny)), { x: ox, y: oy }, false);
     t.x = land.x; t.y = land.y;
-    this._saveMap(); this._renderTokens();
+    // (for the Turn View's Undo: where it stood, and where it was put)
+    if (whole && (t.x !== ox || t.y !== oy)) (this._pushes = (this._pushes || []).slice(-60)).push({ n: this._pushN = (this._pushN || 0) + 1, id: t.id, x: ox, y: oy, tx: t.x, ty: t.y });
+    if (whole) this._saveSettling(); else this._saveMap();
+    this._renderTokens();
     if (t.x !== ox || t.y !== oy) panelDefs.combat?._zonePushed?.(t, this._thornFeet(t, this._walkPts(ox, oy, t.x, t.y)));
     if (hex){ const o = this._gridOffPx(); return sktHexSteps(ox, oy, t.x, t.y, cs, o.x, o.y) * per; }
     return Math.round(Math.max(Math.abs(t.x - ox), Math.abs(t.y - oy)) / cs) * per;

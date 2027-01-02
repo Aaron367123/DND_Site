@@ -4931,6 +4931,11 @@ registerPanel('combat',{
         const halfMode = $('#as-half').value;
         const ab = $('#as-ab').value, dc = parseInt($('#as-dc').value, 10) || 10;
         const label = (pre.name ? pre.name + ': ' : '') + ab + ' DC ' + dc;
+        const saved = rolled.rows.filter(r => r.passed).length, said = `${label}: ${rolled.rows.length - saved} failed, ${saved} saved`;
+        // One step of Undo, all of it: everyone's damage and conditions, who was
+        // pushed, the recharge spent. It had none — a Fireball on the wrong
+        // creatures was healed back by hand, one at a time.
+        const go = () => {
         let partyTouched = false;
         rolled.rows.forEach(r => {
           const i = state.combatants.findIndex(x => x.id === r.id); if (i < 0) return;
@@ -4985,8 +4990,10 @@ registerPanel('combat',{
         save(); this._render();
         if (partyTouched) panelDefs.party?._render?.();
         try { pre.onApplied && pre.onApplied(rolled); } catch(err){ console.warn('[area save]', err); }
-        const saved = rolled.rows.filter(r => r.passed).length;
-        if (typeof showToast === 'function') showToast(`💥 ${label}: ${rolled.rows.length - saved} failed, ${saved} saved`);
+        save();
+        };
+        if (typeof sktUndoable === 'function') sktUndoable('💥 ' + said, go, { keys: ['skt-combat-v1', 'skt-party-v1', 'skt-battlemap-v1'] });
+        else { go(); if (typeof showToast === 'function') showToast('💥 ' + said); }
         close();
       }
     });
