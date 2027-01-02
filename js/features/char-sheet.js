@@ -463,7 +463,7 @@ function csTop(pc){
     + (pc.hitDice && pc.hitDice.max && !CS.play ? '<span class="cs-hd">Hit dice <b>' + Math.max(0, pc.hitDice.current ?? pc.hitDice.max) + '/' + pc.hitDice.max + '</b> ' + csE((pc.sheet && pc.sheet.hitDiceByClass) || pc.hitDice.dieType || '') + '</span>' : '')
     + (pc.concentration ? '<span class="cs-chip conc">Concentrating: ' + csE(pc.concentration) + (ro ? '' : '<button data-cs="dropconc" aria-label="Drop concentration">×</button>') + '</span>' : '')
     + '</div>';
-  { const cl = csCondLines(pc); if (cl.length) h += '<div class="cs-condfx">' + cl.map(x => '<div><b>' + csE(x.k) + '</b> ' + csE(x.t) + '</div>').join('') + '</div>'; }
+  { const cl = csCondLines(pc), hh = csHeldHtml(pc); if (cl.length || hh) h += '<div class="cs-condfx">' + hh + cl.map(x => '<div><b>' + csE(x.k) + '</b> ' + csE(x.t) + csFreeHtml(pc, x.c) + '</div>').join('') + '</div>'; }
   // "Prone" told you that you were prone; the rule is a tap on the chip.
   const exhOpen = CS.condOpen === 'Exhaustion' && +pc.exhaustion > 0;
   if (CS.condOpen && (conds.includes(CS.condOpen) || exhOpen)){
@@ -562,6 +562,70 @@ const CS_COND_SHORT = {
   ...Object.fromEntries(Object.keys(SKT_SPELL_STATES).map(k => [k, SKT_SPELL_STATES[k].line])),
   Unconscious: 'can’t act, react or move · prone · fails STR and DEX saves · attacks on you at advantage, a hit from 5 ft is a crit',
 };
+// Held by something with a way out (a web, a net, a grapple): the check, by the
+// one held, on their own phone. Only the DM had a button for it.
+function csFreeWhat(pc, cond){
+  const V = typeof panelDefs !== 'undefined' && panelDefs.turnview, co = (state.combatants || []).find(x => x && x.id === pc.id); if (!V || !co || typeof V._freeWhat !== 'function') return null;
+  const f = V._freeWhat(co, cond); if (f) return f;
+  const gb = /^grappled$/i.test(cond) && co.grappledBy; if (!gb || !+gb.escape) return null;
+  const l = [['str', 'athletics', 'Strength (Athletics)'], ['dex', 'acrobatics', 'Dexterity (Acrobatics)']].map(([ab, skill, name]) => ({ ab, skill, name, bonus: V._skillBonus(co, skill, ab) }));
+  return { dc: +gb.escape, best: l[1].bonus > l[0].bonus ? l[1] : l[0], say: 'Strength (Athletics) or Dexterity (Acrobatics)' };
+}
+function csFreeHtml(pc, cond){
+  const f = csFreeWhat(pc, cond); if (!f) return '';
+  const out = _csConditions(pc).some(c => /^(?:incapacitated|paralyzed|petrified|stunned|unconscious)$/i.test(String(c)));
+  return '<div class="cs-free">Your action: a DC ' + f.dc + ' ' + csE(f.say) + ' check. ' + (CS.readOnly || out ? '' : '<button class="btn small" data-cs-breakfree="' + csE(cond) + '">Break free</button>') + '</div>';
+}
+function csBreakFree(cond, e){
+  const pc = csPc(), f = pc && !CS.readOnly && csFreeWhat(pc, cond); if (!f) return;
+  csRollD20('Break free: ' + f.best.name, f.best.bonus, e, f.best.skill ? 'check:' + f.best.skill : 'abcheck:' + f.best.ab, x => {
+    const C = panelDefs.combat, co = state.combatants.find(y => y.id === pc.id), made = (+x.total || 0) >= f.dc; if (!co) return;
+    if (typeof paMarkEcon === 'function' && CS && CS.embed) paMarkEcon('action');
+    if (made){
+      const gb = /^grappled$/i.test(cond) ? co.grappledBy : null;
+      if (gb){ co.grappledBy = null; if (gb.also && (co.conditions || []).includes(gb.also)) C._removeCond(state.combatants.indexOf(co), gb.also); }
+      C._removeCond(state.combatants.findIndex(y => y.id === pc.id), cond);
+    }
+    save(); if (typeof showToast === 'function') showToast(made ? 'Free: no longer ' + cond.toLowerCase() : x.total + ' against DC ' + f.dc + ': still ' + cond.toLowerCase());
+  });
+  csRender();
+}
+// On fire, covered in acid, something latched on, swallowed: what it does each
+// turn and how it ends, on the phone of whoever has it. Only the DM saw any.
+function csHeldHtml(pc){
+  const co = (state.combatants || []).find(x => x && x.id === pc.id); if (!co || co.dead) return '';
+  const can = !CS.readOnly && (co.hp || 0) > 0 && !_csConditions(pc).some(c => /^(?:incapacitated|paralyzed|petrified|stunned|unconscious)$/i.test(String(c))), cap = s => s.charAt(0).toUpperCase() + s.slice(1), up = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+  const line = (name, what, way, key, how, label) => '<div><b>' + csE(name) + '</b> ' + csE(what) + (way ? '<div class="cs-free">' + csE(way) + (can ? ' <button class="btn small" data-cs-putout="' + csE(how + '|' + key) + '">' + csE(label) + '</button>' : '') + '</div>' : '') + '</div>';
+  const out = Object.keys(co.ongoing || {}).filter(k => co.ongoing[k]).map(k => {
+    const d = co.ongoing[k], dmg = (d.parts || []).map(p => (String(p.dice) === String(p.avg) ? p.avg : p.dice) + ' ' + (p.type || 'hit points')).join(' + ');
+    const what = dmg ? dmg + (d.shot ? ' at the end of your next turn' : d.attach ? ' at the start of each of its turns' : ' at the start of each of your turns') : '', ck = d.check ? 'a DC ' + d.check.dc + ' ' + up[d.check.ab] + ' check' : '';
+    if (d.shot) return line(cap(d.label), what);
+    return d.attach ? line(cap(d.label), what, 'Your action' + (ck ? ', ' + ck : '') + ': it’s off.', k, ck ? 'check' : 'act', 'Pull it off')
+      : d.burning ? line(cap(d.label), what, 'Your action: drop prone and roll, and the fire is out.', k, 'roll', 'Drop & roll')
+      : line(cap(d.label), what, 'Your action' + (ck ? ', ' + ck : '') + ': ' + (d.key === 'covered' ? 'it’s off.' : 'the fire is out.'), k, ck ? 'check' : 'act', d.key === 'covered' ? 'Scrape it off' : 'Put it out');
+  });
+  const s = co.swallowedBy, dots = Object.keys(co.condDots || {}).filter(k => co.condDots[k] && (co.conditions || []).includes(k)).map(k => { const d = co.condDots[k];
+    return { k, t: (d.parts || []).map(p => (p.dice || p.avg) + ' ' + (p.type || '')).join(' + ').trim() + ' damage at the ' + (d.at || 'start') + ' of each of ' + (d.whose === 'source' ? 'its' : 'your') + ' turns' }; });
+  if (!s) dots.forEach(x => out.push(line('While ' + x.k, x.t)));
+  if (s && !s.dead){ const e = s.escape; out.push(line((s.verb === 'trapped' ? 'Trapped in ' : s.verb ? 'Engulfed by ' : 'Swallowed by ') + s.name, dots.map(x => x.t).join(' · '), e ? (e.how === 'check' ? 'Your action, a DC ' + e.dc + ' ' + up[e.ab] + ' check: you’re out.' : 'A DC ' + e.dc + ' ' + up[e.ab] + ' save at the ' + (e.at || 'end') + ' of your turn: you’re out.') : '', 'swallow', e ? e.how : '', e && e.how === 'check' ? 'Get out' : 'Save')); }
+  return out.join('');
+}
+function csPutOut(key, how, e){
+  const pc = csPc(), me = () => state.combatants.find(x => x && x.id === pc.id), C = panelDefs.combat, V = panelDefs.turnview; if (!pc || CS.readOnly || !me()) return;
+  const sw = key === 'swallow', d = sw ? (me().swallowedBy || {}).escape : (me().ongoing || {})[key]; if (!d) return;
+  const end = made => {
+    const co = me(); if (!co || (sw ? !co.swallowedBy : !(co.ongoing || {})[key])) return;
+    if (how !== 'save' && CS && CS.embed && typeof paMarkEcon === 'function') paMarkEcon('action');
+    if (how === 'roll' && !(co.conditions || []).some(k => /^prone$/i.test(k)) && !C._condImmune(co, 'prone')) co.conditions = (co.conditions || []).concat('Prone');
+    if (made){ if (sw) C._unswallow(co, 'escaped'); else C._endOngoing(co, key, how === 'roll' ? 'dropped and rolled' : d.attach ? 'pulled off' : d.key === 'covered' ? 'scraped off' : 'put out'); }
+    save(); C._render?.(); if (typeof showToast === 'function') showToast(made ? (sw ? 'You’re out' : 'No longer ' + d.label) : sw ? 'Still inside' : 'Still ' + d.label);
+    csRender();
+  };
+  if (how !== 'check' && how !== 'save') return end(true);
+  const ck = sw ? d : d.check;
+  csRollD20(sw ? 'Get out of ' + me().swallowedBy.name : d.attach ? 'Pull off ' + d.by : 'Put out the fire', how === 'save' ? C.saveBonus(me(), ck.ab) : V._skillBonus(me(), '', ck.ab), e, (how === 'save' ? 'save:' : 'abcheck:') + ck.ab, x => end((+x.total || 0) >= ck.dc));
+  csRender();
+}
 function csCondLines(pc){
   const ed = (pc.build && pc.build.edition) || pc.rules || '2024';
   return _csConditions(pc).map(c => {
@@ -1943,7 +2007,7 @@ CS_TAB_RENDER.inventory = pc => typeof csInventoryHtml === 'function' ? csInvent
 // two slots, on a death save made two. The press repeated within half a
 // second does nothing, and nor do the ones that keep coming; a roll meant
 // again is after a pause. Rolls, casts and uses only: − and + are for tapping.
-const CS_TAP_ONCE = ['csRoll', 'csAtk', 'csDmg', 'csDmg2', 'csCratk', 'csCrdmg', 'csCrchk', 'csCrsav', 'csCrsk', 'csSpatk', 'csSpdmg', 'csSpheal', 'csCast', 'csUse', 'csSneak', 'csXdmg', 'csGraze', 'csCleave', 'csGear', 'csRam'];
+const CS_TAP_ONCE = ['csRoll', 'csAtk', 'csDmg', 'csDmg2', 'csCratk', 'csCrdmg', 'csCrchk', 'csCrsav', 'csCrsk', 'csSpatk', 'csSpdmg', 'csSpheal', 'csCast', 'csUse', 'csSneak', 'csXdmg', 'csGraze', 'csCleave', 'csGear', 'csRam', 'csBreakfree', 'csPutout'];
 const CS_TAP_MS = 500;
 let csLastTap = null;   // { k, at }
 function csTapAgain(d, now){
@@ -2288,6 +2352,8 @@ function csOnClick(e){
     });
     return csRender();
   }
+  if (d.csPutout != null){ const at = d.csPutout.indexOf('|'); return csPutOut(d.csPutout.slice(at + 1), d.csPutout.slice(0, at), e); }
+  if (d.csBreakfree != null) return csBreakFree(d.csBreakfree, e);
   if (d.csCondinfo != null){ CS.condOpen = CS.condOpen === d.csCondinfo ? null : d.csCondinfo; return csRender(); }
   if (d.csCond) return csEdit('Condition', () => panelDefs.party._toggleCondition(csIdx(), d.csCond), CS_QUIET);
   if (d.csExh) return csEdit('Exhaustion', p => {

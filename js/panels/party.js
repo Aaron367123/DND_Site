@@ -940,10 +940,12 @@ registerPanel('party',{
     if (partyHas || combatHas){
       // Remove from both — keeps the two stores from drifting.
       if (partyHas) c.conditions = c.conditions.filter(x => x !== name);
-      if (combatHas) co.conditions = co.conditions.filter(x => x !== name);
+      // (with its timer, and what lasted only while it did: a carrion
+      // crawler's Paralyzed stayed when its Poisoned was taken off)
+      if (combatHas) Object.assign(co, panelDefs.combat._dropCondWith(co, name));
     } else {
       if (co){
-        co.conditions = [...(co.conditions || []), name];
+        co.conditions = [...(co.conditions || []), name]; co.condTimers = panelDefs.combat._withoutTimer(co, name);
       } else {
         c.conditions = [...(c.conditions || []), name];
         // "If you are incapacitated or die" — the combat tracker ends it for

@@ -40068,6 +40068,17 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 908 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { C.openAreaSave = oas; try { csClose(); } catch(e){} document.getElementById('area-save-back')?.remove(); if (loot0 == null) localStorage.removeItem('skt-loot-v1'); else localStorage.setItem('skt-loot-v1', loot0); V._armed = arm0; C._condSaves = []; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); C._render(); V._render(); await sleep(150); }
     }
+    // -- Round 910: a condition taken off on the party card or a sheet goes with its timer, and with what lasted only while it did --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), C = panelDefs.combat, P = panelDefs.party;
+      try {
+        state.party = [{ id: 'r910', name: 'Ana R910', hp: 30, hpMax: 30, ac: 12, abilities: {}, sheet: { attacks: [] } }]; state.combatants = [{ id: 'r910', name: 'Ana R910', isPC: true, hp: 30, hpMax: 30, ac: 12, initiative: 5, conditions: [] }]; openPanel('combat'); openPanel('party');
+        const X = () => state.combatants[0]; C._setCondTimer(0, 'Poisoned', { kind: 'rounds', left: 10 }); C._setCondTimer(0, 'Paralyzed', { with: 'Poisoned' }); C._setCondTimer(0, 'Blinded', { kind: 'rounds', left: 3 }); save();
+        P._toggleCondition(0, 'Poisoned'); ok('a crawler’s poison taken off: no longer paralyzed by it; the blindness stays, with its time', JSON.stringify(X().conditions) === '["Blinded"]' && JSON.stringify(Object.keys(X().condTimers || {})) === '["Blinded"]', JSON.stringify(X()));
+        X().condTimers.Prone = { kind: 'rounds', left: 1 }; P._toggleCondition(0, 'Prone'); ok('…put on again: it starts plain, no old timer', X().conditions.includes('Prone') && !(X().condTimers || {}).Prone && !!X().condTimers.Blinded, JSON.stringify(X()));
+      } catch(e){ ok('round 910 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); save(); C._render(); P._render(); await sleep(100); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
@@ -45962,6 +45973,51 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         B._tokens[0].x = 1.5 * cs; B._drawings = [cloud, { k: 'tpl', id: 'r884w', shape: 'wall', pts: [2.5 * cs, 0, 2.5 * cs, 18 * cs] }]; B._render(); await sleep(200); const w = px(mid.x, mid.y); ok('…behind a wall, it’s as dark as the rest', w && w[0] < 20, JSON.stringify(w));
       } catch(e){ ok('round 884 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { if (fogSaved) B._fog = keepF; B._light = keepL; if (keepT){ B._tokens = keepT; B._drawings = keepD; try { B._saveMap(); } catch(e){} } paTab = keepTab; paRender(); await sleep(100); }
+    }
+    // -- Round 909: on a phone, whoever a web, a net or a grapple holds tries to get free --
+    if (PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, keepTab = paTab, roll0 = sktRollD20For; let face = 10;
+      try {
+        if (paMyIdx() < 0) paSetPc(state.party[0].id);
+        const id = paPc().id, C = panelDefs.combat; state.party = state.party.filter(p => p.id === id); delete state.party[0].wildshape; state.party[0].conditions = []; Object.assign(state.party[0], { hp: 30, hpMax: 30 });
+        state.combatants = [{ id, name: state.party[0].name, isPC: true, hp: 30, hpMax: 30, ac: 12, initiative: 20, conditions: [] }]; state.combatRound = 1; state.activeCombatantId = id;
+        const me = () => state.combatants.find(c => c.id === id), box = () => document.querySelector('#cs-root .cs-free'), btn = () => box() && box().querySelector('[data-cs-breakfree]'), show = async () => { save(); paTab = 'sheet'; paRender(); for (let k = 0; k < 60 && !(document.querySelector('#cs-root') && typeof CS !== 'undefined' && CS); k++) await sleep(50); csRender(); await sleep(60); };
+        sktRollD20For = (p, l, m, k, pk) => roll0(p, l, m, k, pk, face);
+        await show(); ok('phone: nothing holding them, nothing said', !box());
+        C._inflictCond(me(), { cond: 'Restrained', free: { ab: ['str'], skill: '', dc: 12 } }, 12, 'dex', null); await show();
+        ok('held by a web: its check is said, with a button', !!btn() && /Your action: a DC 12 Strength check\./.test(box().textContent), box() && box().textContent);
+        const bonus = panelDefs.turnview._freeWhat(me(), 'Restrained').best.bonus; face = Math.max(1, Math.min(19, 11 - bonus)); btn().click(); await sleep(80);
+        ok('…one short of it: still held, the action gone', me().conditions.includes('Restrained') && me().actionUsed === true && /^Break free/.test((state.party[0].rolls[0] || {}).label || '') && +state.party[0].rolls[0].total === 11, JSON.stringify([me(), state.party[0].rolls[0]]));
+        await sleep(500); face += 1; btn().click(); await sleep(80); ok('…meeting it: free', !me().conditions.includes('Restrained') && !me().condTimers && !box(), JSON.stringify(me()));
+        // a grapple that restrains too
+        me().conditions = ['Grappled', 'Restrained']; me().grappledBy = { id: 'x', name: 'Ape', escape: 5, also: 'Restrained' }; await show(); const g = box() && box().textContent; await sleep(500); face = 19; btn().click(); await sleep(80);
+        ok('…a grapple: Athletics or Acrobatics, and what it did goes with it', /DC 5 Strength \(Athletics\) or Dexterity \(Acrobatics\)/.test(g || '') && !me().conditions.length && !me().grappledBy, g + JSON.stringify(me()));
+        C._inflictCond(me(), { cond: 'Restrained', free: { ab: ['str'], skill: '', dc: 12 } }, 12, 'dex', null); me().conditions.push('Stunned'); await show(); ok('…stunned: no button', !!box() && !btn());
+      } catch(e){ ok('round 909 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { sktRollD20For = roll0; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); paTab = keepTab; paRender(); await sleep(100); }
+    }
+    // -- Round 911: on a phone, what's burning you, stuck to you or has swallowed you, and the way out --
+    if (PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, keepTab = paTab, roll0 = sktRollD20For; let face = 10;
+      try {
+        if (paMyIdx() < 0) paSetPc(state.party[0].id);
+        const id = paPc().id, C = panelDefs.combat, name = state.party[0].name; state.party = state.party.filter(p => p.id === id); delete state.party[0].wildshape; state.party[0].conditions = []; Object.assign(state.party[0], { hp: 30, hpMax: 30 });
+        state.combatants = [{ id, name: paPc().name, isPC: true, hp: 30, hpMax: 30, ac: 12, initiative: 20, conditions: [] }, { id: 'r911s', name: 'Stirge', hp: 5, hpMax: 5, ac: 13, initiative: 3, conditions: [] }]; state.combatRound = 1; state.activeCombatantId = id;
+        const me = () => state.combatants.find(c => c.id === id), fx = () => (document.querySelector('#cs-root .cs-condfx') || { textContent: '' }).textContent.replace(/\s+/g, ' '), btn = h => document.querySelector('#cs-root [data-cs-putout' + (h ? '^="' + h + '"' : '') + ']'), press = async h => { await sleep(500); btn(h).click(); await sleep(80); };
+        const show = async () => { me().actionUsed = false; save(); paTab = 'sheet'; paRender(); for (let k = 0; k < 60 && !(document.querySelector('#cs-root') && typeof CS !== 'undefined' && CS); k++) await sleep(50); csRender(); await sleep(60); };
+        sktRollD20For = (p, l, m, k, pk) => roll0(p, l, m, k, pk, face); const src = { id: 'r911s', name: 'Stirge' };
+        C._ongoing(me(), { key: 'Burning', label: 'burning', parts: [{ avg: 2, dice: '1d4', type: 'fire' }], whose: 'target', at: 'start', burning: true }, src, 'x'); await show();
+        ok('phone: burning says what it does, and how to put it out', /Burning 1d4 fire at the start of each of your turns ?Your action: drop prone and roll, and the fire is out\./.test(fx()) && !!btn('roll'), fx());
+        await press('roll'); ok('…pressed: out, prone, the action gone', !(me().ongoing || {}).Burning && me().conditions.includes('Prone') && me().actionUsed === true, JSON.stringify(me())); me().conditions = [];
+        C._ongoing(me(), { key: 'fire', label: 'on fire', parts: [{ avg: 2, dice: '1d4', type: 'fire' }], check: { dc: 10, ab: 'dex' } }, src, 'x'); await show(); const b = panelDefs.turnview._skillBonus(me(), '', 'dex'); face = 9 - b; await press('check'); const still = !!(me().ongoing || {}).fire; await show(); face = 10 - b; await press('check');
+        ok('…alchemist’s fire the old way: a DC 10 Dexterity check, missed by one, then met', still && !(me().ongoing || {}).fire, [still, b].join());
+        C._attach(me(), { parts: [{ avg: 5, dice: '1d4+3', type: '' }] }, src, 'Blood Drain'); await show(); const at = fx(); await press('act'); ok('…a stirge: pulled off', /Stirge attached 1d4\+3 hit points at the start of each of its turns ?Your action: it’s off\./.test(at) && !(me().ongoing || {})['att:r911s'] && !state.combatants[1].attachedTo, at);
+        C._swallow(me(), { verb: 'engulfed', escape: { how: 'check', ab: 'str', dc: 5 }, parts: [{ avg: 21, dice: '6d6', type: 'acid' }], whose: 'source', at: 'start' }, src, 'Engulf'); await show(); const sw = fx(); face = 19; await press('check');
+        ok('…engulfed: the damage, the check, and out', /Engulfed by Stirge 6d6 acid damage at the start of each of its turns ?Your action, a DC 5 Strength check: you’re out\./.test(sw) && !me().swallowedBy && !me().conditions.includes('Restrained'), sw);
+        C._ongoing(me(), { key: 'vitriol', label: 'covered in acid', parts: [{ avg: 12, dice: '5d4', type: 'acid' }], shot: true }, src, 'x'); await show(); ok('…acid that hurts once: said, nothing to press', /Covered in acid 5d4 acid at the end of your next turn/.test(fx()) && !btn(''), fx());
+        C._ongoing(me(), { key: 'fire', label: 'on fire', parts: [{ avg: 2, dice: '1d4', type: 'fire' }] }, src, 'x'); me().conditions = ['Stunned']; await show(); ok('…stunned: no button', /On fire/.test(fx()) && !btn(''), fx());
+      } catch(e){ ok('round 911 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { sktRollD20For = roll0; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); paTab = keepTab; paRender(); await sleep(100); }
     }
   }
 

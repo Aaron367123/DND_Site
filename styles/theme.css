@@ -1092,6 +1092,7 @@ select.cs-hand-n { width: 100%; min-width: 0; }
 /* What each condition does, under its chip (char-sheet.js csCondLines). */
 .cs-condfx { display: flex; flex-direction: column; gap: 3px; margin: -2px 0 10px; font-size: var(--fs-sm); color: var(--text-dim); }
 .cs-condfx b { color: var(--text); font-weight: 600; margin-right: 2px; }
+.cs-free { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .pa-play-l.pa-out { color: var(--danger, #e06666); }
 /* A thumb in a fight: the switches (Rage, Reckless Attack, a spell in effect),
    a chip's ×, and a spell's cast level were 15-25 px tall on a phone. */

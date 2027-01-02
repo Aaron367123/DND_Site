@@ -34,11 +34,11 @@
  */
 'use strict';
 
-const BUILD = '7978226661';
+const BUILD = 'f74d2098a1';
 const PRECACHE = [
   'skt-workspace.html',
   'styles/main.css?v=03bb10b987',
-  'styles/theme.css?v=39444122b8',
+  'styles/theme.css?v=5dd8710660',
   'js/core/errors.js?v=67c70f2e1d',
   'js/core/data.js?v=183a16905e',
   'js/core/theme.js?v=9db78fe46f',
@@ -58,7 +58,7 @@ const PRECACHE = [
   'js/generated/reactions.js?v=0e74ab8786',
   'js/generated/rules.js?v=8efb8beae9',
   'js/panels/turnview.js?v=30c1a3a7ea',
-  'js/panels/party.js?v=d5d9c6a39c',
+  'js/panels/party.js?v=6b490df69f',
   'js/panels/shop.js?v=280c149da9',
   'js/sync/notes-sync.js?v=7ee89969f6',
   'js/sync/dropbox-config.js?v=ccf8533d50',
@@ -96,7 +96,7 @@ const PRECACHE = [
   'js/ui/command-palette.js?v=fd1d3547c2',
   'js/features/char-rules.js?v=74caa9fd95',
   'js/features/char-effects.js?v=3a10c616da',
-  'js/features/char-sheet.js?v=b0b4dc19ac',
+  'js/features/char-sheet.js?v=8fd0ecc91d',
   'js/features/char-print.js?v=3337f9c648',
   'js/features/char-builder.js?v=585b6e65b9',
   'js/features/pdf-import.js?v=95d9f5740f',
