@@ -40271,6 +40271,31 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       finally { V._d = d0; V._armed = arm0; V._onHits = []; V._mapCache = null; C._condSaves = []; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save();
         try { if (keepMap != null && B.applyMapState) B.applyMapState(JSON.parse(keepMap), { source: 'test' }); sktEnsureCombatTokens(true); } catch(e){} C._render(); V._render(); await sleep(100); }
     }
+    // -- Round 919: a hunting trap, caltrops and ball bearings go on the battle map, and whoever walks in saves --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, B = panelDefs.battlemap, C = panelDefs.combat, V = panelDefs.turnview, lay0 = window.csLayArea, rs0 = C.rollSave, F = JSON.stringify; let keep = null; const cs0 = C._condSaves;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        await sktRulesLoad('2024'); const W = 'r919w', mk = ed => ({ id: W, name: 'Wren R919', hp: 40, hpMax: 40, ac: 12, level: 5, spd: 30, rules: ed, abilities: { str: 10, dex: 16 }, inventory: [{ name: 'Hunting Trap', qty: 1 }, { name: 'Caltrops', qty: 1 }, { name: 'Ball Bearings (bag of 1,000)', qty: 1 }, { name: 'Net', qty: 1 }], sheet: { profBonus: 3, skills: {}, attacks: [] } });
+        state.party = [mk('2024')]; state.combatants = [{ id: W, name: 'Wren R919', isPC: true, hp: 40, hpMax: 40, ac: 12, initiative: 20, conditions: [] }]; C.addMonster({ name: 'Ogre R919', hp: 90, ac: 10 }, { quiet: true }); const o = () => state.combatants.find(c => c.name === 'Ogre R919'), oi = () => state.combatants.indexOf(o()); o().initiative = 10; state.combatRound = 1; state.activeCombatantId = o().id; C._condSaves = []; openPanel('combat'); openPanel('battlemap'); openPanel('turnview'); save(); await sleep(250); keep = { t: B._tokens, d: B._drawings, snap: B._snapToGrid }; B._snapToGrid = false;
+        const cs = B._csScreen(), u = B._ppf() * 5, X = 10 * cs, Y = 8 * cs; B._tokens = [{ id: 'tw', cid: W, isPC: true, label: 'W', x: X - 8 * u, y: Y, size: 1 }, { id: 'to', cid: o().id, label: 'O', x: X + 4 * u, y: Y, size: 1 }]; B._drawings = []; B._saveMap(); B._render();
+        // the sheet
+        openCharSheet(W); for (let k = 0; k < 40 && !(CS && CS.R); k++) await sleep(100); const el = document.createElement('div'); el.innerHTML = csGearHtml(state.party[0]); const txt = el.textContent, btns = [...el.querySelectorAll('[data-cs-gear]')].map(b => b.textContent + (b.disabled ? '!' : ''));
+        ok('the sheet: Set it, Spread, Spread, each with its own DC', F(btns.slice(0, 3)) === '["Set it","Spread","Spread"]' && /Hunting TrapActionDC 13 DEX/.test(txt) && /CaltropsActionDC 15 DEX/.test(txt) && /Ball Bearings \(bag of 1,000\)ActionDC 10 DEX/.test(txt), F(btns) + txt.slice(0, 200));
+        el.innerHTML = csGearHtml(mk('2014')); ok('…2014: these too, its caltrops slow until healed; no thrown net', /10 ft less until it’s healed/.test(el.textContent) && !/Net/.test(el.textContent), el.textContent.slice(0, 300));
+        let got = null; window.csLayArea = (id, a) => { got = a; }; const lay = async (key, id) => { got = null; csGearUse(state.party[0], 'i:' + key); if (!got) return null; B._pendArea = Object.assign({}, got, { by: W }); const d = { k: 'tpl', id, shape: 'cube', ft: got.ft, x: X - got.ft / 10 * u, y: Y, ang: 0 }; B._spellAreaTag(d); B._pendArea = null; B._drawings = [d]; B._saveMap(); await sleep(450); return d; };
+        const cards = () => (C._condSaves || []).filter(p => p.zone), says = () => { const e = document.createElement('div'); e.innerHTML = C._condSaveCards(); return e.textContent.replace(/\s+/g, ' ').trim(); }, walk = async n => { const t = B._tokens.find(x => x.id === 'to'); t.x = X + n * u; B._saveMap(); await sleep(450); }, run = async pass => { C.rollSave = () => ({ total: pass ? 20 : 2, nat: 2, passed: pass, detail: '2' }); C._answerCondSave(cards()[0].k, 'zone'); const d = document.getElementById('area-save-back'); d.querySelector('[data-as="roll"]').click(); await sleep(60); d.querySelector('[data-as="apply"]').click(); await sleep(80); C.rollSave = rs0; };
+        const fresh = async () => { C._zoneDone = {}; C._condSaves = []; o().hp = 90; await walk(4); };
+        const d1 = await lay('Ball Bearings (bag of 1,000)', 't919b'); ok('ball bearings: a 10-foot square, kept on the sheet, nothing asked as they’re laid', !!d1 && got.ft === 10 && got.spell === 'Ball Bearings' && !cards().length && csItems(state.party[0]).length === 4, F(got)); await walk(0.2);
+        const s1 = says(); ok('…walked into: a DC 10 Dexterity save or prone', /Ogre R919 is now in Ball Bearings: DEX save DC 10, or prone/i.test(s1), s1); await run(false); ok('…failed: prone, and they stay there', o().conditions.join() === 'Prone' && B._drawings.length === 1, o().conditions.join()); C._removeCond(oi(), 'Prone');
+        await fresh(); await lay('Caltrops', 't919c'); await walk(0); const s2 = says(); await run(false); ok('caltrops: 1 piercing and Speed 0 until its next turn starts', /DEX save DC 15, 1 piercing, or speed 0/i.test(s2) && o().hp === 89 && o().conditions.join() === 'Speed 0' && (o().condTimers['Speed 0'] || {}).kind === 'start-next', s2 + F([o().hp, o().condTimers])); C._removeCond(oi(), 'Speed 0');
+        await fresh(); await lay('Hunting Trap', 't919t'); await walk(0); await run(false); ok('a hunting trap: 1d4, held by its chain, and it has sprung: off the map', o().hp < 90 && o().hp >= 86 && o().conditions.join() === 'Trapped' && !B._drawings.length, F([o().hp, o().conditions, B._drawings.length]));
+        { const wi = state.combatants.findIndex(c => c.id === W), sp = () => sktSpeedNow(state.party[0]).ft, v1 = sp(); C._inflictCond(state.combatants[wi], { cond: 'Trapped' }); save(); const v2 = sp(); C._removeCond(wi, 'Trapped'); ok('…it can’t go anywhere: a speed of 30 is 0', v1 === 30 && v2 === 0 && sp() === 30, [v1, v2].join()); }
+        V._render(); const h1 = o().hp, n1 = (V._freeNote(o()) || ''); await V._breakFree(o().id, 'Trapped', 5); const h2 = o().hp, held = o().conditions.includes('Trapped'), l2 = V._log[0]; o().actionUsed = false; await V._breakFree(o().id, 'Trapped', 15); ok('…breaking free: DC 13; a failed try costs it 1, a good one lets it go', /DC 13 Strength \(Athletics\)/.test(n1) && h2 === h1 - 1 && held && /cost it 1 hit point/.test(l2) && !o().conditions.length && o().hp === h2, F([h1, h2, held, o().conditions]));
+        await fresh(); await lay('Hunting Trap', 't919u'); await walk(0); await run(true); ok('…a save made: nothing, and it has sprung all the same', o().hp === 90 && !o().conditions.length && !B._drawings.length, F([o().hp, o().conditions]));
+      } catch(e){ ok('round 919 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { window.csLayArea = lay0; C.rollSave = rs0; try { csClose(); } catch(e){} document.getElementById('area-save-back')?.remove(); if (keep){ B._tokens = keep.t; B._drawings = keep.d; B._snapToGrid = keep.snap; } C._condSaves = cs0; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; C._zoneSeen = {}; C._zoneDone = {}; C._zoneWalked = {}; save(); B._saveMap(); B._render(); C._render(); C._renderCondSaves(); await sleep(300); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
@@ -46210,6 +46235,22 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         C._ongoing(me(), { key: 'fire', label: 'on fire', parts: [{ avg: 2, dice: '1d4', type: 'fire' }] }, src, 'x'); me().conditions = ['Stunned']; await show(); ok('…stunned: no button', /On fire/.test(fx()) && !btn(''), fx());
       } catch(e){ ok('round 911 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { sktRollD20For = roll0; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); paTab = keepTab; paRender(); await sleep(100); }
+    }
+    // -- Round 920: on a phone, a hunting trap is set from the sheet: the map opens, a press lays it --
+    if (PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, keepTab = paTab, B = panelDefs.battlemap; let d0 = null;
+      try {
+        if (paMyIdx() < 0) paSetPc(state.party[0].id);
+        const me = paPc(), id = me.id; me.inventory = (me.inventory || []).concat([{ name: 'Hunting Trap', qty: 1 }]); if (me.build) me.build.items = (me.build.items || []).concat([{ name: 'Hunting Trap', qty: 1 }]);
+        state.combatants = [{ id, name: me.name, isPC: true, hp: 30, hpMax: 30, ac: 12, initiative: 20, conditions: [] }]; state.combatRound = 1; state.activeCombatantId = id; save(); paTab = 'sheet'; paRender();
+        for (let k = 0; k < 60 && !(document.querySelector('#cs-root') && typeof CS !== 'undefined' && CS && CS.R); k++) await sleep(50);
+        csGoTab('actions'); await sleep(200); const b = document.querySelector('#cs-root [data-cs-gear="i:Hunting Trap"]'); ok('phone: the sheet’s Hunting Trap has Set it', !!b && b.textContent === 'Set it' && !b.disabled, b && b.outerHTML);
+        b.click(); for (let k = 0; k < 60 && !B._pendArea; k++) await sleep(100); d0 = JSON.stringify(B._drawings || []);
+        ok('…pressed: the map, ready for where it goes', paTab === 'map' && !!B._pendArea && B._pendArea.spell === 'Hunting Trap' && B._tool === 'area', paTab + ' ' + JSON.stringify(B._pendArea));
+        const n0 = B._drawings.length, q = B._tokenUnitScreen() * 4; B._areaPointerDown(q, q, 200, 300, false); document.dispatchEvent(new MouseEvent('mouseup', { clientX: 200, clientY: 300, bubbles: true })); await sleep(200); const t = B._drawings[B._drawings.length - 1] || {};
+        ok('…one press lays it, its save with it', B._drawings.length === n0 + 1 && t.spell === 'Hunting Trap' && t.ft === 5 && t.cast === id && !!t.zone && t.zone.once === true && t.zone.dc === 13 && !B._pendArea, JSON.stringify(t));
+      } catch(e){ ok('round 920 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { B._pendArea = null; B._tool = ''; if (d0){ B._drawings = JSON.parse(d0); B._saveMap(); } state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); paTab = keepTab; paRender(); await sleep(150); }
     }
   }
 

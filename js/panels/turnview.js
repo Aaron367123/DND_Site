@@ -2591,7 +2591,8 @@ registerPanel('turnview', {
     if (total == null){ const r = this._rollCheck(c, b.skill || (b.ab === 'str' ? 'strength' : 'dexterity'), b.bonus); total = r.total; detail = b.name + ' ' + r.detail; }
     this._spend(c, 'actionUsed');
     const made = total >= f.dc; if (made) panelDefs.combat._removeCond(state.combatants.findIndex(x => x.id === id), k);
-    const line = `<strong>${esc(c.name)}</strong> tries to break free — <strong>${total}</strong>${detail ? ' <span class="dim">(' + esc(detail) + ')</span>' : ''} vs DC ${f.dc} — ${made ? 'no longer ' + esc(k.toLowerCase()) : 'still ' + esc(k.toLowerCase())}`;
+    else if (k === 'Trapped') panelDefs.combat._applyHpDelta(state.combatants.findIndex(x => x.id === id), -1, 'piercing');   // (the jaws)
+    const line = `<strong>${esc(c.name)}</strong> tries to break free — <strong>${total}</strong>${detail ? ' <span class="dim">(' + esc(detail) + ')</span>' : ''} vs DC ${f.dc} — ${made ? 'no longer ' + esc(k.toLowerCase()) : 'still ' + esc(k.toLowerCase()) + (k === 'Trapped' ? ', and the jaws cost it 1 hit point' : '')}`;
     this._log.unshift(line); this._setResult(line + '.', true); save(); panelDefs.combat?._render?.(); if (c.isPC) panelDefs.party?._render?.(); this._render(); return made;
   },
   _incapNote(c){ return this._freeNote(c) + this._sanctNote(c) + this._stateNote(c) + this._incapNote0(c); },

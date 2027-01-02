@@ -2126,7 +2126,7 @@ function sktNoHealOf(text){
 function sktTagsOf(conds){
   const o = { zero: false, half: false, less: 0, noRx: false, dis: '', ac: 0 };
   (conds || []).forEach(c => { let m; c = String(c);
-    if (c === 'Speed 0') o.zero = true; else if (c === 'Speed halved') o.half = true;
+    if (c === 'Speed 0' || c === 'Trapped') o.zero = true; else if (c === 'Speed halved') o.half = true;
     else if ((m = /^Speed −(\d+) ft$/.exec(c))) o.less = Math.max(o.less, +m[1]);
     else if (c === 'No reactions') o.noRx = true; else if (c === 'Disadvantage on attacks') o.dis = c;
     else if ((m = /^AC −(\d+)$/.exec(c))) o.ac = Math.max(o.ac, +m[1]); });
@@ -4431,6 +4431,7 @@ const SKT_SPELL_STATES = {
   Reduced: { line: 'one size smaller · disadvantage on Strength checks and saves · 1d4 less damage with weapons and Unarmed Strikes (never below 1)' },
   Leaping: { good: true, line: 'once on each of its turns, a jump of up to 30 feet for 10 feet of its movement (2014 rules: its jumps go three times as far)' },
   Unhealing: { line: 'can’t regain hit points' },
+  Trapped: { line: 'its leg is in a trap’s jaws: it can go no further than the chain (about 3 ft) until it breaks free' },
   Oiled: { line: 'covered in oil: the next Fire damage it takes is 5 more, and the oil is gone · dry after a minute' },
   Flying: { good: true, line: 'a Fly Speed of 60 feet, and it can hover · it falls if this ends in the air' },
 };

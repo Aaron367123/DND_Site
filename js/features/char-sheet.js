@@ -4337,9 +4337,14 @@ const CS_GEAR = [
   { re: /^alchemist['’]s fire(?: flasks?| \(flasks?\))?$/i, ft: 20, dice: '1d4', type: 'fire', ongoing: { key: 'Burning', label: 'burning', parts: [{ avg: 2, dice: '1d4', type: 'fire' }], whose: 'target', at: 'start', burning: true }, say: 'or 1d4 fire damage, and it’s burning' },
   { re: /^holy water(?: flasks?| \(flasks?\))?$|^(?:flasks?|vials?) of holy water$/i, ft: 20, dice: '2d8', type: 'radiant', spare: 'unholy', say: 'or 2d8 radiant damage, if it’s a Fiend or an Undead' },
   { re: /^healer['’]s kits?$/i, kit: true },
+  // Laid on the ground: whoever walks in saves (the spells' own areas, sktSpellZone).
+  { re: /^ball bearings(?: \(.*\))?$|^bags? of ball bearings$/i, lay: 10, dc: 10, at: 10, cond: { cond: 'Prone' }, say: 'or it falls Prone' },
+  { re: /^caltrops(?: \(.*\))?$|^bags? of caltrops$/i, lay: 5, dc: 15, at: 5, parts: [{ dice: '1', type: 'piercing' }], cond: { cond: 'Speed 0', dur: { kind: 'start-next' } }, say: 'or 1 piercing damage, and its Speed is 0 until the start of its next turn',
+    old: { cond: { cond: 'Speed −10 ft' }, say: 'or 1 piercing damage, it stops, and its Speed is 10 ft less until it’s healed' } },
+  { re: /^hunting traps?$/i, lay: 5, dc: 13, at: 5, once: true, parts: [{ dice: '1d4', type: 'piercing' }], cond: { cond: 'Trapped', free: { ab: ['str'], skill: 'athletics', dc: 13 } }, say: 'or 1d4 piercing damage, and it’s held by the trap’s chain until it breaks free (DC 13; each failed try costs it 1 hit point)' },
 ];
 function csGearList(pc){
-  const e14 = ((pc.build && pc.build.edition) || pc.rules) === '2014', of = (name, x) => { const g = CS_GEAR.find(y => y.re.test(String(name || '').trim())); return g && (g.kit || !e14) ? Object.assign(x, { g, name }) : null; };
+  const e14 = ((pc.build && pc.build.edition) || pc.rules) === '2014', of = (name, x) => { const g = CS_GEAR.find(y => y.re.test(String(name || '').trim())); return g && (g.kit || g.lay || !e14) ? Object.assign(x, { g: e14 && g.old ? Object.assign({}, g, g.old) : g, name }) : null; };
   return csItems(pc).filter(m => m && (+m.qty || 1) > 0).map(m => of(m.name, { key: 'i:' + m.name, qty: +m.qty || 1, used: +((m.used || {}).kit) || 0 }))
     .concat((typeof csLootFor === 'function' ? csLootFor(pc) : []).map(({ it }) => of(it.name, { key: 'l:' + it.id, qty: Math.max(1, +it.qty || 1), used: +it.kitUsed || 0 }))).filter(Boolean);
 }
@@ -4347,12 +4352,22 @@ function csGearHtml(pc){
   const list = csGearList(pc); if (!list.length) return '';
   const fight = (state.combatants || []).some(c => c && c.id === pc.id), off = fight ? '' : ' disabled title="In a fight: it goes to the DM"';
   return '<div class="cs-asec" data-k="items"><h4>Gear</h4>' + list.map(({ g, name, key, qty, used }) => '<div class="cs-act cs-mi"><div class="cs-act-h"><b>' + csE(name) + '</b>'
-    + '<span class="cs-mi-kind">Action</span>' + (qty > 1 ? '<span class="cb-dim">×' + qty + '</span>' : '') + (g.kit ? '<span class="cb-dim">' + (10 - used) + ' of 10 uses left</span>' : '<span class="cs-save">DC ' + csCunningDc(pc) + ' DEX</span>')
-    + (CS.readOnly ? '' : '<button class="btn small" data-cs-gear="' + csE(key) + '"' + off + '>' + (g.kit ? 'Stabilize' : 'Throw') + '</button>') + '</div>'
-    + '<div class="cs-act-d">' + (g.kit ? 'A creature at 0 hit points is stable: no more death saves, no check needed.' : 'In place of one of your attacks, at a creature within ' + g.ft + ' ft: a Dexterity save, ' + csE(g.say) + '.') + '</div></div>').join('') + '</div>';
+    + '<span class="cs-mi-kind">Action</span>' + (qty > 1 ? '<span class="cb-dim">×' + qty + '</span>' : '') + (g.kit ? '<span class="cb-dim">' + (10 - used) + ' of 10 uses left</span>' : '<span class="cs-save">DC ' + (g.lay ? g.dc : csCunningDc(pc)) + ' DEX</span>')
+    + (CS.readOnly ? '' : g.lay ? '<button class="btn small" data-cs-gear="' + csE(key) + '"' + (csGearMap() ? '' : ' disabled title="It goes on the battle map"') + '>' + (g.once ? 'Set it' : 'Spread') + '</button>' : '<button class="btn small" data-cs-gear="' + csE(key) + '"' + off + '>' + (g.kit ? 'Stabilize' : 'Throw') + '</button>') + '</div>'
+    + '<div class="cs-act-d">' + (g.kit ? 'A creature at 0 hit points is stable: no more death saves, no check needed.' : g.lay ? 'A ' + g.lay + '-foot square on the battle map, within ' + g.at + ' ft of you. Whoever ' + (g.once ? 'steps on it' : 'walks in') + ': a Dexterity save, ' + csE(g.say) + '.' : 'In place of one of your attacks, at a creature within ' + g.ft + ' ft: a Dexterity save, ' + csE(g.say) + '.') + '</div></div>').join('') + '</div>';
 }
+// (a map to lay it on: this player's Map tab, or the DM's battle map)
+function csGearMap(){ return document.body.classList.contains('player-mode') ? typeof paVisibleTabs === 'function' && paVisibleTabs().some(t => t.id === 'map') : !!localStorage.getItem('skt-battlemap-v1'); }
 function csGearUse(pc, key){
-  const x = csGearList(pc).find(y => y.key === key); if (!x || CS.readOnly || !(state.combatants || []).some(c => c && c.id === pc.id)) return;
+  const x = csGearList(pc).find(y => y.key === key);
+  if (x && x.g.lay && !CS.readOnly && csGearMap()){
+    const g = x.g, a = { spell: x.name.replace(/ \(.*\)$/, ''), shape: 'cube', ft: g.lay, conc: false, color: '#b9c2cc',
+      zone: { enter: true, later: true, once: !!g.once || undefined, gear: true, ab: 'DEX', dc: g.dc, parts: g.parts || [], half: false, full: false, cond: g.cond } };
+    if (typeof paMarkEcon === 'function' && CS.embed && (state.combatants || []).some(c => c && c.id === pc.id)) paMarkEcon('action');
+    if (document.body.classList.contains('player-mode')) paLayArea(a); else csLayArea(pc.id, a);
+    return;
+  }
+  if (!x || x.g.lay || CS.readOnly || !(state.combatants || []).some(c => c && c.id === pc.id)) return;
   const g = x.g, rq = Object.assign({ id: typeof uid === 'function' ? uid() : String(Date.now()), spell: x.name, gear: true, at: Date.now() }, g.kit ? { who: 1, on: [], dying: true, lvl: 0 }
     : { feature: true, lvl: 0, ab: 'DEX', dc: csCunningDc(pc), dice: g.dice || '', type: g.type || '', parts: g.dice ? [{ dice: g.dice, type: g.type }] : [], half: false, full: false, cond: g.cond || null, ongoing: g.ongoing || null, spare: g.spare || '' });
   csEdit((g.kit ? 'Used ' : 'Threw ') + x.name, p => { p.castReq = (p.castReq || []).slice(-2).concat([rq]); if (CS.embed && typeof paMarkEcon === 'function') paMarkEcon('action'); });

@@ -4523,7 +4523,9 @@ registerPanel('combat',{
       this._condSaves = this._condSaves.filter(x => x.k !== k); this._renderCondSaves();
       if (how !== 'zone' || !a || !who.length) return;
       const z = a.zone, src = state.combatants.find(x => x.id === a.cast);
-      this.openAreaSave({ name: (src ? src.name + ' · ' : '') + a.spell, ab: z.ab, dc: z.dc, parts: z.parts || [], half: !!z.half, full: !!z.full, exclude: null, spell: true, cond: z.cond || null, targets: who.map(x => x.id), src: src ? { id: src.id, name: src.name } : null });
+      // (a hunting trap snaps shut once)
+      if (z.once){ const B = panelDefs.battlemap; B._drawings = B._drawings.filter(t => t !== a); B._saveMap(); B._renderAreas(); }
+      this.openAreaSave({ name: (src ? src.name + ' · ' : '') + a.spell, ab: z.ab, dc: z.dc, parts: z.parts || [], half: !!z.half, full: !!z.full, exclude: null, spell: !z.gear, cond: z.cond || null, targets: who.map(x => x.id), src: src ? { id: src.id, name: src.name } : null });
       return;
     }
     if (p.regurg){
