@@ -3796,19 +3796,38 @@ registerPanel('combat',{
     const lvl = (id, spell) => { const p = (state.party || []).find(x => x.id === id), s = typeof csSpell === 'function' ? csSpell(spell) : null; return +((p && p.concLvl || {})[spell]) || +(s && s.level) || 0; };
     const add = (o, id, spell) => out.push(Object.assign(o, { spell, byId: id, by: name(id), lvl: lvl(id, spell) }));
     all.forEach(x => Object.keys(x.condTimers || {}).forEach(c => { const q = x.condTimers[c] && x.condTimers[c].conc; if (q && q.spell && (x.conditions || []).includes(c)) add({ k: 'c:' + x.id + ':' + c, cid: x.id, cond: c, label: q.spell + ' on ' + x.name }, q.id, q.spell); }));
+    // (a switch of their sheet, or a chip, a cast's card put there: one creature's Bless of three)
+    all.forEach(x => {
+      const p = x.isPC ? (state.party || []).find(q => q.id === x.id) : null, by = k => ((p && p.activeBy) || {})[k] || (k === 'Warding Bond' && (p || x).bondBy) || x.id;
+      if (p) ((p.sheet || {}).states || []).forEach(s => { if (s.on && s.spell && (p.active || {})[s.key]) add({ k: 'h:' + x.id + ':' + s.key, cid: x.id, held: s.key, label: s.spell + ' on ' + x.name }, by(s.key), s.spell); });
+      (x.buffs || []).forEach(b => { if (b && SKT_STATES.some(s => s.spell === b.label)) add({ k: 'h:' + x.id + ':' + b.label, cid: x.id, held: b.label, label: b.label + ' on ' + x.name }, b.by || by(b.label), b.label); });
+    });
     ((B && B._body && B._drawings) || []).forEach(t => { if (t && t.k === 'tpl' && t.spell && t.conc && t.cast) add({ k: 'a:' + t.id, area: t.id, label: t.spell + ', the area' }, t.cast, t.spell); });
     all.forEach(x => { const p = x.isPC ? (state.party || []).find(q => q.id === x.id) : null, on = p ? p.concentration : x.concentration;
       String(on || '').split(' + ').filter(Boolean).forEach(s => { if (!out.some(o => o.byId === x.id && o.spell === s)) add({ k: 's:' + x.id + ':' + s, label: s + ', ' + x.name + '’s' }, x.id, s); }); });
     return out;
   },
+  _endOn(id, key){
+    const i = state.combatants.findIndex(x => x.id === id), c = state.combatants[i]; if (!c) return;
+    if (key === 'Warding Bond') return this._bondEnd(c, 'dispelled');
+    const pi = c.isPC ? state.party.findIndex(q => q.id === id) : -1, p = state.party[pi];
+    if (p && (p.active || {})[key]){
+      p.active = Object.assign({}, p.active); delete p.active[key]; delete p.active[key + ':opt'];
+      if (p.activeBy){ p.activeBy = Object.assign({}, p.activeBy); delete p.activeBy[key]; if (!Object.keys(p.activeBy).length) delete p.activeBy; }
+      sktStatesSyncAll(); syncPartyToCombat(pi); setTimeout(() => panelDefs.party?._render?.(), 0); return;
+    }
+    const b = (c.buffs || []).find(x => x && x.label === key); if (!b) return;
+    state.combatants[i] = { ...c, buffs: c.buffs.filter(x => x !== b) }; this._applyBuffDelta(i, b, -1);
+  },
   _dispel(o){
     const i = o.cond ? state.combatants.findIndex(x => x.id === o.cid) : -1, B = panelDefs.battlemap; if (i >= 0) this._removeCond(i, o.cond);
     if (o.area && B && B._drawings){ B._drawings = B._drawings.filter(t => !(t && t.id === o.area)); B._saveMap(); B._renderAreas(); }
+    if (o.held) this._endOn(o.cid, o.held);
     this._log(o.label + ' — ended by Dispel Magic');
     // (the last of it gone, nothing is left to concentrate on)
     const by = state.combatants.find(x => x.id === o.byId), p = by && by.isPC ? (state.party || []).find(x => x.id === by.id) : null;
     const all = p ? p.concentration : by && by.concentration;
-    if (by && sktConcOn(all, o.spell) && (!(o.cond || o.area) || !this._spellsOn().some(x => (x.cond || x.area) && x.byId === o.byId && x.spell === o.spell))){ const left = sktConcLess(all, o.spell); this._loseConc(by, 'Dispel Magic'); if (left) (p || state.combatants.find(x => x.id === by.id)).concentration = left; }
+    if (by && sktConcOn(all, o.spell) && (!(o.cond || o.area || o.held) || !this._spellsOn().some(x => (x.cond || x.area || x.held) && x.byId === o.byId && x.spell === o.spell))){ const left = sktConcLess(all, o.spell); this._loseConc(by, 'Dispel Magic'); if (left) (p || state.combatants.find(x => x.id === by.id)).concentration = left; }
   },
   _inflictCond(c, x, dc, ability, src){
     if (!c || !x || !x.cond) return '';
@@ -3817,7 +3836,7 @@ registerPanel('combat',{
     if (x.swallow && src && state.combatants.includes(c)){ this._swallow(c, x.swallow, src, x.name); return 'applied'; }
     if (x.breaksConc) this._loseConc(c, x.name || 'the sleet');
     const low = x.cond.toLowerCase();
-    if (this._condImmune(c, low)) return 'immune';
+    if (this._condImmune(c, low) || (/^(charmed|frightened)$/.test(low) && this._wardedFrom(c, src && state.combatants.find(y => y.id === src.id)))) return 'immune';
     if ((c.conditions || []).some(k => String(k).toLowerCase() === low)) return 'had';
     const i = state.combatants.indexOf(c); if (i < 0) return '';
     let dur = x.dur ? Object.assign({}, x.dur) : null;
@@ -4180,20 +4199,34 @@ registerPanel('combat',{
     const B = panelDefs.battlemap, zs = this._zones(), now = {};
     zs.forEach(a => {
       if (!a.zone.enter) return;
-      const ids = B._areaTargets(a), o = a.shape === 'aura' ? (B._tokens || []).find(t => t.id === a.tok) : a, at = o ? Math.round(o.x) + ',' + Math.round(o.y) : '', was = this._zoneSeen[a.id];
+      // (a sphere rolled into a creature's space: whoever stands where it is)
+      const ids = a.zone.ram ? this._rammed(a) : B._areaTargets(a), o = a.shape === 'aura' ? (B._tokens || []).find(t => t.id === a.tok) : a, at = o ? Math.round(o.x) + ',' + Math.round(o.y) : '', was = this._zoneSeen[a.id];
       now[a.id] = { ids, at };
       // (its saves come by themselves from here on: the cast's card is done)
       if (!was && a.zone.later && sktRuleOn('zones')){ const p = (state.party || []).find(x => x && x.id === a.cast); if (p && (p.castReq || []).some(r => r.spell === a.spell)){ p.castReq = p.castReq.filter(r => r.spell !== a.spell); save(); panelDefs.turnview?._render?.(); } }
-      if (!was || (was.at !== at && !a.zone.moves)) return;
+      if (!was || (was.at !== at && !a.zone.moves) || (a.zone.ram && was.at === at)) return;
       this._zoneHit(a, ids.filter(id => !was.ids.includes(id)), 'enter', sktMoveKey());
     });
     this._zoneSeen = now;
     this._zoneWalk(zs);
   },
+  _rammed(a){
+    const B = panelDefs.battlemap, m = B._areaMid(a), u = B._tokenUnitScreen() / 2; if (!m) return [];
+    return [...new Set((B._tokens || []).filter(t => t.x != null && !t.dead && Math.max(Math.abs(t.x - m.x), Math.abs(t.y - m.y)) < (t.size || 1) * u).map(t => (B._combatantFor(t) || {}).id).filter(Boolean))];
+  },
+  // Protection from Evil and Good on this one (or a 2014 Devotion paladin's
+  // Purity of Spirit), against a creature of those kinds.
+  _wardedFrom(c, by){
+    if (!c || !by || by.isPC) return false;
+    const K = 'Protection from Evil and Good', p = c.isPC ? (state.party || []).find(x => x.id === c.id) : null;
+    if (!((p && (p.active || {})[K]) || (c.buffs || []).some(b => b && b.label === K) || (((p || {}).sheet || {}).featureList || []).some(f => f && f.name === 'Purity of Spirit'))) return false;
+    const e = this.statBlockFor(by), t = ((e || {})._raw || {}).type;
+    return /\b(aberration|celestial|elemental|fey|fiend|undead)\b/i.test(String((t && t.type) || t || by.type || ''));
+  },
   // The card's words: "Ogre ends its turn in Moonbeam: CON save DC 15, 2d10 radiant, half on a success".
   _zoneCard(p){
     const a = panelDefs.battlemap._drawings.find(t => t && t.id === p.zone.aid), z = a.zone, who = this._zoneWho(p), many = who.length > 1;
-    const does = p.zone.why === 'start' ? 'starts its turn in' : p.zone.why === 'end' ? 'ends its turn ' + (a.pack ? 'near' : 'in') : (many ? 'are now ' : 'is now ') + (a.pack ? 'near' : 'in');
+    const does = p.zone.why === 'start' ? 'starts its turn in' : p.zone.why === 'end' ? 'ends its turn ' + (a.pack ? 'near' : 'in') : z.ram ? (many ? 'are' : 'is') + ' hit by' : (many ? 'are now ' : 'is now ') + (a.pack ? 'near' : 'in');
     const then = (z.parts || []).map(x => x.dice + (x.type ? ' ' + x.type : '')).join(' + ') + ((z.parts || []).length && z.half ? ', half on a success' : '') + (z.cond && z.cond.cond ? ((z.parts || []).length ? ', ' : '') + 'or ' + z.cond.cond.toLowerCase() : '');
     return `<div class="cond-save" data-k="${esc(p.k)}" role="alertdialog" aria-label="${esc(a.spell)}">
         <div class="cond-save-what"><b>${who.map(x => esc(x.name)).join(', ')}</b> ${does} <b>${esc(a.spell)}</b>: ${esc(z.ab)} save DC ${+z.dc || ''}${then ? ', ' + esc(then) : ''}</div>

@@ -2334,6 +2334,7 @@ registerPanel('turnview', {
     // see it anyway: blindsight or truesight that reaches.
     if (cr && this._invisNow(attacker) && !this._seesUnseen(target, attacker)) adv.push('invisible');
     if (cr && this._invisNow(target) && !this._seesUnseen(attacker, target)) dis.push('target invisible');
+    if (panelDefs.combat?._wardedFrom?.(target, attacker)) dis.push('Protection from Evil and Good');
     if (target && (tp || target).concentration === 'Blur' && !this._seesUnseen(attacker, target)) dis.push('target blurred');
     // 2024 Grappled: "disadvantage on attack rolls against any target other
     // than the grappler" — known when the grapple came from a hit here, and

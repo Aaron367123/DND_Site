@@ -4897,6 +4897,7 @@ registerPanel('battlemap',{
   },
   // What an area is, in words: "20 ft sphere", "60 ft line, 10 ft wide".
   _areaName(t){
+    if (t.pack && t.shape === 'cube') return (t.spell ? t.spell + ', ' : '') + 'the sphere and 5 ft around it';
     if (t.pack && +t.ft === 15) return (t.spell ? t.spell + ', ' : '') + 'the pack and 10 ft around it';
     const nm = { circle: 'sphere', aura: 'emanation', cyl: 'cylinder', darkness: 'magical darkness' }[t.shape] || t.shape;
     return (t.spell ? t.spell + ', ' : '') + (+t.ft || 0) + ' ft ' + nm + (t.shape === 'line' && +t.w > 5 ? ', ' + t.w + ' ft wide' : '') + (t.shape === 'cyl' ? ', ' + (+t.h || 40) + ' ft high' : '');
@@ -4915,6 +4916,13 @@ registerPanel('battlemap',{
     if (!this._snapToGrid || this._gridType === 'hex') return { x, y };
     const cs = this._csScreen() || 50, o = this._gridOffPx();
     return { x: Math.round((x - o.x) / cs) * cs + o.x, y: Math.round((y - o.y) / cs) * cs + o.y };
+  },
+  // …moving one: a cube lying square to the grid by its corner. Its point of
+  // origin is the middle of a side, so one 15 feet across (Flaming Sphere)
+  // came down half a square off.
+  _areaSnapFor(t, x, y){
+    if (!t || t.shape !== 'cube' || Math.abs(Math.sin(t.ang || 0)) > 0.01 || Math.cos(t.ang || 0) < 0) return this._areaSnap(x, y);
+    const h = (+t.ft || 0) * this._ppf() / 2, s = this._areaSnap(x, y - h); return { x: s.x, y: s.y + h };
   },
   // Which of the Area tool's boxes a shape uses: a wall, a door, a light or
   // rough ground has no size in feet and no colour of its own (magical
@@ -5070,6 +5078,7 @@ registerPanel('battlemap',{
       return '<rect x="' + x + '" y="' + y + '" width="' + Math.abs(preview.x2 - preview.x) + '" height="' + Math.abs(preview.y2 - preview.y) + '" fill="url(#bm-dt-hatch)" stroke="#7a5230" stroke-dasharray="6 4" stroke-width="' + (1.5 / vs).toFixed(2) + '"/>'; })() : '');
     const SW = this._areaWalls();
     svg.innerHTML = hatch + rough + this._areas().map(t => this._clipArea(t, this._areaSvg(t, 'data-tpl="' + t.id + '"' + (t.dm ? ' stroke-dasharray="' + (6 / vs).toFixed(1) + ' ' + (4 / vs).toFixed(1) + '"' : '')), SW)).join('')
+      + this._areas().filter(t => t.pack && t.shape === 'cube').map(t => { const m = this._areaMid(t), r = this._ppf() * 2.5; return m ? '<circle class="bm-ball" cx="' + m.x.toFixed(1) + '" cy="' + m.y.toFixed(1) + '" r="' + r.toFixed(1) + '" fill="' + (t.c || '#ff7a3d') + '" fill-opacity=".75" stroke="#fff" stroke-opacity=".6"/>' : ''; }).join('')
       + labels
       + handles
       + (preview && !this._isFixture(preview) ? this._areaSvg(preview, 'stroke-dasharray="6 4"') : '')
@@ -5359,7 +5368,7 @@ registerPanel('battlemap',{
       if (hit && moved){
         if (hit.shape === 'aura') return;   // it goes where its creature goes
         if (turning) hit.ang = Math.atan2(q.y - hit.y, q.x - hit.x);
-        else { const s1 = this._areaSnap(was.x + (q.x - x), was.y + (q.y - y)); hit.x = s1.x; hit.y = s1.y; }
+        else { const s1 = this._areaSnapFor(hit, was.x + (q.x - x), was.y + (q.y - y)); hit.x = s1.x; hit.y = s1.y; }
         this._renderAreas();
         return;
       }
@@ -5795,7 +5804,7 @@ registerPanel('battlemap',{
       t.x = o.x + ex; t.y = o.y + ey; t.x2 = o.x2 + ex; t.y2 = o.y2 + ey;
       return;
     }
-    const s = this._areaSnap(o.x + dx, o.y + dy);
+    const s = this._areaSnapFor(t, o.x + dx, o.y + dy);
     t.x = s.x; t.y = s.y;
   },
 

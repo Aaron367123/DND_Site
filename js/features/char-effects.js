@@ -1174,6 +1174,8 @@
   st({ key: 'Aid', label: 'Aid', spell: 'Aid', others: true, options: () => [5, 10, 15, 20, 25, 30, 35, 40].map(n => '+' + n),
     desc: (ctx, v) => (v || '+5') + ' hit points and maximum hit points, for 8 hours.', apply: () => {} });
   st({ key: 'Death Ward', label: 'Death Ward', spell: 'Death Ward', others: true, desc: 'The first time you would drop to 0 hit points, you drop to 1 instead and the spell ends. For 8 hours.', apply: () => {} });
+  st({ key: 'Protection from Evil and Good', label: 'Protection from Evil and Good', spell: 'Protection from Evil and Good', others: true, plain: true,
+    desc: 'Aberrations, celestials, elementals, fey, fiends and undead have disadvantage on attack rolls against you, and can’t charm or frighten you. For 10 minutes.', apply: () => {} });
   st({ key: 'Armor of Agathys', label: 'Armor of Agathys', spell: 'Armor of Agathys', options: () => [5, 10, 15, 20, 25, 30, 35, 40, 45].map(String),
     desc: (ctx, v) => 'A creature that hits you with a melee attack takes ' + (v || '5') + ' cold damage, while you have temporary hit points. For 1 hour.', apply: () => {} });
   st({ key: 'Protection from Poison', label: 'Protection from Poison', spell: 'Protection from Poison', others: true, desc: 'Resistance to poison damage, and advantage on saves against being poisoned.',

@@ -4250,7 +4250,7 @@ const SKT_SPELL_STATES = {
 // The area a spell covers, for the map: { shape, ft (radius or length), w, h,
 // self (it starts from the caster) }, read from its range and its text. Null
 // for none, or for one nobody lays on a battle map (an Alarm, a Glyph).
-const SKT_NO_AREA = new Set(['Alarm', 'Elementalism', 'Flaming Sphere', 'Glyph of Warding', 'Guards and Wards', 'Purify Food and Drink', 'Symbol', "Dragon's Breath", 'Hallucinatory Terrain', 'Move Earth', "Heroes' Feast", 'Mass Cure Wounds',
+const SKT_NO_AREA = new Set(['Alarm', 'Elementalism', 'Glyph of Warding', 'Guards and Wards', 'Purify Food and Drink', 'Symbol', "Dragon's Breath", 'Hallucinatory Terrain', 'Move Earth', "Heroes' Feast", 'Mass Cure Wounds',
   'Detect Evil and Good', 'Detect Magic', 'Detect Poison and Disease', 'Speak with Plants', 'Antipathy/Sympathy', 'Druid Grove', 'Mold Earth', 'Shape Water', 'Control Flames', 'Booming Blade', 'Green-Flame Blade', 'Lightning Lure',
   'Investiture of Flame', 'Investiture of Ice', 'Investiture of Stone', 'Investiture of Wind']);
 const SKT_AREA_COLOR = { fire: '#ff7a3d', cold: '#7cc7ff', lightning: '#6aa9ff', thunder: '#b9a6ff', acid: '#a6e04a', poison: '#6fbf4a', necrotic: '#8f6bb3', radiant: '#ffe08a', psychic: '#ff7ad1', force: '#c9b3ff' };
@@ -4273,6 +4273,8 @@ function sktSpellArea(s){
   if (r.type === 'line' && self){ const w = new RegExp(num + '[- ]wide', 'i').exec(t); return out('line', self, { self: true, w: w ? +w[1] : 5 }); }
   // (2024's Conjure Animals: a Large pack, and the 10 feet around it)
   if (/\bLarge pack of spectral\b/i.test(t)) return out('circle', 15, { pack: true });
+  // (Flaming Sphere: its square, and the 5 feet round it)
+  if (s.name === 'Flaming Sphere') return out('cube', 15, { pack: true });
   if (!(s.areaTags || []).some(a => /^[SCNYQRHL]$/.test(a))) return null;
   let m;
   if (/^(Maddening )?Darkness$/.test(s.name)) return out('darkness', s.name === 'Darkness' ? 15 : 60);
@@ -4288,6 +4290,7 @@ function sktSpellArea(s){
 function sktSpellZone(s){
   if (!s || !sktSpellArea(s) || /^(Aura of Life|Healing Spirit|Conjure Celestial|Fear|Control Water|Control Winds)$/.test(s.name)) return null;
   const t = JSON.stringify(s.entries || []).replace(/\{@\w+ ([^|}]+)[^}]*\}/g, '$1').replace(/\s*\[Area of Effect\]/gi, '');
+  if (s.name === 'Flaming Sphere') return { start: false, end: true, enter: true, moves: true, ram: true, later: true, foes: false };
   const z = { start: /starts its turn (?:there|in)\b|within the cloud at the start of its turn/i.test(t), end: /ends its turn (?:there|in)\b/i.test(t) };
   // (Spike Growth: "2d4 Piercing damage for every 5 feet it travels")
   if (/\bdamage for every 5 feet it travels\b/i.test(t)) return { walk: true };
