@@ -3746,6 +3746,13 @@ registerPanel('combat',{
   // character's sheet (Aura of Courage, a raging Berserker's Mindless Rage —
   // only a monster's were read, and the paladin was frightened), or a
   // paladin's Aura of Courage or of Devotion it stands in. The reason, or ''.
+  // "Creatures that don't sleep, such as elves, or that have Immunity to the
+  // Exhaustion condition automatically succeed."
+  _noSleep(c){
+    if (!c) return false; if (this._condImmune(c, 'exhaustion')) return true;
+    if (c.isPC){ const p = state.party.find(x => x.id === c.id) || {}; return /\b(elf|warforged)\b/i.test(String(p.race || (p.build || {}).species || '')); }
+    const e = this.statBlockFor(c), t = ((e || {})._raw || {}).type; return /\b(elf|drow)\b/i.test(JSON.stringify((t && t.tags) || '') + ' ' + c.name);
+  },
   _condImmune(c, cond){
     const low = String(cond || '').toLowerCase(); if (!c || !low) return '';
     if (low === 'frightened' && sktInState(c, 'Heroic')) return 'Heroism';
@@ -3847,6 +3854,7 @@ registerPanel('combat',{
     if (x.swallow && src && state.combatants.includes(c)){ this._swallow(c, x.swallow, src, x.name); return 'applied'; }
     if (x.breaksConc) this._loseConc(c, x.name || 'the sleet');
     const low = x.cond.toLowerCase();
+    if (x.then === 'Unconscious' && this._noSleep(c)) return 'immune';
     if (this._condImmune(c, low) || (/^(charmed|frightened)$/.test(low) && this._wardedFrom(c, src && state.combatants.find(y => y.id === src.id)))) return 'immune';
     if ((c.conditions || []).some(k => String(k).toLowerCase() === low)) return 'had';
     const i = state.combatants.indexOf(c); if (i < 0) return '';
@@ -3863,7 +3871,7 @@ registerPanel('combat',{
     // (and what damage does to it: ends it — Hypnotic Pattern — or asks a new
     // save — Tasha's Hideous Laughter)
     const onDmg = Object.assign({}, x.endsOnDamage ? { endsOnDamage: true } : {}, x.saveOnDamage && dc ? { dmgSave: { ab, dc } } : {});
-    const timer = (dur || x.repeat || conc.conc || Object.keys(onDmg).length || x.failDmg || x.curse) ? Object.assign({}, dur || {}, x.curse ? { curse: x.curse, cdc: dc, cby: src ? src.id : '', cname: src ? src.name : '' } : {}, x.repeat && dc ? { save: { ab, dc } } : {}, x.failDmg && x.failDmg.parts ? { failDmg: x.failDmg } : {}, conc, onDmg) : null;
+    const timer = (dur || x.repeat || conc.conc || Object.keys(onDmg).length || x.failDmg || x.curse) ? Object.assign({}, dur || {}, x.curse ? { curse: x.curse, cdc: dc, cby: src ? src.id : '', cname: src ? src.name : '' } : {}, x.repeat && dc ? { save: { ab, dc } } : {}, x.then ? { then: x.then } : {}, x.failDmg && x.failDmg.parts ? { failDmg: x.failDmg } : {}, conc, onDmg) : null;
     if (timer) this._setCondTimer(i, x.cond, timer);
     else state.combatants[i] = { ...c, conditions: [...(c.conditions || []), x.cond] };
     // A second condition that comes with it (the pattern's, the laughter's
@@ -4581,6 +4589,14 @@ registerPanel('combat',{
     // Phantasmal Killer: "On a failed save, it takes the Psychic damage again."
     const fd = !passed && c && ((c.condTimers || {})[p.cond] || {}).failDmg;
     if (fd) this._condSaves.push({ k: k + 'd', cid: c.id, cond: '__dot', dot: { free: true, cond: p.cond, name: fd.name, label: 'failed the save', parts: fd.parts.map(x => { const m = /^(\d+)d(\d+)/.exec(x.dice) || [0, 1, 1]; return { dice: x.dice, type: x.type, avg: Math.floor(+m[1] * (+m[2] + 1) / 2) }; }) } });
+    // Sleep: the second save failed, it's asleep for the rest of the minute.
+    const tt = !passed && c ? (c.condTimers || {})[p.cond] : null;
+    if (tt && tt.then){
+      state.combatants[i] = { ...c, conditions: (c.conditions || []).filter(x => x !== p.cond), condTimers: this._withoutTimer(c, p.cond) };
+      const on = Object.assign({}, tt); ['then', 'save', 'setRound', 'setActive'].forEach(k => delete on[k]);
+      this._setCondTimer(i, tt.then, on); this._log(c.name + ' — ' + tt.then); if (typeof showToast === 'function') showToast(c.name + ' is ' + tt.then.toLowerCase());
+      save(); this._render(); if (c.isPC) panelDefs.party?._render?.();
+    }
     if (passed && c){
       const linked = Object.keys(c.condTimers || {}).filter(k => (c.condTimers[k] || {}).with === p.cond);
       let tm = this._withoutTimer(c, p.cond); linked.forEach(k => { if (tm){ tm = Object.assign({}, tm); delete tm[k]; if (!Object.keys(tm).length) tm = undefined; } });

@@ -4563,17 +4563,20 @@ registerPanel('battlemap',{
     const t = (this._tokens || []).find(x => x && x.id === id);
     if (!t || !from || t.x == null) return 0;
     const cs = this._csScreen(), per = +this._ftPerCell || 5, size = t.size || 1;
-    const dx = t.x - from.x, dy = t.y - from.y, m = Math.max(Math.abs(dx), Math.abs(dy));
+    // (a hex is as wide whichever way; a square's diagonal counts as one)
+    const hex = this._gridType === 'hex' && typeof sktHexSteps === 'function', dx = t.x - from.x, dy = t.y - from.y, m = hex ? Math.hypot(dx, dy) : Math.max(Math.abs(dx), Math.abs(dy));
     if (!m) return 0;
-    const step = (ft / per) * cs, ox = t.x, oy = t.y;
+    const step = (ft / per) * (hex ? this._tokenUnitScreen() : cs), ox = t.x, oy = t.y;
     let nx = t.x + dx / m * step, ny = t.y + dy / m * step;
-    nx = Math.round(nx / cs - size / 2) * cs + size * cs / 2;
-    ny = Math.round(ny / cs - size / 2) * cs + size * cs / 2;
+    // (onto the grid as it's laid, its offset too, as a drop is: it was
+    // counted from the map's corner, and on a shifted grid missed its square)
+    if (this._snapToGrid){ const q = this._snapPt(nx, ny, size); nx = q.x; ny = q.y; }
     const half = size * this._tokenUnitScreen() / 2, W = this._cols * cs, H = this._rows * cs;
     const land = this._landing(t, Math.max(half, Math.min(W - half, nx)), Math.max(half, Math.min(H - half, ny)), { x: ox, y: oy }, false);
     t.x = land.x; t.y = land.y;
     this._saveMap(); this._renderTokens();
     if (t.x !== ox || t.y !== oy) panelDefs.combat?._zonePushed?.(t, this._thornFeet(t, this._walkPts(ox, oy, t.x, t.y)));
+    if (hex){ const o = this._gridOffPx(); return sktHexSteps(ox, oy, t.x, t.y, cs, o.x, o.y) * per; }
     return Math.round(Math.max(Math.abs(t.x - ox), Math.abs(t.y - oy)) / cs) * per;
   },
   _landing(t, x, y, from, stack){

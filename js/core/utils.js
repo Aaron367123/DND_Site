@@ -2136,6 +2136,8 @@ function sktSaveCondition(desc, saveAt){
 // "Frightened for 1 minute, saving again each turn".
 function sktCondText(c){
   if (!c || !c.cond) return '';
+  // (Sleep's: a second save decides)
+  if (c.then) return c.cond + ', then ' + c.then + ' if it fails again at the end of its next turn';
   const d = c.dur;
   const how = !d ? '' : d.kind === 'rounds'
     ? (d.left % 10 === 0 ? ' for ' + (d.left / 10) + ' minute' + (d.left === 10 ? '' : 's') : ' for ' + d.left + ' round' + (d.left === 1 ? '' : 's'))
@@ -4213,6 +4215,9 @@ const SKT_SPELL_CONDS = {
   // (2014) "poisoned until the end of your next turn"
   'Ray of Sickness': { cond: 'Poisoned', dur: { kind: 'end-next', src: true } },
   'Snare': { cond: 'Restrained' },
+  // (2024) incapacitated until the end of its next turn, then a second save:
+  // failed, it's asleep for the spell's minute
+  'Sleep': { cond: 'Incapacitated', repeat: true, then: 'Unconscious', endsOnDamage: true },
   // What a spell does that is no condition in the book, kept as one (its
   // chip, its save each turn, its end with the concentration): SKT_SPELL_STATES.
   'Slow': { cond: 'Slowed', repeat: true },
@@ -4265,6 +4270,7 @@ const SKT_NO_AREA = new Set(['Alarm', 'Elementalism', 'Glyph of Warding', 'Guard
 const SKT_AREA_COLOR = { fire: '#ff7a3d', cold: '#7cc7ff', lightning: '#6aa9ff', thunder: '#b9a6ff', acid: '#a6e04a', poison: '#6fbf4a', necrotic: '#8f6bb3', radiant: '#ffe08a', psychic: '#ff7ad1', force: '#c9b3ff' };
 function sktSpellArea(s){
   if (!s || SKT_NO_AREA.has(s.name)) return null;
+  if (s.name === 'Acid Splash' && /radius/i.test(JSON.stringify(s.entries || []))) s = Object.assign({}, s, { areaTags: ['S'] });   // (2024's bubble: its tag left out)
   const r = s.range || {}, self = (r.distance || {}).type === 'feet' ? +r.distance.amount || 0 : 0, num = '(\\d+)[- ]f(?:oo|ee)t';
   const t = JSON.stringify(s.entries || []).replace(/\{@\w+ ([^|}]+)[^}]*\}/g, '$1').replace(/\s*\[Area of Effect\]/gi, '');
   const out = (shape, ft, x) => Object.assign({ spell: s.name, shape, ft: +ft, conc: !!s.concentration, round: /spreads around corners/i.test(t) || undefined,

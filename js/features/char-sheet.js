@@ -2854,6 +2854,8 @@ function csSpellDamage(s, slot){
   const m = csSpellDmgMatch(JSON.stringify(s.entries || []));
   if (!m) return '';
   let expr = m[1].trim();
+  // (a cantrip's dice, by the character's level)
+  if (!s.level && s.scalingLevelDice && typeof _sktCantripDice === 'function'){ const me = typeof csPc === 'function' && CS ? csPc() : null; expr = _sktCantripDice(s, +((me || {}).level) || 1) || expr; }
   const up = typeof sktSpellUp === 'function' ? sktSpellUp(s, 0, slot || s.level) : Math.max(0, (slot || s.level) - s.level);
   // Only when the text grows this roll: Ice Knife's first is the piercing
   // shard, and "1d10 + 1d6" at 2nd level put the cold dice on it.
@@ -3152,7 +3154,7 @@ function csSpellsHtml(pc, opt){
       const atk = s && (s.spellAttack || []).length
         ? (cantripAtk ? '<button class="btn small" data-cs-atk="' + (sh.attacks || []).indexOf(cantripAtk) + '">Attack ' + csE(csAtkText(cantripAtk.atkBonus)) + '</button>'
                       : '<button class="btn small" data-cs-spatk="1" data-cs-spatkn="' + csE(s.name) + '">Attack ' + csE(csAtkText(sh.spellAtkBonus)) + '</button>') : '';
-      const dmg = l && csSpellDamage(s, l) ? '<button class="btn small" data-cs-spdmg="' + csE(n) + '" title="At the slot level chosen beside Cast">' + csDmgHtml(csSpellDamageTyped(s, at)) + '</button>' + csTypeUi(s) : '';
+      const dmg = (l || !cantripAtk) && csSpellDamage(s, l) ? '<button class="btn small" data-cs-spdmg="' + csE(n) + '" title="At the slot level chosen beside Cast">' + csDmgHtml(csSpellDamageTyped(s, at)) + '</button>' + csTypeUi(s) : '';
       const scMod = (parseInt(sh.spellAtkBonus, 10) || 0) - (sh.profBonus || 0);
       const heal = l && csSpellHeal(s, at, scMod) ? '<button class="btn small cs-heal" data-cs-spheal="' + csE(n) + '">Heal ' + csE(csSpellHeal(s, at, scMod)) + '</button>' : csTempBtn(s, l && at, n);
       const info = [sv ? '<span class="cs-save">' + csE(sv) + '</span>' : '', atk, dmg, heal,
@@ -3477,8 +3479,13 @@ function csSpellsClick(e, t, d, pc){
 // What the DM needs to run a cast spell's saves: the save, the caster's DC,
 // the damage at the slot it was cast with (and its type), and whether a
 // success halves it. Only a levelled spell, cast by someone in the fight.
+function csSaveElse(s){
+  const t = JSON.stringify((s || {}).entries || []).replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1'), m = /\b(?:is|or be) pushed (\d+) feet away from you\b/i.exec(t);
+  return Object.assign({}, m ? { push: +m[1] } : {}, /\bmust immediately use its reaction, if available, to move\b/i.test(t) ? { flee: true } : {},
+    /\bdisadvantage on the next (?:weapon )?attack roll it makes before the end of its next turn\b/i.test(t) ? { failDis: true } : {});
+}
 function csSaveRequest(p, s, lvl, opts){
-  if (!p || !s || !(s.level > 0) || s.name === 'Fount of Moonlight') return null;   // (its save comes with a reaction, later)
+  if (!p || !s || !(+s.level >= 0) || s.name === 'Fount of Moonlight') return null;   // (its save comes with a reaction, later)
   const ab = [].concat(s.savingThrow || [])[0]; if (!ab) return null;
   // (an item's own DC — a Wand of Fireballs' 15 — when it gives one)
   const dc = (opts && +opts.dc > 0) ? +opts.dc : parseInt((p.sheet || {}).spellSaveDc, 10); if (!(dc > 0)) return null;
@@ -3493,6 +3500,11 @@ function csSaveRequest(p, s, lvl, opts){
   const cond = typeof sktSpellSaveCond === 'function' ? sktSpellSaveCond(s) : null;
   // Phantasmal Killer: its dice, at this level, on each failed repeat too (2014: only then).
   if (cond && cond.failDmg){ cond.failDmg = parts.length ? { name: s.name, parts: parts.map(x => ({ dice: x.dice, type: x.type || 'psychic' })) } : null; if (cond.later) parts = []; }
+  // (a cantrip's: the sheet's own row for it, or its dice at their level)
+  if (!s.level && parts.length && typeof _sktCantripDice === 'function'){
+    const row = ((p.sheet || {}).attacks || []).find(a => a && a.name === s.name), d = /^\d+d\d+(?:\s*[+-]\s*\d+)?/.exec(String((row || {}).damage || ''));
+    parts = [Object.assign({}, parts[0], { dice: d ? d[0].replace(/\s+/g, '') : _sktCantripDice(s, +p.level || 1) || parts[0].dice })];
+  }
   const dice = parts.map(x => x.dice).join(' + ');
   const rq = { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level,
     ab: String(ab).slice(0, 3).toUpperCase(), dc, dice, type: dice ? (parts[0].type || (chosen ? '' : String([].concat(s.damageInflict || [])[0] || ''))) : '', parts,
@@ -3506,6 +3518,9 @@ function csSaveRequest(p, s, lvl, opts){
     full: !!dice && csSaveFull(s),
     // (Enlarge/Reduce: which of the two, the DM's to switch)
     ...(s.name === 'Enlarge/Reduce' ? { grow: 'Enlarge' } : {}),
+    // …and what else it does to one that fails: Thunderwave's 10 feet,
+    // Dissonant Whispers' flight, Vicious Mockery's next attack.
+    ...csSaveElse(s),
     // what a failed save inflicts (Hold Person: paralyzed, a save at the end
     // of each turn, held by concentration)
     cond };

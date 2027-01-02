@@ -6067,7 +6067,7 @@ registerPanel('turnview', {
     return list.map(({ p, r }) => r.dispel ? this._renderDispel(p, r) : r.cure ? this._renderCure(p, r) : r.who ? `<div class="tv-readied tv-castreq tv-castwho">📜 <span><strong>${esc(p.name)}</strong> cast <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${r.self ? 'put the duplicates up' : /Invisibility$/.test(r.spell) ? 'who turns invisible' : r.gone ? 'who comes back' : 'on whom'}${r.self ? ':' : '?'}${r.who > 1 ? ' <span class="dim">(' + (r.on || []).length + ' of ' + r.who + ')</span>' : ''}</span>
         ${r.opts ? `<span class="tv-advbar tv-castopts" role="group" aria-label="${esc(r.spell)}: which">${r.opts.map(o => `<button class="btn small${r.opt === o ? ' primary' : ''}" data-tv="castgrow" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-o="${esc(o)}" aria-pressed="${r.opt === o}">${esc(o)}</button>`).join('')}</span>` : ''}
         ${this._order().filter(x => this._sideOf(x) === 'party' && !(r.on || []).includes(x.id) && (!r.self || x.id === p.id) && (r.spell !== 'Warding Bond' || x.id !== p.id) && (!r.gone || x.dead)).sort((a, b) => (b.id === p.id) - (a.id === p.id)).map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}${r.gone && !this._order().some(x => x.dead && this._sideOf(x) === 'party') ? '<span class="dim">none of the party is dead</span>' : ''}
-        <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Dismiss</button></div>` : `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> ${r.feature ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${r.cond && r.cond.cond ? ' — fails: ' + esc(String(r.cond.cond).toLowerCase()) : ''}${r.area && r.area.zone && r.area.zone.later ? ' <span class="dim">(' + [r.area.zone.enter ? 'walking in' : '', r.area.zone.start ? 'starting a turn there' : r.area.zone.end ? 'ending a turn there' : ''].filter(Boolean).join(', or ') + ')</span>' : ''}${r.onSave ? ' <span class="dim">(a success: ' + esc(r.onSave) + ')</span>' : ''}</span>
+        <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Dismiss</button></div>` : `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> ${r.feature ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${(f => f.length ? ' — fails: ' + esc(f.join(', ')) : '')([r.cond && r.cond.cond ? String(r.cond.cond).toLowerCase() + (r.cond.then ? ', then ' + r.cond.then.toLowerCase() : '') : '', r.push ? 'pushed ' + r.push + ' ft' : '', r.flee ? 'runs with its reaction' : '', r.failDis ? 'disadvantage on its next attack' : ''].filter(Boolean))}${r.area && r.area.zone && r.area.zone.later ? ' <span class="dim">(' + [r.area.zone.enter ? 'walking in' : '', r.area.zone.start ? 'starting a turn there' : r.area.zone.end ? 'ending a turn there' : ''].filter(Boolean).join(', or ') + ')</span>' : ''}${r.onSave ? ' <span class="dim">(a success: ' + esc(r.onSave) + ')</span>' : ''}</span>
         ${r.grow ? `<span class="tv-advbar" role="group" aria-label="Enlarge or reduce">${['Enlarge', 'Reduce'].map(o => `<button class="btn small${r.grow === o ? ' primary' : ''}" data-tv="castgrow" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-o="${o}" aria-pressed="${r.grow === o}">${o}</button>`).join('')}</span><span class="dim">Willing:</span>${this._order().filter(x => this._sideOf(x) === 'party').map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}` : ''}
         ${r.opts ? `<span class="tv-advbar tv-castopts" role="group" aria-label="${esc(r.spell)}: which">${r.opts.map(o => `<button class="btn small${r.opt === o ? ' primary' : ''}" data-tv="castgrow" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-o="${esc(o)}" aria-pressed="${r.opt === o}">${esc(o)}</button>`).join('')}</span>` : ''}
         ${r.area && !this._castAreaLaid(p, r) ? `<button class="btn small" data-tv="castarea" data-p="${esc(p.id)}" data-id="${esc(r.id)}" title="Lay its area on the battle map, the right shape and size">Place the area</button>` : ''}
@@ -6151,12 +6151,29 @@ registerPanel('turnview', {
       targets: inside.length ? inside : this._armed && this._armed !== p.id ? [this._armed] : [], src: { id: p.id, name: p.name },
       onApplied: rolled => {
         if (laid && laid.zone && rolled) C._zoneMark(laid, rolled.rows.map(x => x.id));   // (once a turn)
-        drop();
+        drop(); this._saveElse(pid, r, rolled);
         // A failed save against Polymorph: into what?
         const hit = r.spell === 'Polymorph' && rolled ? (rolled.rows.find(x => !x.passed) || {}).id : null;
         if (hit) setTimeout(() => C.openPolymorph({ by: p.id, target: hit }), 0);
         else if (r.spell === 'Polymorph' && rolled && rolled.rows.length){ const q = (state.party || []).find(x => x.id === pid); if (q && q.concentration === 'Polymorph'){ q.concentration = null; save(); } }
       } });
+  },
+  // What a cast's save does besides damage and a condition, to each that
+  // failed: pushed (on the map), made to flee with its reaction, at
+  // disadvantage on its next attack.
+  _saveElse(pid, r, rolled){
+    if (!r || !(r.push || r.flee || r.failDis) || !rolled) return;
+    const B = panelDefs.battlemap, C = panelDefs.combat, me = state.combatants.find(x => x.id === pid), by = (me && B && B._body && this._tokenFor(me)) || null, from = by ? { x: by.x, y: by.y } : null, said = [];
+    rolled.rows.filter(x => !x.passed).forEach(x => {
+      const t = state.combatants.find(y => y.id === x.id); if (!t || t.dead) return;
+      if (r.push){ const tk = from && this._tokenFor(t), ft = tk ? B.pushToken(tk.id, from, r.push) : 0; said.push(t.name + ' is pushed ' + (ft || r.push) + ' ft'); }
+      if (!((t.hp || 0) > 0)) return;
+      if (r.flee){ const had = !t.reactionUsed && !this._incap(t); if (had) t.reactionUsed = true; said.push(t.name + (had ? ' uses its reaction to run, as far from ' + (me ? me.name : 'the caster') + ' as it can' : ' has no reaction to run with')); }
+      if (r.failDis){ t.mocked = { by: pid, name: me ? me.name : '', spell: r.spell }; said.push(t.name + ' has disadvantage on its next attack'); }
+    });
+    if (!said.length) return;
+    const line = r.spell + ': ' + said.join(' · '); C._log(line); this._log.unshift(esc(line)); if (typeof showToast === 'function') showToast(line);
+    this._setResult(esc(line) + '.', true); save(); C._render(); this._render();
   },
   _renderReadied(c){
     const held = this._order().filter(x => x.readied && (!c || x.id !== c.id) && !x.reactionUsed && (x.hp || 0) > 0 && !this._incap(x));
