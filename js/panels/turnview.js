@@ -3079,6 +3079,8 @@ registerPanel('turnview', {
           if (s0 && /\bspeed is reduced by 10 feet until the start of your next turn\b/i.test(JSON.stringify(s0.entries || []).replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1'))) row.hitSlow = true;
           // Starry Wisp's: "Until the end of your next turn, the target emits
           // Dim Light ... and can't benefit from the Invisible condition."
+          if (s0 && /\bnext attack roll made against (?:it|this target) before the end of your next turn has advantage\b/i.test(JSON.stringify(s0.entries || []).replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1'))) row.advHit = 'end';
+          { const nh = s0 && sktNoHealOf(JSON.stringify(s0.entries || [])); if (nh && nh.dur) row.noHeal = nh.dur; }
           if (s0 && /\bcan[’']t benefit from the invisible condition\b/i.test(JSON.stringify(s0.entries || []).replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1'))) row.hitOutline = true;
         }
         // A cantrip the target saves against (Vicious Mockery: "DC 15 WIS")
@@ -4810,10 +4812,10 @@ registerPanel('turnview', {
     this._clearPrompt();          // whatever happens next, the question is closed
     const t = o.target;
     const tag = usedName ? ` <span class="dim">(${esc(usedName)})</span>` : '';
-    if (o.hit && o.pcAtk && o.mastery){ const mn = this._masteryOnHit(o, t); if (mn) o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + mn; }
+    if (o.hit && (o.pcAtk || o.phone) && o.mastery){ const mn = this._masteryOnHit(o, t); if (mn) o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + mn; }
     // (a 2014 displacer beast's Displacement: "If it is hit by an attack, this trait is disrupted until the end of its next turn")
     if (o.hit && !o.save && t) this._blurBreak(t, 'hit');
-    if (o.hit && o.pcAtk && o.hitOutline && (t.hp || 0) > 0){ t.outlined = { by: o.attackerId, name: o.attacker, left: state.activeCombatantId === o.attackerId ? 2 : 1 }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + ' sheds dim light and can’t benefit from being invisible until the end of ' + o.attacker + '’s next turn'; }
+    if (o.hit && (o.pcAtk || o.phone) && o.hitOutline && (t.hp || 0) > 0){ t.outlined = { by: o.attackerId, name: o.attacker, left: state.activeCombatantId === o.attackerId ? 2 : 1 }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + ' sheds dim light and can’t benefit from being invisible until the end of ' + o.attacker + '’s next turn'; }
     // A monster's hit that slows: its feet off the target's Speed, until the
     // start of the attacker's next turn (cleared as that turn begins) or the
     // end of the target's or the attacker's next turn (counted down as each
@@ -4840,9 +4842,11 @@ registerPanel('turnview', {
     // (a pirate captain's Rapier: advantage on its own next attack this turn)
     if (o.hit && o.charge){ const at = this._order().find(x => x.id === o.attackerId); if (at) at.charged = undefined; }
     if (o.hit && o.advNext){ const at = this._order().find(x => x.id === o.attackerId); if (at){ at.advNext = { turn: this._turnKey(), name: o.label }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + at.name + ' has advantage on its next attack this turn'; } }
-    if (o.hit && o.pcAtk && o.hitSlow && (t.hp || 0) > 0){ t.slowed = { by: o.attackerId }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + '’s speed −10 ft until the start of ' + o.attacker + '’s next turn'; }
+    // Guiding Bolt, a worg's bite: whoever attacks it next has advantage.
+    if (o.hit && o.advHit && (t.hp || 0) > 0){ t.distracted = Object.assign({ by: o.attackerId, name: o.attacker, any: o.attacker + '’s ' + o.label }, o.advHit === 'end' ? { left: state.activeCombatantId === o.attackerId ? 2 : 1 } : {}); o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + 'the next attack on ' + t.name + ' has advantage'; }
+    if (o.hit && (o.pcAtk || o.phone) && o.hitSlow && (t.hp || 0) > 0){ t.slowed = { by: o.attackerId }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + '’s speed −10 ft until the start of ' + o.attacker + '’s next turn'; }
     // A save has no attack roll, so there is no "18 vs AC 16" to show.
-    const vs = o.total == null ? ''
+    const vs = o.total == null ? (o.phone && o.hitNote ? ` <span class="dim">${esc(o.hitNote)}</span>` : '')
       // (the AC it had to beat: cover and a Shield included)
       : ` <strong>${o.total}</strong> <span class="dim">vs AC ${(sktAcOf(t) || 0) + (o.acBonus || 0)}${o.hitNote ? ' · ' + esc(o.hitNote) : ''}</span>`;
     this._pending = null;
@@ -4914,6 +4918,7 @@ registerPanel('turnview', {
     if (o.onHit && !o.save) this._queueOnHit(o);
     if (o.charge && o.charge.cond && o.charge.dc) this._queueOnHit({ onHit: { cond: o.charge.cond, dc: o.charge.dc, ability: o.charge.ability }, target: t, attacker: o.attacker, attackerId: o.attackerId, label: o.label + ' (' + (o.charge.trait || 'Charge') + ')' });
     if (before > 0 && after <= 0) this._darkBlessing(o.attackerId, t);
+    if (o.noHeal && after > 0){ panelDefs.combat._noHealing(t.id, o.noHeal, { id: o.attackerId, name: o.attacker }); this._setResultAppend(` <span class="tv-dmg-note">${esc(t.name)} can’t regain hit points ${o.noHeal.kind === 'rounds' ? 'for a minute' : 'until the ' + o.noHeal.kind.split('-')[0] + ' of ' + (o.noHeal.src ? esc(o.attacker) + '’s' : 'its') + ' next turn'}</span>`); }
     if (o.venom && before > 0 && after <= 0 && panelDefs.combat._venomed(t.id)) this._setResultAppend(` <span class="tv-dmg-note">${esc(t.name)} is stable, and poisoned and paralyzed for an hour</span>`);
     // Sentinel's Halt: an opportunity attack's hit stops the creature.
     if (o.halt && typeof sktMoveKey === 'function'){ t.halted = sktMoveKey(); this._setResultAppend(` <span class="tv-dmg-note">Sentinel: ${esc(t.name)}’s Speed is 0 for the rest of this turn</span>`); }
@@ -5448,7 +5453,7 @@ registerPanel('turnview', {
     const vow = (c.marks || {}).vow;
     if (vow && vow.tgt === t.id && (state.combatRound || 1) - (vow.round || 1) < 10) advWhy.push('Vow of Enmity');
     // Distracting Strike: the next attack on it by someone other than the fighter.
-    if (t.distracted && t.distracted.by !== c.id){ advWhy.push('distracted by ' + t.distracted.name); t.distracted = undefined; }
+    if (t.distracted && (t.distracted.any || t.distracted.by !== c.id)){ advWhy.push(t.distracted.any || 'distracted by ' + t.distracted.name); t.distracted = undefined; }
     // Steady Aim: the next attack this turn.
     if (c.aimed && !c.aimed.used && typeof sktMoveKey === 'function' && c.aimed.k === sktMoveKey()){ advWhy.push(c.aimed.label || 'Steady Aim'); c.aimed = Object.assign({}, c.aimed, { used: true }); }
     // Fighting Spirit: "advantage on weapon attack rolls until the end of the current turn".
@@ -5745,7 +5750,7 @@ registerPanel('turnview', {
     this._resolve({ attackerId: c.id, attacker: c.name, label: o.label || a.name, target: t, halt: !!o.halt,
                     total, crit, hit, dmg, parts, queued: !!o.queued, nat, bonus, hitNote, onHit: a.pc ? null : (a.onHit || null), acBonus: cov.ac || 0,
                     type: parts.length ? parts[0].type : '', detail,
-                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str, hitSlow: !!a.hitSlow, hitOutline: !!a.hitOutline, slowHit: a.pc ? null : (a.slowHit || null), pushHit: a.pc ? null : (a.pushHit || null), venom: !a.pc && !!a.venom && !a.rider, disNext: !a.pc && !!a.disNext, advNext: !a.pc && !!a.advNext, charge: chargeHit,
+                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str, hitSlow: !!a.hitSlow, hitOutline: !!a.hitOutline, noHeal: a.rider ? null : a.noHeal || null, advHit: a.rider ? '' : a.advHit || '', slowHit: a.pc ? null : (a.slowHit || null), pushHit: a.pc ? null : (a.pushHit || null), venom: !a.pc && !!a.venom && !a.rider, disNext: !a.pc && !!a.disNext, advNext: !a.pc && !!a.advNext, charge: chargeHit,
                     // a druid's beast-form attack: what a Wild Shape form's hit adds (Lunar Form)
                     wsAtk: !a.pc && !!c.isPC && !!this._wsOf(c),
                     // its weapon mastery, and the ability modifier its damage carries (Graze, Topple)
@@ -6042,7 +6047,7 @@ registerPanel('turnview', {
       const hit = !cov.total && (r.crit || (!r.fumble && (+r.total || 0) >= ac));
       verdict = cov.total ? esc(t.name) + ' has total cover'
         : (hit ? '<span class="hit">' + (r.crit ? 'critical hit' : 'hits') + '</span>' : '<span class="miss">misses</span>') + ' ' + esc(t.name)
-          + ' <span class="dim">(AC ' + ac + (cov.ac ? ', ' + this._coverNote(cov) : '') + (r.fumble ? ', natural 1' : r.crit ? ', natural 20' : '') + ')</span>';
+          + ' <span class="dim">(AC ' + ac + (cov.ac ? ', ' + this._coverNote(cov) : '') + (r.fumble ? ', natural 1' : r.crit ? ', natural 20' : '') + ')' + (t.distracted && (t.distracted.any || t.distracted.by !== c.id) ? ' · this attack has advantage: ' + esc(t.distracted.any || 'distracted by ' + t.distracted.name) : '') + '</span>';
     }
     return `<div class="tv-readied tv-atkroll">🎯 <span><strong>${esc(p.name)}</strong> rolled <strong>${+r.total}</strong> to hit <span class="dim">— ${esc(r.label)}</span>: ${verdict}</span>
         <button class="btn small" data-tv="dmgdrop" data-p="${esc(p.id)}" data-id="${esc(r.id || '')}" title="Done with it">Dismiss</button></div>`;
@@ -6052,7 +6057,8 @@ registerPanel('turnview', {
   _dmgRollAct(pid, rid, apply){
     const p = (state.party || []).find(x => x.id === pid); if (!p) return;
     const r = (p.rolls || []).find(x => x && (x.kind === 'damage' || (!apply && x.kind === 'attack')) && (x.id || '') === (rid || '')); if (!r || r.applied) return;
-    if (!apply){ r.dropped = true; save(); this._render(); return; }
+    if (!apply){ const mt = r.kind === 'attack' ? this._order().find(x => x.id === this._armed) : null; if (mt && mt.distracted && (mt.distracted.any || mt.distracted.by !== pid)) mt.distracted = undefined;
+      r.dropped = true; save(); this._render(); return; }
     const t = this._order().find(x => x.id === this._armed); const c = this._order().find(x => x.id === pid);
     if (r.type === 'hit points'){
       const to = t || c, C = panelDefs.combat, i = to ? state.combatants.findIndex(x => x.id === to.id) : -1;
@@ -6082,9 +6088,15 @@ registerPanel('turnview', {
     const sh = p.sheet || {}, base = String(r.label || '').replace(/\s*\((crit|two hands|level \d+|Savage Attacker|\+ [^)]*)\)/gi, '').replace(/\s+damage$/i, '').trim();
     const row = (sh.attacks || []).find(a => a && a.name === base);
     const spell = (sh.spells || []).some(n => String(n && (n.name || n)).replace(/\s*[\[(].*$/, '').trim() === base);
+    // What that hit does besides (rolled here it did; applied from a phone it
+    // was only the damage): Sap, Slow, Topple, Ray of Frost's slowing, Starry
+    // Wisp, Chill Touch. Vex, Cleave and Graze the phone does itself.
+    const ar = +r.over ? null : this._attacksFor(c).find(a => a && a.pc && a.name === base) || null;
     this._snapshot(`${c.name} · ${r.label} → ${t.name}`);
     r.applied = true;
-    this._resolve({ attackerId: c.id, attacker: c.name, label: r.label, target: t, total: null, crit: !!r.crit, hit: true,
+    if (ar && t.distracted && (t.distracted.any || t.distracted.by !== c.id)) t.distracted = undefined;   // (that was the next attack on it)
+    this._resolve({ phone: !!ar, mastery: ar && !ar.spell && /^(?:sap|slow|topple|push)$/i.test(ar.mastery || '') ? ar.mastery : '', masteryMod: ar ? parseInt((/[+-]\d+(?!\d*d)/.exec(String(ar.dmgText || '').replace(/\s+/g, '')) || ['0'])[0], 10) || 0 : 0, hitSlow: !!(ar && ar.hitSlow), hitOutline: !!(ar && ar.hitOutline), noHeal: ar && ar.noHeal || null, advHit: ar && ar.advHit || '',
+                     attackerId: c.id, attacker: c.name, label: r.label, target: t, total: null, crit: !!r.crit, hit: true,
                     dmg: this._dmgMore(r), type: r.type || '', detail: +r.over ? 'their roll, ' + (+r.over) + ' of it applied before' : 'their roll', magical: row ? !!(row.magic || row.spell) : spell });
     // (a Ring of the Ram's: pushed straight away from them)
     const pm = /\bpushed (\d+) ft\b/.exec(r.label || ''), B = panelDefs.battlemap, tt = pm && B && B._body && this._tokenFor(t), ct = tt && this._tokenFor(c);
@@ -6783,6 +6795,7 @@ registerPanel('turnview', {
       // (held by a spell's concentration — Ensnaring Strike: it ends with it)
       if ((x.dur || x.repeat || x.concSpell) && C && typeof C._setCondTimer === 'function' && ti >= 0 && add.includes(x.cond))
         C._setCondTimer(ti, x.cond, Object.assign({}, x.dur || {}, x.repeat ? { save: { ab: x.ability.toLowerCase(), dc: x.dc } } : {}, x.concSpell && x.srcId ? { conc: { id: x.srcId, spell: x.concSpell } } : {}));
+      if (x.noHeal && C && ti >= 0 && add.includes(x.cond)) C._setCondTimer(ti, 'Unhealing', { with: x.cond });
       if (x.free && C && ti >= 0 && add.includes(x.cond)) C._setCondTimer(ti, x.cond, Object.assign({}, (state.combatants[ti].condTimers || {})[x.cond], { free: Object.assign({}, x.free, { dc: x.free.dc || x.dc }) }));
       // (the second of two, for as long: Deafened with a Thunderbolt's
       // Blinded — it stayed on with no end)

@@ -2074,6 +2074,22 @@ function _sktCondDuration(sen, near, hasDc){
   if (hasDc && /\b(?:repeats?|repeating) the sav(?:ing throw|e) at the end of each of its turns|\bat the end of each of its turns,? (?:repeating|(?:it|the target|the creature) (?:can )?repeats?) the sav|\bat the end of each of its turns,? (?:the target|it|the creature) can make another (?:[a-z]+ )?saving throw/i.test(near)) out.repeat = true;
   return out;
 }
+// "The target can't regain hit points until the start of the brain's next turn"
+// (Chill Touch's "your"), "while poisoned in this way, the target can't…" (a
+// bearded devil), "the cursed target can't…" (a mummy). Nothing stopped it
+// being healed. -> { dur } | { with } | { curse, dc? } or null
+function sktNoHealOf(text){
+  const t = String(text || '').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1'), sens = t.split(/(?<=\.)\s+/);
+  const k = sens.findIndex(x => /\b(?:target|creature|it)\b[^.]*\b(?:can['’]t|cannot) regain (?:any )?hit points\b/i.test(x)); if (k < 0) return null;
+  const s = sens[k];
+  if (/\bswarm\b|\bcreatures? (?:with)?in\b|\bdisease|\binfected\b|\bunderwater\b|\bexcept\b|\bburning\b/i.test(s)) return null;
+  if (/\bwhile (?:it is |it['’]s )?poisoned\b|\buntil this poison ends\b|\bpoisoned (?:target|creature)\b/i.test(s)) return { with: 'Poisoned' };
+  const m = /\buntil the (start|end) of (its|the (?:target|creature)['’]s|your|[A-Za-z][A-Za-z ,'’-]*?(?:['’]s|s['’])) next turn\b/i.exec(s);
+  if (m) return { dur: Object.assign({ kind: m[1].toLowerCase() + '-next' }, /^(?:its$|the (?:target|creature)['’]s$)/i.test(m[2]) ? {} : { src: true }) };
+  if (/\bfor 1 minute\b/i.test(s)) return { dur: { kind: 'rounds', left: 10 } };
+  if (/\bcursed\b/i.test(s)){ const d = /\bDC (\d+) Constitution saving throw or be cursed\b/i.exec(t) || /\b(\d+) Constitution saving throw or be cursed\b/i.exec(t); return Object.assign({ curse: true }, d ? { dc: +d[1] } : {}); }
+  return null;
+}
 // A giant's Fling: "hurled up to 60 feet … taking 3 (1d6) bludgeoning damage
 // for every 10 feet it was thrown". It dealt the one die. All the way, and
 // the card says what less is. -> { parts, thrown: { ft, dice } } or {}
@@ -2727,6 +2743,11 @@ function sktParseMonsterAttacks(raw){
         // paralyzed while poisoned in this way")
         if (/\bto 0 hit points\b[^.]*\bstable\b[^.]*\bpoisoned\b/i.test(a.desc) && /\bparalyzed\b/i.test(a.desc)) parsed.venom = true;
         if (parsed.swallowHit){ parsed.onHit = parsed.swallowHit; delete parsed.swallowHit; }
+        const nh = sktNoHealOf(a.desc), nc = parsed.cond || parsed.onHit;
+        if (nh && nc && nc.cond === 'Poisoned') nc.noHeal = true;
+        else if (nh && nh.curse && parsed.toHit && !parsed.save && !nc) parsed.onHit = Object.assign({ cond: 'Unhealing' }, nh.dc ? { dc: nh.dc, ability: 'Constitution' } : {});
+        else if (nh && nh.dur && parsed.toHit && !parsed.save) parsed.noHeal = nh.dur;
+        else if (nh && nh.dur && parsed.save && !parsed.cond) parsed.cond = { cond: 'Unhealing', dur: nh.dur };
         // when its other damage is dealt (_sktAltWhen)
         { const aw = _sktAltWhen(parsed, a.desc); if (aw) parsed.altWhen = aw; }
         // …and damage that goes on each turn (sktOngoingOf: on fire, burning,
@@ -2753,6 +2774,10 @@ function sktParseMonsterAttacks(raw){
           const pm = /\b(?:If the target is an? (Tiny|Small|Medium|Large|Huge) or smaller creature, )?(?:the target|it) is pushed (?:up to )?(\d+) (?:feet|ft\.?) (?:straight )?away\b/i.exec(d1);
           if (pm) parsed.pushHit = { ft: +pm[2], max: pm[1] ? pm[1].toLowerCase() : null };
           if (/\bhas Disadvantage on the next attack roll it makes before the end of its next turn\b/i.test(d1)) parsed.disNext = true;
+          // A worg's bite: "the next attack roll made against the target before
+          // the start of the worg's next turn has Advantage"
+          const nx = /\bnext attack roll made against (?:the|this|that) target before the (start|end) of [^.]*? next turn has advantage\b/i.exec(d1);
+          if (nx) parsed.advHit = nx[1].toLowerCase();
           // "…and the pirate has Advantage on the next attack roll it makes
           // before the end of this turn" (a 2024 pirate captain's Rapier)
           if (/\bhas Advantage on the next attack roll it makes before the end of this turn\b/i.test(d1)) parsed.advNext = true;
@@ -4276,6 +4301,7 @@ const SKT_SPELL_STATES = {
   Enlarged: { good: true, line: 'one size larger · advantage on Strength checks and saves · 1d4 more damage with weapons and Unarmed Strikes' },
   Reduced: { line: 'one size smaller · disadvantage on Strength checks and saves · 1d4 less damage with weapons and Unarmed Strikes (never below 1)' },
   Leaping: { good: true, line: 'once on each of its turns, a jump of up to 30 feet for 10 feet of its movement (2014 rules: its jumps go three times as far)' },
+  Unhealing: { line: 'can’t regain hit points' },
   Oiled: { line: 'covered in oil: the next Fire damage it takes is 5 more, and the oil is gone · dry after a minute' },
   Flying: { good: true, line: 'a Fly Speed of 60 feet, and it can hover · it falls if this ends in the air' },
 };

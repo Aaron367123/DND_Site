@@ -2129,7 +2129,7 @@ registerPanel('combat',{
     if (c.reckless) c.reckless = undefined;
     // Ancestral Protectors lasts until the start of the guardian's next turn.
     (state.combatants || []).forEach(x => { if (x.ancestral && x.ancestral.by === id) x.ancestral = undefined; });
-    (state.combatants || []).forEach(x => { if (x.sapped && x.sapped.by === id) x.sapped = undefined; if (x.slowed && x.slowed.by === id) x.slowed = undefined; if (x.distracted && x.distracted.by === id) x.distracted = undefined; });
+    (state.combatants || []).forEach(x => { if (x.sapped && x.sapped.by === id) x.sapped = undefined; if (x.slowed && x.slowed.by === id) x.slowed = undefined; if (x.distracted && x.distracted.by === id && !x.distracted.left) x.distracted = undefined; });
     c.actionUsed = false;
     c.bonusUsed = false;
     c.dodging = false;
@@ -2243,6 +2243,8 @@ registerPanel('combat',{
     if (c && c.mocked) c.mocked = undefined;
     // A slowing hit that lasts "until the end of its next turn" (or the attacker's).
     (state.combatants || []).forEach(x => { if (x && x.slowed && x.slowed.endBy === id){ x.slowed.left = (x.slowed.left || 1) - 1; if (x.slowed.left <= 0) x.slowed = undefined; } });
+    // Guiding Bolt's light: "before the end of your next turn".
+    (state.combatants || []).forEach(x => { if (x && x.distracted && x.distracted.left && x.distracted.by === id){ x.distracted.left -= 1; if (x.distracted.left <= 0) x.distracted = undefined; } });
     // Starry Wisp's outline lasts "until the end of your next turn": the caster's.
     (state.combatants || []).forEach(x => { if (x && x.outlined && x.outlined.by === id){ x.outlined.left = (x.outlined.left || 1) - 1; if (x.outlined.left <= 0) x.outlined = undefined; } });
     if (c) this._tickCondTimers(c, 'end');
@@ -2811,6 +2813,7 @@ registerPanel('combat',{
   },
   _applyHpDelta(i, delta, dmgType){
     const id = (state.combatants[i] || {}).id;
+    if (delta > 0 && ((state.combatants[i] || {}).conditions || []).includes('Unhealing')){ const n = state.combatants[i].name; this._log(n + ' — can’t regain hit points: not healed'); if (typeof showToast === 'function') showToast(n + ' can’t regain hit points now (Unhealing)'); return; }
     // Covered in oil: "if the target takes Fire damage… an extra 5 Fire damage", once.
     if (delta < 0 && /^fire$/i.test(dmgType || '') && ((state.combatants[i] || {}).conditions || []).includes('Oiled')){ this._removeCond(i, 'Oiled'); this._log(state.combatants[i].name + ' — the oil burns: 5 more fire damage'); delta -= 5; }
     this._applyHp(i, delta, dmgType);
@@ -3769,6 +3772,12 @@ registerPanel('combat',{
     this._log(c.name + ' — stable, poisoned and paralyzed for an hour'); return true;
   },
   // (to a kind of damage: a character's, a monster's as its stat block has it)
+  // Can't be healed for a while (a hit again starts its time over).
+  _noHealing(id, dur, src){
+    const i = state.combatants.findIndex(c => c.id === id); if (i < 0) return;
+    if ((state.combatants[i].conditions || []).includes('Unhealing')) state.combatants[i] = { ...state.combatants[i], ...this._dropCondWith(state.combatants[i], 'Unhealing') };
+    this._inflictCond(state.combatants[i], { cond: 'Unhealing', dur }, null, '', src);
+  },
   _stabilize(i){
     const c = state.combatants[i]; if (!c || c.dead || (c.hp || 0) > 0) return false;
     state.combatants[i] = { ...c, deathSaves: null, stable: true }; this._log(c.name + ' — stable'); return true;
@@ -3916,6 +3925,7 @@ registerPanel('combat',{
     // Incapacitated): its duration and concentration, and it ends with it.
     if (x.also && !this._condImmune(state.combatants[i], x.also) && !(state.combatants[i].conditions || []).includes(x.also))
       this._setCondTimer(i, x.also, Object.assign({}, dur || {}, conc, { with: x.cond }, x.endsOnDamage ? { endsOnDamage: true } : {}));
+    if (x.noHeal) this._setCondTimer(i, 'Unhealing', { with: x.cond });
     // Who charmed it: "can't attack the charmer or target it with harmful abilities".
     if (low === 'charmed' && src) state.combatants[i] = { ...state.combatants[i], charmedBy: { id: src.id, name: src.name } };
     // …and who holds it (the grapple ends with them), with what the grapple

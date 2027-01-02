@@ -40079,6 +40079,56 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 910 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); save(); C._render(); P._render(); await sleep(100); }
     }
+    // -- Round 912: what a player's hit does besides its damage, applied from their phone; and who can't be healed --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, C = panelDefs.combat, V = panelDefs.turnview, arm0 = V._armed, F = JSON.stringify;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        await sktRulesLoad('2024'); const A = 'r912a';
+        const atk = (name, mastery, x) => Object.assign({ name, atkBonus: '+6', damage: '1d8+3 piercing', mastery }, x || {});
+        state.party = [{ id: A, name: 'Ana R912', hp: 40, hpMax: 40, ac: 12, level: 5, rules: '2024', abilities: { str: 16, dex: 16 }, rolls: [], sheet: { profBonus: 3, skills: {}, spells: ['Ray of Frost', 'Chill Touch', 'Starry Wisp'], attacks: [atk('Longbow', 'Slow'), atk('Mace', 'Sap'), atk('Trident', 'Topple'), atk('Rapier', 'Vex'), atk('Ray of Frost', null, { spell: true, damage: '2d8 cold' }), atk('Chill Touch', null, { spell: true, damage: '2d10 necrotic' }), atk('Starry Wisp', null, { spell: true, damage: '2d8 radiant' })] } }];
+        state.combatants = [{ id: A, name: 'Ana R912', isPC: true, hp: 40, hpMax: 40, ac: 12, initiative: 20, conditions: [] }]; const M = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && (!s || r._source === s)); C.addMonster(M('Hill Giant'), { quiet: true }); state.combatRound = 1; state.activeCombatantId = A; C._condSaves = []; openPanel('combat'); openPanel('turnview'); save(); await sleep(120);
+        const g = () => state.combatants.find(c => c.name.startsWith('Hill Giant')), hit = (label, x) => { const q = state.party[0]; g().slowed = g().sapped = g().outlined = undefined; g().hp = g().hpMax; V._onHits = []; q.rolls = [Object.assign({ label: label + ' damage', total: 7, at: Date.now(), from: 'player', kind: 'damage', type: 'cold', id: 'r' + label }, x || {})]; V._armed = g().id; save(); V._dmgRollAct(A, 'r' + label, true); return V._result || ''; };
+        const r1 = hit('Longbow'); ok('a phone’s longbow damage applied: Slow slows it, and says so', (g().slowed || {}).by === A && /speed −10 ft/.test(r1) && g().hp === g().hpMax - 7, r1);
+        hit('Mace'); ok('…Sap', (g().sapped || {}).by === A && !g().slowed); hit('Trident'); ok('…Topple: its save is asked, DC 14', (V._onHits || []).some(x => x.cond === 'Prone' && +x.dc === 14), F(V._onHits));
+        hit('Rapier'); ok('…Vex is the phone’s own', !(state.combatants.find(c => c.id === A) || {}).vex); hit('Longbow', { over: 3 }); ok('…a better roll in place of one applied: not slowed twice over', !g().slowed && g().hp === g().hpMax - 4, g().hp + '/' + g().hpMax);
+        hit('Ray of Frost'); const rf = !!g().slowed; hit('Starry Wisp'); ok('…Ray of Frost slows, Starry Wisp shows it', rf && !!g().outlined, F([rf, g().outlined]));
+        const r2 = hit('Chill Touch'), h1 = g().hp, gi = () => state.combatants.indexOf(g()); C._applyHpDelta(gi(), 9); ok('Chill Touch: no healing until the end of the caster’s next turn', g().conditions.includes('Unhealing') && g().hp === h1 && /can’t regain hit points until the end of Ana R912’s next turn/.test(r2) && (t => t.kind === 'end-next' && t.by === A)(g().condTimers.Unhealing), F(g().condTimers) + r2);
+        C._removeCond(gi(), 'Unhealing'); C._applyHpDelta(gi(), 5); ok('…over: healed again', g().hp === h1 + 5, g().hp + ' ' + h1);
+        // read off monsters
+        const P = (n, s, a) => (sktParseMonsterAttacks(M(n, s)._raw) || []).find(x => x.name.startsWith(a)) || {}, m1 = P('Mummy', 'MM', 'Rotting Fist'), m2 = P('Bearded Devil', 'MM', 'Beard'), m3 = P('Death Cultist', 'XMM', 'Dread');
+        ok('read: a mummy’s curse on a DC 12 save, a devil’s poison, a cultist’s scythe', F(m1.onHit) === '{"cond":"Unhealing","dc":12,"ability":"Constitution"}' && (m2.onHit || {}).cond === 'Poisoned' && m2.onHit.noHeal === true && F(m3.noHeal) === '{"kind":"end-next"}', F([m1.onHit, m2.onHit, m3.noHeal]));
+        ok('…not a swarm’s own, nor an aura’s', !sktNoHealOf('The swarm can\'t regain hit points or gain temporary hit points.') && !sktNoHealOf('Creatures within 60 feet of it can\'t regain hit points until the end of its next turn.'));
+        C._inflictCond(state.combatants.find(c => c.id === A), m2.onHit, 12, 'con', { id: g().id, name: 'x' }); const me = () => state.combatants.find(c => c.id === A), had = me().conditions.slice(); panelDefs.party._toggleCondition(0, 'Poisoned'); ok('…the devil’s lasts as long as its poison', had.includes('Unhealing') && !me().conditions.includes('Unhealing'), F([had, me().conditions]));
+      } catch(e){ ok('round 912 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { V._armed = arm0; V._onHits = []; C._condSaves = []; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); C._render(); V._render(); await sleep(150); }
+    }
+    // -- Round 913: a worg's bite and Guiding Bolt help the next attack; a hammer's disadvantage reaches the sheet --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, C = panelDefs.combat, V = panelDefs.turnview, arm0 = V._armed, d0 = V._d, rl0 = V._roll, F = JSON.stringify;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        await sktRulesLoad('2024'); const A = 'r913a';
+        state.party = [{ id: A, name: 'Ana R913', hp: 90, hpMax: 90, ac: 5, level: 5, rules: '2024', abilities: { str: 16, dex: 10 }, rolls: [], sheet: { profBonus: 3, skills: {}, spells: ['Guiding Bolt'], attacks: [{ name: 'Mace', atkBonus: '+6', damage: '1d6+3 bludgeoning' }, { name: 'Guiding Bolt', atkBonus: '+6', damage: '4d6 radiant', spell: true }] } }];
+        state.combatants = [{ id: A, name: 'Ana R913', isPC: true, hp: 90, hpMax: 90, ac: 5, initiative: 20, conditions: [] }]; const M = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s);
+        [['Worg', 'XMM'], ['Ettin', 'XMM']].forEach(x => C.addMonster(M(...x), { quiet: true })); state.combatRound = 1; openPanel('combat'); openPanel('turnview'); V._d = () => 15; V._roll = d => ({ total: 4, detail: '4' });
+        const X = n => state.combatants.find(c => c.name.startsWith(n)), act = (who, at, nm) => { state.activeCombatantId = X(who).id; V._armed = X(at).id; V._onHits = []; save(); V._render(); V._rollAttack(V._attacksFor(X(who)).findIndex(a => a.name.startsWith(nm)), {}); };
+        act('Worg', 'Ana', 'Bite'); const w = F(X('Ana').distracted || null), wn = V._result || ''; ok('a worg’s bite: the next attack on them has advantage, and it says so', /Worg’s Bite/.test(w) && /the next attack on Ana R913 has advantage/.test(wn), w + wn);
+        act('Ettin', 'Ana', 'Morningstar'); ok('…taken by the next one to attack', !X('Ana').distracted && X('Ana').mocked && /worg/i.test(V._result || '') , F([X('Ana').distracted, X('Ana').mocked]) + V._result);
+        // the ettin's morningstar: her sheet knows
+        const fx = csRollEffects(state.party[0], 'attack'); ok('…an ettin’s morningstar: disadvantage on her own next attack, on her sheet', F(fx.dis) === '["Ettin’s Morningstar"]' && !csRollEffects(state.party[0], 'check:stealth').dis.length, F(fx));
+        openCharSheet(A); for (let k = 0; k < 60 && !(CS && CS.R); k++) await sleep(50); CS.readOnly = false; csRollD20('Mace attack', 6, null, 'attack'); await sleep(60); ok('…spent by that attack', !X('Ana').mocked && !csRollEffects(state.party[0], 'attack').dis.length); csClose();
+        act('Worg', 'Ana', 'Bite');
+        // Guiding Bolt off a phone: till the end of the caster's next turn
+        const roll = (label, kind) => { state.party[0].rolls = [{ label, total: 19, at: Date.now(), from: 'player', kind, type: 'radiant', id: 'z' }]; V._armed = X('Ettin').id; save(); };
+        state.activeCombatantId = A; roll('Guiding Bolt damage', 'damage'); V._dmgRollAct(A, 'z', true); ok('Guiding Bolt applied from a phone: the next attack on it has advantage', (X('Ettin').distracted || {}).left === 2 && /Guiding Bolt/.test(X('Ettin').distracted.any), F(X('Ettin').distracted));
+        roll('Mace attack', 'attack'); const d = document.createElement('div'); d.innerHTML = V._renderDmgRolls(); ok('…said on the next attack rolled from a phone', /this attack has advantage: Ana R913’s Guiding Bolt/.test(d.textContent), d.textContent.replace(/\s+/g, ' '));
+        V._dmgRollAct(A, 'z', false); ok('…and over with it', !X('Ettin').distracted);
+        roll('Guiding Bolt damage', 'damage'); V._dmgRollAct(A, 'z', true); state.combatants.sort((a, b) => (b.initiative || 0) - (a.initiative || 0)); const left = []; for (let n = 0; n < 2 * state.combatants.length && X('Ettin').distracted; n++){ left.push(X('Ettin').distracted.left); C._nextTurn(); } ok('…or gone as the caster’s next turn ends', !X('Ettin').distracted && left[0] === 2 && left.length === state.combatants.length + 1, F(left));
+        ok('…the worg’s was gone as its turn came round', !X('Ana').distracted);
+      } catch(e){ ok('round 913 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { try { csClose(); } catch(e){} V._d = d0; V._roll = rl0; V._armed = arm0; V._onHits = []; C._condSaves = []; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); C._render(); V._render(); await sleep(150); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {

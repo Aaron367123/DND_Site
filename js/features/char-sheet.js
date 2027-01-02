@@ -865,6 +865,8 @@ function csRollEffects(pc, kind){
   if (cr && has('frightened') && (isAtk || isCheck)) dis.push('frightened');
   if (cr) ['blinded', 'prone', 'restrained'].forEach(c => { if (has(c) && isAtk) dis.push(c); });
   if (cr && has('restrained') && save === 'dex') dis.push('restrained');
+  // (a fire giant's hammer, an ettin's morningstar, Sap: its next attack)
+  if (isAtk){ const co = (state.combatants || []).find(x => x && x.id === pc.id); if (co && co.mocked) dis.push(co.mocked.name + '’s ' + (co.mocked.spell || 'mockery')); if (co && co.sapped) dis.push('sapped'); }
   const slow = cr && has('slowed') && save === 'dex'; if (slow) bonus -= 2;
   if (cr && has('haunted') && (isAtk || isCheck)) dis.push('haunted');
   if (cr && has('scalded') && (isAtk || isCheck)) dis.push('scalded');
@@ -1074,6 +1076,7 @@ function csRollD20(label, mod, ev, kind, after){
   return csLog(r, x => {
     if (once) csModeSpent();
     if (vx) csVexSet(csPc(), null);
+    if (/^attack/.test(kind || '') && !CS.readOnly){ const co = (state.combatants || []).find(y => y && y.id === (csPc() || {}).id); if (co && (co.mocked || co.sapped)){ co.mocked = undefined; co.sapped = undefined; save(); } }
     // A weapon attack is the Attack action (the player app's turn card).
     if (CS.embed && /^attack(:str)?$/.test(kind || '') && typeof paMarkEcon === 'function' && paMarkEcon(econ)) save();
     // The party card's own strip shows the DM the same roll.
@@ -3718,7 +3721,7 @@ function csConcOnSpell(p, name){ return String((p && p.concentration) || '').spl
 // Who a spell can be put on, by how many slot levels above its own: in a
 // fight the DM's Turn View asks. (Barkskin on a friend went on the druid.)
 // The conditions a spell takes off, one of them (Remove Curse: every curse on it).
-const CS_CURES = { 'Lesser Restoration': ['blinded', 'deafened', 'paralyzed', 'poisoned'], 'Greater Restoration': ['charmed', 'petrified', 'cursed', 'exhausted'], 'Remove Curse': ['cursed'] };
+const CS_CURES = { 'Lesser Restoration': ['blinded', 'deafened', 'paralyzed', 'poisoned'], 'Greater Restoration': ['charmed', 'petrified', 'cursed', 'unhealing', 'exhausted'], 'Remove Curse': ['cursed', 'unhealing'] };
 const CS_WHO = { 'Invisibility': m => 1 + m, 'Greater Invisibility': () => 1, 'Aid': () => 3, 'Protection from Poison': () => 1, 'Barkskin': () => 1, 'Longstrider': m => 1 + m, 'Fly': m => 1 + m,
   'Haste': () => 1, 'Stoneskin': () => 1, 'Heroism': m => 1 + m, 'Freedom of Movement': m => 1 + m, 'Mirror Image': () => 1, 'Death Ward': () => 1,
   'Enhance Ability': m => 1 + m, 'Protection from Energy': () => 1, 'Bless': m => 3 + m, 'Shield of Faith': () => 1, 'Protection from Evil and Good': () => 1, 'Warding Bond': () => 1, 'Sanctuary': () => 1,
