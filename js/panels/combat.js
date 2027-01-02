@@ -540,6 +540,7 @@ registerPanel('combat',{
   // there isn't — a character from a PDF, a creature on their side.
   _applyOn(tid, spell, lvl, by, opt){
     const i = state.combatants.findIndex(c => c.id === tid); if (i < 0) return '';
+    if (/^(?:Healer|Spare the Dying)/i.test(spell)) return this._stabilize(i) ? 'stable at 0 hit points: no more death saves' : '';
     if (spell === 'Protection from Poison' && (state.combatants[i].conditions || []).some(x => /^poisoned$/i.test(x))) this._removeCond(i, state.combatants[i].conditions.find(x => /^poisoned$/i.test(x)));
     const c = state.combatants[i], pi = c.isPC ? state.party.findIndex(q => q.id === tid) : -1, p = state.party[pi];
     // (the ones kept as a condition: SKT_SPELL_STATES. In rounds; held by the caster's concentration where it is one)
@@ -2810,6 +2811,8 @@ registerPanel('combat',{
   },
   _applyHpDelta(i, delta, dmgType){
     const id = (state.combatants[i] || {}).id;
+    // Covered in oil: "if the target takes Fire damage… an extra 5 Fire damage", once.
+    if (delta < 0 && /^fire$/i.test(dmgType || '') && ((state.combatants[i] || {}).conditions || []).includes('Oiled')){ this._removeCond(i, 'Oiled'); this._log(state.combatants[i].name + ' — the oil burns: 5 more fire damage'); delta -= 5; }
     this._applyHp(i, delta, dmgType);
     if (id && delta < 0) this._bondShare(state.combatants.find(x => x.id === id), this._lastDamageTaken);
   },
@@ -3766,6 +3769,16 @@ registerPanel('combat',{
     this._log(c.name + ' — stable, poisoned and paralyzed for an hour'); return true;
   },
   // (to a kind of damage: a character's, a monster's as its stat block has it)
+  _stabilize(i){
+    const c = state.combatants[i]; if (!c || c.dead || (c.hp || 0) > 0) return false;
+    state.combatants[i] = { ...c, deathSaves: null, stable: true }; this._log(c.name + ' — stable'); return true;
+  },
+  // What a thrown net or Holy Water can't touch: '' or why.
+  _spared(c, k){
+    if (!c || !k || c.isPC) return '';
+    const e = this.statBlockFor(c), raw = (e && (e._raw || e)) || {}, size = String(raw.size || (e && e.size) || ''), type = String((raw.type && raw.type.type) || raw.type || '');
+    return k === 'huge' ? (/^(?:H|G|huge|gargantuan)\b/i.test(size) ? size.toLowerCase() + ': too big for it' : '') : k === 'unholy' ? (/\b(?:fiend|undead)\b/i.test(type) ? '' : 'neither a Fiend nor an Undead') : '';
+  },
   _dmgImmune(c, type){
     const p = c.isPC ? state.party.find(x => x.id === c.id) : null, e = p ? null : this.statBlockFor(c);
     const l = p ? p.immunities : c._immune || (e || {})._immune || ((e || {})._raw || {}).damage_immunities; return JSON.stringify(l || '').toLowerCase().includes(String(type).toLowerCase());
@@ -3896,7 +3909,7 @@ registerPanel('combat',{
     // (and what damage does to it: ends it — Hypnotic Pattern — or asks a new
     // save — Tasha's Hideous Laughter)
     const onDmg = Object.assign({}, x.endsOnDamage ? { endsOnDamage: true } : {}, x.saveOnDamage && dc ? { dmgSave: { ab, dc } } : {});
-    const timer = (dur || x.repeat || conc.conc || Object.keys(onDmg).length || x.failDmg || x.curse) ? Object.assign({}, dur || {}, x.curse ? { curse: x.curse, cdc: dc, cby: src ? src.id : '', cname: src ? src.name : '' } : {}, x.repeat && dc ? { save: { ab, dc } } : {}, x.then ? { then: x.then } : {}, x.failDmg && x.failDmg.parts ? { failDmg: x.failDmg } : {}, conc, onDmg) : null;
+    const timer = (dur || x.repeat || conc.conc || Object.keys(onDmg).length || x.failDmg || x.curse || x.free) ? Object.assign({}, dur || {}, x.free ? { free: Object.assign({}, x.free, { dc: x.free.dc || dc }) } : {}, x.curse ? { curse: x.curse, cdc: dc, cby: src ? src.id : '', cname: src ? src.name : '' } : {}, x.repeat && dc ? { save: { ab, dc } } : {}, x.then ? { then: x.then } : {}, x.failDmg && x.failDmg.parts ? { failDmg: x.failDmg } : {}, conc, onDmg) : null;
     if (timer) this._setCondTimer(i, x.cond, timer);
     else state.combatants[i] = { ...c, conditions: [...(c.conditions || []), x.cond] };
     // A second condition that comes with it (the pattern's, the laughter's
@@ -4815,6 +4828,7 @@ registerPanel('combat',{
     const dcNow = () => parseInt($('#as-dc').value, 10) || 10;
     const rollRow = (id, ab, dc) => {
       const c = state.combatants.find(x => x.id === id);
+      const no = pre.spare ? this._spared(c, pre.spare) : ''; if (no) return { id, total: '—', detail: no, passed: true, lr: false, cover: 0, cond: '' };
       const cover = /^dex/i.test(ab) ? covers[id] || 0 : 0;
       const r = this.rollSave(c, ab, dc, { spell: $('#as-spell') ? $('#as-spell').checked : !!pre.spell, cover, cond: pre.cond && pre.cond.cond, turn: !!pre.turn });
       // (and what it is against: Countercharm, Survivor want a charm or a fear)

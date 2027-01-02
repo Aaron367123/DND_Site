@@ -2013,6 +2013,7 @@ function sktOnHitCondition(desc){
     // (two on: a carrion crawler's "Until this poison ends, the target is
     // paralyzed" sits between the poison and its repeat save)
     Object.assign(out, _sktCondDuration(sen, sentences.slice(k, k + 3).join(' '), !!out.dc));
+    if (out.cond === 'Restrained'){ const f = sktFreeOf(sentences.slice(k).join(' ')); if (f) out.free = f; }
     return out;
   }
   return null;
@@ -2142,6 +2143,7 @@ function sktSaveCondition(desc, saveAt){
       // (an ogre chain brute's Chain Smash: "repeats the saving throw if it
       // takes damage" — not a drow's bolt, "wakes up if it takes damage")
       if (/\bwhenever (?:it|the (?:charmed |affected )?(?:target|creature)) takes damage\b|\brepeats? the sav(?:ing throw|e) (?:if|when|whenever|each time) (?:it|the target|the creature) takes damage\b/i.test(all.slice(k).join(' '))) out.saveOnDamage = true;
+      if (out.cond === 'Restrained'){ const f = sktFreeOf(all.slice(k).join(' ')); if (f) out.free = f; }
       // (the repeat save can come a sentence later: a ghost's ageing sits between)
       return Object.assign(out, _sktCondDuration(sen, sentences.slice(k, k + 3).join(' '), true));
     }
@@ -2789,10 +2791,14 @@ function sktParseMonsterAttacks(raw){
   const norm = s => String(s || '').toLowerCase().replace(/\s*\(.*$/, '').replace(/\s+attack$/, '').replace(/s$/, '').trim();
   (raw.special_abilities || []).forEach(tr => {
     const d = String((tr && tr.desc) || '');
-    const m = /\bmoves at least (\d+) (?:feet|ft\.?) straight toward (?:a|an|the) (?:target|creature|enemy|foe),? (?:and )?(?:then )?hits (?:it |that (?:target|creature) )?(?:with )?(?:an? |its |his |her |their )?(.+?) on the same turn\b/i.exec(d);
+    let m = /\bmoves at least (\d+) (?:feet|ft\.?) straight toward (?:a|an|the) (?:target|creature|enemy|foe),? (?:and )?(?:then )?hits (?:it |that (?:target|creature) )?(?:with )?(?:an? |its |his |her |their )?(.+?) on the same turn\b/i.exec(d);
+    // (an aarakocra's or a peryton's Dive Attack: "is flying and dives at least
+    // 30 feet straight toward a target and then hits it with a melee weapon attack")
+    const dv = m ? null : /\bdives at least (\d+) feet (?:straight )?toward a target,? and then hits (?:(?:it|that target) )?with an? ([a-z ]+?) attack,? the attack deals an extra\b/i.exec(d);
+    if (dv) m = dv;
     if (!m) return;
     const w = norm(m[2]), any = /^melee(?: weapon)?$/.test(w);
-    const ch = { ft: +m[1], trait: String(tr.name || 'Charge').replace(/\s*\(.*$/, '') };
+    const ch = { ft: +m[1], trait: String(tr.name || 'Charge').replace(/\s*\(.*$/, ''), ...(dv ? { dive: true } : {}) };
     const ex = _SKT_EXTRA_RE.exec(d); if (ex){ ch.dice = ex[1].replace(/\s+/g, ''); if (ex[2]) ch.type = ex[2].toLowerCase(); }
     const sv = /\bDC (\d+) (Strength|Dexterity|Constitution) saving throw or be (?:[^.]*? and )?knocked prone\b/i.exec(d);
     if (sv){ ch.dc = +sv[1]; ch.ability = sv[2].slice(0, 3).toUpperCase(); ch.cond = 'Prone'; }
@@ -2837,7 +2843,7 @@ function sktParseMonsterAttacks(raw){
   }));
   return out;
 }
-const _SKT_EXTRA_RE = /\btakes? an extra (?:\d+ \()?(\d+d\d+(?:\s*[+\-]\s*\d+)?)\)?(?: (acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder))? damage/i;
+const _SKT_EXTRA_RE = /\b(?:takes?|the attack deals) an extra (?:\d+ \()?(\d+d\d+(?:\s*[+\-]\s*\d+)?)\)?(?: (acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder))? damage/i;
 
 // Feet across a square grid, `dx`/`dy` in squares, by the map's diagonal rule:
 //   'five'   — every square 5 ft, diagonals included (the Player's Handbook;
@@ -4270,6 +4276,7 @@ const SKT_SPELL_STATES = {
   Enlarged: { good: true, line: 'one size larger · advantage on Strength checks and saves · 1d4 more damage with weapons and Unarmed Strikes' },
   Reduced: { line: 'one size smaller · disadvantage on Strength checks and saves · 1d4 less damage with weapons and Unarmed Strikes (never below 1)' },
   Leaping: { good: true, line: 'once on each of its turns, a jump of up to 30 feet for 10 feet of its movement (2014 rules: its jumps go three times as far)' },
+  Oiled: { line: 'covered in oil: the next Fire damage it takes is 5 more, and the oil is gone · dry after a minute' },
   Flying: { good: true, line: 'a Fly Speed of 60 feet, and it can hover · it falls if this ends in the air' },
 };
 // Bestow Curse: what its caster chose, by the card's words. → 'str'… (an
@@ -4409,6 +4416,24 @@ function sktConfusionRow(n){
 function sktIncidentalDmg(txt, at){
   const t = String(txt || ''), a = Math.max(t.lastIndexOf('.', at), t.lastIndexOf('"', at)), z = t.indexOf('.', at);
   return /\bexposed to fire\b[^.]*\bburns? away\b/i.test(t.slice(a + 1, z < 0 ? undefined : z));
+}
+// The way out of what holds someone: "As an action, the restrained target can
+// make a DC 12 Strength check, bursting the webbing" (a giant spider), "can
+// take an action to make a Strength (Athletics) check against your spell save
+// DC" (Web, Entangle). Nobody could: the DM took it off by hand.
+//   -> { ab: ['str'], skill: 'athletics' | '', dc: 12 | null (the caster's) }
+function sktFreeOf(text){
+  const t = String(text || '').replace(/\{@dc (\d+)[^}]*\}/g, 'DC $1').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1');
+  for (const sen of t.split(/(?<=\.)\s+/)){
+    if (!/\baction\b/i.test(sen) || /\bweapon\b|\bescape the grapple\b/i.test(sen) || !/\b(?:restrained|free|freed|freeing|bursting|escape|escaping|break|trapped|engulfed|spell save DC)\b/i.test(sen)) continue;
+    const m = /\b(?:DC )?(\d+)? ?\b(Strength|Dexterity)(?: \((Athletics|Acrobatics)\))?(?: check)?(?: or (?:a )?(?:DC \d+ )?(Strength|Dexterity)(?: \((?:Athletics|Acrobatics)\))?)? check\b/i.exec(sen)
+      || /\b(?:DC )?(\d+)? ?\b(Strength|Dexterity)(?: \((Athletics|Acrobatics)\))? check\b/i.exec(sen);
+    if (!m) continue;
+    if (!m[1] && !/\bspell(?:['’]s)? save DC\b/i.test(sen)) continue;
+    const ab = [m[2], m[4]].filter(Boolean).map(x => x.slice(0, 3).toLowerCase());
+    return { ab: [...new Set(ab)], skill: m[3] ? m[3].toLowerCase() : '', dc: m[1] ? +m[1] : null };
+  }
+  return null;
 }
 function sktSpellSaveCond(s){
   if (!s || !(s.savingThrow || []).length || typeof sktSaveCondition !== 'function') return null;

@@ -1500,7 +1500,7 @@ CS_TAB_RENDER.actions = pc => {
   if (other.length) h += '<div class="cs-asec" data-k="other"><h4>Other</h4>' + other.map(a => csActHtml(pc, a)).join('') + '</div>';
   if (csItems(pc).some(csMaybeMagic)) csEnsureMagic();
   const itemsH = csItemActionsHtml(pc);
-  h += csPotionsHtml(pc) + itemsH;
+  h += csPotionsHtml(pc) + csGearHtml(pc) + itemsH;
   const res = pc.resources || [];
   if (res.length){
     h += '<div class="cs-asec" data-k="limited"><h4>Limited use</h4>' + res.map((r, i) => '<div class="cs-res"><b>' + csE(sktResLabel(pc, r.name)) + '</b>'
@@ -1943,7 +1943,7 @@ CS_TAB_RENDER.inventory = pc => typeof csInventoryHtml === 'function' ? csInvent
 // two slots, on a death save made two. The press repeated within half a
 // second does nothing, and nor do the ones that keep coming; a roll meant
 // again is after a pause. Rolls, casts and uses only: − and + are for tapping.
-const CS_TAP_ONCE = ['csRoll', 'csAtk', 'csDmg', 'csDmg2', 'csCratk', 'csCrdmg', 'csCrchk', 'csCrsav', 'csCrsk', 'csSpatk', 'csSpdmg', 'csSpheal', 'csCast', 'csUse', 'csSneak', 'csXdmg', 'csGraze', 'csCleave'];
+const CS_TAP_ONCE = ['csRoll', 'csAtk', 'csDmg', 'csDmg2', 'csCratk', 'csCrdmg', 'csCrchk', 'csCrsav', 'csCrsk', 'csSpatk', 'csSpdmg', 'csSpheal', 'csCast', 'csUse', 'csSneak', 'csXdmg', 'csGraze', 'csCleave', 'csGear', 'csRam'];
 const CS_TAP_MS = 500;
 let csLastTap = null;   // { k, at }
 function csTapAgain(d, now){
@@ -3656,7 +3656,7 @@ const CS_CURES = { 'Lesser Restoration': ['blinded', 'deafened', 'paralyzed', 'p
 const CS_WHO = { 'Invisibility': m => 1 + m, 'Greater Invisibility': () => 1, 'Aid': () => 3, 'Protection from Poison': () => 1, 'Barkskin': () => 1, 'Longstrider': m => 1 + m, 'Fly': m => 1 + m,
   'Haste': () => 1, 'Stoneskin': () => 1, 'Heroism': m => 1 + m, 'Freedom of Movement': m => 1 + m, 'Mirror Image': () => 1, 'Death Ward': () => 1,
   'Enhance Ability': m => 1 + m, 'Protection from Energy': () => 1, 'Bless': m => 3 + m, 'Shield of Faith': () => 1, 'Protection from Evil and Good': () => 1, 'Warding Bond': () => 1, 'Sanctuary': () => 1,
-  'Mage Armor': () => 1, 'Revivify': () => 1, 'Dispel Magic': () => 1, 'Lesser Restoration': () => 1, 'Greater Restoration': () => 1, 'Remove Curse': () => 1, 'Jump': (m, s) => 1 + ((s.higher || []).length ? m : 0) };
+  'Spare the Dying': () => 1, 'Mage Armor': () => 1, 'Revivify': () => 1, 'Dispel Magic': () => 1, 'Lesser Restoration': () => 1, 'Greater Restoration': () => 1, 'Remove Curse': () => 1, 'Jump': (m, s) => 1 + ((s.higher || []).length ? m : 0) };
 // A cast's area, and what it asks of whoever is in it later (a Moonbeam's
 // save as their turn ends), kept with it on the map.
 function csAreaFor(p, s, lvl, rq){
@@ -3691,7 +3691,7 @@ function csWhoRequest(p, s, lvl){
   const n = !s ? 0 : CS_WHO[s.name] ? CS_WHO[s.name](more, s) : 0;
   if (!p || !n || (s.concentration && !/Invisibility$|^(Fly|Haste|Stoneskin|Heroism|Enhance Ability|Protection from Energy|Bless|Shield of Faith|Barkskin|Protection from Evil and Good)$/.test(s.name))) return null;
   if (!(typeof state !== 'undefined' && (state.combatants || []).some(c => c && c.id === p.id))) return null;
-  return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level, who: n, on: [], at: Date.now(), ...(s.name === 'Mirror Image' ? { self: true } : {}), ...(s.name === 'Enhance Ability' ? { opts: ['Strength', 'Dexterity'].concat((p.rules || (p.build || {}).edition) === '2014' ? ['Constitution'] : [], ['Intelligence', 'Wisdom', 'Charisma']), opt: 'Strength' } : s.name === 'Protection from Energy' ? { opts: ['Acid', 'Cold', 'Fire', 'Lightning', 'Thunder'], opt: 'Acid' } : {}), ...(s.name === 'Revivify' ? { gone: true } : {}), ...(s.name === 'Dispel Magic' ? { dispel: true } : {}), ...(CS_CURES[s.name] ? { cure: CS_CURES[s.name] } : {}) };
+  return { id: typeof uid === 'function' ? uid() : String(Date.now()), spell: s.name, lvl: lvl || s.level, who: n, on: [], at: Date.now(), ...(s.name === 'Mirror Image' ? { self: true } : {}), ...(s.name === 'Spare the Dying' ? { dying: true } : {}), ...(s.name === 'Enhance Ability' ? { opts: ['Strength', 'Dexterity'].concat((p.rules || (p.build || {}).edition) === '2014' ? ['Constitution'] : [], ['Intelligence', 'Wisdom', 'Charisma']), opt: 'Strength' } : s.name === 'Protection from Energy' ? { opts: ['Acid', 'Cold', 'Fire', 'Lightning', 'Thunder'], opt: 'Acid' } : {}), ...(s.name === 'Revivify' ? { gone: true } : {}), ...(s.name === 'Dispel Magic' ? { dispel: true } : {}), ...(CS_CURES[s.name] ? { cure: CS_CURES[s.name] } : {}) };
 }
 function csCastEffects(p, name, lvl){
   p.lastCast = Date.now();
@@ -4226,12 +4226,12 @@ function csItemActionsHtml(pc){
         + (ro ? '' : '<button class="btn small" data-cs-iuse="' + csE(m.name) + '"' + (abUse.left ? '' : ' disabled') + '>Use</button>') : '')
       + (charges && !(pc.resources || []).some(x => x.name === m.name) ? csDawnHtml(pc, { name: m.name }) : '')
       + (charges ? csItemPips(pc, m, charges) + '<span class="cb-dim">' + charges.left + '/' + charges.max + ' charges</span>'
-        + (!spells.length && !rows.some(x => x.u.charge) && !ro ? '<button class="btn small" data-cs-icharge="' + csE(m.name) + '"' + (charges.left ? '' : ' disabled') + '>Use</button>' : '') : '')
+        + (!spells.length && !rows.some(x => x.u.charge) && !csRamOf(i) && !ro ? '<button class="btn small" data-cs-icharge="' + csE(m.name) + '"' + (charges.left ? '' : ' disabled') + '>Use</button>' : '') : '')
       + pools.map(k => { const u = csItemUses(pc, m, k), [per, n] = k.split(':'); return csItemPips(pc, m, u) + '<span class="cb-dim">' + n + '/' + per + '</span>'; }).join('')
       + (ab.xdmg ? '<button class="btn small" data-cs-xdmg="' + csE(m.name + '|' + ab.xdmg) + '" title="Roll the extra damage">' + ICO('i-dice') + ' ' + csE(ab.xdmg) + '</button>' : '')
       // A healing potion: drink it — roll, heal, one fewer in the bag.
       + (csPotionHeal(m, i) && !ro ? '<button class="btn small cs-heal" data-cs-drink="' + csE(m.name) + '" title="Drink it: roll the healing here, or type what you rolled">Drink · ' + csE(csPotionHeal(m, i)) + (m.qty > 1 ? ' <span class="cb-dim">×' + m.qty + '</span>' : '') + '</button>' : '')
-      + '</div>' + csDrinkHtml('i:' + m.name, csPotionHeal(m, i))
+      + '</div>' + csDrinkHtml('i:' + m.name, csPotionHeal(m, i)) + (charges ? csRamHtml(pc, m, i, charges.left) : '')
       + (open && i.text ? '<div class="cs-act-d">' + csE(i.text).replace(/\n/g, '<br>') + '</div>'
         : !spells.length && ab.para ? '<div class="cs-act-d">' + csE(ab.para) + ' <button class="cs-linkbtn" data-cs-open="' + csE('ia:' + m.name) + '">more</button></div>' : '')
       + (fx.line.length ? '<div class="cs-mi-fx">' + csE(fx.line.join(' · ')) + '</div>' : '')
@@ -4255,8 +4255,69 @@ function csItemSpellsHtml(pc){
   return '<h4>From magic items</h4>' + list.map(({ m, i }) => '<div class="cs-ispell-from">' + csE(m.name) + '</div>'
     + i.spells.map(sp => csItemSpellRow(pc, m, i, sp)).join('')).join('');
 }
+// Ordinary gear with a use in a fight: a net or a flask thrown (2024: a
+// Dexterity save, DC 8 + Dexterity + Proficiency Bonus), a Healer's Kit. The
+// sheet listed them and none did anything. 2014's are attack rolls: a Net is
+// a weapon there.
+const CS_GEAR = [
+  { re: /^(?:weighted )?nets?$/i, ft: 15, cond: { cond: 'Restrained', free: { ab: ['str'], skill: 'athletics', dc: 10 } }, spare: 'huge', keep: true, say: 'or it’s Restrained until it breaks free (DC 10)' },
+  { re: /^oil(?: flasks?| \(flasks?\))?$/i, ft: 20, cond: { cond: 'Oiled', dur: { kind: 'rounds', left: 10 } }, say: 'or it’s covered in oil: 5 more from the next Fire damage' },
+  { re: /^acid(?: vials?| flasks?| \(vials?\))?$|^vials? of acid$/i, ft: 20, dice: '2d6', type: 'acid', say: 'or 2d6 acid damage' },
+  { re: /^alchemist['’]s fire(?: flasks?| \(flasks?\))?$/i, ft: 20, dice: '1d4', type: 'fire', ongoing: { key: 'Burning', label: 'burning', parts: [{ avg: 2, dice: '1d4', type: 'fire' }], whose: 'target', at: 'start', burning: true }, say: 'or 1d4 fire damage, and it’s burning' },
+  { re: /^holy water(?: flasks?| \(flasks?\))?$|^(?:flasks?|vials?) of holy water$/i, ft: 20, dice: '2d8', type: 'radiant', spare: 'unholy', say: 'or 2d8 radiant damage, if it’s a Fiend or an Undead' },
+  { re: /^healer['’]s kits?$/i, kit: true },
+];
+function csGearList(pc){
+  const e14 = ((pc.build && pc.build.edition) || pc.rules) === '2014', of = (name, x) => { const g = CS_GEAR.find(y => y.re.test(String(name || '').trim())); return g && (g.kit || !e14) ? Object.assign(x, { g, name }) : null; };
+  return csItems(pc).filter(m => m && (+m.qty || 1) > 0).map(m => of(m.name, { key: 'i:' + m.name, qty: +m.qty || 1, used: +((m.used || {}).kit) || 0 }))
+    .concat((typeof csLootFor === 'function' ? csLootFor(pc) : []).map(({ it }) => of(it.name, { key: 'l:' + it.id, qty: Math.max(1, +it.qty || 1), used: +it.kitUsed || 0 }))).filter(Boolean);
+}
+function csGearHtml(pc){
+  const list = csGearList(pc); if (!list.length) return '';
+  const fight = (state.combatants || []).some(c => c && c.id === pc.id), off = fight ? '' : ' disabled title="In a fight: it goes to the DM"';
+  return '<div class="cs-asec" data-k="items"><h4>Gear</h4>' + list.map(({ g, name, key, qty, used }) => '<div class="cs-act cs-mi"><div class="cs-act-h"><b>' + csE(name) + '</b>'
+    + '<span class="cs-mi-kind">Action</span>' + (qty > 1 ? '<span class="cb-dim">×' + qty + '</span>' : '') + (g.kit ? '<span class="cb-dim">' + (10 - used) + ' of 10 uses left</span>' : '<span class="cs-save">DC ' + csCunningDc(pc) + ' DEX</span>')
+    + (CS.readOnly ? '' : '<button class="btn small" data-cs-gear="' + csE(key) + '"' + off + '>' + (g.kit ? 'Stabilize' : 'Throw') + '</button>') + '</div>'
+    + '<div class="cs-act-d">' + (g.kit ? 'A creature at 0 hit points is stable: no more death saves, no check needed.' : 'In place of one of your attacks, at a creature within ' + g.ft + ' ft: a Dexterity save, ' + csE(g.say) + '.') + '</div></div>').join('') + '</div>';
+}
+function csGearUse(pc, key){
+  const x = csGearList(pc).find(y => y.key === key); if (!x || CS.readOnly || !(state.combatants || []).some(c => c && c.id === pc.id)) return;
+  const g = x.g, rq = Object.assign({ id: typeof uid === 'function' ? uid() : String(Date.now()), spell: x.name, gear: true, at: Date.now() }, g.kit ? { who: 1, on: [], dying: true, lvl: 0 }
+    : { feature: true, lvl: 0, ab: 'DEX', dc: csCunningDc(pc), dice: g.dice || '', type: g.type || '', parts: g.dice ? [{ dice: g.dice, type: g.type }] : [], half: false, full: false, cond: g.cond || null, ongoing: g.ongoing || null, spare: g.spare || '' });
+  csEdit((g.kit ? 'Used ' : 'Threw ') + x.name, p => { p.castReq = (p.castReq || []).slice(-2).concat([rq]); if (CS.embed && typeof paMarkEcon === 'function') paMarkEcon('action'); });
+  // One fewer: a flask, or one of a kit's ten uses. (A net is there to pick up.)
+  const less = (m, f) => { const q = Math.max(1, +m.qty || 1); if (!g.kit) return q > 1 ? Object.assign({}, m, { qty: q - 1 }) : null;
+    if (x.used + 1 < 10) return f(x.used + 1); return q > 1 ? Object.assign({}, f(0), { qty: q - 1 }) : null; };
+  if (!g.keep && x.key[0] === 'i') csItemsEdit(x.name + ': one fewer', l => { const at = l.findIndex(m => m && m.name === x.name); if (at < 0) return; const n = less(l[at], u => Object.assign({}, l[at], { used: Object.assign({}, l[at].used, { kit: u }) })); if (n) l[at] = n; else l.splice(at, 1); });
+  else if (!g.keep){ const L = csLootRead(), at = (L.items || []).findIndex(m => m.id === x.key.slice(2)); if (at >= 0){ const n = less(L.items[at], u => Object.assign({}, L.items[at], { kitUsed: u })); if (n) L.items[at] = n; else L.items.splice(at, 1); csLootWrite(L); csRender(); } }
+  if (typeof showToast === 'function') showToast(g.kit ? 'Your DM picks who' : 'Thrown: your DM runs the save');
+}
+// A Ring of the Ram: 1 to 3 charges for a +7 ranged attack, 2d10 force and a
+// 5-foot push for each. Its charges were spent and nothing was rolled.
+function csRamOf(i){
+  const m = /expend 1 to (\d) (?:of its )?charges to make a ranged spell attack[^]*?attack roll with a \+(\d+) bonus[^]*?for each charge you spend, the target takes (\d+)d(\d+) (\w+) damage and is pushed (\d+) feet/i.exec((i && i.text) || '');
+  return m ? { max: +m[1], atk: +m[2], dice: n => (n * m[3]) + 'd' + m[4] + ' ' + m[5].toLowerCase(), push: +m[6] } : null;
+}
+function csRamHtml(pc, m, i, left){
+  const r = csRamOf(i); if (!r || CS.readOnly) return '';
+  const on = CS.ram && CS.ram.name === m.name ? CS.ram.n : 0;
+  return '<div class="cs-act-h cs-ram"><span class="cb-dim">Attack +' + r.atk + ', 60 ft:</span>' + [1, 2, 3].slice(0, r.max).map(n => '<button class="btn small" data-cs-ram="' + csE(m.name + '|' + n) + '"' + (left >= n ? '' : ' disabled') + ' title="' + r.dice(n) + ' damage, and pushed ' + n * r.push + ' feet">' + n + ' charge' + (n > 1 ? 's' : '') + '</button>').join('')
+    + (on ? '<button class="btn small" data-cs-xdmg="' + csE(m.name + ', pushed ' + on * r.push + ' ft|' + r.dice(on)) + '">' + ICO('i-dice') + ' ' + csE(r.dice(on)) + '</button>' : '') + '</div>';
+}
 // Spending and getting back an item's uses.
 function csItemClick(d, pc){
+  if (d.csGear != null){ csGearUse(pc, d.csGear); return true; }
+  if (d.csRam != null){
+    const [name, k] = d.csRam.split('|'), m = csItems(pc).find(x => x && x.name === name), r = m && csRamOf(csItemInfo(m)), n = +k; if (!r || CS.readOnly || csItemUses(pc, m, 'c').left < n) return true;
+    csEdit('Used ' + n + ' charge' + (n > 1 ? 's' : '') + ' of ' + name, p => {
+      const pool = p.build && (p.resources || []).find(x => x.name === name); if (pool){ pool.current = Math.max(0, (+pool.current || 0) - n); return; }
+      const q = (p.build ? p.build.items || [] : p.inventory || []).find(x => x && x.name === name); if (q) q.used = Object.assign({}, q.used, { c: (+((q.used || {}).c) || 0) + n });
+    });
+    CS.ram = { name, n }; CS.lastAtkCrit = null;
+    CS.rollNote = null; if (CS.embed && typeof paMarkEcon === 'function') paMarkEcon('action');
+    csRollD20(name + ' attack', r.atk, null, 'attack:spell', x => { CS.lastAtkCrit = { i: 'ram', crit: !!x.crit }; });
+    csRender(); return true;
+  }
   if (d.csScrollset != null && !CS.readOnly){
     const name = d.csScrollset, lv = csScrollLevel({ name });
     const v = String((document.querySelector('#cs-root [data-cs-scrollpick="' + CSS.escape(name) + '"]') || {}).value || '').trim();

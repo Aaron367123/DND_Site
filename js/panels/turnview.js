@@ -2568,7 +2568,33 @@ registerPanel('turnview', {
     const line = `<strong>${esc(c.name)}</strong> — Confused, a ${n}: ${esc(sktConfusionRow(n))}${c.confused.dir ? ' (' + c.confused.dir + ')' : ''}`;
     this._log.unshift(line); this._setResult(line + '.', true); save(); this._render();
   },
-  _incapNote(c){ return this._sanctNote(c) + this._stateNote(c) + this._incapNote0(c); },
+  // Held by something that says how to get free of it: the check, its action.
+  _freeWhat(c, k){
+    const f = ((c.condTimers || {})[k] || {}).free; if (!f) return null;
+    const AB = { str: 'Strength', dex: 'Dexterity' }, l = f.ab.map(ab => { const skill = f.skill ? (ab === 'str' ? 'athletics' : 'acrobatics') : ''; return { ab, skill, name: AB[ab] + (skill ? ' (' + skill.charAt(0).toUpperCase() + skill.slice(1) + ')' : ''), bonus: this._skillBonus(c, skill, ab) }; });
+    return { dc: +f.dc || 10, best: l.slice().sort((a, b) => b.bonus - a.bonus)[0], say: l.map(x => x.name).join(' or ') };
+  },
+  _freeNote(c){
+    return Object.keys(c.condTimers || {}).filter(k => this._hasCond(c, k.toLowerCase())).map(k => ({ k, f: this._freeWhat(c, k) })).filter(x => x.f).map(({ k, f }) =>
+      `<div class="tv-incap tv-state" role="note">⚠ <b>${esc(k)}</b>: its action can break free, a DC ${f.dc} ${esc(f.say)} check. <span class="tv-confroll"><button class="btn small primary" data-tv="breakfree" data-id="${esc(c.id)}" data-k="${esc(k)}"${this._incap(c) ? ' disabled' : ''}>Break free</button></span></div>`).join('');
+  },
+  async _breakFree(id, k, typed){
+    let c = this._order().find(x => x.id === id), f = c && this._freeWhat(c, k); if (!f || this._incap(c)) return false;
+    const b = f.best, sg = (b.bonus < 0 ? '−' : '+') + Math.abs(b.bonus); let total = typeof typed === 'number' ? typed : null, detail = '';
+    if (total == null && c.isPC && typed !== 'roll' && typeof showConfirm === 'function'){
+      const v = await showConfirm(c.name + ' tries to break free: a DC ' + f.dc + ' ' + f.say + ' check, with its action.', { title: 'Break free', confirmLabel: 'Check', input: { label: 'Their check total (blank: roll ' + b.name + ' ' + sg + ')', min: -10, max: 60 } });
+      if (v === false) return false;
+      if (typeof v === 'number') total = v;
+      c = this._order().find(x => x.id === id); if (!c || !this._freeWhat(c, k)) return false;
+    }
+    this._snapshot(c.name + ' · Break free');
+    if (total == null){ const r = this._rollCheck(c, b.skill || (b.ab === 'str' ? 'strength' : 'dexterity'), b.bonus); total = r.total; detail = b.name + ' ' + r.detail; }
+    this._spend(c, 'actionUsed');
+    const made = total >= f.dc; if (made) panelDefs.combat._removeCond(state.combatants.findIndex(x => x.id === id), k);
+    const line = `<strong>${esc(c.name)}</strong> tries to break free — <strong>${total}</strong>${detail ? ' <span class="dim">(' + esc(detail) + ')</span>' : ''} vs DC ${f.dc} — ${made ? 'no longer ' + esc(k.toLowerCase()) : 'still ' + esc(k.toLowerCase())}`;
+    this._log.unshift(line); this._setResult(line + '.', true); save(); panelDefs.combat?._render?.(); if (c.isPC) panelDefs.party?._render?.(); this._render(); return made;
+  },
+  _incapNote(c){ return this._freeNote(c) + this._sanctNote(c) + this._stateNote(c) + this._incapNote0(c); },
   _incapNote0(c){
     if (!this._incap(c) && this._surprisedNow(c))
       return `<div class="tv-incap" role="note">⚠ Surprised — ${esc(c.name)} can’t move or take an action this turn, or a reaction until it ends</div>`;
@@ -3513,7 +3539,7 @@ registerPanel('turnview', {
     const chOn = !!(chg.length && c.charged && c.charged.turn === this._turnKey());
     const ch0 = chg[0] && chg[0].charge;
     const chBtn = ch0 ? `<button class="btn ${chOn ? 'primary' : ''}" data-tv="charge" aria-pressed="${chOn}"
-        title="${esc((ch0.trait || 'Charge') + ': it moved at least ' + ch0.ft + ' ft straight toward its target — its next hit with ' + chg.map(a => a.name).join(' or ') + (ch0.dice ? ' adds ' + ch0.dice : '') + (ch0.dc ? (ch0.dice ? ' and' : '') + ' asks a DC ' + ch0.dc + ' ' + ch0.ability + ' save or prone' : '') + (chOn ? ' (on — click to take it back)' : ''))}">${esc(ch0.trait || 'Charge')}</button>` : '';
+        title="${esc((ch0.trait || 'Charge') + (ch0.dive ? ': it dived at least ' : ': it moved at least ') + ch0.ft + ' ft straight toward its target — its next hit with ' + chg.map(a => a.name).join(' or ') + (ch0.dice ? ' adds ' + ch0.dice : '') + (ch0.dc ? (ch0.dice ? ' and' : '') + ' asks a DC ' + ch0.dc + ' ' + ch0.ability + ' save or prone' : '') + (chOn ? ' (on — click to take it back)' : ''))}">${esc(ch0.trait || 'Charge')}</button>` : '';
     const advBtn = (v, label, title) =>
       `<button class="btn ${this._adv === v ? 'primary' : ''}" data-tv="adv" data-v="${v}" title="${title}">${label}</button>`;
     const advBar = `<div class="tv-advbar" title="Sticky for the turn — Reckless Attack lasts all of it. Shift-click a Roll for advantage, Alt-click for disadvantage.">
@@ -6060,15 +6086,18 @@ registerPanel('turnview', {
     r.applied = true;
     this._resolve({ attackerId: c.id, attacker: c.name, label: r.label, target: t, total: null, crit: !!r.crit, hit: true,
                     dmg: this._dmgMore(r), type: r.type || '', detail: +r.over ? 'their roll, ' + (+r.over) + ' of it applied before' : 'their roll', magical: row ? !!(row.magic || row.spell) : spell });
+    // (a Ring of the Ram's: pushed straight away from them)
+    const pm = /\bpushed (\d+) ft\b/.exec(r.label || ''), B = panelDefs.battlemap, tt = pm && B && B._body && this._tokenFor(t), ct = tt && this._tokenFor(c);
+    if (ct){ const ft = B.pushToken(tt.id, { x: ct.x, y: ct.y }, +pm[1]); this._log.unshift(`<strong>${esc(t.name)}</strong> is pushed ${ft || 0} ft`); }
     save();
   },
   _renderCastReqs(){
     const list = this._castReqs(); if (!list.length) return '';
     const first = c => { const n = String(c.name).split(' ')[0]; return this._order().filter(x => String(x.name).split(' ')[0] === n).length > 1 ? c.name : n; };
-    return list.map(({ p, r }) => r.dispel ? this._renderDispel(p, r) : r.cure ? this._renderCure(p, r) : r.who ? `<div class="tv-readied tv-castreq tv-castwho">📜 <span><strong>${esc(p.name)}</strong> cast <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${r.self ? 'put the duplicates up' : /Invisibility$/.test(r.spell) ? 'who turns invisible' : r.gone ? 'who comes back' : 'on whom'}${r.self ? ':' : '?'}${r.who > 1 ? ' <span class="dim">(' + (r.on || []).length + ' of ' + r.who + ')</span>' : ''}</span>
+    return list.map(({ p, r }) => r.dispel ? this._renderDispel(p, r) : r.cure ? this._renderCure(p, r) : r.who ? `<div class="tv-readied tv-castreq tv-castwho">📜 <span><strong>${esc(p.name)}</strong> ${r.gear ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${r.dying ? 'who does it stabilize' : r.self ? 'put the duplicates up' : /Invisibility$/.test(r.spell) ? 'who turns invisible' : r.gone ? 'who comes back' : 'on whom'}${r.self ? ':' : '?'}${r.who > 1 ? ' <span class="dim">(' + (r.on || []).length + ' of ' + r.who + ')</span>' : ''}</span>
         ${r.opts ? `<span class="tv-advbar tv-castopts" role="group" aria-label="${esc(r.spell)}: which">${r.opts.map(o => `<button class="btn small${r.opt === o ? ' primary' : ''}" data-tv="castgrow" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-o="${esc(o)}" aria-pressed="${r.opt === o}">${esc(o)}</button>`).join('')}</span>` : ''}
-        ${this._order().filter(x => this._sideOf(x) === 'party' && !(r.on || []).includes(x.id) && (!r.self || x.id === p.id) && (r.spell !== 'Warding Bond' || x.id !== p.id) && (!r.gone || x.dead)).sort((a, b) => (b.id === p.id) - (a.id === p.id)).map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}${r.gone && !this._order().some(x => x.dead && this._sideOf(x) === 'party') ? '<span class="dim">none of the party is dead</span>' : ''}
-        <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Dismiss</button></div>` : `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> ${r.feature ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${(f => f.length ? ' — fails: ' + esc(f.join(', ')) : '')([r.cond && r.cond.cond ? String(r.cond.cond).toLowerCase() + (r.cond.then ? ', then ' + r.cond.then.toLowerCase() : '') : '', r.push ? 'pushed ' + r.push + ' ft' : '', r.flee ? 'runs with its reaction' : '', r.failDis ? 'disadvantage on its next attack' : ''].filter(Boolean))}${r.area && r.area.zone && r.area.zone.later ? ' <span class="dim">(' + [r.area.zone.enter ? 'walking in' : '', r.area.zone.start ? 'starting a turn there' : r.area.zone.end ? 'ending a turn there' : ''].filter(Boolean).join(', or ') + ')</span>' : ''}${r.onSave ? ' <span class="dim">(a success: ' + esc(r.onSave) + ')</span>' : ''}</span>
+        ${this._order().filter(x => this._sideOf(x) === 'party' && !(r.on || []).includes(x.id) && (!r.self || x.id === p.id) && (r.spell !== 'Warding Bond' || x.id !== p.id) && (!r.gone || x.dead) && (!r.dying || (!x.dead && !x.stable && !((x.hp || 0) > 0)))).sort((a, b) => (b.id === p.id) - (a.id === p.id)).map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}${r.gone && !this._order().some(x => x.dead && this._sideOf(x) === 'party') ? '<span class="dim">none of the party is dead</span>' : ''}${r.dying && !this._order().some(x => !x.dead && !x.stable && !((x.hp || 0) > 0) && this._sideOf(x) === 'party') ? '<span class="dim">none of the party is dying</span>' : ''}
+        <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Dismiss</button></div>` : `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> ${r.gear ? 'threw' : r.feature ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${(f => f.length ? ' — fails: ' + esc(f.join(', ')) : '')([r.cond && r.cond.cond ? String(r.cond.cond).toLowerCase() + (r.cond.then ? ', then ' + r.cond.then.toLowerCase() : '') : '', r.ongoing && r.gear ? r.ongoing.label : '', r.push ? 'pushed ' + r.push + ' ft' : '', r.flee ? 'runs with its reaction' : '', r.failDis ? 'disadvantage on its next attack' : ''].filter(Boolean))}${r.area && r.area.zone && r.area.zone.later ? ' <span class="dim">(' + [r.area.zone.enter ? 'walking in' : '', r.area.zone.start ? 'starting a turn there' : r.area.zone.end ? 'ending a turn there' : ''].filter(Boolean).join(', or ') + ')</span>' : ''}${r.onSave ? ' <span class="dim">(a success: ' + esc(r.onSave) + ')</span>' : ''}</span>
         ${r.grow ? `<span class="tv-advbar" role="group" aria-label="Enlarge or reduce">${['Enlarge', 'Reduce'].map(o => `<button class="btn small${r.grow === o ? ' primary' : ''}" data-tv="castgrow" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-o="${o}" aria-pressed="${r.grow === o}">${o}</button>`).join('')}</span><span class="dim">Willing:</span>${this._order().filter(x => this._sideOf(x) === 'party').map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}` : ''}
         ${r.opts ? `<span class="tv-advbar tv-castopts" role="group" aria-label="${esc(r.spell)}: which">${r.opts.map(o => `<button class="btn small${r.opt === o ? ' primary' : ''}" data-tv="castgrow" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-o="${esc(o)}" aria-pressed="${r.opt === o}">${esc(o)}</button>`).join('')}</span>` : ''}
         ${r.area && !this._castAreaLaid(p, r) ? `<button class="btn small" data-tv="castarea" data-p="${esc(p.id)}" data-id="${esc(r.id)}" title="Lay its area on the battle map, the right shape and size">Place the area</button>` : ''}
@@ -6132,7 +6161,7 @@ registerPanel('turnview', {
       r.on = (r.on || []).concat([tid]);
       if (!/Invisibility$/.test(r.spell)){
         const what = C._applyOn(tid, r.spell, r.lvl, p.id, r.opt || r.grow);
-        this._setResult(r.gone ? `<strong>${esc(t.name)}</strong> is alive again, with 1 hit point <span class='dim'>(Revivify)</span>` : `<strong>${esc(t.name)}</strong> has <strong>${esc(r.spell)}</strong>${what ? ' <span class="dim">(' + esc(what) + ')</span>' : ''}`, true);
+        this._setResult(r.gone ? `<strong>${esc(t.name)}</strong> is alive again, with 1 hit point <span class='dim'>(Revivify)</span>` : r.dying ? `<strong>${esc(t.name)}</strong> is <strong>stable</strong> <span class="dim">(${esc(r.spell)})</span>` : `<strong>${esc(t.name)}</strong> has <strong>${esc(r.spell)}</strong>${what ? ' <span class="dim">(' + esc(what) + ')</span>' : ''}`, true);
         if (r.on.length >= (r.who || 1)) drop();
         save(); C._render(); panelDefs.party?._render?.(); this._render(); return;
       }
@@ -6148,7 +6177,7 @@ registerPanel('turnview', {
       : r.dice ? String(r.dice).split(/\s*\+\s*(?=\d*d\d)/).map(d => ({ dice: d.replace(/\s+/g, ''), type: r.type || '' })) : [];
     // (its area on the map: whoever is in it is ticked, its caster too where it isn't theirs)
     const laid = this._castAreaLaid(p, r), inside = laid ? panelDefs.battlemap._areaTargets(laid) : [];
-    C.openAreaSave({ name: p.name + ' · ' + r.spell, ab: r.ab, dc: r.dc, parts, half: r.half !== false, full: !!r.full, exclude: inside.includes(p.id) ? null : p.id, spell: true, cond: r.grow ? { cond: r.grow === 'Reduce' ? 'Reduced' : 'Enlarged', dur: { kind: 'rounds', left: 10 }, concSpell: r.spell } : r.cond && r.opt ? Object.assign({}, r.cond, { curse: SKT_CURSES[r.opt] }) : r.cond || null, ongoing: r.ongoing || null,
+    C.openAreaSave({ name: p.name + ' · ' + r.spell, ab: r.ab, dc: r.dc, parts, half: r.half !== false, full: !!r.full, exclude: inside.includes(p.id) ? null : p.id, spell: !r.gear, spare: r.spare || '', cond: r.grow ? { cond: r.grow === 'Reduce' ? 'Reduced' : 'Enlarged', dur: { kind: 'rounds', left: 10 }, concSpell: r.spell } : r.cond && r.opt ? Object.assign({}, r.cond, { curse: SKT_CURSES[r.opt] }) : r.cond || null, ongoing: r.ongoing || null,
       targets: inside.length ? inside : this._armed && this._armed !== p.id ? [this._armed] : [], src: { id: p.id, name: p.name },
       onApplied: rolled => {
         if (laid && laid.zone && rolled) C._zoneMark(laid, rolled.rows.map(x => x.id));   // (once a turn)
@@ -6754,6 +6783,7 @@ registerPanel('turnview', {
       // (held by a spell's concentration — Ensnaring Strike: it ends with it)
       if ((x.dur || x.repeat || x.concSpell) && C && typeof C._setCondTimer === 'function' && ti >= 0 && add.includes(x.cond))
         C._setCondTimer(ti, x.cond, Object.assign({}, x.dur || {}, x.repeat ? { save: { ab: x.ability.toLowerCase(), dc: x.dc } } : {}, x.concSpell && x.srcId ? { conc: { id: x.srcId, spell: x.concSpell } } : {}));
+      if (x.free && C && ti >= 0 && add.includes(x.cond)) C._setCondTimer(ti, x.cond, Object.assign({}, (state.combatants[ti].condTimers || {})[x.cond], { free: Object.assign({}, x.free, { dc: x.free.dc || x.dc }) }));
       // (the second of two, for as long: Deafened with a Thunderbolt's
       // Blinded — it stayed on with no end)
       // (or for as long as the first lasts — a couatl's Unconscious while its
@@ -8595,6 +8625,7 @@ registerPanel('turnview', {
       else if (act === 'standup'){ this._standUp(this._active()); }
       else if (act === 'dmgapply' || act === 'dmgdrop'){ this._dmgRollAct(el.dataset.p, el.dataset.id, act === 'dmgapply'); }
       else if (act === 'confroll') this._confRoll(el.dataset.id);
+      else if (act === 'breakfree') this._breakFree(el.dataset.id, el.dataset.k);
       else if (act === 'notesave') this._noteSaveAct(el.dataset.id, el.dataset.k, el.dataset.o);
       else if (act === 'confset'){ const inp = el.parentNode.querySelector('input'); if (inp && inp.value) this._confRoll(el.dataset.id, inp.value); else if (inp) inp.focus(); }
       else if (act === 'castwho'){ const pid = el.dataset.p; this._castReqAct(pid, el.dataset.id, 'who:' + el.dataset.t); }
