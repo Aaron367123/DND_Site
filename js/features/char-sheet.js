@@ -729,6 +729,7 @@ function csSide(pc){
   let h = (W ? '<div class="cs-wild-stats cb-dim">' + (pc.wildshape.poly ? 'Polymorphed: the ' + csE(W.name) + '’s abilities, saves and skills, until ' + csE(pc.wildshape.poly.byName || 'the caster') + '’s concentration ends or its hit points are gone. No spells or speech.' : 'Wild Shape: the ' + csE(W.name) + '’s Strength, Dexterity and Constitution; your proficiencies, or its bonus where higher.') + '</div>' : '')
     + '<div class="cs-abs' + (scoreTop ? ' cs-abs-score' : '') + '">' + Object.keys(CS_AB).map(k => '<button class="cs-ab' + (wildAb(k) ? ' wild' : '') + '" data-cs-roll="ab:' + k + '" title="' + CS_AB[k] + ' check' + (wildAb(k) ? ' — the ' + csE(W.name) + '’s (yours ' + own[k] + ')' : why[k] ? ' — ' + csE(why[k]) : '') + '">'
     + '<span>' + k.toUpperCase() + '</span>' + (scoreTop ? '<b>' + (ab[k] ?? '—') + '</b><i>' + csSigned(csMod(ab[k])) + '</i>' : '<b>' + csSigned(csMod(ab[k])) + '</b><i>' + (ab[k] ?? '—') + '</i>') + '</button>').join('') + '</div>';
+  sktScoreLosses(pc).forEach(x => { h += '<div class="cs-hp-loss">' + csE(SKT_SCORE_NAME[x.ab]) + ' lowered by ' + x.n + ' until a short or long rest' + (pc.build ? '' : ' — take it off its rolls by hand') + '</div>'; });
   h += '<h5>Saving throws</h5><div class="cs-list">' + Object.keys(CS_AB).map(k => '<button class="cs-row" data-cs-roll="save:' + k + '">'
     + '<span class="cs-dot' + ((sh.saveProf || []).includes(k) ? ' on' : '') + '"></span><span>' + CS_AB[k] + csAdvMark(pc, 'save:' + k) + '</span><b>' + csSigned(saveOf(k)) + '</b></button>').join('') + '</div>'
     + ((sh.saveMods || []).length ? '<div class="cs-savemods"><b>Saving throw modifiers</b>' + sh.saveMods.map(m => '<div>' + csE(m.text) + ' <i>— ' + csE(m.src) + '</i></div>').join('') + '</div>' : '');
@@ -3722,7 +3723,7 @@ function csConcOnSpell(p, name){ return String((p && p.concentration) || '').spl
 // Who a spell can be put on, by how many slot levels above its own: in a
 // fight the DM's Turn View asks. (Barkskin on a friend went on the druid.)
 // The conditions a spell takes off, one of them (Remove Curse: every curse on it).
-const CS_CURES = { 'Lesser Restoration': ['blinded', 'deafened', 'paralyzed', 'poisoned'], 'Greater Restoration': ['charmed', 'petrified', 'cursed', 'unhealing', 'exhausted'], 'Remove Curse': ['cursed', 'unhealing'] };
+const CS_CURES = { 'Lesser Restoration': ['blinded', 'deafened', 'paralyzed', 'poisoned'], 'Greater Restoration': ['charmed', 'petrified', 'cursed', 'unhealing', 'exhausted', 'drained'], 'Remove Curse': ['cursed', 'unhealing'] };
 const CS_WHO = { 'Invisibility': m => 1 + m, 'Greater Invisibility': () => 1, 'Aid': () => 3, 'Protection from Poison': () => 1, 'Barkskin': () => 1, 'Longstrider': m => 1 + m, 'Fly': m => 1 + m,
   'Haste': () => 1, 'Stoneskin': () => 1, 'Heroism': m => 1 + m, 'Freedom of Movement': m => 1 + m, 'Mirror Image': () => 1, 'Death Ward': () => 1,
   'Enhance Ability': m => 1 + m, 'Protection from Energy': () => 1, 'Bless': m => 3 + m, 'Shield of Faith': () => 1, 'Protection from Evil and Good': () => 1, 'Warding Bond': () => 1, 'Sanctuary': () => 1,

@@ -5098,6 +5098,7 @@ body.player-app .panel-dock, body.player-app .zoom-controls, body.player-app .pv
    row squeezed the number out. Pinned above it as a tag instead. */
 .card-stat[title="HP"]{position:relative}
 .card-stat .hp-maxloss-badge{position:absolute; top:-8px; right:-4px; margin:0; padding:0 4px; font-size:10px; line-height:1.35; z-index:1}
+.tv-ohamt{width:52px; text-align:center}
 .char-hpmax-loss:hover{background:rgba(194,84,80,.28)}
 /* On the party card the badge sat in the row with the numbers and the temp
    box, and pushed the temp box out past the card's edge (Zindle: ending at

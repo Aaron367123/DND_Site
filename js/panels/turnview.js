@@ -3077,6 +3077,9 @@ registerPanel('turnview', {
           const R0 = typeof _sktRulesReady !== 'undefined' && _sktRulesReady[this._edOf(c)];
           const s0 = R0 && typeof sktRulesSpell === 'function' ? sktRulesSpell(R0, a.name) : null;
           if (s0 && /\bspeed is reduced by 10 feet until the start of your next turn\b/i.test(JSON.stringify(s0.entries || []).replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1'))) row.hitSlow = true;
+          // Shocking Grasp's: "the target can't take reactions until the start of its
+          // next turn" (2024: "can't make Opportunity Attacks").
+          { const rx = s0 && /\bcan[’']t (take reactions|make opportunity attacks?) until the start of its next turn\b/i.exec(JSON.stringify(s0.entries || []).replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1')); if (rx) row.stopRx = /^take/i.test(rx[1]) ? 'No reactions' : 'No opportunity attacks'; }
           // Starry Wisp's: "Until the end of your next turn, the target emits
           // Dim Light ... and can't benefit from the Invisible condition."
           if (s0 && /\bnext attack roll made against (?:it|this target) before the end of your next turn has advantage\b/i.test(JSON.stringify(s0.entries || []).replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1'))) row.advHit = 'end';
@@ -4626,7 +4629,7 @@ registerPanel('turnview', {
         disengaged:c.disengaged, helping:c.helping ? {...c.helping} : null, hidden:c.hidden ? {...c.hidden} : null,
         conditions:(c.conditions || []).slice(), grappledBy:c.grappledBy ? {...c.grappledBy} : null, condDots:c.condDots ? JSON.parse(JSON.stringify(c.condDots)) : undefined, swallowedBy:c.swallowedBy ? JSON.parse(JSON.stringify(c.swallowedBy)) : null, ongoing:c.ongoing ? JSON.parse(JSON.stringify(c.ongoing)) : undefined, insideHit:c.insideHit ? {...c.insideHit} : undefined,
         // (a Life Drain's lowered maximum, and a condition's timer)
-        hpMax:c.hpMax, hpMaxNormal:c.hpMaxNormal, hpMaxNote:c.hpMaxNote,
+        hpMax:c.hpMax, hpMaxNormal:c.hpMaxNormal, hpMaxNote:c.hpMaxNote, scoreLoss:c.scoreLoss,
         confused: c.confused ? {...c.confused} : undefined,
         // (the chips too: Aid's hit points went and its chip stayed, to take them off twice)
         images: c.images,
@@ -4642,7 +4645,7 @@ registerPanel('turnview', {
         // back and left the party card on the damaged number — the same two
         // records disagreeing that reconcilePcHp() exists to stop, arriving
         // through the undo door instead.
-        id:p.id, tempHp:p.tempHp, hp:p.hp, hpMax:p.hpMax, hpMaxNormal:p.hpMaxNormal, hpMaxNote:p.hpMaxNote, exhaustion:p.exhaustion,
+        id:p.id, tempHp:p.tempHp, hp:p.hp, hpMax:p.hpMax, hpMaxNormal:p.hpMaxNormal, hpMaxNote:p.hpMaxNote, exhaustion:p.exhaustion, scoreLoss:p.scoreLoss,
         // Damage to a wild-shaped druid drains the BEAST pool, and dropping
         // the beast to 0 clears the form outright — neither was undoable.
         wildshape: p.wildshape ? {...p.wildshape} : p.wildshape,
@@ -4676,6 +4679,7 @@ registerPanel('turnview', {
       if (typeof s.hpMaxNormal === 'number'){ p.hpMaxNormal = s.hpMaxNormal; p.hpMaxNote = s.hpMaxNote; }
       else { delete p.hpMaxNormal; delete p.hpMaxNote; }
       if (s.exhaustion != null) p.exhaustion = s.exhaustion; else delete p.exhaustion;
+      if (s.scoreLoss) p.scoreLoss = s.scoreLoss; else delete p.scoreLoss;
       p.wildshape = s.wildshape ? {...s.wildshape} : s.wildshape;
       p.resources = s.resources.map(r => ({...r}));
       if (s.sheet && p.sheet) p.sheet.spellSlots = s.sheet;
@@ -4862,6 +4866,7 @@ registerPanel('turnview', {
     // Guiding Bolt, a worg's bite: whoever attacks it next has advantage.
     if (o.hit && o.advHit && (t.hp || 0) > 0){ t.distracted = Object.assign({ by: o.attackerId, name: o.attacker, any: o.attacker + '’s ' + o.label }, o.advHit === 'end' ? { left: state.activeCombatantId === o.attackerId ? 2 : 1 } : {}); o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + 'the next attack on ' + t.name + ' has advantage'; }
     if (o.hit && (o.pcAtk || o.phone) && o.hitSlow && (t.hp || 0) > 0){ t.slowed = { by: o.attackerId }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + '’s speed −10 ft until the start of ' + o.attacker + '’s next turn'; }
+    if (o.hit && (o.pcAtk || o.phone) && o.stopRx && (t.hp || 0) > 0 && panelDefs.combat._inflictCond(t, { cond: o.stopRx, dur: { kind: 'start-next', left: 1 } }) === 'applied') o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + o.stopRx.toLowerCase() + ' until the start of ' + t.name + '’s next turn';
     // A save has no attack roll, so there is no "18 vs AC 16" to show.
     const vs = o.total == null ? (o.phone && o.hitNote ? ` <span class="dim">${esc(o.hitNote)}</span>` : '')
       // (the AC it had to beat: cover and a Shield included)
@@ -5768,7 +5773,7 @@ registerPanel('turnview', {
     this._resolve({ attackerId: c.id, attacker: c.name, label: o.label || a.name, target: t, halt: !!o.halt,
                     total, crit, hit, dmg, parts, queued: !!o.queued, nat, bonus, hitNote, onHit: a.pc ? null : (a.onHit || null), acBonus: cov.ac || 0,
                     type: parts.length ? parts[0].type : '', detail,
-                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str, hitSlow: !!a.hitSlow, hitOutline: !!a.hitOutline, noHeal: a.rider ? null : a.noHeal || null, advHit: a.rider ? '' : a.advHit || '', slowHit: a.pc ? null : (a.slowHit || null), pushHit: a.pc ? null : (a.pushHit || null), venom: !a.pc && !!a.venom && !a.rider, disNext: !a.pc && !!a.disNext, advNext: !a.pc && !!a.advNext, charge: chargeHit,
+                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str, hitSlow: !!a.hitSlow, stopRx: a.rider ? '' : a.stopRx || '', hitOutline: !!a.hitOutline, noHeal: a.rider ? null : a.noHeal || null, advHit: a.rider ? '' : a.advHit || '', slowHit: a.pc ? null : (a.slowHit || null), pushHit: a.pc ? null : (a.pushHit || null), venom: !a.pc && !!a.venom && !a.rider, disNext: !a.pc && !!a.disNext, advNext: !a.pc && !!a.advNext, charge: chargeHit,
                     // a druid's beast-form attack: what a Wild Shape form's hit adds (Lunar Form)
                     wsAtk: !a.pc && !!c.isPC && !!this._wsOf(c),
                     // its weapon mastery, and the ability modifier its damage carries (Graze, Topple)
@@ -6140,7 +6145,7 @@ registerPanel('turnview', {
     this._snapshot(`${c.name} · ${r.label} → ${t.name}`);
     r.applied = true;
     if (ar && t.distracted && (t.distracted.any || t.distracted.by !== c.id)) t.distracted = undefined;   // (that was the next attack on it)
-    this._resolve({ phone: !!ar, mastery: ar && !ar.spell && /^(?:sap|slow|topple|push)$/i.test(ar.mastery || '') ? ar.mastery : '', masteryMod: ar ? parseInt((/[+-]\d+(?!\d*d)/.exec(String(ar.dmgText || '').replace(/\s+/g, '')) || ['0'])[0], 10) || 0 : 0, hitSlow: !!(ar && ar.hitSlow), hitOutline: !!(ar && ar.hitOutline), noHeal: ar && ar.noHeal || null, advHit: ar && ar.advHit || '',
+    this._resolve({ phone: !!ar, mastery: ar && !ar.spell && /^(?:sap|slow|topple|push)$/i.test(ar.mastery || '') ? ar.mastery : '', masteryMod: ar ? parseInt((/[+-]\d+(?!\d*d)/.exec(String(ar.dmgText || '').replace(/\s+/g, '')) || ['0'])[0], 10) || 0 : 0, hitSlow: !!(ar && ar.hitSlow), stopRx: ar && ar.stopRx || '', hitOutline: !!(ar && ar.hitOutline), noHeal: ar && ar.noHeal || null, advHit: ar && ar.advHit || '',
                      attackerId: c.id, attacker: c.name, label: r.label, target: t, total: null, crit: !!r.crit, hit: true,
                     dmg: this._dmgMore(r), type: r.type || '', detail: +r.over ? 'their roll, ' + (+r.over) + ' of it applied before' : 'their roll', magical: row ? !!(row.magic || row.spell) : spell });
     // (a Ring of the Ram's: pushed straight away from them)
@@ -6167,7 +6172,7 @@ registerPanel('turnview', {
   // Lesser Restoration and the like: what it can take off, and whom from.
   _curable(r){
     return this._order().filter(x => this._sideOf(x) === 'party' && !x.dead).flatMap(x => (x.conditions || []).filter(k => r.cure.includes(String(k).toLowerCase()))
-      .map(k => ({ k: x.id + ':' + k, id: x.id, cond: k, name: x.name })).concat((lv => lv && r.cure.includes('exhausted') ? [{ k: x.id + ':exh', id: x.id, exh: lv, cond: 'a level of exhaustion (' + lv + ' to ' + (lv - 1) + ')', name: x.name }] : [])(panelDefs.combat._exhLevel(x))));
+      .map(k => ({ k: x.id + ':' + k, id: x.id, cond: k, name: x.name })).concat((lv => lv && r.cure.includes('exhausted') ? [{ k: x.id + ':exh', id: x.id, exh: lv, cond: 'a level of exhaustion (' + lv + ' to ' + (lv - 1) + ')', name: x.name }] : [])(panelDefs.combat._exhLevel(x))).concat(r.cure.includes('drained') ? sktScoreLosses(x.isPC ? (state.party || []).find(p => p && p.id === x.id) : x).map(y => ({ k: x.id + ':sc:' + y.ab, id: x.id, sc: y.ab, cond: 'the drain (' + y.text + ')', name: x.name })) : []));
   },
   _renderCure(p, r){
     const on = this._curable(r);
@@ -6195,8 +6200,8 @@ registerPanel('turnview', {
     if (String(run).indexOf('who:') === 0 && r.cure){
       const x = this._curable(r).find(y => y.k === run.slice(4)); if (!x) return this._render();
       this._snapshot(`${p.name} · ${r.spell} → ${x.name}`);
-      const at = this._order().findIndex(y => y.id === x.id), now = x.exh ? 'is down to exhaustion ' + (x.exh - 1) : 'is no longer ' + x.cond;
-      if (x.exh) C._setExhaustion(at, x.exh - 1); else C._removeCond(at, x.cond); C._log(x.name + ' ' + now + ' (' + r.spell + ')');
+      const at = this._order().findIndex(y => y.id === x.id), now = x.sc ? 'has their ' + SKT_SCORE_NAME[x.sc] + ' back' : x.exh ? 'is down to exhaustion ' + (x.exh - 1) : 'is no longer ' + x.cond;
+      if (x.sc){ C._restoreScore(this._order()[at], x.sc); save(); panelDefs.party?._render?.(); } else if (x.exh) C._setExhaustion(at, x.exh - 1); else C._removeCond(at, x.cond); C._log(x.name + ' ' + now + ' (' + r.spell + ')');
       this._setResult(`<strong>${esc(x.name)}</strong> ${esc(now)} <span class="dim">(${esc(r.spell)})</span>`, true);
       drop(); C._render(); return;
     }
@@ -6559,6 +6564,7 @@ registerPanel('turnview', {
     return !c ? [] : (state.combatants || []).filter(o => o && o.swallowedBy && o.swallowedBy.id === c.id && !o.swallowedBy.dead);
   },
   _ohWhat(oh){
+    if (oh.score) return SKT_SCORE_NAME[oh.score.ab] + ' −' + (oh.amt != null ? oh.amt : oh.score.dice);
     if (oh.drain) return 'max HP ' + (oh.amt != null ? '−' + oh.amt : 'down by the ' + (oh.drain.type ? oh.drain.type + ' ' : '') + 'damage');
     // Forced movement (Thunderous Smite, Pushing Attack, an Open Hand push):
     // the token moved on the map. It was only said.
@@ -6570,7 +6576,7 @@ registerPanel('turnview', {
   },
   _onHitText(oh){
     return (oh.dc ? 'DC ' + oh.dc + ' ' + oh.ability + ' save or ' : '') + this._ohWhat(oh)
-      + (oh.drain ? ' (until a long rest; at 0, it dies)' : '')
+      + (oh.drain ? ' (until a long rest; at 0, it dies)' : oh.score ? ' (' + (/d/.test(oh.score.dice) ? oh.score.dice + '; ' : '') + 'until a short or long rest; at 0, it dies)' : '')
       + (oh.escape ? ' (escape DC ' + oh.escape + ')' : '')
       + (oh.also ? (oh.alsoTimed ? ' and ' + oh.also.toLowerCase() : ', and ' + oh.also.toLowerCase() + ' while it lasts') : '')
       + (oh.dur ? (oh.dur.kind === 'rounds' ? ' for ' + oh.dur.left + ' rounds'
@@ -6626,6 +6632,13 @@ registerPanel('turnview', {
     const g = this._ohWhen(oh0.when, t, o.attackerId, !!o.charge);
     if (!g.ok){ this._log.unshift(`<strong>${esc(t.name)}</strong>: ${esc(name)} ${esc(this._ohWhat(oh0))} doesn’t apply — ${esc(g.why)}`); return; }
     const oh = g.when === (oh0.when || '') ? oh0 : Object.assign({}, oh0, { when: g.when || undefined });
+    if (oh.score){
+      if (oh.score.type && !((this._lastDmgByType || {})[oh.score.type] > 0)) return;   // ("Unless the target is immune to necrotic damage")
+      const n = /d/.test(oh.score.dice) ? this._roll(oh.score.dice).total : +oh.score.dice;
+      (this._onHits = (this._onHits || []).filter(x => x.turn === this._turnKey())).push(Object.assign({
+        turn: this._turnKey(), srcId: o.attackerId, srcName: o.attacker, tgtId: t.id, tgtName: t.name, name }, oh, { amt: n }));
+      return;
+    }
     if (oh.drain){
       const by = this._lastDmgByType || {};
       const amt = oh.drain.type ? (by[oh.drain.type] || 0) : (this._lastDmgTaken || 0);
@@ -6768,12 +6781,13 @@ registerPanel('turnview', {
       return `<div class="tv-onhit"><span class="tv-onhit-l"><b>${esc(x.name)}</b> hit <b>${esc(x.tgtName)}</b>: ${esc(this._onHitText(x))}</span>
         ${x.dc ? `<button class="btn" data-tv="ohroll" data-i="${i}" title="Roll ${esc(x.tgtName)}&rsquo;s ${esc(x.ability)} save here, with their conditions">Roll save</button>
                   <button class="btn" data-tv="ohfail" data-i="${i}" title="Rolled at the table and failed: ${esc(this._ohWhat(x))}">Failed</button>`
-               : `<button class="btn" data-tv="ohfail" data-i="${i}" title="${esc(x.tgtName)}: ${esc(this._ohWhat(x))}${x.when ? ' (if ' + esc(x.when) + ')' : ''}">Apply ${esc(this._ohWhat(x))}</button>`}
+               : `<button class="btn" data-tv="ohfail" data-i="${i}" title="${esc(x.tgtName)}: ${esc(this._ohWhat(x))}${x.when ? ' (if ' + esc(x.when) + ')' : ''}">Apply ${esc(x.score ? SKT_SCORE_NAME[x.score.ab] : this._ohWhat(x))}</button>${x.score ? ` − <input type="number" min="1" class="tv-ohamt" data-ohamt="${i}" value="${x.amt}" aria-label="How much, or your own ${esc(x.score.dice)}" title="Rolled ${esc(x.score.dice)} here: type over it with your own roll">` : ''}`}
         <button class="tv-manual-x" data-tv="ohx" data-i="${i}" title="It doesn&rsquo;t apply" aria-label="Dismiss">✕</button></div>`;
     }).join('');
   },
   _onHitAct(kind, i, key){
     const x = (this._onHits || [])[i]; if (!x) return;
+    if (x.score){ const el = this._body && this._body.querySelector('[data-ohamt="' + i + '"]'), v = el ? parseInt(el.value, 10) : NaN; if (v >= 1) x.amt = Math.min(30, v); }
     this._onHits.splice(i, 1);
     const t = this._order().find(c => c.id === x.tgtId);
     if (kind === 'x' || !t){ this._render(); return; }
@@ -6812,6 +6826,12 @@ registerPanel('turnview', {
     } else if (x.rolled){ why = x.ability + ' save ' + x.rolled.total + ' vs DC ' + x.dc + ' (' + x.rolled.detail + ')'; tot = x.rolled.total; }
     else if (!x.dc) why = '';
     if (!snapped) snap(`${x.name} → ${t.name}: ${this._ohWhat(x)}`);
+    if (x.score){
+      const txt = `<strong>${esc(t.name)}</strong> — ${esc(C._lowerScore(t, x.score.ab, x.amt).line)} <span class="dim">until a short or long rest · ${esc(x.name)}</span>`;
+      this._setResult(txt, true); this._log.unshift(txt);
+      save(); C._render?.(); panelDefs.party?._render?.(); this._render();
+      return;
+    }
     if (x.drain){
       // The tracker's own max-HP reduction: kept until a long rest, and the
       // party record's when it is a character.
@@ -8251,6 +8271,7 @@ registerPanel('turnview', {
     }
     // …and what burns or eats at it each turn after (Kansaldi's flames, a frond's sap)
     if (a.ongoing && C && typeof C._ongoing === 'function'){ C._ongoing(t, a.ongoing, c, c.name + '’s ' + a.name); condNote += ' — ' + a.ongoing.label; }
+    if (a.score && C) condNote += ' — ' + C._lowerScore(t, a.score.ab, /d/.test(a.score.dice) ? this._roll(a.score.dice).total : +a.score.dice).line;
     return condNote;
   },
 
@@ -8414,7 +8435,7 @@ registerPanel('turnview', {
     if (this._freeMoveCovers(mover, now)) return [];
     return this._order().filter(c => {
       if (mover.disengaged && !this._hasSentinel(c)) return false;
-      if (c.id === mover.id || (c.hp || 0) <= 0 || c.reactionUsed || this._incap(c) || this._surprisedNow(c)) return false;
+      if (c.id === mover.id || (c.hp || 0) <= 0 || c.reactionUsed || (c.conditions || []).includes('No opportunity attacks') || this._incap(c) || this._surprisedNow(c)) return false;
       if (this._sideOf(c) === this._sideOf(mover)) return false;
       const t = this._tokenFor(c); if (!t) return false;
       const reach = this._reachOf(c);

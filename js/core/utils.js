@@ -1958,6 +1958,22 @@ function _sktCondDot(sentences, cond){
   }
   return null;
 }
+// A score lowered for a while: "the target's Strength score is reduced by 1d4"
+// (a shadow), "its Charisma score is reduced by 1d6" on a failed save (a
+// breath drinker). → { ab:'str', dice, type: needs that damage dealt }, null
+const SKT_SCORE_NAME = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+function sktScoreLossOf(text){
+  const t = String(text || '').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1');
+  const m = /\b(?:the target['’]s|its) (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)(?: score)? (?:is reduced|decreases) by (?:\d+ \()?(\d+(?:d\d+)?)\)?/i.exec(t);
+  if (!m || /\bafter each hour\b/i.test(t)) return null;
+  const im = /\bunless the target (?:is immune|has immunity) to (\w+) damage\b/i.exec(t);
+  return { ab: m[1].slice(0, 3).toLowerCase(), dice: m[2], ...(im ? { type: im[1].toLowerCase() } : {}) };
+}
+// What's lowered now: [{ ab, n, text }]
+function sktScoreLosses(r){
+  const l = (r && r.scoreLoss) || {};
+  return Object.keys(SKT_SCORE_NAME).filter(k => +l[k] > 0).map(k => ({ ab: k, n: +l[k], text: SKT_SCORE_NAME[k] + ' −' + l[k] }));
+}
 function sktOnHitCondition(desc){
   const s = String(desc || '');
   const at = s.search(/\bHit:/i); if (at < 0) return null;
@@ -1982,6 +1998,8 @@ function sktOnHitCondition(desc){
     const ifM = /^(?:If|While|Unless)\s+([^,]*),\s*/i.exec(sen);
     const body = ifM ? sen.slice(ifM[0].length) : sen;
     let out = null, m = drainRe.exec(body);
+    const sl = m ? null : sktScoreLossOf(sen);
+    if (sl){ const o = { cond: null, score: sl }; if (ifM && !sl.type) o.when = ifM[1].trim(); return o; }
     if (m){ out = { cond: null, drain: { type: (m[3] || '').toLowerCase() } }; if (m[1]){ out.dc = +m[1]; out.ability = AB[m[2].toLowerCase()]; } }
     else if ((m = saveRe.exec(body))) out = { cond: cap(m[3]), dc: +m[1], ability: AB[m[2].toLowerCase()] };
     else if ((m = flatRe.exec(body))){ out = { cond: cap(m[1]) }; if (m[2]) out.escape = +m[2]; }
@@ -2114,7 +2132,7 @@ function sktTagsOf(conds){
     else if ((m = /^AC −(\d+)$/.exec(c))) o.ac = Math.max(o.ac, +m[1]); });
   return o;
 }
-const SKT_TAG_RE = /^(?:Speed (?:0|halved|−\d+ ft)|No reactions|Disadvantage on .*|AC −\d+)$/;
+const SKT_TAG_RE = /^(?:Speed (?:0|halved|−\d+ ft)|No reactions|No opportunity attacks|Disadvantage on .*|AC −\d+)$/;
 // ("has speed halved", "is frightened")
 function sktCondVerb(n){ return SKT_TAG_RE.test(n) ? 'has ' + (/^AC/.test(n) ? n : /^Disadv/.test(n) ? n.replace(/^D/, 'd') : n.toLowerCase()) : 'is ' + String(n).toLowerCase(); }
 function sktTagCond(desc, hit){
@@ -2844,6 +2862,7 @@ function sktParseMonsterAttacks(raw){
         if (parsed.save && !/^Eye Ray/i.test(a.name)){ const mv = sktMoveOf(a.desc, true); if (mv) parsed.pushSave = { ft: mv.ft, max: mv.max }; }
         if (parsed.save && !parsed.rays && !/^Eye Ray/i.test(a.name)){
           if (!parsed.cond){ const tg = sktTagCond(a.desc); if (tg) parsed.cond = tg; }
+          if (!parsed.score){ const sl = sktScoreLossOf(a.desc); if (sl) parsed.score = sl; }
           // ("the target gains 1 Exhaustion level": a fomorian's hex, a sphinx's years)
           if (/(?:^|\.\s+|, and |failed save, )(?:On a failed save, )?(?:the target|the creature|it) (?:gains|suffers) (?:1|one) (?:Exhaustion level|level of exhaustion)(?! whenever)\b/i.test(String(a.desc).replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1'))) parsed.exh = 1;
         }

@@ -34,10 +34,10 @@
  */
 'use strict';
 
-const BUILD = 'cfc1adacc4';
+const BUILD = 'c6efdbecdc';
 const PRECACHE = [
   'skt-workspace.html',
-  'styles/main.css?v=03bb10b987',
+  'styles/main.css?v=c58b2eec5b',
   'styles/theme.css?v=5dd8710660',
   'js/core/errors.js?v=67c70f2e1d',
   'js/core/data.js?v=183a16905e',
@@ -46,19 +46,19 @@ const PRECACHE = [
   'js/generated/token-index.js?v=2840810fc7',
   'js/generated/species-portraits.js?v=56581792b0',
   'js/core/campaign.js?v=171a617f55',
-  'js/core/utils.js?v=10d4c66252',
+  'js/core/utils.js?v=bb87a31726',
   'js/ui/dice-fx.js?v=2302444723',
   'js/core/state.js?v=a8c61af089',
   'js/core/undo.js?v=7982cc70fd',
   'js/features/roll-requests.js?v=5a2836f072',
   'js/features/monster-picker.js?v=c742f66779',
   'js/core/window-manager.js?v=aab9d845f9',
-  'js/panels/combat.js?v=1575fc69fd',
+  'js/panels/combat.js?v=f086cba51d',
   'js/panels/attacks.js?v=99097afcf2',
   'js/generated/reactions.js?v=0e74ab8786',
   'js/generated/rules.js?v=8efb8beae9',
-  'js/panels/turnview.js?v=28555f9003',
-  'js/panels/party.js?v=6b490df69f',
+  'js/panels/turnview.js?v=a619abe139',
+  'js/panels/party.js?v=ca15aa4b3c',
   'js/panels/shop.js?v=280c149da9',
   'js/sync/notes-sync.js?v=7ee89969f6',
   'js/sync/dropbox-config.js?v=ccf8533d50',
@@ -94,9 +94,9 @@ const PRECACHE = [
   'js/ui/zoom-pan.js?v=b38c43a001',
   'js/ui/workspaces.js?v=07664d648a',
   'js/ui/command-palette.js?v=fd1d3547c2',
-  'js/features/char-rules.js?v=74caa9fd95',
+  'js/features/char-rules.js?v=893413d8fa',
   'js/features/char-effects.js?v=3a10c616da',
-  'js/features/char-sheet.js?v=3227a25d0f',
+  'js/features/char-sheet.js?v=43d4b03a1f',
   'js/features/char-print.js?v=3337f9c648',
   'js/features/char-builder.js?v=585b6e65b9',
   'js/features/pdf-import.js?v=95d9f5740f',

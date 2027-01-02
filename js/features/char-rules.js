@@ -1941,7 +1941,7 @@ function sktStateSig(pc){
   // (and the spells the rest of the party can cast on them: Namroc learning
   // Bless puts its switch on the others' sheets)
   const pk = _sktPartyKnows(pc.id), cast = SKT_STATES.filter(s => s.others && s.spell && pk.has(s.spell)).map(s => 'P:' + s.key);
-  return [pc.rage ? 'R' : '', pc.concentration ? 'C:' + pc.concentration + (pc.concWho === pc.concentration ? '*' : '') : ''].concat(Object.keys(a).filter(k => a[k]).sort().map(k => 'A:' + k + '=' + a[k]), cast).filter(Boolean).join('|');
+  return [pc.rage ? 'R' : '', pc.concentration ? 'C:' + pc.concentration + (pc.concWho === pc.concentration ? '*' : '') : '', ...Object.keys(pc.scoreLoss || {}).sort().map(k => +pc.scoreLoss[k] ? 'S:' + k + '=' + pc.scoreLoss[k] : '')].concat(Object.keys(a).filter(k => a[k]).sort().map(k => 'A:' + k + '=' + a[k]), cast).filter(Boolean).join('|');
 }
 // The spells the rest of the party has (their sheets' lists), for the ones
 // they can cast on this character.
@@ -2353,6 +2353,13 @@ function sktStatesSyncAll(opts){
       // would have taken Namroc's AC of 14 to 17 on the next save.
       const own = s => String(s || '').split('|').filter(x => x && !x.startsWith('P:')).join('|');
       if (cur && own(p.sheet.stateSig) === own(sig)){ p.sheet = Object.assign({}, p.sheet, { states: rec.sheet.states, stateSig: sig }); return; }
+      // Only a score lowered, or given back: an AC set by hand moves by what
+      // that changes, and no more (Namroc's 14 would have gone to 17 for good).
+      const cut = (s, on) => own(s).split('|').filter(x => x && x.startsWith('S:') === on);
+      if (cur && cut(p.sheet.stateSig, false).join('|') === cut(sig, false).join('|')){
+        const was = {}; cut(p.sheet.stateSig, true).forEach(x => { const m = /^S:(\w+)=(\d+)$/.exec(x); if (m) was[m[1]] = +m[2]; });
+        rec.ac = (+p.ac || 0) + rec.ac - sktComputeCharacter(JSON.parse(JSON.stringify(p.build)), R, Object.assign({}, p, { scoreLoss: was })).ac;
+      }
       Object.assign(p, rec, { id: p.id, portrait: p.portrait });
       // (their hit points too when Aid came or went, and only then: in a fight
       // the tracker's are the ones that count)
@@ -2881,6 +2888,8 @@ function sktComputeCharacter(build, R, prior){
   const subrace = species && sktSpeciesSub(species, build);
   const bg = sktBuildBackground(R, build);
   const abilities = sktBuildAbilities(build, R);
+  // (a score lowered for now, a shadow's drain: everything follows from it)
+  SKT_ABS.forEach(k => { const n = +(prior.scoreLoss || {})[k] || 0; if (n) abilities[k] = Math.max(0, abilities[k] - n); });
 
   const ctx = {
     build, R, edition: R.edition, cls, sub, level: L, pb, abilities,
@@ -3472,7 +3481,7 @@ function sktComputeCharacter(build, R, prior){
     cls: cls ? cls.key : '', subclass: subName, level: L,
     race: speciesLabel, background: build.background || '',
     icon: build.icon || prior.icon || _SKT_CLASS_ICON[cls && cls.key] || '⚔',
-    hp: Math.max(0, Math.min(hpMax, hpWas)), hpMax, ...(drained ? { hpMaxNormal: hpNormal } : {}), ac, init, spd: speed, pp: passive, speeds, speedShow,
+    hp: Math.max(0, Math.min(hpMax, hpWas)), hpMax, ...(drained ? { hpMaxNormal: hpNormal } : {}), ...(prior.scoreLoss ? { scoreLoss: prior.scoreLoss } : {}), ac, init, spd: speed, pp: passive, speeds, speedShow,
     // Starting gold from the kit (a class's gold option, a background's
     // pouch). Kept once the character exists — what they have spent since
     // is theirs, not the kit's.

@@ -1520,6 +1520,7 @@ registerPanel('party',{
       });
       const exh = Math.max(0, Math.min(6, +c.exhaustion || 0));
       if (exh) badges.push(`<span class="status-badge exh" title="Exhaustion level ${exh} — change it on the sheet or with Exhaustion in the ⋯ menu">Exhaustion ${exh}</span>`);
+      sktScoreLosses(c).forEach(x => badges.push(`<span class="status-badge cond" data-act="score-restore" data-idx="${i}" data-ab="${x.ab}" title="${esc(x.text)} until a short or long rest — click to restore it now">${esc(x.text)}</span>`));
     }
     return `<div class="char-status-badges${badges.length || extra ? '' : ' empty'}">${badges.join('')}${extra || ''}</div>`;
   },
@@ -2006,6 +2007,7 @@ registerPanel('party',{
       // contradicting its own prompt.
       // A lowered maximum lasts "until the target finishes a long rest".
       if (typeof c.hpMaxNormal === 'number'){ c.hpMax = c.hpMaxNormal; delete c.hpMaxNormal; delete c.hpMaxNote; }
+      delete c.scoreLoss;
       c.hp = c.hpMax || c.hp;
       // A 2024 human's Resourceful: "You gain Heroic Inspiration whenever you
       // finish a Long Rest." It was only a note on the sheet.
@@ -2146,6 +2148,7 @@ registerPanel('party',{
   _shortRestOne(c, i){
     let pactRestored = false;
     this._potionsEnd(c);
+    delete c.scoreLoss;   // (a shadow's drain: "until the target finishes a short or long rest")
     // Magic items' uses that come back on a short rest: a rune's "once per
     // short or long rest", an item's spells "per rest".
     [c.inventory, c.build && c.build.items].forEach(list => (list || []).forEach(m => {
@@ -3296,6 +3299,7 @@ registerPanel('party',{
       // open + click, the captured index `i` would point at the wrong PC
       // (or none). Looking up by id at click time keeps the menu correct.
       else if(act==='hpmax-restore'){ this._restoreMaxHp(i); }
+      else if(act==='score-restore'){ const k = el.dataset.ab, p0 = state.party[i]; sktUndoable(p0.name + '’s ' + SKT_SCORE_NAME[k] + ' is back', () => { panelDefs.combat._restoreScore(Object.assign({ isPC: true }, { id: p0.id }), k); save(); this._render(); }); }
       else if(act==='actions-menu'){
         const c = state.party[i]; if (!c) return;
         const cid = c.id;

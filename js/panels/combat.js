@@ -4075,6 +4075,22 @@ registerPanel('combat',{
       : m.name + ': max HP ' + m.hpMax + ' (normally ' + m.hpMaxNormal + ')');
     return true;
   },
+  // A score lowered until a rest (a shadow's Strength Drain): on the character,
+  // and every number worked out from it; a monster's is counted, and said.
+  //   → { now, line }
+  _lowerScore(t, ab, n){
+    const p = t.isPC ? (state.party || []).find(x => x && x.id === t.id) : null, r = p || t, had = +((r.scoreLoss || {})[ab]) || 0;
+    const e = p ? null : this.statBlockFor && this.statBlockFor(t), raw = (e && e._raw) || e || {};
+    const cur = p ? +((p.abilities || {})[ab]) || 10 : +(raw[SKT_SCORE_NAME[ab].toLowerCase()] || raw[ab]) || 10;
+    const now = Math.max(0, cur - (p && p.build ? 0 : had) - n);
+    r.scoreLoss = Object.assign({}, r.scoreLoss, { [ab]: had + n });
+    return { now, line: SKT_SCORE_NAME[ab] + ' −' + n + ' (now ' + now + ')' + (now <= 0 ? ' — at 0, it dies' : '') };
+  },
+  _restoreScore(t, ab){
+    const p = t.isPC ? (state.party || []).find(x => x && x.id === t.id) : null, r = p || t; if (!r.scoreLoss) return;
+    const l = Object.assign({}, r.scoreLoss); delete l[ab];
+    if (Object.keys(l).length) r.scoreLoss = l; else delete r.scoreLoss;
+  },
   _restoreMaxHpAt(i){
     const c = state.combatants[i]; if (!c || typeof c.hpMaxNormal !== 'number') return false;
     const pi = c.isPC ? state.party.findIndex(p => p.id === c.id) : -1;
