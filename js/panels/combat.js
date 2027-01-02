@@ -806,7 +806,7 @@ registerPanel('combat',{
   _syncNoReact(){
     if (document.body.classList.contains('player-mode')) return;
     state.combatants.forEach(c => {
-      const on = Object.keys(SKT_SPELL_STATES).some(n => SKT_SPELL_STATES[n].noRx && sktInState(c, n));
+      const on = Object.keys(SKT_SPELL_STATES).some(n => SKT_SPELL_STATES[n].noRx && sktInState(c, n)) || sktTagsOf(c.conditions).noRx;
       if (on){ if (!c.noRx) c.noRx = c.reactionUsed ? 'used' : 'held'; else if (!c.reactionUsed) c.noRx = 'held'; c.reactionUsed = true; }
       else if (c.noRx){ if (c.noRx === 'held') c.reactionUsed = false; c.noRx = undefined; }
     });

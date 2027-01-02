@@ -1383,9 +1383,9 @@ function sktAcOf(c){
   const p = typeof state !== 'undefined' && state ? (state.party || []).find(x => x && x.id === c.id) : null, ws = p && p.wildshape;
   if (!ws || !ws.name || ws.ac == null){
     const co = typeof state !== 'undefined' && state ? (state.combatants || []).find(x => x && x.id === c.id) : null;   // (Slow: −2)
-    return typeof c.ac === 'number' ? c.ac - (sktInState(co || c, 'Slowed') ? 2 : 0) + (sktInState(co || c, 'Hasted') ? 2 : 0) : c.ac;
+    return typeof c.ac === 'number' ? c.ac - sktTagsOf((co || c).conditions).ac - (sktInState(co || c, 'Slowed') ? 2 : 0) + (sktInState(co || c, 'Hasted') ? 2 : 0) : c.ac;
   }
-  const k = (state.combatants || []).find(x => x && x.isPC && x.id === c.id) || {}, sl = (sktInState(k, 'Slowed') ? 2 : 0) - (sktInState(k, 'Hasted') ? 2 : 0);
+  const k = (state.combatants || []).find(x => x && x.isPC && x.id === c.id) || {}, sl = sktTagsOf(k.conditions).ac + (sktInState(k, 'Slowed') ? 2 : 0) - (sktInState(k, 'Hasted') ? 2 : 0);
   const e = ((p.build && p.build.edition) || p.rules) === '2014' ? 16 : 17;
   return Math.max(+ws.ac || 0, (p.active || {}).Barkskin ? e : 0) + (+k.shieldAc || 0) + sktBuffSum(p.id).ac - sl;
 }
@@ -1665,11 +1665,14 @@ function sktParseMonsterAttack(action){
   const attackFirst = hitAt >= 0 && (saveAt < 0 || hitAt < saveAt)
     && /([+-]\s*\d+)\s+to hit|\bAttack(?: Roll)?:\s*[+-]\s*\d+|\bautomatic hit\b|your spell attack modifier/i.test(desc.slice(0, hitAt));
   // A beholder's Eye Rays: a d10 table of rays, each its own save and damage.
-  const rays = /roll\s+1d(\d+)/i.test(desc) && /•\s*\d+\s*:/.test(desc) ? _sktRayTable(desc) : null;
+  // (2014's: "shoots three of the following magical eye rays at random", "1."
+  // not "1:" — it had its first ray only, whichever was meant)
+  const shots = /\bshoots (?:up to )?(one|two|three|four) of the following magical (?:eye )?rays\b/i.exec(desc);
+  const rays = (shots || /roll\s+1d(\d+)/i.test(desc)) && /•[\s\x04]*\d+\s*[:.]/.test(desc) ? _sktRayTable(desc) : null;
   if (rays && rays.length){
     const first = rays.find(r => r.parts.length) || rays[0];
     return { name, recharge, uses, toHit: null, save: first.dc ? { dc: first.dc, ability: first.ability, half: first.half } : null,
-             parts: first.parts, alt: null, altLabel: '', rays, rayDie: +(/roll\s+1d(\d+)/i.exec(desc)[1]) };
+             parts: first.parts, alt: null, altLabel: '', rays, shots: shots ? { one: 1, two: 2, three: 3, four: 4 }[shots[1].toLowerCase()] : 1, rayDie: shots ? rays.length : +(/roll\s+1d(\d+)/i.exec(desc)[1]) };
   }
   if (saveDc != null && !attackFirst){
     const seg = _sktFirstDamageSentence(desc, saveAt);
@@ -2097,6 +2100,47 @@ function sktNoHealOf(text){
   if (/\bcursed\b/i.test(s)){ const d = /\bDC (\d+) Constitution saving throw or be cursed\b/i.exec(t) || /\b(\d+) Constitution saving throw or be cursed\b/i.exec(t); return Object.assign({ curse: true }, d ? { dc: +d[1] } : {}); }
   return null;
 }
+// What a failed save or a hit takes away for a while, where no condition has
+// the name: "its speed is halved for 1 minute", "can't take reactions until
+// the end of its next turn", "has disadvantage on attack rolls until…", "a −2
+// penalty to AC". Kept as timed tags beside the conditions, like
+// "Disadvantage on INT saves", and read where each of those is worked out.
+function sktTagsOf(conds){
+  const o = { zero: false, half: false, less: 0, noRx: false, dis: '', ac: 0 };
+  (conds || []).forEach(c => { let m; c = String(c);
+    if (c === 'Speed 0') o.zero = true; else if (c === 'Speed halved') o.half = true;
+    else if ((m = /^Speed −(\d+) ft$/.exec(c))) o.less = Math.max(o.less, +m[1]);
+    else if (c === 'No reactions') o.noRx = true; else if (c === 'Disadvantage on attacks') o.dis = c;
+    else if ((m = /^AC −(\d+)$/.exec(c))) o.ac = Math.max(o.ac, +m[1]); });
+  return o;
+}
+const SKT_TAG_RE = /^(?:Speed (?:0|halved|−\d+ ft)|No reactions|Disadvantage on .*|AC −\d+)$/;
+// ("has speed halved", "is frightened")
+function sktCondVerb(n){ return SKT_TAG_RE.test(n) ? 'has ' + (/^AC/.test(n) ? n : /^Disadv/.test(n) ? n.replace(/^D/, 'd') : n.toLowerCase()) : 'is ' + String(n).toLowerCase(); }
+function sktTagCond(desc, hit){
+  const all = String(desc || '').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1').split(/(?<=\.)\s+/), AB = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
+  let on = !hit;
+  for (let k = 0; k < all.length; k++){
+    let s = all[k];
+    if (!on){ const h = s.search(/\bHit:/i); if (h < 0) continue; on = true; s = s.slice(h + 4); }
+    // (the save made; only while something else holds; the creature's own)
+    if (/\bOn a success|^Success\b|\bsuccessful sav|^(?:While|As long as|If it (?:tries|attempts))\b|\bgrappled\b|\bswarm\b|\bwhenever\b|\b(?:within|in) (?:the|that|this) (?:area|aura|emanation)\b|\bcursed\b/i.test(s) || !/\b(?:target|creature|it)\b/i.test(s)) continue;
+    const who = "(?:its|the (?:target|creature)['’]s|their)", tags = []; let m;
+    if (new RegExp('\\b' + who + ' (?:walking )?speed (?:is reduced to|becomes|is) 0\\b', 'i').test(s)) tags.push('Speed 0');
+    else if (new RegExp('\\b' + who + ' (?:walking )?speed is (?:halved|reduced by half)\\b', 'i').test(s)) tags.push('Speed halved');
+    else if ((m = new RegExp('\\b' + who + ' (?:walking )?speed (?:is reduced|decreases) by (\\d+) (?:feet|ft)\\b', 'i').exec(s))) tags.push('Speed −' + m[1] + ' ft');
+    if (/\bcan['’]t (?:take|use|make) (?:any )?reactions\b/i.test(s) || (tags.length && /\bcan['’]t (?:take|use) (?:any )?reactions\b/i.test(all[k + 1] || ''))) tags.push('No reactions');
+    if (/\b(?:has|have|suffers|with) disadvantage on (?:all )?(?:attack rolls|ability checks,? (?:and )?attack rolls)(?! (?:against|made))\b/i.test(s)) tags.push('Disadvantage on attacks');
+    if (tags[0] === 'Disadvantage on attacks' && /\battack rolls,? (?:ability checks,? )?and saving throws\b/i.test(s)) tags.push('Disadvantage on all saves');
+    if ((m = /(?:^|\s)[−-](\d) penalty to (?:its )?AC\b/i.exec(s))) tags.push('AC −' + m[1]);
+    if (!tags.length) continue;
+    const dur = _sktCondDuration(s, all.slice(k, k + 5).join(' '), true); if (!dur.dur) continue;
+    const S = '(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw\\b', dc = !hit ? null : new RegExp('\\bDC (\\d+) ' + S + '[^.]*?,? or\\b', 'i').exec(s) || (/^On a fail/i.test(s) && k ? new RegExp('\\bDC (\\d+) ' + S, 'i').exec(all[k - 1]) : null);
+    if (!dc && hit) delete dur.repeat;
+    return Object.assign({ cond: tags[0] }, tags[1] ? { also: tags[1], alsoTimed: true } : {}, dc ? { dc: +dc[1], ability: AB[dc[2].toLowerCase()] } : {}, dur);
+  }
+  return null;
+}
 // Forced movement a stat block tells of: "the target is pulled up to 25 feet
 // toward the balor", "the squid can pull the target up to 10 feet straight
 // toward itself", "is pushed up to 60 feet straight away from the dragon".
@@ -2509,14 +2553,19 @@ function sktSpellFailText(s){
 function _sktRayTable(desc){
   const ABIL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
   const out = [];
-  const re = /•\s*(\d+)\s*:\s*([^•]+)/g;
+  const re = /•[\s\x04]*(\d+)\s*[:.][\s\x04]*([^•]+)/g;
   let m;
   while ((m = re.exec(desc))){
     const body = m[2].trim();
     const nm = (/^([A-Z][\w'’\- ]*?(?:Ray|Gaze|Beam|Bolt))\b/.exec(body) || /^([^.]+?)\s+(?:str|dex|con|int|wis|cha)\s+DC/i.exec(body) || /^([^.:]+)/.exec(body))[1].trim();
     const s24 = /\b(str|dex|con|int|wis|cha)\s+DC\s*(\d+)/i.exec(body), s14 = /DC\s*(\d+)\s+(\w+)\s+saving throw/i.exec(body);
     const parts = _sktDamageClauses(body).map(p => ({ avg: p.avg, dice: p.dice, type: p.type }));
-    out.push({ n: +m[1], name: nm, dc: s24 ? +s24[2] : s14 ? +s14[1] : null, ability: s24 ? ABIL[s24[1].toLowerCase()] : s14 ? s14[2] : '',
+    // (as the readers want it: "wis DC 16, one creature."; "fall asleep and remain unconscious")
+    const plain = body.replace(/\x04/g, '').replace(/\b((?:str|dex|con|int|wis|cha) DC \d+)(?: \([^)]*\))?\./i, '$1, one creature.').replace(/\bfall asleep and remain unconscious\b/i, 'fall unconscious');
+    const rc = sktSaveCondition(plain, 0) || sktTagCond(plain), mv = sktMoveOf(plain, true);
+    if (rc && /\b(?:condition|effect) ends if (?:the target|the creature|it) takes damage\b|\bawakens if it takes damage\b|\bor until it takes damage\b/i.test(body)) rc.endsOnDamage = true;
+    if (rc && rc.cond === 'Poisoned' && sktNoHealOf(body)) rc.noHeal = true;
+    out.push({ n: +m[1], name: nm, cond: rc || null, ...(mv ? { pushSave: { ft: mv.ft, max: mv.max } } : {}), dc: s24 ? +s24[2] : s14 ? +s14[1] : null, ability: s24 ? ABIL[s24[1].toLowerCase()] : s14 ? s14[2] : '',
                parts, half: /half damage|half as much/i.test(body),
                effect: body.replace(/^[^.]*?DC\s*\d+[^.]*\.\s*/i, '').replace(/\s+/g, ' ').slice(0, 220) });
   }
@@ -2793,6 +2842,11 @@ function sktParseMonsterAttacks(raw){
         if (parsed.swallowHit){ parsed.onHit = parsed.swallowHit; delete parsed.swallowHit; }
         // (a save failed: a bronze dragon's repulsion, a tree blight's root)
         if (parsed.save && !/^Eye Ray/i.test(a.name)){ const mv = sktMoveOf(a.desc, true); if (mv) parsed.pushSave = { ft: mv.ft, max: mv.max }; }
+        if (parsed.save && !parsed.rays && !/^Eye Ray/i.test(a.name)){
+          if (!parsed.cond){ const tg = sktTagCond(a.desc); if (tg) parsed.cond = tg; }
+          // ("the target gains 1 Exhaustion level": a fomorian's hex, a sphinx's years)
+          if (/(?:^|\.\s+|, and |failed save, )(?:On a failed save, )?(?:the target|the creature|it) (?:gains|suffers) (?:1|one) (?:Exhaustion level|level of exhaustion)(?! whenever)\b/i.test(String(a.desc).replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1'))) parsed.exh = 1;
+        }
         const nh = sktNoHealOf(a.desc), nc = parsed.cond || parsed.onHit;
         if (nh && nc && nc.cond === 'Poisoned') nc.noHeal = true;
         else if (nh && nh.curse && parsed.toHit && !parsed.save && !nc) parsed.onHit = Object.assign({ cond: 'Unhealing' }, nh.dc ? { dc: nh.dc, ability: 'Constitution' } : {});
@@ -2830,6 +2884,8 @@ function sktParseMonsterAttacks(raw){
           // the start of the worg's next turn has Advantage"
           const nx = /\bnext attack roll made against (?:the|this|that) target before the (start|end) of [^.]*? next turn has advantage\b/i.exec(d1);
           if (nx) parsed.advHit = nx[1].toLowerCase();
+          // (what it takes away for a while: reactions, attacks at disadvantage…)
+          if (!parsed.onHit && !parsed.slowHit){ const tg = sktTagCond(d1, true); if (tg) parsed.onHit = tg; }
           // "…and the pirate has Advantage on the next attack roll it makes
           // before the end of this turn" (a 2024 pirate captain's Rapier)
           if (/\bhas Advantage on the next attack roll it makes before the end of this turn\b/i.test(d1)) parsed.advNext = true;
@@ -3545,13 +3601,15 @@ function sktSpeedNow(pc, mode){
   const base = mode === 'fly' && conds.includes('flying') ? Math.max(60, own) : own;
   // (Table rules: conditions and Slow, exhaustion — each can be off.)
   const cOn = sktRuleOn('speedConds'), exh = sktRuleOn('exhaustion') ? exh0 : 0;
+  const tg = sktTagsOf((co && co.conditions) || pc.conditions);
+  if (cOn && tg.zero) return { ft: 0, base, why: 'Speed 0' };
   const held = cOn && SKT_SPEED_ZERO.concat(ed === '2014' ? ['stunned'] : []).find(c => conds.some(x => x === c || x.startsWith(c + ' ')));
   if (held) return { ft: 0, base, why: held[0].toUpperCase() + held.slice(1) };
   // Slow (a weapon mastery): 10 ft less until the start of the attacker's next turn.
   // (a monster's hit can take 5 or 10: a berserker's javelin, a frost giant's bow)
-  const slow = cOn && co && co.slowed ? (+co.slowed.ft || 10) : 0;
+  const slow = cOn ? Math.max(co && co.slowed ? (+co.slowed.ft || 10) : 0, tg.less) : 0;
   // (the spell: "Speed is halved", after everything else)
-  const half = cOn && conds.includes('slowed') && !conds.includes('unhindered') ? 2 : 1, fast = conds.includes('hasted') ? 2 : 1;
+  const half = cOn && (conds.includes('slowed') || tg.half) && !conds.includes('unhindered') ? 2 : 1, fast = conds.includes('hasted') ? 2 : 1;
   if (!exh) return { ft: Math.floor(Math.max(0, base - slow) * fast / half), base, why: slow || half > 1 ? 'Slowed' : '' };
   const ft = Math.floor(Math.max(0, (ed === '2024' ? Math.max(0, base - 5 * exh) : exh >= 5 ? 0 : exh >= 2 ? Math.floor(base / 2) : base) - slow) * fast / half);
   return { ft, base, why: ft !== base ? (slow || half > 1 ? 'Exhaustion, slowed' : 'Exhaustion') : '' };

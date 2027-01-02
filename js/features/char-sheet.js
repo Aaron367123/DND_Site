@@ -866,6 +866,7 @@ function csRollEffects(pc, kind){
   if (cr) ['blinded', 'prone', 'restrained'].forEach(c => { if (has(c) && isAtk) dis.push(c); });
   if (cr && has('restrained') && save === 'dex') dis.push('restrained');
   // (a fire giant's hammer, an ettin's morningstar, Sap: its next attack)
+  if (isAtk && sktTagsOf(_csConditions(pc)).dis) dis.push('a hit or a failed save: attacks at disadvantage');
   if (isAtk){ const co = (state.combatants || []).find(x => x && x.id === pc.id); if (co && co.mocked) dis.push(co.mocked.name + '’s ' + (co.mocked.spell || 'mockery')); if (co && co.sapped) dis.push('sapped'); }
   const slow = cr && has('slowed') && save === 'dex'; if (slow) bonus -= 2;
   if (cr && has('haunted') && (isAtk || isCheck)) dis.push('haunted');

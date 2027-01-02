@@ -3445,6 +3445,7 @@ registerPanel('turnview', {
       const line = a.pc
         ? (a.save ? esc(a.dmgText || '—') : `${a.bonus >= 0 ? '+' : ''}${a.bonus} to hit · ${esc(this._dmgShown(c, a) || '—')}${a.beams > 1 ? ' · ' + a.beams + ' beams' : ''}`)
         : `${a.toHit === 'auto' ? 'automatic hit · ' : a.toHit ? esc(a.toHit) + ' to hit · ' : ''}${this._partsNow(c, tgtA, a).map(pt => `${pt.avg ? pt.avg + ' (' + esc(pt.dice) + ')' : esc(pt.dice)} ${esc(pt.type)}${pt.ifAdv ? ' with advantage' : ''}`).join(' + ') || esc(a.effect || '')}`;
+      const rayLine = a.rays && a.rays.length ? a.rays.length + ' rays, ' + (a.shots > 1 ? a.shots + ' at random' : 'one at random') : '';
       const spent = (c.rechargeSpent || []).includes(a.rechargeAs || a.name);
       const left = a.pc ? null : this._usesLeft(c, a);
       const usedNow = left === 0 && (c.usesRound || {})[a.name] === (state.combatRound || 0) + ':' + (state.activeCombatantId || '');
@@ -3463,6 +3464,9 @@ registerPanel('turnview', {
           <button class="btn" data-tv="rech" data-name="${esc(a.rechargeAs || a.name)}" title="You rolled the recharge at the table and it came back">↺ Recharged</button>`;
       } else if (a.heal){
         ctl = `${rech}<button class="btn" data-tv="mheal" data-ai="${i}" title="${esc(a.heal.reel ? 'Pulls them in, on the map' : a.heal.temp ? (a.heal.self ? 'Temporary hit points for itself' : 'Temporary hit points for the creature picked on the right (itself if none)') : a.heal.self ? 'It heals itself' : 'Heals the creature picked on the right (itself if none)')}">${a.heal.reel ? '⇤ Pull' : ICO('i-heart') + (a.heal.temp ? 'Temp HP' : 'Heal')}</button>`;
+      } else if (a.rays && a.rays.length){
+        // Random rays, one at a time, each at whoever is picked for it.
+        ctl = `${rech}<button class="btn" data-tv="rays" data-ai="${i}" title="Random rays, one at a time: pick a target for each. Each target’s save is rolled here">${a.shots > 1 ? 'Shoot ' + a.shots + ' rays' : 'Shoot a ray'}</button>`;
       } else if (a.save){
         // A breath weapon has no attack roll, so there is nothing to roll to
         // hit — the decision is whether the target made its save. Two buttons
@@ -3487,7 +3491,7 @@ registerPanel('turnview', {
       return `<div class="tv-act">
         <div class="tv-act-body">
           <div class="tv-act-name">${esc(a.name)}${a.mastery ? ` <span class="tv-mastery" title="${esc(a.masteryText || SKT_MASTERY_TEXT[a.mastery] || '')}">${esc(a.mastery)}</span>` : ''}</div>
-          <div class="tv-act-line">${line}${this._altChip(c, tgtA, a, i)}${this._plusChips(c, tgtA, a, i)}</div>
+          <div class="tv-act-line">${rayLine || line}${this._altChip(c, tgtA, a, i)}${this._plusChips(c, tgtA, a, i)}</div>
         </div>
         <div class="tv-act-ctl">${ctl}</div>
       </div>`;
@@ -3507,7 +3511,7 @@ registerPanel('turnview', {
       head = `<div class="tv-multi run${q.legendary ? ' legend' : ''}">
         <span class="tv-multi-tag">${q.lair ? 'Lair' : q.legendary ? 'Legendary' : q.label ? esc(q.label) : q.pc ? 'Attack' : 'Multiattack'} ${q.i + 1}/${q.items.length}</span>
         <span class="tv-multi-text">${q.lair ? esc(q.name) + '’s lair: ' : q.legendary ? esc(q.name) + ' · ' + esc(q.legendary) + ': ' : ''}<b>${esc(it ? it.name : '')}</b> — pick a target on the right</span>
-        ${it && it.save ? `<button class="btn" data-tv="qarea" title="Several targets: each rolls its own save, the damage is rolled once">Area…</button>` : ''}
+        ${it && it.save && !((this._attacksFor(qsrc) || [])[it.ai] || {}).rays ? `<button class="btn" data-tv="qarea" title="Several targets: each rolls its own save, the damage is rolled once">Area…</button>` : ''}
         ${it && (it.choice || []).length > 1 ? `<span class="tv-multi-pick" title="${q.pc ? 'Any of their weapons' : 'The stat block lets this swing be any of these'}">${it.choice.map(ai => {
           const nm = ((this._attacksFor(qsrc) || [])[ai] || {}).name || '';
           return `<button class="btn small${ai === it.ai ? ' primary' : ''}" data-tv="qpick" data-ai="${ai}">${esc(nm)}</button>`;
@@ -4626,7 +4630,7 @@ registerPanel('turnview', {
         // back and left the party card on the damaged number — the same two
         // records disagreeing that reconcilePcHp() exists to stop, arriving
         // through the undo door instead.
-        id:p.id, tempHp:p.tempHp, hp:p.hp, hpMax:p.hpMax, hpMaxNormal:p.hpMaxNormal, hpMaxNote:p.hpMaxNote,
+        id:p.id, tempHp:p.tempHp, hp:p.hp, hpMax:p.hpMax, hpMaxNormal:p.hpMaxNormal, hpMaxNote:p.hpMaxNote, exhaustion:p.exhaustion,
         // Damage to a wild-shaped druid drains the BEAST pool, and dropping
         // the beast to 0 clears the form outright — neither was undoable.
         wildshape: p.wildshape ? {...p.wildshape} : p.wildshape,
@@ -4659,6 +4663,7 @@ registerPanel('turnview', {
       p.hp = s.hp; p.hpMax = s.hpMax;
       if (typeof s.hpMaxNormal === 'number'){ p.hpMaxNormal = s.hpMaxNormal; p.hpMaxNote = s.hpMaxNote; }
       else { delete p.hpMaxNormal; delete p.hpMaxNote; }
+      if (s.exhaustion != null) p.exhaustion = s.exhaustion; else delete p.exhaustion;
       p.wildshape = s.wildshape ? {...s.wildshape} : s.wildshape;
       p.resources = s.resources.map(r => ({...r}));
       if (s.sheet && p.sheet) p.sheet.spellSlots = s.sheet;
@@ -5469,6 +5474,7 @@ registerPanel('turnview', {
     // Assassinate: advantage on a creature that hasn't taken a turn yet.
     if (a.pc && c.isPC && this._notYetActed(t) && (((this._partyOf(c) || {}).sheet || {}).featureList || []).some(f => f && f.name === 'Assassinate' && !f.info)) advWhy.push('Assassinate: ' + t.name + ' hasn’t acted');
     if (c.sapped){ disWhy.push('sapped'); c.sapped = undefined; }
+    { const dt = sktTagsOf(c.conditions).dis; if (dt){ const tm = (c.condTimers || {})[dt]; disWhy.push(tm && tm.byName ? tm.byName + '’s doing' : 'disadvantage on attacks'); } }
     { const av = ((state.combatants || []).find(x => x.id === c.id) || c).averse; if (av && !c.isPC) disWhy.push(av.name); }
     if (c.mocked){ disWhy.push(c.mocked.name + '’s ' + (c.mocked.spell || 'mockery')); c.mocked = undefined; }
     // Long range: disadvantage. Past its reach or range: rolled anyway (the
@@ -5766,6 +5772,15 @@ registerPanel('turnview', {
   // list is already on screen, so a swing costs one click on the creature you
   // want it to hit. Damage is rolled AT each step, not all up front, so what
   // you see is what the target is about to take.
+  // Eye Rays by themselves (a 2014 beholder shoots three, a gazer two): the
+  // Multiattack's queue, a random ray each step, never the same one twice.
+  _shootRays(ai){
+    const c = this._active(), a = c && (this._attacksFor(c) || [])[ai]; if (!a || !a.rays) return;
+    if (this._queue) this._finishMulti(true);
+    this._queue = { srcId: c.id, name: c.name, items: Array.from({ length: a.shots || 1 }, () => ({ ai, name: a.name, save: true })), i: 0, hits: 0, misses: 0, label: a.name };
+    if (this._armed && this._armed !== c.id){ this._rollQueueStep(this._armed); return; }
+    this._setResult(`<strong>${esc(c.name)}</strong> — ${esc(a.name)}: pick a target on the right for each`, true); this._render();
+  },
   async _startMulti(){
     const c = this._active(); if (!c) return;
     let m = this._multiOf(c); if (!m) return;
@@ -5849,7 +5864,7 @@ registerPanel('turnview', {
       for (let k = 0; k < 40 && !pick; k++){ const n = this._d(a.rayDie || a.rays.length); const r = a.rays.find(x => x.n === n); if (r && !used.includes(n)) pick = r; }
       pick = pick || a.rays.find(x => !used.includes(x.n)) || a.rays[0];
       q.rays = used.concat([pick.n]);
-      eff = { save: pick.dc ? { dc: pick.dc, ability: pick.ability, half: pick.half } : null, parts: pick.parts || [] };
+      eff = { name: pick.name, cond: pick.cond, pushSave: pick.pushSave, save: pick.dc ? { dc: pick.dc, ability: pick.ability, half: pick.half } : null, parts: pick.parts || [] };
       label = a.name + ' — ' + pick.name + ' (' + pick.n + ')';
       note = pick.effect || '';
     }
@@ -5871,13 +5886,18 @@ registerPanel('turnview', {
     });
     if (note && !passed) detail += (detail ? ' · ' : '') + note;
     this._resolve({
-      attackerId: c.id, attacker: c.name, target: t, save: true, queued: true,
+      attackerId: c.id, attacker: c.name, target: this._order().find(x => x.id === t.id) || t, save: true, queued: true,
       label: label + (sv ? (passed ? ' (saved)' : ' (failed)') : ''),
       total: null, crit: false, hit: true, parts, detail,
       dmg: parts.reduce((s, x) => s + x.amt, 0), type: parts.length ? parts[0].type : '',
       magical: true,
     });
-    if (sv && !passed && a.pushSave) this._saveElse(c.id, { spell: a.name, push: a.pushSave.ft, max: a.pushSave.max, npc: true }, { rows: [{ id: t.id, passed: false }] });
+    // (after its damage: a charm that ends when it's hurt isn't ended by its own)
+    if (sv && !passed){
+      const now = this._order().find(x => x.id === t.id) || t, does = (now.hp || 0) > 0 || now.isPC ? this._failedDoes(c, now, eff, eff.save.dc, eff.save.ability) : '';
+      if (does){ this._setResultAppend(`<span class="tv-dmg-note">${esc(does)}</span>`); this._log.unshift(`<strong>${esc(now.name)}</strong>${esc(does)} <span style="opacity:.7">· ${esc(label)}</span>`); save(); panelDefs.combat?._render?.(); this._render(); }
+      this._failedMoves(c, now, eff);
+    }
   },
 
   // ─── Action economy ───────────────────────────────────────────────────────
@@ -6227,7 +6247,7 @@ registerPanel('turnview', {
   // failed: pushed (on the map), made to flee with its reaction, at
   // disadvantage on its next attack.
   _saveElse(pid, r, rolled){
-    if (!r || !(r.push || r.flee || r.failDis) || !rolled) return;
+    if (!r || !(r.push || r.flee || r.failDis || r.exh) || !rolled) return;
     const B = panelDefs.battlemap, C = panelDefs.combat, me = state.combatants.find(x => x.id === pid), by = (me && B && B._body && this._tokenFor(me)) || null, from = by ? { x: by.x, y: by.y, size: by.size || 1 } : null, said = [];
     // (the farthest are pushed first, the nearest pulled first: the way is clear)
     const far = x => { const t = from && r.push && state.combatants.find(y => y.id === x.id), k = t && this._tokenFor(t); return k ? Math.max(Math.abs(k.x - from.x), Math.abs(k.y - from.y)) * (r.push > 0 ? -1 : 1) : 0; };
@@ -6236,6 +6256,7 @@ registerPanel('turnview', {
       if (r.push && this._sizeOk(t, r.max)){ const tk = from && this._tokenFor(t), ft = tk ? B.pushToken(tk.id, from, r.push) : 0; said.push(t.name + (r.npc ? ' ' + this._movedTxt(r.push, ft, !!tk) : ' is pushed ' + (ft || r.push) + ' ft')); }
       if (!((t.hp || 0) > 0)) return;
       if (r.flee){ const had = !t.reactionUsed && !this._incap(t); if (had) t.reactionUsed = true; said.push(t.name + (had ? ' uses its reaction to run, as far from ' + (me ? me.name : 'the caster') + ' as it can' : ' has no reaction to run with')); }
+      if (r.exh && !C._condImmune(t, 'exhaustion')){ const q = (t.isPC && this._partyOf(t)) || t, n = Math.min(6, (+q.exhaustion || 0) + 1); q.exhaustion = n; said.push(t.name + ' has ' + n + ' level' + (n === 1 ? '' : 's') + ' of Exhaustion'); }
       if (r.failDis){ t.mocked = { by: pid, name: me ? me.name : '', spell: r.spell }; said.push(t.name + ' has disadvantage on its next attack'); }
     });
     if (!said.length) return;
@@ -6850,7 +6871,7 @@ registerPanel('turnview', {
     const condTxt = !x.cond ? '' : fail && immune.length ? (got.length ? 'is ' + esc(got.join(' and ').toLowerCase()) + ' but ' : '') + 'can’t be ' + esc(immune.join(' or ').toLowerCase()) + (C0._condImmune(t, immune[0]) !== 'immune' ? ' (' + esc(C0._condImmune(t, immune[0])) + ')' : '')
       : x.swallow && t.swallowedBy ? 'is ' + (t.swallowedBy.verb || 'swallowed') + (t.swallowedBy.blinded ? ' — blinded and restrained' : ' — restrained')
       // ("has disadvantage on INT saves": a psychic gray ooze's Pseudopod)
-      : /^Disadvantage on /.test(x.cond) ? 'has ' + esc(x.cond.replace(/^D/, 'd'))
+      : SKT_TAG_RE.test(x.cond) ? esc(sktCondVerb(x.cond)) + (x.also ? ' and ' + esc(sktCondVerb(x.also).replace(/^has /, '')) : '')
       : 'is ' + esc(x.cond.toLowerCase()) + (x.also ? ' and ' + esc(x.also.toLowerCase()) : '');
     const ogTxt = [fail && x.ongoing && t.ongoing && t.ongoing[x.ongoing.key] ? 'is ' + esc(x.ongoing.label) + ' — ' + esc(x.ongoing.parts.map(p => (String(p.dice) === String(p.avg) ? p.avg : p.dice) + ' ' + p.type).join(' + ')) + ' at the start of each of its turns' : '',
       fail && x.attach && t.ongoing && t.ongoing['att:' + x.srcId] ? 'has ' + esc(x.srcName) + ' attached' + (x.attach.parts.length ? ' — ' + esc(x.attach.parts.map(p => (String(p.dice) === String(p.avg) ? p.avg : p.dice) + ' ' + (p.type || 'hit points')).join(' + ')) + ' at the start of each of its turns' : '') : ''].filter(Boolean).join(' and ');
@@ -8186,17 +8207,7 @@ registerPanel('turnview', {
       return { amt, type: pt.type };
     });
     // What the failed save inflicts besides damage (Frightful Presence's fear).
-    let condNote = '';
-    if (!half && !rider && a.cond && C && typeof C._inflictCond === 'function'){
-      const got = C._inflictCond(t, a.cond.dot || a.cond.swallow ? Object.assign({ name: c.name + '’s ' + a.name }, a.cond) : a.cond, a.save.dc, a.save.ability, c);
-      condNote = got === 'applied' && a.cond.swallow && t.swallowedBy ? ' — ' + (a.cond.swallow.verb || 'swallowed')
-        : got === 'applied' ? ' — ' + (typeof sktCondText === 'function' ? sktCondText(a.cond) : a.cond.cond).toLowerCase()
-        : got === 'immune' ? ' — immune to ' + a.cond.cond.toLowerCase() : got === 'had' ? ' — already ' + a.cond.cond.toLowerCase() : '';
-      // (rolled at the table: by how much isn't known here)
-      if (a.cond.by5 && got !== 'immune') condNote += ' (if it failed by 5 or more, ' + a.cond.by5.cond.toLowerCase() + ' too)';
-    }
-    // …and what burns or eats at it each turn after (Kansaldi's flames, a frond's sap)
-    if (!half && !rider && a.ongoing && C && typeof C._ongoing === 'function'){ C._ongoing(t, a.ongoing, c, c.name + '’s ' + a.name); condNote += ' — ' + a.ongoing.label; }
+    const condNote = half || rider ? '' : this._failedDoes(c, t, a, a.save.dc, a.save.ability);
     this._resolve({
       attackerId: c.id, attacker: c.name, target: this._order().find(x => x.id === t.id) || t, save: true,
       label: a.name + (half ? ' (saved)' : ' (failed)') + (ev ? ' — ' + evName : '') + condNote, venom: !!a.venom && (!!rider || !a.rider),
@@ -8206,8 +8217,29 @@ registerPanel('turnview', {
       magical: a.magical || (panelDefs.attacks && (this._entryOf(c) || {})._raw
                ? panelDefs.attacks._parsed(this._entryOf(c)._raw).magical : false),
       // no damage and no condition: what a failure does, in its own words
-      ...(!rider && !parts.length && !a.cond && a.effect ? { failText: half ? '' : a.effect } : {}),
+      ...(!rider && !parts.length && (!a.cond || SKT_TAG_RE.test(a.cond.cond)) && a.effect ? { failText: half ? '' : a.effect } : {}),
     });
+    if (!half && !rider) this._failedMoves(c, t, a);
+  },
+  // …pushed, pulled, an Exhaustion level (after the damage is said).
+  _failedMoves(c, t, a){
+    if (a.pushSave || a.exh) this._saveElse(c.id, { spell: a.name, push: a.pushSave && a.pushSave.ft, max: a.pushSave && a.pushSave.max, exh: a.exh, npc: true }, { rows: [{ id: t.id, passed: false }] });
+  },
+  // The condition a failed save puts on, and what goes on burning: in words,
+  // for the result's line. The Failed button, a Multiattack's step, an eye ray.
+  _failedDoes(c, t, a, dc, ability){
+    const C = panelDefs.combat; let condNote = '';
+    if (a.cond && C && typeof C._inflictCond === 'function'){
+      const got = C._inflictCond(t, a.cond.dot || a.cond.swallow ? Object.assign({ name: c.name + '’s ' + a.name }, a.cond) : a.cond, dc, ability, c);
+      condNote = got === 'applied' && a.cond.swallow && t.swallowedBy ? ' — ' + (a.cond.swallow.verb || 'swallowed')
+        : got === 'applied' ? ' — ' + (typeof sktCondText === 'function' ? sktCondText(a.cond) : a.cond.cond).toLowerCase()
+        : got === 'immune' ? ' — immune to ' + a.cond.cond.toLowerCase() : got === 'had' ? ' — already ' + a.cond.cond.toLowerCase() : '';
+      // (rolled at the table: by how much isn't known here)
+      if (a.cond.by5 && got !== 'immune') condNote += ' (if it failed by 5 or more, ' + a.cond.by5.cond.toLowerCase() + ' too)';
+    }
+    // …and what burns or eats at it each turn after (Kansaldi's flames, a frond's sap)
+    if (a.ongoing && C && typeof C._ongoing === 'function'){ C._ongoing(t, a.ongoing, c, c.name + '’s ' + a.name); condNote += ' — ' + a.ongoing.label; }
+    return condNote;
   },
 
   // The same action against several creatures at once — see combat.openAreaSave.
@@ -8233,7 +8265,7 @@ registerPanel('turnview', {
       onApplied: (rolled) => {
         // (Vicious Mockery: each that failed has disadvantage on its next attack)
         if (a.failDis){ ((rolled && rolled.rows) || []).forEach(r => { const x = state.combatants.find(y => y.id === r.id); if (!r.passed && x && (x.hp || 0) > 0) x.mocked = { by: c.id, name: c.name, spell: a.name }; }); save(); }
-        if (a.pushSave) this._saveElse(c.id, { spell: a.name, push: a.pushSave.ft, max: a.pushSave.max, npc: true }, rolled);
+        if (a.pushSave || a.exh) this._saveElse(c.id, { spell: a.name, push: a.pushSave && a.pushSave.ft, max: a.pushSave && a.pushSave.max, exh: a.exh, npc: true }, rolled);
         if (a.recharge) this._markRechargeSpent(c, a.rechargeAs || a.name);
         this._markUsed(c, a);
         if (!src) this._spend(c, this._econFor(a));
@@ -8711,6 +8743,7 @@ registerPanel('turnview', {
       else if (act === 'rider'){ this._rollSave(+el.dataset.ai, el.dataset.half === '1', true); }
       else if (act === 'area'){ this._areaSave(+el.dataset.ai); }
       else if (act === 'multi'){ this._startMulti(); }
+      else if (act === 'rays'){ this._shootRays(+el.dataset.ai); }
       else if (act === 'rech'){
         const c = this._active(), name = el.dataset.name;
         if (c && (c.rechargeSpent || []).includes(name)){
