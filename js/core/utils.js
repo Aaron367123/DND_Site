@@ -4235,6 +4235,7 @@ const SKT_SPELL_STATES = {
   Outlined: { line: 'attack rolls against it have advantage · being Invisible does nothing for it' },
   Baned: { line: '1d4 off its attack rolls and saving throws' },
   Cursed: { line: 'what the caster chose: disadvantage on one ability’s checks and saves · or on attacks against the caster · or a Wisdom save each turn, or only Dodge · or 1d8 more necrotic damage from the caster' },
+  Sanctuary: { good: true, line: 'whoever targets it with an attack or a harmful spell makes a Wisdom save first, or picks another target · over when it attacks, casts a spell or deals damage' },
   Scalded: { line: 'holding or wearing the red-hot metal: disadvantage on attacks and ability checks · take this off if it dropped it' },
   Hasted: { good: true, line: 'double Speed, +2 AC, advantage on Dexterity saves · one more action each turn: one attack, Dash, Disengage, Hide or Utilize' },
   Lethargic: { noRx: true, line: 'the Haste is over: it can’t move or act until the end of its next turn' },
@@ -4247,6 +4248,14 @@ const SKT_SPELL_STATES = {
   Leaping: { good: true, line: 'once on each of its turns, a jump of up to 30 feet for 10 feet of its movement (2014 rules: its jumps go three times as far)' },
   Flying: { good: true, line: 'a Fly Speed of 60 feet, and it can hover · it falls if this ends in the air' },
 };
+// Bestow Curse: what its caster chose, by the card's words. → 'str'… (an
+// ability), 'atk' (attacks on the caster), 'turn' (a save each turn), 'hurt'.
+const SKT_CURSES = { 'Strength': 'str', 'Dexterity': 'dex', 'Constitution': 'con', 'Intelligence': 'int', 'Wisdom': 'wis', 'Charisma': 'cha', 'Attacks on the caster': 'atk', 'Lost turns': 'turn', 'Extra damage': 'hurt' };
+function sktCurseOf(c){ const t = c && (c.conditions || []).includes('Cursed') && (c.condTimers || {}).Cursed; return t && t.curse ? t : null; }
+function sktCurseLine(t, by){
+  const n = Object.keys(SKT_CURSES).find(k => SKT_CURSES[k] === t.curse);
+  return t.curse === 'atk' ? 'disadvantage on attack rolls against ' + by : t.curse === 'turn' ? 'a Wisdom save at the start of each of its turns, or its action is lost' : t.curse === 'hurt' ? '1d8 more necrotic damage from ' + by + '’s attacks and spells' : 'disadvantage on ' + n + ' checks and saves';
+}
 // The area a spell covers, for the map: { shape, ft (radius or length), w, h,
 // self (it starts from the caster) }, read from its range and its text. Null
 // for none, or for one nobody lays on a battle map (an Alarm, a Glyph).

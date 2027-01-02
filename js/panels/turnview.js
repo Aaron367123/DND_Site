@@ -2303,6 +2303,7 @@ registerPanel('turnview', {
     // and labelled, because sometimes it is not.
     if (cr && this._hasCond(attacker, "frightened")) dis.push("frightened (if the source is in sight)");
     if (cr && this._hasCond(attacker, 'haunted')) dis.push('haunted');
+    { const cu = cr && sktCurseOf(attacker); if (cu && cu.curse === 'atk' && target && cu.cby === target.id) dis.push('cursed'); }
     if (cr && this._hasCond(attacker, 'scalded')) dis.push('scalded');
     if (cr && this._hasCond(target, 'outlined')) adv.push('target outlined');
     if (cr) this._COND_TARGET_ADV.forEach(n => {
@@ -2531,8 +2532,33 @@ registerPanel('turnview', {
         more = r ? ' <b>This turn, a ' + r.n + ': ' + esc(sktConfusionRow(r.n)) + (r.dir ? ' (' + esc(r.dir) + ')' : '') + '.</b>'
           : ` <span class="tv-confroll"><button class="btn small primary" data-tv="confroll" data-id="${esc(c.id)}">Roll the d10</button><input type="number" min="1" max="10" placeholder="d10" aria-label="The d10 rolled at the table"><button class="btn small" data-tv="confset" data-id="${esc(c.id)}">Typed</button></span>`;
       }
-      return `<div class="tv-incap tv-state" role="note">${SKT_SPELL_STATES[n].good ? '' : '⚠ '}<b>${esc(n)}</b> — ${esc(SKT_SPELL_STATES[n].line)}.${more}</div>`;
+      const cu = n === 'Cursed' ? sktCurseOf(c) : null;
+      if (cu && cu.curse === 'turn' && c.id === state.activeCombatantId) more = this._noteSave(c, 'cursed', cu.cdc, c.cursed, this._edOf(c) === '2014' ? 'its action is wasted this turn' : 'it can only take the Dodge action this turn', 'it acts as it likes');
+      return `<div class="tv-incap tv-state" role="note">${SKT_SPELL_STATES[n].good ? '' : '⚠ '}<b>${esc(n)}</b> — ${esc(cu ? sktCurseLine(cu, cu.cname || 'its caster') : SKT_SPELL_STATES[n].line)}.${more}</div>`;
     }).join('');
+  },
+  // A Wisdom save a note asks for on this turn: rolled here, or as it fell
+  // at the table. `was`: this turn's answer, { k, ok }.
+  _noteSave(c, what, dc, was, fail, pass){
+    const b = (o, l, p) => `<button class="btn small${p ? ' primary' : ''}" data-tv="notesave" data-k="${what}" data-id="${esc(c.id)}" data-o="${o}">${l}</button>`;
+    return was && was.k === this._turnKey() ? ` <b>${was.ok ? 'Saved' : 'Failed'}${was.how ? ' (' + esc(was.how) + ')' : ''}: ${esc(was.ok ? pass : fail)}.</b>${what === 'sanct' ? ' ' + b('again', 'Another attack') : ''}`
+      : ` <span class="tv-confroll">${b('roll', 'Roll the Wisdom save, DC ' + (+dc || ''), true)}${b('pass', 'Saved')}${b('fail', 'Failed')}</span>`;
+  },
+  // Sanctuary on the creature this one means to attack: a Wisdom save first.
+  _sanctNote(c){
+    const t = this._armed && c.id === state.activeCombatantId ? this._order().find(x => x.id === this._armed) : null, tm = t && this._hasCond(t, 'sanctuary') ? (t.condTimers || {}).Sanctuary || {} : null;
+    if (!tm || t.id === c.id || this._sideOf(t) === this._sideOf(c)) return '';
+    return `<div class="tv-incap tv-state" role="note">⚠ <b>${esc(t.name)}</b> is under <b>Sanctuary</b>: a save before an attack or a harmful spell at them.${this._noteSave(c, 'sanct', tm.dc, c.sanct && c.sanct.at === t.id ? c.sanct : null, 'another target, or the attack or spell is lost', 'the attack can go ahead')}</div>`;
+  },
+  _noteSaveAct(id, what, o){
+    const c = this._order().find(x => x.id === id), C = panelDefs.combat, t = what === 'sanct' ? this._order().find(x => x.id === this._armed) : null; if (!c || (what === 'sanct' && !t)) return;
+    const key = what === 'sanct' ? 'sanct' : 'cursed'; if (o === 'again'){ c[key] = null; return this._render(); }
+    const dc = what === 'sanct' ? +((t.condTimers || {}).Sanctuary || {}).dc || 13 : +(sktCurseOf(c) || {}).cdc || 13;
+    this._snapshot(c.name + ' · ' + (t ? 'Sanctuary' : 'Bestow Curse'));
+    const r = o === 'roll' ? C.rollSave(c, 'wis', dc, { spell: true }) : null, ok = r ? !!r.passed : o === 'pass', how = r ? (r.auto ? r.detail : r.total + ' vs DC ' + dc) : '';
+    c[key] = Object.assign({ k: this._turnKey(), ok, how }, t ? { at: t.id } : {});
+    const line = `<strong>${esc(c.name)}</strong> ${ok ? 'saves' : 'fails'} against ${t ? esc(t.name) + '’s Sanctuary' : 'the curse'}${how ? ' <span class="dim">(' + esc(how) + ')</span>' : ''}`;
+    this._log.unshift(line); this._setResult(line + '.', true); save(); this._render();
   },
   _confRoll(id, typed){
     const c = this._order().find(x => x.id === id); if (!c) return;
@@ -2542,7 +2568,7 @@ registerPanel('turnview', {
     const line = `<strong>${esc(c.name)}</strong> — Confused, a ${n}: ${esc(sktConfusionRow(n))}${c.confused.dir ? ' (' + c.confused.dir + ')' : ''}`;
     this._log.unshift(line); this._setResult(line + '.', true); save(); this._render();
   },
-  _incapNote(c){ return this._stateNote(c) + this._incapNote0(c); },
+  _incapNote(c){ return this._sanctNote(c) + this._stateNote(c) + this._incapNote0(c); },
   _incapNote0(c){
     if (!this._incap(c) && this._surprisedNow(c))
       return `<div class="tv-incap" role="note">⚠ Surprised — ${esc(c.name)} can’t move or take an action this turn, or a reaction until it ends</div>`;
@@ -5515,6 +5541,7 @@ registerPanel('turnview', {
     if (rc && rc.out) hitNote = (hitNote ? hitNote + ' · ' : '') + '⚠ ' + rc.out;
     // Attacking gives a hidden creature away, hit or miss.
     if (c.hidden){ c.hidden = null; hitNote = (hitNote ? hitNote + ' · ' : '') + 'no longer hidden'; }
+    if (panelDefs.combat) panelDefs.combat._breakSanct(c, 'attacked');
     if (panelDefs.combat && panelDefs.combat._breakInvis(c, 'attacked')) hitNote = (hitNote ? hitNote + ' · ' : '') + 'no longer Invisible';
     const total = nat + bonus + exhBonus + extra.reduce((s, x) => s + x.n, 0);
     // "Any attack that hits a paralysed or unconscious creature is a
@@ -6042,6 +6069,7 @@ registerPanel('turnview', {
         ${this._order().filter(x => this._sideOf(x) === 'party' && !(r.on || []).includes(x.id) && (!r.self || x.id === p.id) && (r.spell !== 'Warding Bond' || x.id !== p.id) && (!r.gone || x.dead)).sort((a, b) => (b.id === p.id) - (a.id === p.id)).map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}${r.gone && !this._order().some(x => x.dead && this._sideOf(x) === 'party') ? '<span class="dim">none of the party is dead</span>' : ''}
         <button class="btn small" data-tv="castdrop" data-p="${esc(p.id)}" data-id="${esc(r.id)}">Dismiss</button></div>` : `<div class="tv-readied tv-castreq">📜 <span><strong>${esc(p.name)}</strong> ${r.feature ? 'used' : 'cast'} <strong>${esc(r.spell)}</strong>${r.lvl ? ' (level ' + r.lvl + ')' : ''} — ${esc(r.ab)} save DC ${+r.dc}${r.dice ? ', ' + esc(r.dice) + (r.type ? ' ' + esc(r.type) : '') + (r.full ? ', saved or not' : r.half ? ', half on a save' : '') : ''}${r.cond && r.cond.cond ? ' — fails: ' + esc(String(r.cond.cond).toLowerCase()) : ''}${r.area && r.area.zone && r.area.zone.later ? ' <span class="dim">(' + [r.area.zone.enter ? 'walking in' : '', r.area.zone.start ? 'starting a turn there' : r.area.zone.end ? 'ending a turn there' : ''].filter(Boolean).join(', or ') + ')</span>' : ''}${r.onSave ? ' <span class="dim">(a success: ' + esc(r.onSave) + ')</span>' : ''}</span>
         ${r.grow ? `<span class="tv-advbar" role="group" aria-label="Enlarge or reduce">${['Enlarge', 'Reduce'].map(o => `<button class="btn small${r.grow === o ? ' primary' : ''}" data-tv="castgrow" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-o="${o}" aria-pressed="${r.grow === o}">${o}</button>`).join('')}</span><span class="dim">Willing:</span>${this._order().filter(x => this._sideOf(x) === 'party').map(x => `<button class="btn small" data-tv="castwho" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-t="${esc(x.id)}" title="${esc(x.name)}">${esc(first(x))}</button>`).join('')}` : ''}
+        ${r.opts ? `<span class="tv-advbar tv-castopts" role="group" aria-label="${esc(r.spell)}: which">${r.opts.map(o => `<button class="btn small${r.opt === o ? ' primary' : ''}" data-tv="castgrow" data-p="${esc(p.id)}" data-id="${esc(r.id)}" data-o="${esc(o)}" aria-pressed="${r.opt === o}">${esc(o)}</button>`).join('')}</span>` : ''}
         ${r.area && !this._castAreaLaid(p, r) ? `<button class="btn small" data-tv="castarea" data-p="${esc(p.id)}" data-id="${esc(r.id)}" title="Lay its area on the battle map, the right shape and size">Place the area</button>` : ''}
         <button class="btn small primary" data-tv="castrun" data-p="${esc(p.id)}" data-id="${esc(r.id)}">${r.grow ? 'Unwilling: the save' : 'Run the saves'}</button>
         ${r.spell === 'Polymorph' ? `<button class="btn small" data-tv="castpoly" data-p="${esc(p.id)}" data-id="${esc(r.id)}" title="An ally, or anyone who lets it happen">Willing: pick the form</button>` : ''}
@@ -6119,7 +6147,7 @@ registerPanel('turnview', {
       : r.dice ? String(r.dice).split(/\s*\+\s*(?=\d*d\d)/).map(d => ({ dice: d.replace(/\s+/g, ''), type: r.type || '' })) : [];
     // (its area on the map: whoever is in it is ticked, its caster too where it isn't theirs)
     const laid = this._castAreaLaid(p, r), inside = laid ? panelDefs.battlemap._areaTargets(laid) : [];
-    C.openAreaSave({ name: p.name + ' · ' + r.spell, ab: r.ab, dc: r.dc, parts, half: r.half !== false, full: !!r.full, exclude: inside.includes(p.id) ? null : p.id, spell: true, cond: r.grow ? { cond: r.grow === 'Reduce' ? 'Reduced' : 'Enlarged', dur: { kind: 'rounds', left: 10 }, concSpell: r.spell } : r.cond || null, ongoing: r.ongoing || null,
+    C.openAreaSave({ name: p.name + ' · ' + r.spell, ab: r.ab, dc: r.dc, parts, half: r.half !== false, full: !!r.full, exclude: inside.includes(p.id) ? null : p.id, spell: true, cond: r.grow ? { cond: r.grow === 'Reduce' ? 'Reduced' : 'Enlarged', dur: { kind: 'rounds', left: 10 }, concSpell: r.spell } : r.cond && r.opt ? Object.assign({}, r.cond, { curse: SKT_CURSES[r.opt] }) : r.cond || null, ongoing: r.ongoing || null,
       targets: inside.length ? inside : this._armed && this._armed !== p.id ? [this._armed] : [], src: { id: p.id, name: p.name },
       onApplied: rolled => {
         if (laid && laid.zone && rolled) C._zoneMark(laid, rolled.rows.map(x => x.id));   // (once a turn)
@@ -6782,6 +6810,7 @@ registerPanel('turnview', {
       out.push({ key: 'hm', label: 'Hunter’s Mark', dice: '1d6', type: ed === '2014' ? h.type : 'force', ok: !off, why: off ? 'the mark is on ' + off.name + ' — move it with a Bonus Action' : 'on the marked creature' }); }
     if (/^Hex\b/i.test(conc)){ const off = markOn('hex');
       out.push({ key: 'hex', label: 'Hex', dice: '1d6', type: 'necrotic', ok: !off, why: off ? 'the curse is on ' + off.name : 'on the cursed creature' }); }
+    { const cu = sktCurseOf(t); if (cu && cu.curse === 'hurt' && cu.cby === c.id) out.push({ key: 'curse', label: 'Bestow Curse', dice: '1d8', type: 'necrotic', ok: true, why: 'the curse on ' + t.name }); }
     const smite = (sh.activations || []).some(a => /Divine Smite|Paladin.s Smite/.test(a.name)) || (sh.spells || []).includes('Divine Smite');
     if (smite && weapon && !h.ranged && !(h.thrown && ed === '2014')){
       // Any slot it has, not only the lowest: a bigger smite on the hit that
@@ -7438,7 +7467,7 @@ registerPanel('turnview', {
     const sg = n => (n < 0 ? '−' : '+') + Math.abs(n);
     const ex = !p && typeof sktMonsterExh === 'function' ? sktMonsterExh(c, 'check') : { bonus: 0, dis: false };
     const fx = p && typeof csRollEffects === 'function' ? csRollEffects(p, 'check:' + skill)
-      : { adv: skill === 'athletics' && this._hasCond(c, 'enlarged') ? ['Enlarge'] : [], dis: ['poisoned', 'frightened', 'haunted', 'scalded'].concat(skill === 'athletics' ? ['enfeebled', 'reduced'] : []).filter(n => this._hasCond(c, n)).concat(ex.dis ? ['exhaustion'] : [], (av => av ? [av.name] : [])(((state.combatants || []).find(x => x.id === c.id) || c).averse), (ls => ls && ls.checks && this._inBrightLight(c) ? ['light sensitivity'] : [])(this._lightSensitive(c)), state.combatSunlight && (this._sunHyper(c) || {}).dis ? ['sunlight'] : []), bonus: ex.bonus };
+      : { adv: skill === 'athletics' && this._hasCond(c, 'enlarged') ? ['Enlarge'] : [], dis: ['poisoned', 'frightened', 'haunted', 'scalded'].concat(skill === 'athletics' ? ['enfeebled', 'reduced'] : []).filter(n => this._hasCond(c, n)).concat((cu => cu && cu.curse === (skill === 'athletics' ? 'str' : /^(acrobatics|stealth|sleight_of_hand)$/.test(skill) ? 'dex' : '-') ? ['cursed'] : [])(sktCurseOf(c))).concat(ex.dis ? ['exhaustion'] : [], (av => av ? [av.name] : [])(((state.combatants || []).find(x => x.id === c.id) || c).averse), (ls => ls && ls.checks && this._inBrightLight(c) ? ['light sensitivity'] : [])(this._lightSensitive(c)), state.combatSunlight && (this._sunHyper(c) || {}).dis ? ['sunlight'] : []), bonus: ex.bonus };
     const mode = fx.adv.length && !fx.dis.length ? 1 : fx.dis.length && !fx.adv.length ? -1 : 0;
     const a = sktD20Lucky(c, n => this._d(n)), b = mode ? sktD20Lucky(c, n => this._d(n)) : null;
     const rolled = b == null ? a : mode > 0 ? Math.max(a, b) : Math.min(a, b), nat = this._reliable(c, skill, rolled);
@@ -8547,6 +8576,7 @@ registerPanel('turnview', {
       else if (act === 'standup'){ this._standUp(this._active()); }
       else if (act === 'dmgapply' || act === 'dmgdrop'){ this._dmgRollAct(el.dataset.p, el.dataset.id, act === 'dmgapply'); }
       else if (act === 'confroll') this._confRoll(el.dataset.id);
+      else if (act === 'notesave') this._noteSaveAct(el.dataset.id, el.dataset.k, el.dataset.o);
       else if (act === 'confset'){ const inp = el.parentNode.querySelector('input'); if (inp && inp.value) this._confRoll(el.dataset.id, inp.value); else if (inp) inp.focus(); }
       else if (act === 'castwho'){ const pid = el.dataset.p; this._castReqAct(pid, el.dataset.id, 'who:' + el.dataset.t); }
       else if (act === 'castarea'){ const pid = el.dataset.p; this._castReqAct(pid, el.dataset.id, 'area'); }

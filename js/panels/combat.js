@@ -511,6 +511,13 @@ registerPanel('combat',{
   // Invisibility (2nd level) ends on a target that "makes an attack roll,
   // deals damage, or casts a spell"; Greater Invisibility doesn't (its timer
   // has no `breaks`). `x` is changed in place: a roll in progress holds it.
+  // Sanctuary: over once the creature under it attacks, casts or deals damage.
+  _breakSanct(x, why){
+    if (!x || !(x.conditions || []).includes('Sanctuary')) return false;
+    this._removeCond(state.combatants.findIndex(c => c.id === x.id), 'Sanctuary');
+    this._log(x.name + ' — Sanctuary ends (' + why + ')'); if (typeof showToast === 'function') showToast(x.name + ' — Sanctuary ends: ' + why);
+    return true;
+  },
   _breakInvis(x, why){
     const t = x && (x.condTimers || {}).Invisible; if (!t || !t.breaks) return false;
     const left = Object.assign({}, x.condTimers); delete left.Invisible;
@@ -522,9 +529,10 @@ registerPanel('combat',{
   },
   // …seen from what their player did on the sheet since: a spell cast, an
   // attack or damage rolled.
-  _invisDeeds(x){
-    const t = x && (x.condTimers || {}).Invisible, p = t && t.breaks && x.isPC ? (state.party || []).find(q => q.id === x.id) : null; if (!p) return '';
-    if ((+p.lastCast || 0) !== (+t.cast0 || 0)) return 'cast a spell';
+  _invisDeeds(x, cond){
+    const t = x && (x.condTimers || {})[cond || 'Invisible'], p = t && t.breaks && x.isPC ? (state.party || []).find(q => q.id === x.id) : null; if (!p) return '';
+    // (2014's Sanctuary: only one that affects an enemy, the DM's to say)
+    if ((+p.lastCast || 0) !== (+t.cast0 || 0) && !(cond === 'Sanctuary' && (p.rules || (p.build || {}).edition) === '2014')) return 'cast a spell';
     return (p.rolls || []).some(r => r && (r.kind === 'attack' || (r.kind === 'damage' && r.type !== 'hit points')) && (+r.at || 0) > (+t.roll0 || 0)) ? 'attacked' : '';
   },
   // A spell with a switch, put on someone by the DM's card: a sheet's switch
@@ -535,12 +543,13 @@ registerPanel('combat',{
     if (spell === 'Protection from Poison' && (state.combatants[i].conditions || []).some(x => /^poisoned$/i.test(x))) this._removeCond(i, state.combatants[i].conditions.find(x => /^poisoned$/i.test(x)));
     const c = state.combatants[i], pi = c.isPC ? state.party.findIndex(q => q.id === tid) : -1, p = state.party[pi];
     // (the ones kept as a condition: SKT_SPELL_STATES. In rounds; held by the caster's concentration where it is one)
-    const as = { 'Fly': ['Flying', 100, 1], 'Haste': ['Hasted', 10, 1], 'Stoneskin': ['Stoneskin', 600, 1], 'Heroism': ['Heroic', 10, 1], 'Mirror Image': ['Mirrored', 10], 'Freedom of Movement': ['Unhindered', 600], 'Jump': ['Leaping', 10], 'Enlarge/Reduce': [opt === 'Reduce' ? 'Reduced' : 'Enlarged', 10, 1] }[spell];
+    const as = { 'Fly': ['Flying', 100, 1], 'Haste': ['Hasted', 10, 1], 'Stoneskin': ['Stoneskin', 600, 1], 'Heroism': ['Heroic', 10, 1], 'Mirror Image': ['Mirrored', 10], 'Freedom of Movement': ['Unhindered', 600], 'Jump': ['Leaping', 10], 'Sanctuary': ['Sanctuary', 10], 'Enlarge/Reduce': [opt === 'Reduce' ? 'Reduced' : 'Enlarged', 10, 1] }[spell];
     if (as){
       const bp = state.party.find(q => q.id === by), ab = bp && spell === 'Heroism' ? (bp.abilities || {})[csSpellAbility(bp)] : null;
       if (spell === 'Heroism' && (c.conditions || []).includes('Frightened')) this._removeCond(i, 'Frightened');
       this._setCondTimer(i, as[0], Object.assign({ kind: 'rounds', left: as[1] }, as[2] ? { conc: { id: by, spell } } : {}, ab != null ? { mod: Math.floor((ab - 10) / 2) } : {}));
       if (spell === 'Mirror Image') state.combatants[i].images = 3;
+      if (spell === 'Sanctuary'){ const t = state.combatants[i].condTimers.Sanctuary; t.dc = +(((bp || {}).sheet || {}).spellSaveDc) || 13; t.breaks = true; t.cast0 = p ? +p.lastCast || 0 : 0; t.roll0 = p ? Math.max(0, ...(p.rolls || []).map(r => +(r && r.at) || 0)) : 0; }
       this._log(c.name + ' — ' + spell); return SKT_SPELL_STATES[as[0]].line;
     }
     // (dead within the last minute: back with 1 hit point)
@@ -578,6 +587,7 @@ registerPanel('combat',{
   _endConcConditions(){
     if (document.body.classList.contains('player-mode')) return false;
     let changed = false;
+    (state.combatants || []).slice().forEach(x => { const why = this._invisDeeds(x, 'Sanctuary'); if (why && this._breakSanct(x, why)) changed = true; });
     (state.combatants || []).forEach(x => { const why = this._invisDeeds(x); if (why && this._breakInvis(x, why)){ changed = true; if (typeof showToast === 'function') showToast(x.name + ' — no longer Invisible: ' + why); } });
     (state.combatants || []).forEach((x, i) => {
       const timers = x && x.condTimers; if (!timers) return;
@@ -3364,6 +3374,7 @@ registerPanel('combat',{
         if (ab === 'dex' && has('restrained')) dis.push('restrained');
       }
       { const sd = typeof sktSaveDisOf === 'function' ? sktSaveDisOf(c && c.conditions, ab) : ''; if (sd){ const tm = (c.condTimers || {})[sd]; dis.push(tm && tm.byName ? tm.byName + '’s hit' : sd); } }
+      { const cu = sktRuleOn('condRolls') && sktCurseOf(c); if (cu && cu.curse === ab) dis.push('cursed'); }
       if (sktRuleOn('condRolls')){ if (ab === 'dex' && has('slowed')) extra -= 2; if (ab === 'dex' && has('hasted')) adv.push('hasted'); if (ab === 'str' && has('enlarged')) adv.push('Enlarge'); if (ab === 'str' && has('reduced')) dis.push('Reduce'); if (ab === 'str' && has('enfeebled')) dis.push('enfeebled'); }
       if (opts && opts.spell && this._hasTrait(c, /^Magic Resistance\b/i)) adv.push('Magic Resistance');
       // Against Turn Undead (opts.turn): Turn Resistance's advantage, Turn
@@ -3852,7 +3863,7 @@ registerPanel('combat',{
     // (and what damage does to it: ends it — Hypnotic Pattern — or asks a new
     // save — Tasha's Hideous Laughter)
     const onDmg = Object.assign({}, x.endsOnDamage ? { endsOnDamage: true } : {}, x.saveOnDamage && dc ? { dmgSave: { ab, dc } } : {});
-    const timer = (dur || x.repeat || conc.conc || Object.keys(onDmg).length || x.failDmg) ? Object.assign({}, dur || {}, x.repeat && dc ? { save: { ab, dc } } : {}, x.failDmg && x.failDmg.parts ? { failDmg: x.failDmg } : {}, conc, onDmg) : null;
+    const timer = (dur || x.repeat || conc.conc || Object.keys(onDmg).length || x.failDmg || x.curse) ? Object.assign({}, dur || {}, x.curse ? { curse: x.curse, cdc: dc, cby: src ? src.id : '', cname: src ? src.name : '' } : {}, x.repeat && dc ? { save: { ab, dc } } : {}, x.failDmg && x.failDmg.parts ? { failDmg: x.failDmg } : {}, conc, onDmg) : null;
     if (timer) this._setCondTimer(i, x.cond, timer);
     else state.combatants[i] = { ...c, conditions: [...(c.conditions || []), x.cond] };
     // A second condition that comes with it (the pattern's, the laughter's

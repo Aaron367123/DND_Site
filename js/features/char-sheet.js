@@ -3510,6 +3510,12 @@ function csSaveRequest(p, s, lvl, opts){
     // of each turn, held by concentration)
     cond };
   // (what it covers, for the DM's card to lay on the map)
+  // (Bestow Curse: which, and for how long by the slot — none of it
+  // concentration from a 5th-level one on)
+  if (s.name === 'Bestow Curse' && cond){
+    rq.opts = Object.keys(SKT_CURSES); rq.opt = 'Wisdom';
+    if (rq.lvl >= 4) cond.dur = rq.lvl === 4 ? { kind: 'rounds', left: 100 } : undefined; if (rq.lvl >= 5) delete cond.concSpell;
+  }
   const ar = csAreaFor(p, s, lvl, rq); if (ar) rq.area = ar;
   return rq;
 }
@@ -3634,7 +3640,7 @@ function csConcOnSpell(p, name){ return String((p && p.concentration) || '').spl
 const CS_CURES = { 'Lesser Restoration': ['blinded', 'deafened', 'paralyzed', 'poisoned'], 'Greater Restoration': ['charmed', 'petrified', 'cursed', 'exhausted'], 'Remove Curse': ['cursed'] };
 const CS_WHO = { 'Invisibility': m => 1 + m, 'Greater Invisibility': () => 1, 'Aid': () => 3, 'Protection from Poison': () => 1, 'Barkskin': () => 1, 'Longstrider': m => 1 + m, 'Fly': m => 1 + m,
   'Haste': () => 1, 'Stoneskin': () => 1, 'Heroism': m => 1 + m, 'Freedom of Movement': m => 1 + m, 'Mirror Image': () => 1, 'Death Ward': () => 1,
-  'Enhance Ability': m => 1 + m, 'Protection from Energy': () => 1, 'Bless': m => 3 + m, 'Shield of Faith': () => 1, 'Protection from Evil and Good': () => 1, 'Warding Bond': () => 1,
+  'Enhance Ability': m => 1 + m, 'Protection from Energy': () => 1, 'Bless': m => 3 + m, 'Shield of Faith': () => 1, 'Protection from Evil and Good': () => 1, 'Warding Bond': () => 1, 'Sanctuary': () => 1,
   'Revivify': () => 1, 'Dispel Magic': () => 1, 'Lesser Restoration': () => 1, 'Greater Restoration': () => 1, 'Remove Curse': () => 1, 'Jump': (m, s) => 1 + ((s.higher || []).length ? m : 0) };
 // A cast's area, and what it asks of whoever is in it later (a Moonbeam's
 // save as their turn ends), kept with it on the map.
@@ -3676,7 +3682,7 @@ function csCastEffects(p, name, lvl){
   p.lastCast = Date.now();
   const s = csSpell(name);
   const ask = csWhoRequest(p, s, lvl) || (name === 'Enlarge/Reduce' && typeof state !== 'undefined' && (state.combatants || []).some(c => c && c.id === p.id));
-  if (s && s.concentration){ p.concentration = csConcOn(p.concentration, name); if (ask) p.concWho = name; else delete p.concWho; }
+  if (s && s.concentration && !(name === 'Bestow Curse' && lvl >= 5)){ p.concentration = csConcOn(p.concentration, name); if (ask) p.concWho = name; else delete p.concWho; }
   const tg = ((p.sheet || {}).states || []).find(x => x.spell === name && !x.conc);
   if (tg && !ask) sktStateOn(p, tg.key, lvl);
 }
