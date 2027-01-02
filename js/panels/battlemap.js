@@ -4559,6 +4559,7 @@ registerPanel('battlemap',{
   // Forced movement (a weapon's Push): token `id` moved `ft` feet straight
   // away from point `from`, square by square as the grid counts them, onto a
   // free cell. Not the creature moving, so nothing provokes. → feet moved.
+  // (`ft` under 0: pulled toward it instead, as far as its side: `from.size`)
   pushToken(id, from, ft){
     const t = (this._tokens || []).find(x => x && x.id === id);
     if (!t || !from || t.x == null) return 0;
@@ -4566,7 +4567,8 @@ registerPanel('battlemap',{
     // (a hex is as wide whichever way; a square's diagonal counts as one)
     const hex = this._gridType === 'hex' && typeof sktHexSteps === 'function', dx = t.x - from.x, dy = t.y - from.y, m = hex ? Math.hypot(dx, dy) : Math.max(Math.abs(dx), Math.abs(dy));
     if (!m) return 0;
-    const step = (ft / per) * (hex ? this._tokenUnitScreen() : cs), ox = t.x, oy = t.y;
+    let step = (ft / per) * (hex ? this._tokenUnitScreen() : cs); const ox = t.x, oy = t.y;
+    if (ft < 0) step = -Math.min(-step, Math.max(0, m - ((from.size || 1) + size) / 2 * this._tokenUnitScreen()));
     let nx = t.x + dx / m * step, ny = t.y + dy / m * step;
     // (onto the grid as it's laid, its offset too, as a drop is: it was
     // counted from the map's corner, and on a shifted grid missed its square)

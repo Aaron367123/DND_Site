@@ -16924,7 +16924,7 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
           JSON.stringify([wa.cond, mb.cond, ts.cond]));
         ok('save conditions: not the success clause; not a choice of breath weapons; a damage-only breath has none',
           !sktSaveCondition('must make a DC 14 Constitution saving throw. On a successful save, the target isn’t stunned.', 0)
-          && !atk('Adult Silver Dragon', 'MM', 'Breath Weapons').cond && !atk('Adult Red Dragon', 'MM', 'Fire Breath').cond);
+          && !atk('Adult Silver Dragon', 'MM', 'Cold Breath').cond && !atk('Adult Red Dragon', 'MM', 'Fire Breath').cond);
         const gv = atk('Ghost', 'MM', 'Horrifying Visage');
         ok('save conditions: a ghost’s visage — its repeat save a sentence past the ageing', !!gv && gv.cond.cond === 'Frightened' && gv.cond.repeat === true, JSON.stringify(gv && gv.cond));
         const odd = sktParseMonsterAttack({ name: 'Odd Gaze', desc: 'Each creature within 30 feet must succeed on a DC 12 Wisdom saving throw or become frightened for 1 minute, or half as much on a success.' });
@@ -40128,6 +40128,50 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         ok('…the worg’s was gone as its turn came round', !X('Ana').distracted);
       } catch(e){ ok('round 913 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { try { csClose(); } catch(e){} V._d = d0; V._roll = rl0; V._armed = arm0; V._onHits = []; C._condSaves = []; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); C._render(); V._render(); await sleep(150); }
+    }
+    // -- Round 914: pulls, and saves that push -- a water weird's squeeze, a balor's whip, a roper's Reel, a dragon's repulsion breath move the tokens --
+    if (!PLAYER){
+      const keepP = JSON.stringify(state.party), keepC = JSON.stringify(state.combatants), keepA = state.activeCombatantId, keepR = state.combatRound, T = panelDefs.turnview, C = panelDefs.combat, keepTD = T._d, keepRoll = T._roll, keepOpen = C.openAreaSave, F = JSON.stringify; let keepMap = null;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const M = (n, s) => _5eData.find(r => r.cat === 'monster' && r.name === n && r._source === s), get = id => state.combatants.find(x => x.id === id), res = () => String(T._result || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        openPanel('battlemap'); openPanel('turnview'); await sleep(500); const B = panelDefs.battlemap; keepMap = localStorage.getItem('skt-battlemap-v1');
+        const cs = () => B._csScreen(), tok = id => sktTokenForCombatant(B._tokens, get(id)), put = (id, col, row) => { const k = tok(id), n = k.size || 1; k.x = (col + n / 2) * cs(); k.y = (row + n / 2) * cs(); }, col = id => Math.round(tok(id).x / cs() - (tok(id).size || 1) / 2);
+        // the monster on the left at column 0; A at `a`, Z at `b`
+        const setup = (n, s, a, b) => {
+          state.party = JSON.parse(keepP); state.combatants = ['a914', 'b914'].map((id, k) => ({ id, name: k ? 'Bo r914' : 'Ana r914', isPC: true, hp: 300, hpMax: 300, ac: 5, initiative: 10 - k, conditions: [] }));
+          const m = C.addMonster(M(n, s), { quiet: true }); m.id = 'm914'; m.name = 'Mon r914'; m.initiative = 20; state.combatRound = 1; state.activeCombatantId = 'm914'; T._armed = 'a914'; T._onHits = []; T._queue = null; C._condSaves = []; save(); sktEnsureCombatTokens(true);
+          const mine = new Set(['a914', 'b914', 'm914'].map(tok)); B._tokens.forEach(t => { if (!mine.has(t)){ t.x = null; t.y = null; } });
+          put('m914', 0, 1); put('a914', a, 2); put('b914', b, 2); B._saveMap(); B._renderTokens(); T._mapCache = null; T._render();
+        };
+        const L = () => T._attacksFor(get('m914')), ix = n => L().findIndex(a => a.name.startsWith(n)), atk = n => T._rollAttack(ix(n), { attacker: get('m914'), target: get('a914') });
+        T._d = n => n === 20 ? 15 : 1; T._roll = d => ({ total: 4, detail: '4' });
+        // a pull on a hit: no further than its side
+        setup('Water Weird', 'MM', 4, 8); const w = tok('m914').size || 1; atk('Constrict'); const c1 = col('a914'), t1 = res(); put('a914', w, 2); B._saveMap(); get('a914').conditions = []; atk('Constrict');
+        ok('a water weird’s squeeze: pulled 5 ft closer, and said', c1 === 3 && /Ana r914 pulled 5 ft closer/.test(t1), F([c1, t1])); ok('…beside it already: stays put', col('a914') === w && /held beside it/.test(res()), F([col('a914'), w, res()]));
+        // the balor's whip: its own save
+        setup('Balor', 'MM', 9, 12); atk('Whip'); const q = (T._onHits || []).find(x => x.push); ok('a balor’s whip: a DC 20 Strength save or pulled up to 25 ft', !!q && q.push === -25 && +q.dc === 20 && /^str/i.test(q.ability) && /pulled up to 25 ft closer/.test(T._ohWhat(q)), F(T._onHits)); const at0 = col('a914');
+        T._onHitAct('fail', T._onHits.indexOf(q)); ok('…failed: 25 ft nearer on the map', at0 === 9 && col('a914') === 4 && /pulled 25 ft closer/.test(res()), F([at0, col('a914'), res()]));
+        // the roper: everyone it holds, and only them
+        setup('Roper', 'MM', 9, 12); get('a914').conditions = ['Grappled']; get('a914').grappledBy = { id: 'm914', name: 'Mon r914' }; save(); const ri = ix('Reel'); ok('a roper’s Reel is a row of its own', ri >= 0 && /pulls everyone grappled by it up to 25 ft closer/.test(L()[ri].effect) && !!T._body.querySelector('[data-tv="mheal"][data-ai="' + ri + '"]'), F(L().map(a => a.name)));
+        const b0 = col('b914'); T._monsterHeal(ri); ok('…pressed: who it holds is dragged 25 ft, the other isn’t, its action spent', col('a914') === 4 && col('b914') === b0 && get('m914').actionUsed && /Ana r914 pulled 25 ft closer/.test(res()), F([col('a914'), col('b914'), b0, res()]));
+        const rw = tok('m914').size || 1; put('m914', 5, 1); put('a914', 6 + rw, 2); B._saveMap(); T._monsterHeal(ri); ok('…from 10 feet off: to its side, not through it', col('a914') === 5 + rw, F([col('a914'), rw]));
+        get('a914').grappledBy = undefined; get('a914').conditions = []; T._monsterHeal(ri); ok('…nobody held: said', /nobody is grappled by it/.test(res()), res());
+        // the ettercap: one of two in its webs
+        setup('Ettercap', 'XMM', 6, 8); ['a914', 'b914'].forEach(id => { get(id).conditions = ['Restrained']; }); T._armed = null; const ei = ix('Reel'); T._monsterHeal(ei); ok('an ettercap’s Reel takes one: asked which, nothing spent', /pick which one/.test(res()) && !get('m914').bonusUsed && col('a914') === 6 && col('b914') === 8, res()); T._armed = 'b914'; T._monsterHeal(ei); ok('…the one picked', col('a914') === 6 && col('b914') < 8 && !!get('m914').bonusUsed && !get('m914').actionUsed, F([col('a914'), col('b914')]));
+        // a save that pushes: those that failed, the farthest first, none on another
+        setup('Bronze Dragon Wyrmling', 'XMM', 4, 10); put('m914', 0, 2); B._saveMap(); let got = null; C.openAreaSave = x => { got = x; }; const bi = ix('Repulsion'); T._areaSave(bi); got.onApplied({ rows: [{ id: 'a914', passed: false }, { id: 'b914', passed: false }] });
+        ok('a bronze dragon’s Repulsion Breath: both pushed 30 ft, the farther out of the way first', col('a914') === 10 && col('b914') === 16 && Math.round(tok('a914').y / cs() - 0.5) === 2, F([col('a914'), col('b914'), L()[bi].pushSave]));
+        setup('Young Bronze Dragon', 'XMM', 4, 5); T._areaSave(ix('Repulsion')); got.onApplied({ rows: [{ id: 'a914', passed: true }, { id: 'b914', passed: false }] }); ok('…who saved stays', col('a914') === 4 && col('b914') === 13, F([col('a914'), col('b914')]));
+        ok('…size: a marid’s jet leaves a Gargantuan one be', T._sizeOk({ isPC: false, size: 'Gargantuan' }, 'huge') === false && T._sizeOk({ isPC: false, size: 'Large' }, 'huge') === true);
+        // a metallic dragon's two breaths: two rows, one recharge
+        setup('Felgolos', 'SKT', 4, 5); const br = L().filter(a => a.rechargeAs); ok('Felgolos has both breaths: lightning (Dex), which pushes nobody, and repulsion (Str), 60 ft', br.map(a => a.name + ' ' + a.save.ability + ' ' + (a.pushSave || {}).ft).join() === 'Lightning Breath Dexterity undefined,Repulsion Breath Strength 60', F(br));
+        T._areaSave(ix('Repulsion')); got.onApplied({ rows: [] }); T._render(); const btns = () => T._body.querySelectorAll('[data-tv="rech"][data-name="Breath Weapons"]').length; const spent = btns(); get('m914')._rechRound = -1; T._d = () => 6; T._rollRecharges(get('m914')); T._render(); ok('…one used, both wait on the same recharge, and both come back', spent === 2 && btns() === 0 && !get('m914').rechargeSpent.length, F([spent, btns(), get('m914').rechargeSpent]));
+        const sl = sktParseMonsterAttacks(M('Adult Brass Dragon', 'MM')._raw).find(a => a.name === 'Sleep Breath'); ok('…a brass dragon’s sleep, which damage ends', sl && sl.cond.cond === 'Unconscious' && sl.cond.endsOnDamage === true && sl.save.ability === 'Constitution', F(sl));
+        const bh = sktParseMonsterAttacks(M('Banderhobb', 'MPMM')._raw).find(a => a.name === 'Tongue'); ok('…a banderhobb’s tongue pulls on a failed save, not on the hit', !bh.pushHit && bh.onHit.push === -999 && bh.onHit.dc === 16, F(bh)); ok('…a bulette’s leap pushes none that failed; a whirlpool’s pull isn’t toward who made it', !sktParseMonsterAttacks(M('Bulette', 'XMM')._raw).some(a => a.pushSave) && !sktParseMonsterAttacks(M('Sahuagin Wave Shaper', 'GoS')._raw).some(a => a.pushSave));
+      } catch(e){ ok('round 914 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { T._d = keepTD; T._roll = keepRoll; C.openAreaSave = keepOpen; T._queue = null; T._onHits = []; T._armed = null; T._mapCache = null; C._condSaves = []; state.party = JSON.parse(keepP); state.combatants = JSON.parse(keepC); state.activeCombatantId = keepA; state.combatRound = keepR; save();
+        try { if (keepMap != null && panelDefs.battlemap.applyMapState) panelDefs.battlemap.applyMapState(JSON.parse(keepMap), { source: 'test' }); sktEnsureCombatTokens(true); } catch(e){} }
     }
     // -- Class features: represented, not just text ------------------------
     {

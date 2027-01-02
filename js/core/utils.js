@@ -1782,6 +1782,13 @@ function sktParseMonsterAttack(action){
                heal: { dice: hm[2].replace(/\s+/g, ''), avg: +hm[1], self: !other },
                effect: 'regains ' + hm[1] + ' (' + hm[2].replace(/\s+/g, ' ') + ') hit points' + (other ? '' : ' — itself') };
     }
+    // A roper's Reel: "pulls each creature grappled by it up to 25 feet
+    // straight toward it" (an ettercap's, one that's Restrained by its web; a
+    // clockwork's harpoon). Nothing to roll: a row that does it.
+    const rl = /\bpulls? (each|one|the) (?:creature|target)[^.]*?\b(grappled|restrained) by\b[^.]*?\bup to (\d+) (?:feet|ft\.?) (?:straight )?(?:toward|closer)/i.exec(desc);
+    if (rl) return { name, recharge, uses, toHit: null, save: null, parts: [], alt: null, altLabel: '',
+                     heal: { self: true, reel: { ft: +rl[3], cond: rl[2].toLowerCase(), one: !/^each$/i.test(rl[1]) } },
+                     effect: 'pulls ' + (/^each$/i.test(rl[1]) ? 'everyone' : 'one') + ' ' + rl[2].toLowerCase() + ' by it up to ' + rl[3] + ' ft closer' };
     // Temporary hit points: a 2024 frost giant's War Cry ("The giant or one
     // creature of its choice that can see or hear it gains 16 (2d10 + 5)
     // Temporary Hit Points and has Advantage on attack rolls…"). Its rest
@@ -2088,6 +2095,30 @@ function sktNoHealOf(text){
   if (m) return { dur: Object.assign({ kind: m[1].toLowerCase() + '-next' }, /^(?:its$|the (?:target|creature)['’]s$)/i.test(m[2]) ? {} : { src: true }) };
   if (/\bfor 1 minute\b/i.test(s)) return { dur: { kind: 'rounds', left: 10 } };
   if (/\bcursed\b/i.test(s)){ const d = /\bDC (\d+) Constitution saving throw or be cursed\b/i.exec(t) || /\b(\d+) Constitution saving throw or be cursed\b/i.exec(t); return Object.assign({ curse: true }, d ? { dc: +d[1] } : {}); }
+  return null;
+}
+// Forced movement a stat block tells of: "the target is pulled up to 25 feet
+// toward the balor", "the squid can pull the target up to 10 feet straight
+// toward itself", "is pushed up to 60 feet straight away from the dragon".
+// -> { ft (less than 0: toward; -999: beside it), max: size or null,
+//      dc, ability (a hit's own save), prone } or null
+function sktMoveOf(text, save){
+  const t = String(text || '').replace(/\{@\w+ ([^}|]+)[^}]*\}/g, '$1'); let was = '';
+  for (const s of t.split(/(?<=\.)\s+/)){
+    const before = was; was = s;
+    // (the save made: a bulette's leap; a contest; a sphere's middle)
+    if (/^Half damage\b|\b(?:success\b|successful|contest|vortex|center|centre|its space|['’]s space)/i.test(s.replace(/\bFailure or Success\b/i, ''))) continue;
+    const away = /\b(?:is |be |are )?pushe[sd] (?:the (?:target|creature) |it )?(?:up to )?(\d+) (?:feet|ft\.?)(?: straight)?(?: directly)? away\b/i.exec(s);
+    const near = away ? null : /\bpull(?:s|ed)? (?:(?:the|that) (?:target|creature) |it )?(?:up to )?(\d+) (?:feet|ft\.?) (?:closer\b|(?:straight |directly |in a straight line )?towards? )/i.exec(s);
+    const beside = away || near ? null : /\bpull(?:s|ed)? (?:(?:the|that) (?:target|creature) |it )?(?:in)?to an? (?:unoccupied )?space within 5 feet of\b/i.exec(s);
+    const m = away || near || beside; if (!m) continue;
+    // (who: not "each creature grappled by it" — a roper's Reel)
+    if (/\beach (?:creature|target) grappled\b|\bgrappled by its\b/i.test(s)) continue;
+    const big = /\b(Tiny|Small|Medium|Large|Huge) or smaller\b/i.exec(s), dc = save ? null : /\bDC (\d+) (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw,? or be (?:pull|push)/i.exec(s)
+      // (a banderhobb's tongue: its save is the sentence before)
+      || (/^On a fail/i.test(s) ? /\bDC (\d+) (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw\b/i.exec(before) : null);
+    return Object.assign({ ft: away ? +m[1] : near ? -m[1] : -999, max: big ? big[1].toLowerCase() : null }, dc ? { dc: +dc[1], ability: dc[2] } : {}, dc && /\b(?:and|be) (?:is )?(?:knocked )?prone\b/i.test(s) ? { prone: true } : {});
+  }
   return null;
 }
 // A giant's Fling: "hurled up to 60 feet … taking 3 (1d6) bludgeoning damage
@@ -2719,6 +2750,20 @@ function _sktAltWhen(parsed, desc){
     : 'other';
   return { kind, label: lab.replace(/^(if|when|while) used\b/i, '$1 used') };
 }
+// "The dragon uses one of the following breath weapons: Lightning Breath …
+// Repulsion Breath …": one action, two rows. Only the first breath's save was
+// read, so a metallic dragon never had its sleep, slowing or repulsion. They
+// share the recharge (`rechargeAs`).
+function _sktBreathsOf(a){
+  const d = String((a && a.desc) || '');
+  if (!/^Breath Weapons?\b/.test(String((a && a.name) || '')) || !/\bone of the following\b/i.test(d)) return [a];
+  // (\x04: the mark round an entry's name)
+  const re = /(?:^|[\n.:•])[\s•*\x04]*((?:[A-Z][\w'’-]+ ){1,2}Breath)[.\x04]*\s+(?=[A-Z])/g, at = []; let m;
+  while ((m = re.exec(d))) at.push([m.index, m.index + m[0].length, m[1]]);
+  if (at.length < 2) return [a];
+  const rech = (/\s*\([^)]*\)\s*$/.exec(a.name) || [''])[0];
+  return at.map((x, k) => Object.assign({}, a, { name: x[2] + rech, desc: d.slice(x[1], k + 1 < at.length ? at[k + 1][0] + 1 : undefined).trim(), _of: a.name.replace(/\s*\([^)]*\)\s*$/, '') }));
+}
 function sktParseMonsterAttacks(raw){
   if (!raw) return [];
   const groups = [
@@ -2729,13 +2774,16 @@ function sktParseMonsterAttacks(raw){
   ];
   const out = [];
   groups.forEach(([key, tag]) => {
-    (raw[key] || []).forEach(a => {
+    [].concat(...(raw[key] || []).map(_sktBreathsOf)).forEach(a => {
       // (a swallow: what lands it, and what it does — _sktSwallowParsed)
       const parsed = _sktSwallowParsed(sktParseMonsterAttack(a), a, raw[key] || []);
       // (a reaction's "the attacker takes 13 (3d8) fire damage" is its
       // trigger's answer, not something to roll on its turn)
       if (parsed && !(tag === 'reaction' && parsed.autoDmg)){
         parsed.group = tag;
+        if (a._of) parsed.rechargeAs = a._of;
+        // (a brass dragon's sleep: "ends for a creature if the creature takes damage")
+        if (parsed.cond && /\beffect ends (?:for (?:a|the) creature )?if (?:the creature|it) takes (?:any )?damage\b/i.test(a.desc)) parsed.cond.endsOnDamage = true;
         // what the hit does besides damage (prone, grappled…)
         if (parsed.toHit && !parsed.save){ const oh = sktOnHitCondition(a.desc); if (oh) parsed.onHit = oh; }
         // (a giant spider's venom: "If the poison damage reduces the target to
@@ -2743,6 +2791,8 @@ function sktParseMonsterAttacks(raw){
         // paralyzed while poisoned in this way")
         if (/\bto 0 hit points\b[^.]*\bstable\b[^.]*\bpoisoned\b/i.test(a.desc) && /\bparalyzed\b/i.test(a.desc)) parsed.venom = true;
         if (parsed.swallowHit){ parsed.onHit = parsed.swallowHit; delete parsed.swallowHit; }
+        // (a save failed: a bronze dragon's repulsion, a tree blight's root)
+        if (parsed.save && !/^Eye Ray/i.test(a.name)){ const mv = sktMoveOf(a.desc, true); if (mv) parsed.pushSave = { ft: mv.ft, max: mv.max }; }
         const nh = sktNoHealOf(a.desc), nc = parsed.cond || parsed.onHit;
         if (nh && nc && nc.cond === 'Poisoned') nc.noHeal = true;
         else if (nh && nh.curse && parsed.toHit && !parsed.save && !nc) parsed.onHit = Object.assign({ cond: 'Unhealing' }, nh.dc ? { dc: nh.dc, ability: 'Constitution' } : {});
@@ -2771,8 +2821,10 @@ function sktParseMonsterAttacks(raw){
           // "has Disadvantage on the next attack roll it makes before the end
           // of its next turn" (the same throw, an ettin's morningstar).
           const d1 = String(a.desc || '');
-          const pm = /\b(?:If the target is an? (Tiny|Small|Medium|Large|Huge) or smaller creature, )?(?:the target|it) is pushed (?:up to )?(\d+) (?:feet|ft\.?) (?:straight )?away\b/i.exec(d1);
-          if (pm) parsed.pushHit = { ft: +pm[2], max: pm[1] ? pm[1].toLowerCase() : null };
+          const mv = sktMoveOf(d1);
+          if (mv && !mv.dc) parsed.pushHit = { ft: mv.ft, max: mv.max };
+          // (a balor's whip: "must succeed on a DC 20 Strength saving throw or be pulled")
+          else if (mv && !parsed.onHit) parsed.onHit = Object.assign({ cond: mv.prone ? 'Prone' : null, push: mv.ft, dc: mv.dc, ability: mv.ability.slice(0, 3).toUpperCase() }, mv.max ? { pushMax: mv.max } : {});
           if (/\bhas Disadvantage on the next attack roll it makes before the end of its next turn\b/i.test(d1)) parsed.disNext = true;
           // A worg's bite: "the next attack roll made against the target before
           // the start of the worg's next turn has Advantage"

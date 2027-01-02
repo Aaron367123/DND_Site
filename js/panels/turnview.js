@@ -3445,7 +3445,7 @@ registerPanel('turnview', {
       const line = a.pc
         ? (a.save ? esc(a.dmgText || '—') : `${a.bonus >= 0 ? '+' : ''}${a.bonus} to hit · ${esc(this._dmgShown(c, a) || '—')}${a.beams > 1 ? ' · ' + a.beams + ' beams' : ''}`)
         : `${a.toHit === 'auto' ? 'automatic hit · ' : a.toHit ? esc(a.toHit) + ' to hit · ' : ''}${this._partsNow(c, tgtA, a).map(pt => `${pt.avg ? pt.avg + ' (' + esc(pt.dice) + ')' : esc(pt.dice)} ${esc(pt.type)}${pt.ifAdv ? ' with advantage' : ''}`).join(' + ') || esc(a.effect || '')}`;
-      const spent = (c.rechargeSpent || []).includes(a.name);
+      const spent = (c.rechargeSpent || []).includes(a.rechargeAs || a.name);
       const left = a.pc ? null : this._usesLeft(c, a);
       const usedNow = left === 0 && (c.usesRound || {})[a.name] === (state.combatRound || 0) + ':' + (state.activeCombatantId || '');
       const rc0 = tgtA ? this._rangeCheck(c, tgtA, a) : null;
@@ -3460,9 +3460,9 @@ registerPanel('turnview', {
         // The app rolls the d6 at the start of its turn; a DM rolling at the
         // table had no way to say it came back.
         ctl = `${rech}<span class="tv-act-note">spent — recharges on its turn</span>
-          <button class="btn" data-tv="rech" data-name="${esc(a.name)}" title="You rolled the recharge at the table and it came back">↺ Recharged</button>`;
+          <button class="btn" data-tv="rech" data-name="${esc(a.rechargeAs || a.name)}" title="You rolled the recharge at the table and it came back">↺ Recharged</button>`;
       } else if (a.heal){
-        ctl = `${rech}<button class="btn" data-tv="mheal" data-ai="${i}" title="${esc(a.heal.temp ? (a.heal.self ? 'Temporary hit points for itself' : 'Temporary hit points for the creature picked on the right (itself if none)') : a.heal.self ? 'It heals itself' : 'Heals the creature picked on the right (itself if none)')}">${ICO('i-heart')}${a.heal.temp ? 'Temp HP' : 'Heal'}</button>`;
+        ctl = `${rech}<button class="btn" data-tv="mheal" data-ai="${i}" title="${esc(a.heal.reel ? 'Pulls them in, on the map' : a.heal.temp ? (a.heal.self ? 'Temporary hit points for itself' : 'Temporary hit points for the creature picked on the right (itself if none)') : a.heal.self ? 'It heals itself' : 'Heals the creature picked on the right (itself if none)')}">${a.heal.reel ? '⇤ Pull' : ICO('i-heart') + (a.heal.temp ? 'Temp HP' : 'Heal')}</button>`;
       } else if (a.save){
         // A breath weapon has no attack roll, so there is nothing to roll to
         // hit — the decision is whether the target made its save. Two buttons
@@ -4834,8 +4834,8 @@ registerPanel('turnview', {
       const tSize = String(t.isPC ? (((this._partyOf(t) || {}).sheet || {}).size || 'Medium') : ((((this._entryOf(t) || {})._raw) || {}).size || t.size || 'Medium')).toLowerCase().split(/\s/)[0];
       if (!o.pushHit.max || SZ.indexOf(tSize) <= SZ.indexOf(o.pushHit.max)){
         const B = this._bm(), tt = this._tokenFor(t), src = this._order().find(x => x.id === o.attackerId), ct = src && this._tokenFor(src);
-        const ft = B && B._body && tt && ct && typeof B.pushToken === 'function' ? B.pushToken(tt.id, { x: ct.x, y: ct.y }, o.pushHit.ft) : 0;
-        o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + (ft ? ' pushed ' + ft + ' ft away' : ' pushed up to ' + o.pushHit.ft + ' ft away (move its token)');
+        const on = B && B._body && tt && ct && typeof B.pushToken === 'function', ft = on ? B.pushToken(tt.id, { x: ct.x, y: ct.y, size: ct.size || 1 }, o.pushHit.ft) : 0;
+        o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + ' ' + this._movedTxt(o.pushHit.ft, ft, on);
       }
     }
     if (o.hit && o.disNext && (t.hp || 0) > 0){ t.mocked = { by: o.attackerId, name: o.attacker, spell: o.label }; o.hitNote = (o.hitNote ? o.hitNote + ' · ' : '') + t.name + ' has disadvantage on its next attack'; }
@@ -5542,7 +5542,7 @@ registerPanel('turnview', {
     }
     if (luck.length) hitNote = (hitNote ? hitNote + ' · ' : '') + luck.join(', ');
     if (brutalNote) hitNote = (hitNote ? hitNote + ' · ' : '') + brutalNote;
-    if (a.recharge) this._markRechargeSpent(c, a.name);
+    if (a.recharge) this._markRechargeSpent(c, a.rechargeAs || a.name);
     this._markUsed(c, a);
     // (a harvester devil's Diabolic Ward: suppressed by its own attack roll)
     this._blurBreak(c, 'atk');
@@ -5853,7 +5853,7 @@ registerPanel('turnview', {
       label = a.name + ' — ' + pick.name + ' (' + pick.n + ')';
       note = pick.effect || '';
     }
-    if (a.recharge) this._markRechargeSpent(c, a.name);
+    if (a.recharge) this._markRechargeSpent(c, a.rechargeAs || a.name);
     this._markUsed(c, a);
     if (!this._queue || (this._queue.i === 0 && !this._queue.legendary && !this._queue.bonus)) this._spend(c, 'actionUsed');
     const C = panelDefs.combat;
@@ -5877,6 +5877,7 @@ registerPanel('turnview', {
       dmg: parts.reduce((s, x) => s + x.amt, 0), type: parts.length ? parts[0].type : '',
       magical: true,
     });
+    if (sv && !passed && a.pushSave) this._saveElse(c.id, { spell: a.name, push: a.pushSave.ft, max: a.pushSave.max, npc: true }, { rows: [{ id: t.id, passed: false }] });
   },
 
   // ─── Action economy ───────────────────────────────────────────────────────
@@ -5901,14 +5902,26 @@ registerPanel('turnview', {
     const a = this._attacksFor(c)[ai]; if (!a || !a.heal) return;
     const t = a.heal.self ? c : (this._order().find(x => x.id === this._armed) || c);
     this._snapshot(`${c.name} · ${a.name} → ${t.name}`);
-    if (a.recharge) this._markRechargeSpent(c, a.name);
+    if (this._healApply(c, t, a) === 'pick'){ this._render(); return; }
+    if (a.recharge) this._markRechargeSpent(c, a.rechargeAs || a.name);
     this._markUsed(c, a);
     this._spend(c, this._econFor(a));
-    this._healApply(c, t, a);
     save(); panelDefs.combat?._render?.(); panelDefs.party?._render?.(); this._render();
   },
   _healApply(c, t, a, after){
     const put = txt => { if (after && this._result) this._setResultAppend('<br>' + txt); else this._setResult(txt, true); this._log.unshift(txt); };
+    // A Reel: whoever it holds is dragged to it, the nearest first.
+    if (a.heal.reel){
+      const rl = a.heal.reel, B = this._bm(), ct = this._tokenFor(c), on = B && B._body && ct && typeof B.pushToken === 'function';
+      const held = x => x.id !== c.id && !x.dead && (rl.cond === 'grappled' ? (x.grappledBy || {}).id === c.id && this._hasCond(x, 'grappled') : this._hasCond(x, rl.cond));
+      let them = this._order().filter(held);
+      if (rl.one && them.length > 1){ const p = them.find(x => x.id === this._armed); if (p) them = [p]; }
+      if (rl.one && them.length > 1){ put(`<strong>${esc(c.name)}</strong> — ${esc(a.name)}: pick which one on the right, then press it again`); return 'pick'; }
+      const gap = x => { const k = ct && this._tokenFor(x); return k ? Math.max(Math.abs(k.x - ct.x), Math.abs(k.y - ct.y)) : 0; };
+      const said = them.sort((x, y) => gap(x) - gap(y)).map(x => { const k = this._tokenFor(x), ok = on && k; return '<strong>' + esc(x.name) + '</strong> ' + this._movedTxt(-rl.ft, ok ? B.pushToken(k.id, { x: ct.x, y: ct.y, size: ct.size || 1 }, -rl.ft) : 0, ok); });
+      put(`<strong>${esc(c.name)}</strong> — ${esc(a.name)}: ` + (said.length ? said.join(' · ') : 'nobody is ' + esc(rl.cond) + ' by it'));
+      return;
+    }
     // Temporary hit points (a frost giant's War Cry): the larger of the roll
     // and what it has, not added.
     if (a.heal.temp){
@@ -6200,15 +6213,27 @@ registerPanel('turnview', {
         else if (r.spell === 'Polymorph' && rolled && rolled.rows.length){ const q = (state.party || []).find(x => x.id === pid); if (q && q.concentration === 'Polymorph'){ q.concentration = null; save(); } }
       } });
   },
+  // Forced movement in words: what it was, or what to move when no map did.
+  _movedTxt(ft, moved, on){
+    if (ft < 0) return moved ? 'pulled ' + moved + ' ft closer' : on ? 'held beside it' : 'pulled ' + (ft === -999 ? 'beside it' : 'up to ' + -ft + ' ft closer') + ' (move its token)';
+    return moved ? 'pushed ' + moved + ' ft away' : 'pushed up to ' + ft + ' ft away (move its token)';
+  },
+  _sizeOk(t, max){
+    if (!max) return true;
+    const SZ = ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'];
+    return SZ.indexOf(String(t.isPC ? (((this._partyOf(t) || {}).sheet || {}).size || 'Medium') : ((((this._entryOf(t) || {})._raw) || {}).size || t.size || 'Medium')).toLowerCase().split(/\s/)[0]) <= SZ.indexOf(max);
+  },
   // What a cast's save does besides damage and a condition, to each that
   // failed: pushed (on the map), made to flee with its reaction, at
   // disadvantage on its next attack.
   _saveElse(pid, r, rolled){
     if (!r || !(r.push || r.flee || r.failDis) || !rolled) return;
-    const B = panelDefs.battlemap, C = panelDefs.combat, me = state.combatants.find(x => x.id === pid), by = (me && B && B._body && this._tokenFor(me)) || null, from = by ? { x: by.x, y: by.y } : null, said = [];
-    rolled.rows.filter(x => !x.passed).forEach(x => {
+    const B = panelDefs.battlemap, C = panelDefs.combat, me = state.combatants.find(x => x.id === pid), by = (me && B && B._body && this._tokenFor(me)) || null, from = by ? { x: by.x, y: by.y, size: by.size || 1 } : null, said = [];
+    // (the farthest are pushed first, the nearest pulled first: the way is clear)
+    const far = x => { const t = from && r.push && state.combatants.find(y => y.id === x.id), k = t && this._tokenFor(t); return k ? Math.max(Math.abs(k.x - from.x), Math.abs(k.y - from.y)) * (r.push > 0 ? -1 : 1) : 0; };
+    rolled.rows.filter(x => !x.passed).sort((a, b) => far(a) - far(b)).forEach(x => {
       const t = state.combatants.find(y => y.id === x.id); if (!t || t.dead) return;
-      if (r.push){ const tk = from && this._tokenFor(t), ft = tk ? B.pushToken(tk.id, from, r.push) : 0; said.push(t.name + ' is pushed ' + (ft || r.push) + ' ft'); }
+      if (r.push && this._sizeOk(t, r.max)){ const tk = from && this._tokenFor(t), ft = tk ? B.pushToken(tk.id, from, r.push) : 0; said.push(t.name + (r.npc ? ' ' + this._movedTxt(r.push, ft, !!tk) : ' is pushed ' + (ft || r.push) + ' ft')); }
       if (!((t.hp || 0) > 0)) return;
       if (r.flee){ const had = !t.reactionUsed && !this._incap(t); if (had) t.reactionUsed = true; said.push(t.name + (had ? ' uses its reaction to run, as far from ' + (me ? me.name : 'the caster') + ' as it can' : ' has no reaction to run with')); }
       if (r.failDis){ t.mocked = { by: pid, name: me ? me.name : '', spell: r.spell }; said.push(t.name + ' has disadvantage on its next attack'); }
@@ -6506,7 +6531,7 @@ registerPanel('turnview', {
     // the token moved on the map. It was only said.
     if (oh.swallow) return oh.swallow.verb || 'swallowed';
     // ("disadvantage on INT saves": the ability as it's written)
-    const cd = String(oh.cond || '').replace(/^[A-Z][a-z]/, w => w.toLowerCase()).replace(/^(?!disadvantage on )(.*)$/, w => w.toLowerCase()), pu = oh.push ? 'pushed ' + oh.push + ' ft away' : '';
+    const cd = String(oh.cond || '').replace(/^[A-Z][a-z]/, w => w.toLowerCase()).replace(/^(?!disadvantage on )(.*)$/, w => w.toLowerCase()), pu = oh.push ? (oh.push < 0 ? 'pulled ' + (oh.push === -999 ? 'beside it' : 'up to ' + -oh.push + ' ft closer') : 'pushed ' + oh.push + ' ft away') : '';
     const og = oh.ongoing ? oh.ongoing.label : '', at = oh.attach ? 'latched on' : '';
     return [pu, cd, og, at].filter(Boolean).join(' and ');
   },
@@ -6816,10 +6841,10 @@ registerPanel('turnview', {
     }
     // pushed straight away from the one whose hit it was, square by square
     let pushed = '';
-    if (fail && x.push){
+    if (fail && x.push && this._sizeOk(t, x.pushMax)){
       const B = this._bm(), tt = this._tokenFor(t), src = this._order().find(c => c.id === x.srcId), ct = src && this._tokenFor(src);
-      const ft = B && B._body && tt && ct && typeof B.pushToken === 'function' ? B.pushToken(tt.id, { x: ct.x, y: ct.y }, x.push) : 0;
-      pushed = ft ? 'pushed ' + ft + ' ft away' : 'pushed ' + x.push + ' ft away (move its token)';
+      const on = B && B._body && tt && ct && typeof B.pushToken === 'function', ft = on ? B.pushToken(tt.id, { x: ct.x, y: ct.y, size: ct.size || 1 }, x.push) : 0;
+      pushed = x.push < 0 ? this._movedTxt(x.push, ft, on) : ft ? 'pushed ' + ft + ' ft away' : 'pushed ' + x.push + ' ft away (move its token)';
     }
     const got = [x.cond].concat(x.also ? [x.also] : []).filter(n => n && !immune.includes(n));
     const condTxt = !x.cond ? '' : fail && immune.length ? (got.length ? 'is ' + esc(got.join(' and ').toLowerCase()) + ' but ' : '') + 'can’t be ' + esc(immune.join(' or ').toLowerCase()) + (C0._condImmune(t, immune[0]) !== 'immune' ? ' (' + esc(C0._condImmune(t, immune[0])) + ')' : '')
@@ -8047,7 +8072,7 @@ registerPanel('turnview', {
     const list = this._attacksFor(c);
     const still = [];
     c.rechargeSpent.forEach(name => {
-      const a = list.find(x => x.name === name);
+      const a = list.find(x => (x.rechargeAs || x.name) === name);
       // (a bonus action's, War Cry's, is in its name: "(Recharge 5–6)")
       const min = this._rechargeMin(a ? a.recharge : (/\(Recharge (\d)/i.exec(name) || [])[1]);
       const roll = this._d(6);
@@ -8134,7 +8159,7 @@ registerPanel('turnview', {
     if (!rider && this._charmBlocks(c, t)) return;
     this._snapshot(`${c.name} · ${a.name}${rider ? ' (save)' : ''} → ${t.name}`);
     if (!rider){
-      if (a.recharge) this._markRechargeSpent(c, a.name);
+      if (a.recharge) this._markRechargeSpent(c, a.rechargeAs || a.name);
       this._markUsed(c, a);
       this._spend(c, this._econFor(a));
     }
@@ -8208,7 +8233,8 @@ registerPanel('turnview', {
       onApplied: (rolled) => {
         // (Vicious Mockery: each that failed has disadvantage on its next attack)
         if (a.failDis){ ((rolled && rolled.rows) || []).forEach(r => { const x = state.combatants.find(y => y.id === r.id); if (!r.passed && x && (x.hp || 0) > 0) x.mocked = { by: c.id, name: c.name, spell: a.name }; }); save(); }
-        if (a.recharge) this._markRechargeSpent(c, a.name);
+        if (a.pushSave) this._saveElse(c.id, { spell: a.name, push: a.pushSave.ft, max: a.pushSave.max, npc: true }, rolled);
+        if (a.recharge) this._markRechargeSpent(c, a.rechargeAs || a.name);
         this._markUsed(c, a);
         if (!src) this._spend(c, this._econFor(a));
         if (then) then();

@@ -34,7 +34,7 @@
  */
 'use strict';
 
-const BUILD = 'df8b6b483b';
+const BUILD = '81c5e06923';
 const PRECACHE = [
   'skt-workspace.html',
   'styles/main.css?v=03bb10b987',
@@ -46,7 +46,7 @@ const PRECACHE = [
   'js/generated/token-index.js?v=2840810fc7',
   'js/generated/species-portraits.js?v=56581792b0',
   'js/core/campaign.js?v=171a617f55',
-  'js/core/utils.js?v=cbd449172a',
+  'js/core/utils.js?v=0fcd4bf8fb',
   'js/ui/dice-fx.js?v=2302444723',
   'js/core/state.js?v=a8c61af089',
   'js/core/undo.js?v=4f85ceee9b',
@@ -57,7 +57,7 @@ const PRECACHE = [
   'js/panels/attacks.js?v=99097afcf2',
   'js/generated/reactions.js?v=0e74ab8786',
   'js/generated/rules.js?v=8efb8beae9',
-  'js/panels/turnview.js?v=25c64639d0',
+  'js/panels/turnview.js?v=9c2441063f',
   'js/panels/party.js?v=6b490df69f',
   'js/panels/shop.js?v=280c149da9',
   'js/sync/notes-sync.js?v=7ee89969f6',
@@ -70,7 +70,7 @@ const PRECACHE = [
   'js/panels/quests.js?v=58072eeac9',
   'js/panels/factions.js?v=2e8f37a553',
   'js/panels/homebrew.js?v=20e00336d0',
-  'js/panels/battlemap.js?v=d2f45eb023',
+  'js/panels/battlemap.js?v=ec0a145c23',
   'js/panels/npc-library.js?v=17b9a9a06a',
   'js/panels/bestiary.js?v=da542163a4',
   'js/panels/content-panel.js?v=38f6e308c4',
