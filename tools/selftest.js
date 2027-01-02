@@ -43024,8 +43024,11 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
         if (!t) ok('map: the fixture puts my token on the map', false, 'no token for ' + (paPc() || {}).name);
         else {
           const sq = () => B._csScreen() * B._screenScale();
-          // A big map fitted to the phone: a square of a few pixels.
-          B._applyViewScale(4 / (B._csScreen() * (typeof getZoom === 'function' ? getZoom() || 1 : 1))); await sleep(80);
+          // A big map fitted to the phone: a square of a few pixels. (Touched
+          // first, as a player zooming out has: until then the map settles on
+          // them again 120 ms after a change, and a busy machine saw that here.)
+          document.querySelector('#pa-screen .pa-mount #map-scroll').dispatchEvent(new Event('touchstart', { bubbles: true })); await sleep(160);
+          B._applyViewScale(4 / (B._csScreen() * (typeof getZoom === 'function' ? getZoom() || 1 : 1))); await sleep(300);
           const tiny = sq();
           paCenterOnMe(false, true); await sleep(120);
           const el = document.querySelector('#pa-screen .pa-mount .map-token[data-tid="' + CSS.escape(String(t.id)) + '"]');
