@@ -1694,8 +1694,9 @@ function sktParseMonsterAttack(action){
         // "takes only half the damage" (the Bulette, among others). Missing a
         // phrasing here silently drops the Saved ½ button, so the DM applies
         // the full amount to a creature that made its save.
-        half: parts.length > 0 && /half as much|half damage|half the damage/i.test(desc) },
+        half: parts.length > 0 && /half as much|half damage|half the (?:[a-z]+ )?damage/i.test(desc) },
         parts: parts.map(p => ({avg:p.avg, dice:p.dice, type:p.type, ifAdv:p.ifAdv})),
+        ..._sktThrown(desc, parts),
         alt: null, altLabel: '',
         ...(cond ? { cond, effect: parts.length ? '' : sktCondText(cond) } : {}),
       };
@@ -1830,7 +1831,7 @@ function sktParseMonsterAttack(action){
   }
   const riderParts = riderAt > 0 ? _sktDamageClauses(_sktDamageSegment(desc, riderAt)) : [];
   const rider = riderParts.length ? { dc: saveDc, ability: saveAbility,
-    half: /half as much|half damage|half the damage/i.test(desc.slice(riderAt)),
+    half: /half as much|half damage|half the (?:[a-z]+ )?damage/i.test(desc.slice(riderAt)),
     parts: riderParts.map(p => ({ avg: p.avg, dice: p.dice, type: p.type })) } : null;
 
   // Split additive from alternative by the connector in front of each clause.
@@ -2072,6 +2073,16 @@ function _sktCondDuration(sen, near, hasDc){
   if (hasDc && /\b(?:repeats?|repeating) the sav(?:ing throw|e) at the end of each of its turns|\bat the end of each of its turns,? (?:repeating|(?:it|the target|the creature) (?:can )?repeats?) the sav|\bat the end of each of its turns,? (?:the target|it|the creature) can make another (?:[a-z]+ )?saving throw/i.test(near)) out.repeat = true;
   return out;
 }
+// A giant's Fling: "hurled up to 60 feet … taking 3 (1d6) bludgeoning damage
+// for every 10 feet it was thrown". It dealt the one die. All the way, and
+// the card says what less is. -> { parts, thrown: { ft, dice } } or {}
+function _sktThrown(desc, parts){
+  const ft = /\b(?:hurled|thrown|flung) up to (\d+) feet\b/i.exec(desc), m = parts.length === 1 && /^(\d*)d(\d+)$/.exec(parts[0].dice);
+  // (those dice, not others beside them: an elder tempest's 4d10 thunder is once)
+  if (!ft || !m || !new RegExp('\\b' + parts[0].dice + '\\)? ' + parts[0].type + ' damage for every 10 feet it was (?:thrown|flung)\\b', 'i').test(desc)) return {};
+  const n = Math.floor(+ft[1] / 10), q = (+m[1] || 1) * n; if (n < 2) return {};
+  return { thrown: { ft: +ft[1], dice: parts[0].dice }, parts: [{ avg: Math.floor(q * (+m[2] + 1) / 2), dice: q + 'd' + m[2], type: parts[0].type }] };
+}
 // What a FAILED save inflicts, for a save action: "or become Frightened for 1
 // minute" (Frightful Presence), "or take 22 (4d8 + 4) psychic damage and be
 // Stunned for 1 minute" (Mind Blast), "and be knocked Prone" (a Wing
@@ -2080,13 +2091,15 @@ function _sktCondDuration(sen, near, hasDc){
 // condition belongs to the other one.
 //   → { cond, dur?, repeat? } or null
 function sktSaveCondition(desc, saveAt){
-  const s = String(desc || '');
+  const s = String(desc || '').replace(/\.(?= and (?:land|fall)\b)/gi, ' ');   // (a full stop too many: Thane Kayalithica's Fling)
   if (/\bone of the following\b/i.test(s)) return null;
   const all = s.slice(Math.max(0, saveAt || 0)).split(/(?<=\.)\s+/), sentences = all.slice(0, 4);
   const C = SKT_HIT_CONDS;
   const res = [
-    new RegExp('saving throw[^.]*?\\b(?:or|and)\\s+(?:take[^.]*?\\s+and\\s+)?(?:be |become |is |fall |be knocked |have the )?(?:magically |\\w+ly )?(?:knocked )?(' + C + ')\\b', 'i'),
+    new RegExp('saving throw[^.]*?\\b(?:or|and)\\s+(?:take[^.]*?\\s+and\\s+)?(?:then )?(?:be |become |is |fall |land |be knocked |have the )?(?:magically |\\w+ly )?(?:knocked )?(' + C + ')\\b', 'i'),
     new RegExp('\\bOn a fail(?:ed save|ure),?[^.]*?\\b(?:is|be|becomes?|has the|falls?|falling)\\s+(?:magically\\s+)?(?:knocked\\s+)?(' + C + ')\\b', 'i'),
+    // (a giant's Rolling Rock: "taking 22 damage and falling prone on a failed save")
+    new RegExp('saving throw, taking [^.]*? damage,? and (?:falling|being knocked|becoming) (' + C + ') on a failed save', 'i'),
     new RegExp('\\bFailure:[^.]*?\\b(' + C + ')\\b', 'i'),
     // (a sentence after the failure's: "If it is Large or smaller, it is also
     // grappled (escape DC 14)" — a 2014 water elemental's Whelm)
@@ -2108,6 +2121,8 @@ function sktSaveCondition(desc, saveAt){
       if (new RegExp('^\\s*(?:condition\\s+)?or (?:the )?(?:' + C + ')\\b', 'i').test(sen.slice(m.index + m[0].length))
         || new RegExp('\\b(?:' + C + ')\\s+or\\s+$', 'i').test(sen.slice(0, m.index + m[0].length - m[1].length))) return null;
       const out = { cond: m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase() };
+      // (a yeti's Chilling Gaze: "unless it is immune to cold damage")
+      const nu = /\bunless (?:it|the target|the creature) is immune to ([a-z]+) damage\b/i.exec(sen); if (nu) out.unlessImmune = nu[1].toLowerCase();
       const w = _sktWhileCond(sentences.slice(k, k + 4).join(' '), out.cond); if (w) out.also = w;
       // (a grapple that hurts each turn: a 2024 tree blight's root, a trapper)
       if (out.cond === 'Grappled'){
@@ -2705,6 +2720,10 @@ function sktParseMonsterAttacks(raw){
         parsed.group = tag;
         // what the hit does besides damage (prone, grappled…)
         if (parsed.toHit && !parsed.save){ const oh = sktOnHitCondition(a.desc); if (oh) parsed.onHit = oh; }
+        // (a giant spider's venom: "If the poison damage reduces the target to
+        // 0 hit points, the target is stable but poisoned for 1 hour … and is
+        // paralyzed while poisoned in this way")
+        if (/\bto 0 hit points\b[^.]*\bstable\b[^.]*\bpoisoned\b/i.test(a.desc) && /\bparalyzed\b/i.test(a.desc)) parsed.venom = true;
         if (parsed.swallowHit){ parsed.onHit = parsed.swallowHit; delete parsed.swallowHit; }
         // when its other damage is dealt (_sktAltWhen)
         { const aw = _sktAltWhen(parsed, a.desc); if (aw) parsed.altWhen = aw; }

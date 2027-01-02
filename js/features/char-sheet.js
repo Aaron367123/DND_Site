@@ -3656,7 +3656,7 @@ const CS_CURES = { 'Lesser Restoration': ['blinded', 'deafened', 'paralyzed', 'p
 const CS_WHO = { 'Invisibility': m => 1 + m, 'Greater Invisibility': () => 1, 'Aid': () => 3, 'Protection from Poison': () => 1, 'Barkskin': () => 1, 'Longstrider': m => 1 + m, 'Fly': m => 1 + m,
   'Haste': () => 1, 'Stoneskin': () => 1, 'Heroism': m => 1 + m, 'Freedom of Movement': m => 1 + m, 'Mirror Image': () => 1, 'Death Ward': () => 1,
   'Enhance Ability': m => 1 + m, 'Protection from Energy': () => 1, 'Bless': m => 3 + m, 'Shield of Faith': () => 1, 'Protection from Evil and Good': () => 1, 'Warding Bond': () => 1, 'Sanctuary': () => 1,
-  'Revivify': () => 1, 'Dispel Magic': () => 1, 'Lesser Restoration': () => 1, 'Greater Restoration': () => 1, 'Remove Curse': () => 1, 'Jump': (m, s) => 1 + ((s.higher || []).length ? m : 0) };
+  'Mage Armor': () => 1, 'Revivify': () => 1, 'Dispel Magic': () => 1, 'Lesser Restoration': () => 1, 'Greater Restoration': () => 1, 'Remove Curse': () => 1, 'Jump': (m, s) => 1 + ((s.higher || []).length ? m : 0) };
 // A cast's area, and what it asks of whoever is in it later (a Moonbeam's
 // save as their turn ends), kept with it on the map.
 function csAreaFor(p, s, lvl, rq){

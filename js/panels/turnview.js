@@ -4888,6 +4888,7 @@ registerPanel('turnview', {
     if (o.onHit && !o.save) this._queueOnHit(o);
     if (o.charge && o.charge.cond && o.charge.dc) this._queueOnHit({ onHit: { cond: o.charge.cond, dc: o.charge.dc, ability: o.charge.ability }, target: t, attacker: o.attacker, attackerId: o.attackerId, label: o.label + ' (' + (o.charge.trait || 'Charge') + ')' });
     if (before > 0 && after <= 0) this._darkBlessing(o.attackerId, t);
+    if (o.venom && before > 0 && after <= 0 && panelDefs.combat._venomed(t.id)) this._setResultAppend(` <span class="tv-dmg-note">${esc(t.name)} is stable, and poisoned and paralyzed for an hour</span>`);
     // Sentinel's Halt: an opportunity attack's hit stops the creature.
     if (o.halt && typeof sktMoveKey === 'function'){ t.halted = sktMoveKey(); this._setResultAppend(` <span class="tv-dmg-note">Sentinel: ${esc(t.name)}’s Speed is 0 for the rest of this turn</span>`); }
     this._sentinelCheck(o, t);
@@ -5718,7 +5719,7 @@ registerPanel('turnview', {
     this._resolve({ attackerId: c.id, attacker: c.name, label: o.label || a.name, target: t, halt: !!o.halt,
                     total, crit, hit, dmg, parts, queued: !!o.queued, nat, bonus, hitNote, onHit: a.pc ? null : (a.onHit || null), acBonus: cov.ac || 0,
                     type: parts.length ? parts[0].type : '', detail,
-                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str, hitSlow: !!a.hitSlow, hitOutline: !!a.hitOutline, slowHit: a.pc ? null : (a.slowHit || null), pushHit: a.pc ? null : (a.pushHit || null), disNext: !a.pc && !!a.disNext, advNext: !a.pc && !!a.advNext, charge: chargeHit,
+                    pcAtk: !!a.pc, critAt, wDice, wSum, mode, brutal, str: !!a.str, hitSlow: !!a.hitSlow, hitOutline: !!a.hitOutline, slowHit: a.pc ? null : (a.slowHit || null), pushHit: a.pc ? null : (a.pushHit || null), venom: !a.pc && !!a.venom && !a.rider, disNext: !a.pc && !!a.disNext, advNext: !a.pc && !!a.advNext, charge: chargeHit,
                     // a druid's beast-form attack: what a Wild Shape form's hit adds (Lunar Form)
                     wsAtk: !a.pc && !!c.isPC && !!this._wsOf(c),
                     // its weapon mastery, and the ability modifier its damage carries (Graze, Topple)
@@ -8130,7 +8131,7 @@ registerPanel('turnview', {
     if (!half && !rider && a.ongoing && C && typeof C._ongoing === 'function'){ C._ongoing(t, a.ongoing, c, c.name + '’s ' + a.name); condNote += ' — ' + a.ongoing.label; }
     this._resolve({
       attackerId: c.id, attacker: c.name, target: this._order().find(x => x.id === t.id) || t, save: true,
-      label: a.name + (half ? ' (saved)' : ' (failed)') + (ev ? ' — ' + evName : '') + condNote,
+      label: a.name + (half ? ' (saved)' : ' (failed)') + (ev ? ' — ' + evName : '') + condNote, venom: !!a.venom && (!!rider || !a.rider),
       total: null, crit: false, hit: true, parts, detail,
       dmg: parts.reduce((s, x) => s + x.amt, 0),
       type: parts.length ? parts[0].type : '',
@@ -8158,6 +8159,7 @@ registerPanel('turnview', {
     C.openAreaSave({ covers,
       name: c.name + ' · ' + a.name, ab: a.save.ability, dc: a.save.dc,
       parts: (a.parts || []).map(p => ({ dice: p.dice, type: p.type })),
+      ...(a.thrown ? { note: 'The damage is for a throw of ' + a.thrown.ft + ' feet: ' + a.thrown.dice + ' for each 10. For a shorter one, change the dice above and press Reroll.' } : {}),
       half: !!a.save.half, exclude: c.id, targets: this._armed && this._armed !== c.id ? [this._armed] : [], spell: !!a.spell,
       cond: a.cond || null, ongoing: a.ongoing || null, src: { id: c.id, name: c.name }, drop0: !!a.save.drop0, onSuccess: !!a.save.onSuccess,
       onApplied: (rolled) => {

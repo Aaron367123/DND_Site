@@ -570,12 +570,20 @@ registerPanel('combat',{
     if (p && held === tid && ((p.sheet || {}).states || []).some(x => x.key === spell && x.conc)){ delete p.concWho; sktStatesSyncAll(); syncPartyToCombat(pi); }
     else if (p && p.build){ sktStateOn(p, spell, lvl, opt, held); sktStatesSyncAll(); syncPartyToCombat(pi); }
     else if (!(state.combatants[i].buffs || []).some(b => b && b.label === spell)){
-      const bf = { label: spell, ac: spell === 'Shield of Faith' ? 2 : spell === 'Warding Bond' ? 1 : 0, hp, rounds: null, ...(opt ? { note: opt } : spell === 'Warding Bond' ? { note: '+1 to saving throws, resistance to all damage' } : {}), ...(held ? { by: held } : {}) };
+      const bf = { label: spell, ac: spell === 'Shield of Faith' ? 2 : spell === 'Warding Bond' ? 1 : spell === 'Mage Armor' ? this._mageArmor(c, p) : 0, hp, rounds: null, ...(opt ? { note: opt } : spell === 'Warding Bond' ? { note: '+1 to saving throws, resistance to all damage' } : {}), ...(held ? { by: held } : {}) };
       state.combatants[i] = {...state.combatants[i], buffs: (state.combatants[i].buffs || []).concat([bf])};
       this._applyBuffDelta(i, bf, +1);
     }
     this._log(c.name + ' — ' + spell);
     return hp ? '+' + hp + ' hit points, and maximum' : opt || '';
+  },
+  // Mage Armor on someone with no sheet of ours to work it out (a character
+  // from a PDF, an ally): what 13 + Dexterity, and the shield if they say one,
+  // adds to the AC they have. Nothing over armor, or when it's in there already.
+  _mageArmor(c, p){
+    const g = (p || {}).acGear || {}, d = g.decl || {}; if (d.armor) return 0;
+    const e = p ? null : this.statBlockFor(c), dex = +(((p || {}).abilities || {}).dex) || +(((e || {})._raw || e || {}).dexterity) || 10;
+    return Math.max(0, 13 + Math.floor((dex - 10) / 2) + (d.shield ? 2 + (+d.shieldBonus || 0) : 0) + (+g.misc || 0) - (+c.ac || 10));
   },
   _applyInvis(tid, by, spell){
     const i = state.combatants.findIndex(c => c.id === tid); if (i < 0) return;
@@ -3746,6 +3754,22 @@ registerPanel('combat',{
   // character's sheet (Aura of Courage, a raging Berserker's Mindless Rage —
   // only a monster's were read, and the paladin was frightened), or a
   // paladin's Aura of Courage or of Devotion it stands in. The reason, or ''.
+  // A giant spider's venom took a character to 0: stable, not dying, and
+  // poisoned for an hour, paralyzed as long as that lasts, healed or not.
+  _venomed(id){
+    const i = state.combatants.findIndex(c => c.id === id), c = state.combatants[i]; if (!c || !c.isPC || c.dead || (c.hp || 0) > 0) return false;
+    state.combatants[i] = { ...c, deathSaves: null, stable: true };
+    if (!this._condImmune(c, 'poisoned')){
+      this._setCondTimer(i, 'Poisoned', { kind: 'rounds', left: 600 });
+      if (!this._condImmune(c, 'paralyzed')) this._setCondTimer(i, 'Paralyzed', { kind: 'rounds', left: 600, with: 'Poisoned' });
+    }
+    this._log(c.name + ' — stable, poisoned and paralyzed for an hour'); return true;
+  },
+  // (to a kind of damage: a character's, a monster's as its stat block has it)
+  _dmgImmune(c, type){
+    const p = c.isPC ? state.party.find(x => x.id === c.id) : null, e = p ? null : this.statBlockFor(c);
+    const l = p ? p.immunities : c._immune || (e || {})._immune || ((e || {})._raw || {}).damage_immunities; return JSON.stringify(l || '').toLowerCase().includes(String(type).toLowerCase());
+  },
   // "Creatures that don't sleep, such as elves, or that have Immunity to the
   // Exhaustion condition automatically succeed."
   _noSleep(c){
@@ -3855,6 +3879,7 @@ registerPanel('combat',{
     if (x.breaksConc) this._loseConc(c, x.name || 'the sleet');
     const low = x.cond.toLowerCase();
     if (x.then === 'Unconscious' && this._noSleep(c)) return 'immune';
+    if (x.unlessImmune && this._dmgImmune(c, x.unlessImmune)) return 'immune';
     if (this._condImmune(c, low) || (/^(charmed|frightened)$/.test(low) && this._wardedFrom(c, src && state.combatants.find(y => y.id === src.id)))) return 'immune';
     if ((c.conditions || []).some(k => String(k).toLowerCase() === low)) return 'had';
     const i = state.combatants.indexOf(c); if (i < 0) return '';
@@ -4780,6 +4805,7 @@ registerPanel('combat',{
             <td>takes <b>${takes}</b>${ev ? ' <span class="dim" title="No damage on a successful save, half on a failure">' + evName + '</span>' : ''}</td></tr>${rescue ? `<tr class="as-rescue"><td colspan="5"><span class="dim">Still:</span> ${rescue}</td></tr>` : ''}`;
         }).join('')}</tbody></table>
         ${pre.cond && pre.cond.cond ? `<div class="as-note as-cond">On a failed save: <b>${esc(typeof sktCondText === 'function' ? sktCondText(pre.cond) : pre.cond.cond)}</b> — put on each creature that failed when you press Apply.</div>` : ''}
+        ${pre.note ? `<div class="as-note">${esc(pre.note)}</div>` : ''}
         <div class="as-note">Amounts are before resistances, immunities and temp HP — those apply when you press Apply.</div>`;
       $('[data-as="apply"]').disabled = !rolled.rows.length || rolled.rows.some(r => r.waiting);
     };

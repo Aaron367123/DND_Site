@@ -39928,6 +39928,61 @@ for (const cls of Object.keys(rule)) for (let L = 1; L <= 20; L++) for (const sc
       } catch(e){ ok('round 902 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
       finally { C._condSaves = []; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); C._render(); V._render(); C._renderCondSaves(); await sleep(150); }
     }
+    // -- Round 903: Mage Armor goes on whoever it's cast on, a character from a PDF too --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, C = panelDefs.combat, V = panelDefs.turnview;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const R = await sktRulesLoad('2024'), J = 'r903j', W = 'r903w', K = 'r903k';
+        state.party = [{ id: J, name: 'Jory R903', hp: 30, hpMax: 30, ac: 11, level: 5, rules: '2024', abilities: { dex: 13 }, sheet: { spellSaveDc: 14, attacks: [], spells: ['Mage Armor'] } },
+          Object.assign({ tempHp: 0 }, sktComputeCharacter(Object.assign(sktBlankBuild('2024'), { name: 'Wren R903', cls: 'Wizard', level: 5, species: 'Human', background: 'Sage|XPHB', spells: ['Mage Armor'], sources: SKT_ALL_SOURCES, abilities: { method: 'manual', base: { str: 10, dex: 14, con: 14, int: 16, wis: 10, cha: 8 } } }), R, { id: W }), { id: W, name: 'Wren R903', rules: '2024', hp: 30, hpMax: 30 }),
+          { id: K, name: 'Kit R903', hp: 30, hpMax: 30, ac: 18, abilities: { dex: 10 }, acGear: { decl: { armor: 'chain mail', shield: true } } }];
+        state.combatants = state.party.map((p, i) => ({ id: p.id, name: p.name, isPC: true, hp: p.hp, hpMax: p.hpMax, ac: p.ac, initiative: 20 - i, conditions: [] })); state.combatRound = 1; state.activeCombatantId = J; openPanel('combat'); openPanel('turnview'); save(); await sleep(150);
+        const P = id => state.party.find(p => p.id === id), X = id => state.combatants.find(c => c.id === id), cast = (by, on) => { const rq = csWhoRequest(P(by), sktRulesSpell(R, 'Mage Armor'), 1); if (!rq) return null; P(by).castReq = [rq]; save(); const d = document.createElement('div'); d.innerHTML = V._renderCastReqs(); const n = d.querySelectorAll('[data-tv="castwho"]').length; V._castReqAct(by, rq.id, 'who:' + on); return n; };
+        const wac = P(W).ac, n = cast(J, J); ok('the card asks on whom', n === 3, n);
+        ok('on a wizard from a PDF: 13 + Dexterity', X(J).ac === 14 && (X(J).buffs || []).some(b => b.label === 'Mage Armor') && !(P(J).castReq || []).length, X(J).ac + ' ' + JSON.stringify(X(J).buffs));
+        C._setCondTimer && cast(J, W); ok('on one made here: the sheet’s own switch', !!(P(W).active || {})['Mage Armor'] && P(W).ac === 15 && X(W).ac === 15 && wac === 12, [wac, P(W).ac, X(W).ac].join());
+        cast(J, K); ok('…nothing over armor', X(K).ac === 18, X(K).ac);
+        const m = (ac, decl, misc) => C._mageArmor({ ac, isPC: true }, { abilities: { dex: 13 }, acGear: decl ? { decl, misc } : null }); ok('…with a shield the shield stays; already counted in, nothing more', m(13, { shield: true }) === 3 && m(14) === 0 && m(16) === 0 && m(12, { armor: 'padded' }) === 0 && m(12, {}, 1) === 3, [m(13, { shield: true }), m(14), m(12, {}, 1)].join());
+      } catch(e){ ok('round 903 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); C._render(); V._render(); await sleep(150); }
+    }
+    // -- Round 904: what a monster's save really does: a yeti's gaze paralyzes, a Fling counts its distance, half where it says half --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, C = panelDefs.combat, V = panelDefs.turnview, arm0 = V._armed;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        state.party = [{ id: 'r904a', name: 'Ana R904', hp: 40, hpMax: 40, ac: 12 }, { id: 'r904b', name: 'Bo R904', hp: 40, hpMax: 40, ac: 12, immunities: ['cold'] }];
+        state.combatants = state.party.map((p, i) => ({ id: p.id, name: p.name, isPC: true, hp: p.hp, hpMax: p.hpMax, ac: p.ac, initiative: 20 - i, conditions: [] }));
+        const M = n => { let c = state.combatants.find(x => x.name === n); if (!c){ C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === n), { quiet: true }); c = state.combatants.find(x => x.name === n); } return c; }, A = (n, a) => V._attacksFor(M(n)).find(x => x.name.startsWith(a)), X = id => state.combatants.find(c => c.id === id);
+        openPanel('combat'); openPanel('turnview'); state.combatRound = 1; state.activeCombatantId = M('Yeti').id; save(); await sleep(200);
+        const g = A('Yeti', 'Chilling Gaze'); ok('a yeti’s Chilling Gaze: paralyzed for a minute, a save each turn', !!g.cond && g.cond.cond === 'Paralyzed' && g.cond.dur.left === 10 && g.cond.repeat && g.cond.unlessImmune === 'cold', JSON.stringify(g.cond));
+        const put = c => C._inflictCond(c, g.cond, 13, 'con', M('Yeti')); put(X('r904a')); const b = put(X('r904b')), y2 = put(M('Ice Devil')), ogre = put(M('Ogre')); ok('…not whoever is immune to cold, character or monster', X('r904a').conditions.includes('Paralyzed') && b === 'immune' && y2 === 'immune' && ogre === 'applied', [b, y2, ogre].join());
+        const f = A('Zephyros', 'Fling'), k = A('Thane Kayalithica', 'Fling'), rr = A('Thane Kayalithica', 'Rolling Rock'); ok('a giant’s Fling: a die for each 10 feet, and prone', f.parts[0].dice === '6d8' && f.parts[0].avg === 27 && f.cond && f.cond.cond === 'Prone' && k.parts[0].dice === '6d6' && k.cond && k.cond.cond === 'Prone', JSON.stringify([f.parts, f.cond, k.parts, k.cond]));
+        ok('…its Rolling Rock knocks prone too, for its own damage', !!rr.cond && rr.cond.cond === 'Prone' && rr.parts[0].dice === '3d10+6' && !rr.thrown, JSON.stringify([rr.parts, rr.cond]));
+        const et = sktParseMonsterAttack({ name: 'Gale', desc: 'The tempest releases a blast of thunder and wind in a line that is 300 feet long and 20 feet wide. Objects in that area take 22 (4d10) thunder damage. Each creature there must succeed on a DC 21 Dexterity saving throw or take 22 (4d10) thunder damage and be flung up to 60 feet in a direction away from the line. If a thrown target collides with an immovable object, the target takes 3 (1d6) bludgeoning damage for every 10 feet it was thrown.' }); ok('…damage that isn’t by the distance stays as it is', !!et && et.parts[0].dice === '4d10', JSON.stringify(et && et.parts));
+        ok('half where it says "half the bludgeoning damage"', A('Air Elemental', 'Whirlwind').save.half === true && A('Otyugh', 'Tentacle Slam').save.half === true && g.save.half === false, [A('Air Elemental', 'Whirlwind').save.half, A('Otyugh', 'Tentacle Slam').save.half].join());
+        state.activeCombatantId = M('Zephyros').id; V._armed = 'r904a'; save(); V._render(); const ai = V._attacksFor(M('Zephyros')).findIndex(x => x.name === f.name); V._areaSave(ai); await sleep(80); const d = document.getElementById('area-save-back'), roll = d && d.querySelector('[data-as="roll"]'); if (roll) roll.click(); await sleep(60);
+        const t = d ? d.textContent.replace(/\s+/g, ' ') : ''; ok('…and the card says what a shorter throw is', !!d && d.querySelector('#as-dmg').value.startsWith('6d8') && /throw of 60 feet: 1d8 for each 10/.test(t), t.slice(-400)); if (d) d.querySelector('[data-as="cancel"]').click();
+      } catch(e){ ok('round 904 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { document.getElementById('area-save-back')?.remove(); V._armed = arm0; C._condSaves = []; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); C._render(); V._render(); await sleep(150); }
+    }
+    // -- Round 905: a giant spider's venom leaves someone stable and paralyzed, not dying --
+    if (!PLAYER){
+      const p0 = JSON.stringify(state.party), c0 = JSON.stringify(state.combatants), a0 = state.activeCombatantId, r0 = state.combatRound, C = panelDefs.combat, V = panelDefs.turnview, arm0 = V._armed, roll0 = V._roll, d0 = V._d;
+      try {
+        for (let k = 0; k < 100 && !(typeof _5eLoaded !== 'undefined' && _5eLoaded); k++) await sleep(100);
+        const A = 'r905a', set = hp => { state.party = [{ id: A, name: 'Ana R905', hp, hpMax: 40, ac: 12 }]; state.combatants = [{ id: A, name: 'Ana R905', isPC: true, hp, hpMax: 40, ac: 12, initiative: 20, conditions: [] }]; C.addMonster(_5eData.find(r => r.cat === 'monster' && r.name === 'Giant Spider'), { quiet: true }); state.combatRound = 1; state.activeCombatantId = state.combatants.find(c => !c.isPC).id; C._condSaves = []; V._armed = A; save(); V._render(); }, X = () => state.combatants.find(c => c.id === A), me = () => state.combatants.find(c => !c.isPC);
+        set(5); openPanel('combat'); openPanel('turnview'); await sleep(150); V._roll = d => ({ total: 9, detail: String(d) });
+        const at = () => V._attacksFor(me()).findIndex(a => a.name === 'Bite'), row = V._attacksFor(me())[at()]; ok('the bite knows its venom', row.venom === true && !!row.rider && !V._attacksFor(me()).some(a => a.name !== 'Bite' && a.venom), JSON.stringify(row));
+        V._rollSave(at(), false, true); ok('the poison takes them to 0: stable, no death saves', X().hp === 0 && X().stable === true && !X().deathSaves && !V._isDowned(X()), JSON.stringify([X().hp, X().stable, X().deathSaves]));
+        ok('…poisoned and paralyzed for an hour, and said', ['Poisoned', 'Paralyzed'].every(k => X().conditions.includes(k) && X().condTimers[k].left === 600) && /stable, and poisoned and paralyzed/.test(V._body.textContent), JSON.stringify(X().condTimers));
+        C._applyHpDelta(0, 8, null); ok('…healed: still both', X().hp === 8 && X().conditions.includes('Poisoned') && X().conditions.includes('Paralyzed'), JSON.stringify(X().conditions)); C._removeCond(0, 'Poisoned'); ok('…the poison cured: free of both', !X().conditions.includes('Paralyzed'), JSON.stringify(X().conditions));
+        set(30); V._rollSave(at(), false, true); ok('left standing: only hurt', X().hp === 21 && !X().conditions.length && !X().stable, JSON.stringify([X().hp, X().conditions]));
+        set(5); V._d = () => 15; V._rollAttack(at(), {}); await sleep(60); ok('the bite’s own piercing takes them to 0: dying as ever', X().hp === 0 && !X().stable && !X().conditions.includes('Paralyzed'), JSON.stringify([X().stable, X().conditions]));
+      } catch(e){ ok('round 905 threw', false, e.message + ' ' + String(e.stack).split('\n')[1]); }
+      finally { V._roll = roll0; V._d = d0; V._armed = arm0; C._condSaves = []; state.party = JSON.parse(p0); state.combatants = JSON.parse(c0); state.activeCombatantId = a0; state.combatRound = r0; save(); C._render(); V._render(); await sleep(150); }
+    }
     // -- Class features: represented, not just text ------------------------
     {
       try {
